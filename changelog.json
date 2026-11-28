@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.18.0",
+    "date": "2026-11-28",
+    "title": "More ways to call and text customers",
+    "changes": [
+      "Business number from Telnyx or SignalWire as well as Twilio (Settings → Phone & email). Each is cheaper than Twilio and works the same: automatic texts, texts from the app and site, calls that show the business number, and replies landing on the ride.",
+      "Free: call from your own phone with your number hidden (*67 is dialed for you, US and Canada).",
+      "Free: Google Voice. Tapping Call or Text copies the customer's number and opens Google Voice; customers can be shown the Google Voice number.",
+      "The driver app follows the same choices."
+    ]
+  },
+  {
     "version": "3.17.0",
     "date": "2026-11-28",
     "title": "Backups in more than one place",

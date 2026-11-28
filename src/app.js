@@ -4,7 +4,7 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { hashPassword, hashPasswordAsync, verifyPasswordAsync, validatePassword, randomToken, parseCookies } = require('./auth');
 const { rankRides, distanceKm } = require('./priority');
-const { toE164, createTwilioSender, xml } = require('./sms');
+const { toE164, createPhoneLine, xml, PROVIDERS: PHONE_PROVIDERS } = require('./sms');
 const { createPush } = require('./push');
 const { planTrip, KM_TO_MI, STOP_MINUTES } = require('./routing');
 const fs = require('node:fs');
@@ -180,7 +180,10 @@ function createApp(db, opts = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     website(req, res, () => res.status(404).sendFile(path.join(siteDir, '404.html'), (err) => { if (err) res.end(); }));
   });
-  app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb' })); // Twilio sends forms
+  // Calls and texts to the business number: forms (Twilio, SignalWire, Telnyx calls) or JSON (Telnyx
+  // texts). The raw body is kept: Telnyx signs it.
+  const keepRaw = (req, res, buf) => { req.rawBody = buf; };
+  app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb', verify: keepRaw }), express.json({ limit: '50kb', verify: keepRaw }));
   app.use((req, res, next) => (['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import'].includes(req.path) ? next()
     : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : '100kb' })(req, res, next)));
   // Live numbers for Admin → Server.
@@ -459,23 +462,31 @@ function createApp(db, opts = {}) {
 
   // ---------- automatic customer texts ----------
   // The dealership's own number (Admin → Phone & email). The auth token stays on the server.
-  const sms = opts.sms || createTwilioSender(() => { const s = getSettings(); return { sid: s.phone_sid, token: s.phone_token, from: s.phone_number }; });
+  const sms = opts.sms || createPhoneLine(() => {
+    const s = getSettings();
+    return { provider: s.phone_provider || 'twilio', sid: s.phone_sid, token: s.phone_token, from: s.phone_number, space: s.phone_space,
+      app_id: s.phone_app_id, public_key: s.phone_public_key, signing_key: s.phone_signing_key };
+  }, { fetchImpl: opts.phoneFetch, urls: opts.phoneUrls }); // tests: a pretend phone service
   // How this dealership wants calls and texts to work. Anything that needs the dealership
   // number falls back to staff's own phones until it's set up.
   const prettyPhone = (p) => { const e = toE164(p || ''); return e && e.startsWith('+1') && e.length === 12 ? `(${e.slice(2, 5)}) ${e.slice(5, 8)}-${e.slice(8)}` : (p || ''); };
+  // Calls: personal (own phone), hidden (own phone, number hidden with *67), gvoice (Google Voice
+  // app), dealership (the business number rings staff, then connects the customer).
+  // Texts: personal, gvoice, dealership.
   function phonePolicy() {
     const s = getSettings(); const ready = !!sms.configured;
+    const gvoice = toE164(s.phone_gvoice || '');
     return {
-      ready, line: ready ? sms.from : null,
-      calls: ready && s.phone_calls === 'dealership' ? 'dealership' : 'personal',
-      texts: ready && s.phone_texts === 'dealership' ? 'dealership' : 'personal',
-      customer_sees: ready && s.phone_customer_sees === 'line' ? 'line' : 'desk',
+      ready, line: ready ? sms.from : null, gvoice,
+      calls: s.phone_calls === 'dealership' ? (ready && sms.canCall !== false ? 'dealership' : 'personal') : ['hidden', 'gvoice'].includes(s.phone_calls) ? s.phone_calls : 'personal',
+      texts: s.phone_texts === 'dealership' ? (ready ? 'dealership' : 'personal') : s.phone_texts === 'gvoice' ? 'gvoice' : 'personal',
+      customer_sees: ready && s.phone_customer_sees === 'line' ? 'line' : gvoice && s.phone_customer_sees === 'gvoice' ? 'gvoice' : 'desk',
       inbound: ['ride_driver', 'on_shift', 'desk'].includes(s.phone_inbound) ? s.phone_inbound : 'ride_driver',
       desk: s.phone_desk || '',
     };
   }
   // The number customers are given to call or text.
-  const contactPhone = () => { const p = phonePolicy(); return p.customer_sees === 'line' ? prettyPhone(p.line) : getSettings().dealer_phone; };
+  const contactPhone = () => { const p = phonePolicy(); return p.customer_sees === 'line' ? prettyPhone(p.line) : p.customer_sees === 'gvoice' ? prettyPhone(p.gvoice) : getSettings().dealer_phone; };
   // Which emails go out (Admin → Phone & email). Customer booking emails are off unless turned on.
   const emailOn = (k) => { const v = getSettings()[`email_${k}`]; return k === 'booked' ? v === '1' : v !== '0'; };
 
@@ -2770,9 +2781,14 @@ function createApp(db, opts = {}) {
     const c = sms.config ? sms.config() : null; const p = phonePolicy(); const s = getSettings();
     return {
       configured: p.ready, from_env: !!(c && c.source === 'env'), number: p.line ? prettyPhone(p.line) : (s.phone_number || ''),
+      provider: (c && c.provider) || s.phone_provider || 'twilio', providers: PHONE_PROVIDERS, can_call: !!sms.canCall,
+      space: s.phone_space || '', app_id: s.phone_app_id || '',
       sid_hint: c && c.sid ? `…${String(c.sid).slice(-4)}` : '', has_token: !!(c && c.token) || !!s.phone_token,
-      calls: s.phone_calls === 'dealership' ? 'dealership' : 'personal', texts: s.phone_texts === 'dealership' ? 'dealership' : 'personal',
-      customer_sees: s.phone_customer_sees === 'line' ? 'line' : 'desk', inbound: p.inbound, desk: s.phone_desk || '', desk_number: s.dealer_phone || '',
+      has_public_key: !!s.phone_public_key, has_signing_key: !!s.phone_signing_key,
+      calls: ['dealership', 'hidden', 'gvoice'].includes(s.phone_calls) ? s.phone_calls : 'personal',
+      texts: ['dealership', 'gvoice'].includes(s.phone_texts) ? s.phone_texts : 'personal',
+      customer_sees: ['line', 'gvoice'].includes(s.phone_customer_sees) ? s.phone_customer_sees : 'desk', gvoice: p.gvoice ? prettyPhone(p.gvoice) : '',
+      inbound: p.inbound, desk: s.phone_desk || '', desk_number: s.dealer_phone || '',
       in_effect: { calls: p.calls, texts: p.texts, customer_sees: p.customer_sees }, hooks: phoneHooks(req),
     };
   }
@@ -2780,16 +2796,39 @@ function createApp(db, opts = {}) {
   app.put('/api/phone', requireRole('admin'), (req, res) => {
     const b = req.body || {};
     const set = (k, v) => (v ? q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v) : q('DELETE FROM settings WHERE key = ?').run(k));
-    if (b.clear) { for (const k of ['phone_sid', 'phone_token', 'phone_number']) set(k, ''); console.log(new Date().toLocaleString(), `[phone] ${req.user.name} removed the dealership number.`); return res.json(phoneInfo(req)); }
-    if (b.account) { // the Twilio account and number
-      const sid = str(b.sid, 64) || getSettings().phone_sid; const number = toE164(b.number || ''); // blank SID keeps the saved one
-      if (!sid || !/^AC[0-9a-f]{32}$/i.test(sid)) return bad(res, 'The Account SID starts with AC and has 34 letters and numbers. Find it on your Twilio console home page.');
-      if (!number) return bad(res, 'Enter the dealership phone number from Twilio, like (303) 555-0100.');
-      if (b.token && !/^[0-9a-f]{32}$/i.test(String(b.token).trim())) return bad(res, 'The Auth Token has 32 letters and numbers. Find it next to the Account SID.');
-      if (!b.token && !getSettings().phone_token) return bad(res, 'Enter the Auth Token.');
-      set('phone_sid', sid); set('phone_number', number);
-      if (b.token) set('phone_token', String(b.token).trim()); // blank keeps the saved one
-      console.log(new Date().toLocaleString(), `[phone] ${req.user.name} set up the dealership number ${prettyPhone(number)}.`);
+    const PHONE_KEYS = ['phone_sid', 'phone_token', 'phone_number', 'phone_space', 'phone_app_id', 'phone_public_key', 'phone_signing_key'];
+    if (b.clear) { for (const k of PHONE_KEYS) set(k, ''); console.log(new Date().toLocaleString(), `[phone] ${req.user.name} removed the business number.`); return res.json(phoneInfo(req)); }
+    if (b.account) { // the phone service and number (secrets left blank keep the saved ones)
+      const cur = getSettings();
+      const provider = PHONE_PROVIDERS[b.provider] ? b.provider : 'twilio';
+      const switched = provider !== (cur.phone_provider || 'twilio');
+      const keep = (k, v) => (v ? String(v).trim() : switched ? '' : cur[k] || '');
+      const number = toE164(b.number || '');
+      const token = keep('phone_token', b.token);
+      if (!number) return bad(res, `Enter the business phone number from ${PHONE_PROVIDERS[provider].name}, like (303) 555-0100.`);
+      const vals = { phone_provider: provider, phone_number: number, phone_token: token, phone_sid: '', phone_space: '', phone_app_id: '', phone_public_key: '', phone_signing_key: '' };
+      if (provider === 'twilio') {
+        const sid = str(b.sid, 64) || (switched ? '' : cur.phone_sid);
+        if (!sid || !/^AC[0-9a-f]{32}$/i.test(sid)) return bad(res, 'The Account SID starts with AC and has 34 letters and numbers. Find it on your Twilio console home page.');
+        if (!/^[0-9a-f]{32}$/i.test(token)) return bad(res, token ? 'The Auth Token has 32 letters and numbers. Find it next to the Account SID.' : 'Enter the Auth Token.');
+        vals.phone_sid = sid;
+      } else if (provider === 'signalwire') {
+        const space = String(b.space || cur.phone_space || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+        if (!/^[a-z0-9-]+\.signalwire\.com$/.test(space)) return bad(res, 'The Space URL looks like yourname.signalwire.com. Find it on your SignalWire dashboard.');
+        const sid = str(b.sid, 64) || (switched ? '' : cur.phone_sid);
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid || '')) return bad(res, 'The Project ID looks like 1a2b3c4d-…-…-…-… (from SignalWire → API).');
+        if (!/^PT[0-9a-zA-Z]{20,80}$/.test(token)) return bad(res, token ? 'The API token starts with PT (SignalWire → API → API Tokens).' : 'Enter the API token.');
+        Object.assign(vals, { phone_sid: sid, phone_space: space, phone_signing_key: keep('phone_signing_key', b.signing_key) });
+      } else {
+        if (!/^KEY[0-9A-Za-z_-]{20,120}$/.test(token)) return bad(res, token ? 'The Telnyx API key starts with KEY (Mission Control → Account settings → Keys & Credentials).' : 'Enter the API key.');
+        const appId = String(b.app_id ?? cur.phone_app_id ?? '').trim();
+        if (appId && !/^\d{6,30}$/.test(appId)) return bad(res, 'The TeXML app ID is a long number (Voice → TeXML Applications). Leave it empty if you only want texts.');
+        const pub = keep('phone_public_key', b.public_key);
+        if (pub && Buffer.from(pub, 'base64').length !== 32) return bad(res, 'The public key is a short line ending in = (Keys & Credentials → Public Key).');
+        Object.assign(vals, { phone_app_id: appId, phone_public_key: pub });
+      }
+      for (const [k, v] of Object.entries(vals)) set(k, v);
+      console.log(new Date().toLocaleString(), `[phone] ${req.user.name} set up the business number ${prettyPhone(number)} with ${PHONE_PROVIDERS[provider].name}.`);
       return res.json(phoneInfo(req));
     }
     // How calls and texts work.
@@ -2797,23 +2836,44 @@ function createApp(db, opts = {}) {
     const desk = String(b.desk || '').trim();
     if (desk && !toE164(desk)) return bad(res, 'Enter the desk phone as a 10-digit number, or leave it empty.');
     if (b.inbound === 'desk' && !desk) return bad(res, 'Enter the desk phone that calls should ring.');
-    set('phone_calls', pick(b.calls, ['personal', 'dealership'], 'personal'));
-    set('phone_texts', pick(b.texts, ['personal', 'dealership'], 'personal'));
-    set('phone_customer_sees', pick(b.customer_sees, ['desk', 'line'], 'desk'));
+    const gv = String(b.gvoice || '').trim();
+    if (gv && !toE164(gv)) return bad(res, 'Enter the Google Voice number as a 10-digit number, or leave it empty.');
+    if (b.customer_sees === 'gvoice' && !gv) return bad(res, 'Enter the Google Voice number customers should see.');
+    set('phone_calls', pick(b.calls, ['personal', 'hidden', 'gvoice', 'dealership'], 'personal'));
+    set('phone_texts', pick(b.texts, ['personal', 'gvoice', 'dealership'], 'personal'));
+    set('phone_customer_sees', pick(b.customer_sees, ['desk', 'line', 'gvoice'], 'desk'));
+    set('phone_gvoice', gv ? toE164(gv) : '');
     set('phone_inbound', pick(b.inbound, ['ride_driver', 'on_shift', 'desk'], 'ride_driver'));
     set('phone_desk', desk ? toE164(desk) : '');
     live.soon('drivers', 300); // staff pages pick up the change
     res.json(phoneInfo(req));
   });
+  // SignalWire and Telnyx fetch a call's instructions from a link: kept 10 minutes, unguessable.
+  function bridgeUrl(req, twiml) {
+    if (!sms.needsBridge) return null;
+    const tok = crypto.randomBytes(18).toString('base64url');
+    const nowMs = Date.now();
+    for (const r of q("SELECT key, value FROM settings WHERE key LIKE 'call_bridge:%'").all()) { try { if (JSON.parse(r.value).until < nowMs) q('DELETE FROM settings WHERE key = ?').run(r.key); } catch { q('DELETE FROM settings WHERE key = ?').run(r.key); } }
+    q('INSERT INTO settings (key, value) VALUES (?, ?)').run(`call_bridge:${tok}`, JSON.stringify({ twiml, until: nowMs + 10 * 60000 }));
+    return `${baseUrl(req)}/api/phone/bridge/${tok}`;
+  }
+  app.all('/api/phone/bridge/:tok', (req, res) => {
+    const row = /^[\w-]{20,40}$/.test(req.params.tok) && q('SELECT value FROM settings WHERE key = ?').get(`call_bridge:${req.params.tok}`);
+    let b = null; try { b = row && JSON.parse(row.value); } catch { /* gone */ }
+    if (!b || b.until < Date.now()) return res.status(404).type('text/plain').send('Not found.');
+    res.type('text/xml').send(`<?xml version="1.0" encoding="UTF-8"?>${b.twiml}`);
+  });
   app.post('/api/phone/test-call', requireRole('admin'), async (req, res) => {
-    if (!sms.configured) return bad(res, 'Set up the dealership number first.');
+    if (!sms.configured) return bad(res, 'Set up the business number first.');
+    if (!sms.canCall) return bad(res, 'Calls through Telnyx need a TeXML app ID (see the steps).');
     const to = toE164(req.body && req.body.to) || toE164(req.user.phone || '');
     if (!to) return bad(res, 'Enter your mobile number.');
     try {
-      await sms.call(to, `<Response><Say>This is a test call from the ${xml(getSettings().dealer_name || '')} shuttle website. Calls through the dealership number are working. Goodbye.</Say></Response>`);
+      const twiml = `<Response><Say>This is a test call from the ${xml(getSettings().dealer_name || '')} shuttle. Calls through the business number are working. Goodbye.</Say></Response>`;
+      await sms.call(to, twiml, bridgeUrl(req, twiml));
       smsLog(null, 'test-call', to, 'Test call', 'sent');
       res.json({ ok: true, message: 'Calling you now.' });
-    } catch (e) { smsLog(null, 'test-call', to, 'Test call', 'failed', e.message); bad(res, `Twilio said: ${e.message}`, 502); }
+    } catch (e) { smsLog(null, 'test-call', to, 'Test call', 'failed', e.message); bad(res, `The phone service said: ${e.message}`, 502); }
   });
 
   // Staff call a customer through the dealership number: their own phone rings first.
@@ -2835,7 +2895,7 @@ function createApp(db, opts = {}) {
     const first = ride.customer_name.split(' ')[0];
     const twiml = `<Response><Say>Connecting you to ${xml(first)}. They will see the dealership number.</Say><Dial callerId="${xml(p.line)}" timeout="30"><Number>${xml(toE164(ride.customer_phone))}</Number></Dial><Say>The customer did not answer. Goodbye.</Say></Response>`;
     try {
-      await sms.call(mine, twiml);
+      await sms.call(mine, twiml, bridgeUrl(req, twiml));
       smsLog(ride.id, 'call', toE164(ride.customer_phone), `Call from ${req.user.name} through the dealership number`, 'sent');
       res.json({ ok: true, message: `Your phone will ring in a moment. Answer it and you'll be connected to ${first}. They'll see the dealership number.` });
     } catch (e) {
@@ -2866,8 +2926,17 @@ function createApp(db, opts = {}) {
 
   // Calls and texts TO the dealership number (Twilio sends them here; signed, or refused).
   function twilioOk(req, res) {
-    const ok = sms.checkSignature && sms.checkSignature(`${baseUrl(req)}${req.originalUrl}`, req.body || {}, req.get('X-Twilio-Signature'));
+    const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const params = req.is('json') ? {} : (req.body || {});
+    const ok = sms.checkInbound ? sms.checkInbound({ url: `${baseUrl(req)}${req.originalUrl}`, params, headers, rawBody: req.rawBody })
+      : (sms.checkSignature && sms.checkSignature(`${baseUrl(req)}${req.originalUrl}`, params, req.get('X-Twilio-Signature')));
     if (!ok) { res.status(403).type('text/plain').send('Not allowed.'); return false; }
+    // Telnyx sends texts as JSON events: use the same names as the others.
+    if (req.is('json')) {
+      const d = (req.body && req.body.data) || {};
+      if (d.event_type !== 'message.received') { res.json({ ok: true }); return false; } // delivery receipts etc.
+      req.body = { From: d.payload && d.payload.from && d.payload.from.phone_number, Body: (d.payload && d.payload.text) || '' };
+    }
     return true;
   }
   const digits10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
@@ -2958,7 +3027,7 @@ function createApp(db, opts = {}) {
     if (!to) return bad(res, 'Enter a valid mobile number.');
     const body = `Test message from the ${getSettings().dealer_name} shuttle website. Customer texts are working.`;
     try { await sms.send(to, body); smsLog(null, 'test', to, body, 'sent'); res.json({ ok: true }); }
-    catch (e) { smsLog(null, 'test', to, body, 'failed', e.message); bad(res, `Twilio said: ${e.message}`, 502); }
+    catch (e) { smsLog(null, 'test', to, body, 'failed', e.message); bad(res, `The phone service said: ${e.message}`, 502); }
   });
 
   // ---------- version + updates ----------

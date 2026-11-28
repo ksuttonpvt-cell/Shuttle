@@ -98,6 +98,24 @@ const App = (() => {
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-call-ride],[data-text-ride]'); if (!a || !App.settings) return;
     const id = Number(a.dataset.callRide || a.dataset.textRide);
+    const num = String(a.getAttribute('href') || '').replace(/^(tel|sms):/, '').replace(/[^\d+]/g, '');
+    // Free: call from this phone with the number hidden (*67, US and Canada).
+    if (a.dataset.callRide && App.settings.phone_calls === 'hidden' && num) {
+      e.preventDefault(); location.href = `tel:*67${num.replace(/^\+1/, '')}`; return;
+    }
+    // Free: Google Voice. It can't be opened with a number filled in, so copy it and open Voice.
+    if ((a.dataset.callRide && App.settings.phone_calls === 'gvoice') || (a.dataset.textRide && App.settings.phone_texts === 'gvoice')) {
+      e.preventDefault();
+      const shown = num.replace(/^\+?1?(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+      const what = a.dataset.callRide ? 'calls' : 'messages';
+      (navigator.clipboard ? navigator.clipboard.writeText(num).catch(() => {}) : Promise.resolve()).then(() => {
+        const m = App.modal(`<h2>${a.dataset.callRide ? '📞 Call' : '💬 Text'} with Google Voice</h2>
+          <p><b>${esc(shown)}</b> is copied. In Google Voice, ${a.dataset.callRide ? 'tap the dial pad and paste it' : 'start a new message and paste it'}.</p>
+          <div class="actions"><a class="btn" href="https://voice.google.com/u/0/${what}" target="_blank" rel="noopener" data-close>Open Google Voice</a><button type="button" class="btn-ghost" data-close>Close</button></div>`);
+        m.querySelector('a.btn').addEventListener('click', () => setTimeout(() => m.close(), 100));
+      });
+      return;
+    }
     if (a.dataset.callRide && App.settings.phone_calls === 'dealership') {
       e.preventDefault();
       api(`/api/rides/${id}/call`, { body: {} })

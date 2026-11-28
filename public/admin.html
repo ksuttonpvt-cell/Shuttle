@@ -409,24 +409,30 @@
   <section data-pane="comms" class="grid hidden" style="max-width:760px">
     <div class="card" data-feature="texting">
       <h2>Calls &amp; texts with customers</h2>
-      <p class="small muted" style="margin-top:0">Choose how your team calls and texts customers. Staff can use their own phones, or the dealership's number so customers only ever see the dealership. <span id="phState"></span></p>
+      <p class="small muted" style="margin-top:0">Choose how your team calls and texts customers, on the website and in the app. Free choices use each person's own phone or Google Voice; paid ones use a business number (set up in the next box) so customers only ever see the business. <span id="phState"></span></p>
       <form id="phPolicy">
         <fieldset class="opt-group"><legend>When staff tap <b>Call</b> on a ride</legend>
-          <label class="check"><input type="radio" name="calls" value="personal"> Their own phone calls the customer</label>
-          <label class="check"><input type="radio" name="calls" value="dealership" data-needs-line> The site rings their phone, then connects them. <span class="muted">The customer sees the dealership number.</span></label>
+          <label class="check"><input type="radio" name="calls" value="personal"> <span>Their own phone calls the customer <span class="muted">· free · the customer sees their number</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="hidden"> <span>Their own phone, with their number hidden <span class="muted">· free · *67 is dialed for them; shows as “No caller ID” (US &amp; Canada)</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="gvoice"> <span>Google Voice <span class="muted">· free · the number is copied and the Google Voice app opens; the customer sees the Google Voice number</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="dealership" data-needs-line data-needs-call> <span>The business number rings their phone, then connects them <span class="muted">· paid · the customer sees the business number</span></span></label>
         </fieldset>
         <fieldset class="opt-group"><legend>When staff tap <b>Text</b> on a ride</legend>
-          <label class="check"><input type="radio" name="texts" value="personal"> Their own phone's messages app opens</label>
-          <label class="check"><input type="radio" name="texts" value="dealership" data-needs-line> They type it on the site and it's sent from the dealership number <span class="muted">(saved on the ride)</span></label>
+          <label class="check"><input type="radio" name="texts" value="personal"> <span>Their own phone's messages app opens <span class="muted">· free</span></span></label>
+          <label class="check"><input type="radio" name="texts" value="gvoice"> <span>Google Voice <span class="muted">· free · the number is copied and Google Voice opens</span></span></label>
+          <label class="check"><input type="radio" name="texts" value="dealership" data-needs-line> <span>They type it in the app or site and it's sent from the business number <span class="muted">· paid · saved on the ride; replies come back to the ride</span></span></label>
         </fieldset>
         <fieldset class="opt-group"><legend>Number customers see on their tracking page and in texts</legend>
-          <label class="check"><input type="radio" name="customer_sees" value="desk"> The service desk <span class="muted" id="phDeskNum"></span></label>
-          <label class="check"><input type="radio" name="customer_sees" value="line" data-needs-line> The dealership shuttle number</label>
+          <label class="check"><input type="radio" name="customer_sees" value="desk"> <span>The service desk <span class="muted" id="phDeskNum"></span></span></label>
+          <label class="check"><input type="radio" name="customer_sees" value="line" data-needs-line> <span>The business shuttle number</span></label>
+          <label class="check"><input type="radio" name="customer_sees" value="gvoice"> <span>The Google Voice number</span></label>
+          <label>Google Voice number <span class="muted">(if you use Google Voice; free at voice.google.com)</span></label>
+          <input name="gvoice" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
         </fieldset>
-        <fieldset class="opt-group"><legend>When a customer calls the dealership shuttle number, ring</legend>
-          <label class="check"><input type="radio" name="inbound" value="ride_driver"> The driver on their ride <span class="muted">(if they have one; otherwise the desk phone, or drivers on shift)</span></label>
-          <label class="check"><input type="radio" name="inbound" value="on_shift"> Every driver on shift <span class="muted">(first to answer)</span></label>
-          <label class="check"><input type="radio" name="inbound" value="desk"> A desk phone</label>
+        <fieldset class="opt-group"><legend>When a customer calls the business shuttle number, ring</legend>
+          <label class="check"><input type="radio" name="inbound" value="ride_driver"> <span>The driver on their ride <span class="muted">(if they have one; otherwise the desk phone, or drivers on shift)</span></span></label>
+          <label class="check"><input type="radio" name="inbound" value="on_shift"> <span>Every driver on shift <span class="muted">(first to answer)</span></span></label>
+          <label class="check"><input type="radio" name="inbound" value="desk"> <span>A desk phone</span></label>
           <label>Desk phone <span class="muted">(also rings if nobody else answers)</span></label>
           <input name="desk" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
           <p class="small muted" style="margin:.3rem 0 0">Texts to the shuttle number are added to that customer's ride, and the driver and advisor get a notification.</p>
@@ -437,26 +443,34 @@
     </div>
 
     <div class="card" data-feature="texting">
-      <h2>Dealership phone number</h2>
-      <p class="small muted" style="margin-top:0">A phone number from <b>Twilio</b> (about $1–2 a month, plus about 1¢ a text and 1–2¢ a minute for calls). Everything above that uses the dealership number starts working once it's here. <span id="phNumState"></span></p>
+      <h2>Business phone number</h2>
+      <p class="small muted" style="margin-top:0">A phone number from a phone service, paid monthly. Everything above marked “paid” starts working once it's here: automatic customer texts too. <span id="phNumState"></span></p>
       <form id="phForm">
-        <label>Account SID</label><input name="sid" autocomplete="off" placeholder="AC…" spellcheck="false">
-        <label>Auth Token <span class="small muted" id="phTokState"></span></label><input name="token" type="password" autocomplete="new-password" placeholder="32 letters and numbers">
-        <label>Dealership phone number (from Twilio)</label><input name="number" type="tel" placeholder="(303) 555-0123" style="max-width:240px">
+        <fieldset class="opt-group"><legend>Phone service</legend>
+          <label class="check"><input type="radio" name="provider" value="telnyx"> <span><b>Telnyx</b> <span class="small muted" data-price="telnyx"></span></span></label>
+          <label class="check"><input type="radio" name="provider" value="signalwire"> <span><b>SignalWire</b> <span class="small muted" data-price="signalwire"></span></span></label>
+          <label class="check"><input type="radio" name="provider" value="twilio"> <span><b>Twilio</b> <span class="small muted" data-price="twilio"></span></span></label>
+        </fieldset>
+        <div data-for="signalwire"><label>Space URL</label><input name="space" autocomplete="off" placeholder="yourname.signalwire.com" spellcheck="false"></div>
+        <div data-for="twilio signalwire"><label data-sid-label>Account SID</label><input name="sid" autocomplete="off" placeholder="AC…" spellcheck="false"></div>
+        <label><span data-token-label>Auth Token</span> <span class="small muted" id="phTokState"></span></label><input name="token" type="password" autocomplete="new-password">
+        <div data-for="telnyx"><label>TeXML app ID <span class="small muted">(for calls through the number; leave empty for texts only)</span></label><input name="app_id" autocomplete="off" inputmode="numeric" spellcheck="false">
+          <label>Public key <span class="small muted" id="phPubState">(so replies and calls to the number are accepted)</span></label><input name="public_key" autocomplete="off" spellcheck="false" placeholder="ends in ="></div>
+        <div data-for="signalwire"><label>Signing key <span class="small muted" id="phSignState">(optional: only if SignalWire shows one under API)</span></label><input name="signing_key" type="password" autocomplete="new-password"></div>
+        <label>Business phone number</label><input name="number" type="tel" placeholder="(303) 555-0123" style="max-width:240px">
         <div id="phMsg"></div>
         <div class="actions" style="margin-top:.5rem"><button>Save</button><button type="button" class="btn-ghost" id="phCall">Test call to me</button><button type="button" class="btn-ghost hidden" id="phRemove">Remove</button></div>
       </form>
       <div id="phHooks" class="hidden" style="margin-top:.8rem">
-        <p class="small" style="margin:0 0 .3rem"><b>So calls and texts to the number reach you:</b> in Twilio, open the number (Phone Numbers → Manage → Active numbers) and paste these:</p>
-        <label class="small">“A call comes in” (Webhook, HTTP POST)</label><div class="linkbox"><input readonly id="phHookVoice"><button type="button" class="btn-ghost btn-sm" data-copy="phHookVoice">Copy</button></div>
-        <label class="small">“A message comes in” (Webhook, HTTP POST)</label><div class="linkbox"><input readonly id="phHookSms"><button type="button" class="btn-ghost btn-sm" data-copy="phHookSms">Copy</button></div>
+        <p class="small" style="margin:0 0 .3rem" id="phHookHow"></p>
+        <label class="small">Calls to the number (HTTP POST)</label><div class="linkbox"><input readonly id="phHookVoice"><button type="button" class="btn-ghost btn-sm" data-copy="phHookVoice">Copy</button></div>
+        <label class="small">Texts to the number (HTTP POST)</label><div class="linkbox"><input readonly id="phHookSms"><button type="button" class="btn-ghost btn-sm" data-copy="phHookSms">Copy</button></div>
       </div>
-      <details style="margin-top:.6rem"><summary class="small">Setup help</summary><ul class="small" style="padding-left:1.1rem;margin:.4rem 0">
-        <li>Make an account at twilio.com and buy a local number with <b>Voice</b> and <b>SMS</b>.</li>
-        <li>The Account SID and Auth Token are on the Twilio console's home page.</li>
-        <li>For texting in the US, Twilio asks you to register the number for business texting (A2P 10DLC). Their console walks you through it.</li>
-        <li>Staff need a mobile number on file (Staff &amp; logins → Edit) for calls through the dealership number to ring them.</li>
-        <li>The Auth Token stays on the shuttle PC. It's never shown again or sent to anyone's browser.</li>
+      <details style="margin-top:.6rem" open><summary class="small">Setup steps</summary><ul class="small" style="padding-left:1.1rem;margin:.4rem 0" id="phHelp"></ul>
+        <ul class="small" style="padding-left:1.1rem;margin:.4rem 0">
+        <li>For texting in the US, every service asks you to register the number for business texting (10DLC). Their dashboard walks you through it; it takes a few days.</li>
+        <li>Staff need a mobile number on file (People → Edit) for calls through the business number to ring them.</li>
+        <li>Keys and tokens stay on the shuttle PC. They're never shown again or sent to anyone's browser or phone.</li>
       </ul></details>
     </div>
 
@@ -2228,34 +2242,63 @@
 
   // ---------- phone: how calls and texts work, and the dealership number ----------
   const phP = $('#phPolicy'); const phF = $('#phForm');
+  const PH_HELP = {
+    twilio: ['Make an account at twilio.com and buy a local number with Voice and SMS.', 'The Account SID (starts with AC) and Auth Token are on the Twilio console home page.'],
+    signalwire: ['Make an account at signalwire.com and buy a local number (Phone Numbers → Buy).', 'Under API: copy the Space URL, the Project ID, and make an API token (starts with PT).'],
+    telnyx: ['Make an account at telnyx.com and buy a local number (Numbers → Search & Buy).', 'Messaging → create a Messaging Profile and put the number on it (for texts).', 'Voice → TeXML Applications → create one and put the number on it (for calls); copy its ID.', 'Account settings → Keys & Credentials: make an API key (starts with KEY) and copy the Public Key.'],
+  };
+  const PH_HOOKS = {
+    twilio: 'So calls and texts to the number reach you: in Twilio open the number (Phone Numbers → Manage → Active numbers) and paste these as “A call comes in” and “A message comes in”:',
+    signalwire: 'So calls and texts to the number reach you: in SignalWire open the number, set it to handle calls and messages with LaML Webhooks, and paste these:',
+    telnyx: 'So calls and texts to the number reach you: paste the first into the TeXML app (Voice URL) and the second into the Messaging Profile (Inbound webhook URL):',
+  };
+  const PH_LABELS = { twilio: ['Account SID', 'AC…', 'Auth Token', '32 letters and numbers'], signalwire: ['Project ID', '1a2b3c4d-…', 'API token', 'PT…'], telnyx: ['', '', 'API key', 'KEY…'] };
+  let phSaved = null;
+  function phShowProvider(pv) {
+    phF.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(pv); });
+    const [sidL, sidP, tokL, tokP] = PH_LABELS[pv];
+    phF.querySelector('[data-sid-label]').textContent = sidL; phF.elements.sid.placeholder = phSaved && phSaved.provider === pv && phSaved.sid_hint ? `Saved (${phSaved.sid_hint}); enter again to change` : sidP;
+    phF.querySelector('[data-token-label]').textContent = tokL; phF.elements.token.placeholder = tokP;
+    $('#phTokState').textContent = phSaved && phSaved.provider === pv && phSaved.has_token ? '(saved; leave empty to keep it)' : '';
+    $('#phHelp').innerHTML = PH_HELP[pv].map((t) => `<li>${esc(t)}</li>`).join('');
+    $('#phHookHow').textContent = PH_HOOKS[pv];
+  }
+  phF.querySelectorAll('[name=provider]').forEach((r) => { r.onchange = () => phShowProvider(r.value); });
   async function loadPhone() {
-    const d = await api('/api/phone');
+    const d = await api('/api/phone'); phSaved = d;
     for (const k of ['calls', 'texts', 'customer_sees', 'inbound']) { const el = phP.querySelector(`[name=${k}][value="${d[k]}"]`); if (el) el.checked = true; }
-    phP.elements.desk.value = d.desk ? d.desk.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : '';
-    $('#phDeskNum').textContent = d.desk_number ? `(${d.desk_number}, from Settings)` : '(set the dealership phone in Settings)';
-    phP.querySelectorAll('[data-needs-line]').forEach((el) => { el.closest('label').classList.toggle('muted', !d.configured); });
-    $('#phState').innerHTML = d.configured ? '' : '<b>The dealership-number choices start working once a number is added below.</b> Until then everyone uses their own phone.';
-    $('#phNumState').innerHTML = d.configured ? `<b>✅ ${esc(d.number)}</b>${d.from_env ? ' (in the .env file on the server PC)' : ''}` : '<b>Not set up.</b>';
-    phF.elements.sid.value = ''; phF.elements.sid.placeholder = d.sid_hint ? `Saved (${d.sid_hint}); enter again to change` : 'AC…';
-    phF.elements.token.value = ''; $('#phTokState').textContent = d.has_token ? '(saved; leave empty to keep it)' : '';
+    const pretty = (n) => (n ? n.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : '');
+    phP.elements.desk.value = pretty(d.desk); phP.elements.gvoice.value = d.gvoice || '';
+    $('#phDeskNum').textContent = d.desk_number ? `(${d.desk_number}, from Settings)` : '(set the business phone in Settings)';
+    phP.querySelectorAll('[data-needs-line]').forEach((el) => { el.closest('label').classList.toggle('muted', !d.configured || (el.dataset.needsCall !== undefined && !d.can_call)); });
+    $('#phState').innerHTML = d.configured ? '' : '<b>The “paid” choices start working once a business number is added below.</b> Until then they fall back to each person\'s own phone.';
+    $('#phNumState').innerHTML = d.configured ? `<b>✅ ${esc(d.number)} with ${esc(d.providers[d.provider].name)}</b>${d.from_env ? ' (in the .env file on the server PC)' : ''}${d.can_call ? '' : ' · texts only until a TeXML app ID is added'}` : '<b>Not set up.</b>';
+    for (const [k, v] of Object.entries(d.providers)) { const el = phF.querySelector(`[data-price="${k}"]`); if (el) el.textContent = `· ${v.price}`; }
+    phF.querySelector(`[name=provider][value="${d.provider}"]`).checked = true;
+    phF.elements.sid.value = ''; phF.elements.token.value = ''; phF.elements.signing_key.value = '';
+    phF.elements.space.value = d.space || ''; phF.elements.app_id.value = d.app_id || ''; phF.elements.public_key.value = '';
+    phF.elements.public_key.placeholder = d.has_public_key ? 'Saved (leave empty to keep it)' : 'ends in =';
     phF.elements.number.value = d.number || '';
+    phShowProvider(d.provider);
     for (const el of phF.elements) if (d.from_env && el.tagName !== 'BUTTON' && el.type !== 'button') el.disabled = true;
     $('#phRemove').classList.toggle('hidden', !d.configured || d.from_env);
-    $('#phCall').classList.toggle('hidden', !d.configured);
+    $('#phCall').classList.toggle('hidden', !d.configured || !d.can_call);
     $('#phHooks').classList.toggle('hidden', !d.configured);
     $('#phHookVoice').value = d.hooks.voice; $('#phHookSms').value = d.hooks.sms;
   }
   phP.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(phP);
     try {
-      const d = await api('/api/phone', { method: 'PUT', body: { calls: f.get('calls'), texts: f.get('texts'), customer_sees: f.get('customer_sees'), inbound: f.get('inbound'), desk: f.get('desk') } });
+      const d = await api('/api/phone', { method: 'PUT', body: { calls: f.get('calls'), texts: f.get('texts'), customer_sees: f.get('customer_sees'), inbound: f.get('inbound'), desk: f.get('desk'), gvoice: f.get('gvoice') } });
       const waiting = !d.configured && (d.calls === 'dealership' || d.texts === 'dealership' || d.customer_sees === 'line');
-      App.flash($('#phPolicyMsg'), waiting ? 'Saved. The dealership-number choices start once the number is set up below.' : 'Saved.', true); loadPhone();
+      App.flash($('#phPolicyMsg'), waiting ? 'Saved. The paid choices start once the business number is set up below.' : 'Saved. Staff phones and the app pick it up right away.', true); loadPhone();
     } catch (err) { App.flash($('#phPolicyMsg'), err.message); }
   };
   phF.onsubmit = async (e) => {
     e.preventDefault(); const f = phF.elements;
-    try { await api('/api/phone', { method: 'PUT', body: { account: true, sid: f.sid.value, token: f.token.value, number: f.number.value } }); App.flash($('#phMsg'), 'Saved. Try a test call or text.', true); loadPhone(); loadSms(); }
+    const body = { account: true, provider: phF.querySelector('[name=provider]:checked').value };
+    for (const k of ['sid', 'token', 'number', 'space', 'app_id', 'public_key', 'signing_key']) body[k] = f[k].value;
+    try { await api('/api/phone', { method: 'PUT', body }); App.flash($('#phMsg'), 'Saved. Try a test call or text.', true); loadPhone(); loadSms(); }
     catch (err) { App.flash($('#phMsg'), err.message); }
   };
   $('#phCall').onclick = async () => {
@@ -2263,7 +2306,7 @@
     loadSms();
   };
   $('#phRemove').onclick = async () => {
-    if (!confirm('Remove the dealership number? Staff go back to their own phones and automatic texts stop.')) return;
+    if (!confirm('Remove the business number? Staff go back to their own phones and automatic texts stop.')) return;
     await api('/api/phone', { method: 'PUT', body: { clear: true } }); loadPhone(); loadSms();
   };
   $('[data-pane="comms"]').addEventListener('click', async (e) => {
