@@ -1,5 +1,52 @@
 [
   {
+    "version": "3.19.0",
+    "date": "2026-11-28",
+    "title": "A better desk for customer calls",
+    "changes": [
+      "Customer calls (BDC): a Drivers on shift board beside the list: each driver's van and plate, what they're doing right now (heading to, waiting for, riding with, or free), their next stop and when they'll be free, with the live map open beside it.",
+      "Needs attention strip at the top: rides running late, rides with no driver yet, and customers who replied (coming out, need 5 more minutes, texted, running late). Tap one to bring up that customer.",
+      "Find a customer shows one card per customer: their current ride first, with past rides folded underneath.",
+      "Tell them: a ready-to-read sentence for the caller, such as “Dana is on the way in the White Toyota Sienna (plate ABC123), about 8 minutes away. They have 1 stop before you.”",
+      "Busy meter you can set (Settings → Rides & customers): busy from 20 minutes, very busy from 45, and full at 60 by default. Each business sets its own, since a city shuttle and a rural one have very different normal waits. The bar now fills with the wait itself."
+    ]
+  },
+  {
+    "version": "3.18.0",
+    "date": "2026-11-28",
+    "title": "More ways to call and text customers",
+    "changes": [
+      "Business number from Telnyx or SignalWire as well as Twilio (Settings → Phone & email). Each is cheaper than Twilio and works the same: automatic texts, texts from the app and site, calls that show the business number, and replies landing on the ride.",
+      "Free: call from your own phone with your number hidden (*67 is dialed for you, US and Canada).",
+      "Free: Google Voice. Tapping Call or Text copies the customer's number and opens Google Voice; customers can be shown the Google Voice number.",
+      "Zoom Phone: if your team uses Zoom Phone, tapping Call or Text opens the Zoom app with the customer's number filled in, and customers can be shown the Zoom number.",
+      "The driver app follows the same choices.",
+      "Server → Businesses: Delete a business (type its name to confirm). Its address stops at once; its files are moved to data/deleted on this PC and kept 30 days in case you need them back."
+    ]
+  },
+  {
+    "version": "3.17.0",
+    "date": "2026-11-28",
+    "title": "Backups in more than one place",
+    "changes": [
+      "Server → Backup copies: add as many places as you like, and every nightly backup goes to each one, with its own result shown.",
+      "Another drive or folder (free): a USB drive, second disk or network folder/NAS. Keeps as many days as you choose and removes older ones.",
+      "Cloud buckets with ready-made choices: Cloudflare R2, Backblaze B2 and iDrive e2 (10 GB free each), Wasabi, Amazon S3, or any S3-style service.",
+      "Dropbox, Google Drive and OneDrive: make a free developer app (steps on the page), save its ID and secret, press Connect and sign in once.",
+      "Your existing Off-PC copy carries over as the first place. Each place can be tested, sent to now, turned off, edited or removed."
+    ]
+  },
+  {
+    "version": "3.16.0",
+    "date": "2026-11-28",
+    "title": "See exactly what your traffic is",
+    "changes": [
+      "Server → Traffic: “Admin & other” is split into Server page & updates, Health checks, Page-speed reports, People & accounts, Vehicles, Settings & branding, Reports, Calls/texts/email, Watch-only maps, Phone notifications, Help & suggestions, and Wait times & advisor list. Anything left over shows as Other.",
+      "New “By business” list under the chart: how much of the last hour's traffic was for each business on this PC (their traffic is counted now too).",
+      "Driver app 1.0.1: the Me tab shows the version next to the build."
+    ]
+  },
+  {
     "version": "3.15.0",
     "date": "2026-11-28",
     "title": "The driver app updates itself from your PC",

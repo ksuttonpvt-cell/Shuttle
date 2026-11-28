@@ -4,7 +4,7 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { hashPassword, hashPasswordAsync, verifyPasswordAsync, validatePassword, randomToken, parseCookies } = require('./auth');
 const { rankRides, distanceKm } = require('./priority');
-const { toE164, createTwilioSender, xml } = require('./sms');
+const { toE164, createPhoneLine, xml, PROVIDERS: PHONE_PROVIDERS } = require('./sms');
 const { createPush } = require('./push');
 const { planTrip, KM_TO_MI, STOP_MINUTES } = require('./routing');
 const fs = require('node:fs');
@@ -20,7 +20,7 @@ const { createMailer, ADDR_RE } = require('./mailer');
 const { createBus, coresAvailable, coresWanted } = require('./cluster');
 const { createThrottle } = require('./throttle');
 const { mergeSnapshots, TRAFFIC_TYPES, percentile, BUCKETS } = require('./serverstats');
-const { createOffsite, cleanConfig } = require('./offsite');
+const { createOffsite, cleanPlace, publicPlace, S3_PRESETS, OAUTH } = require('./offsite');
 
 // The site's version (package.json) and the "What's new" list (changelog.json).
 // Both change only with an update, which restarts the site, so they're read once.
@@ -84,6 +84,9 @@ const DEFAULT_SETTINGS = {
   sms_cancelled: '1',
   sms_arrived: '1',
   arrive_wait_min: '5',     // how long a driver waits after "I'm here" before they can mark a no-show
+  busy_at_min: '20',        // busy meter: "busy" from this wait (minutes)
+  very_busy_at_min: '45',   // ..."very busy" from this wait
+  busy_full_min: '60',      // ...and the meter is full at this wait
 };
 const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived'];
 
@@ -180,14 +183,17 @@ function createApp(db, opts = {}) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     website(req, res, () => res.status(404).sendFile(path.join(siteDir, '404.html'), (err) => { if (err) res.end(); }));
   });
-  app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb' })); // Twilio sends forms
+  // Calls and texts to the business number: forms (Twilio, SignalWire, Telnyx calls) or JSON (Telnyx
+  // texts). The raw body is kept: Telnyx signs it.
+  const keepRaw = (req, res, buf) => { req.rawBody = buf; };
+  app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb', verify: keepRaw }), express.json({ limit: '50kb', verify: keepRaw }));
   app.use((req, res, next) => (['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import'].includes(req.path) ? next()
     : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : '100kb' })(req, res, next)));
   // Live numbers for Admin → Server.
   const stats = opts.stats || createStats({ timers: !opts.noTimers });
   const logbook = opts.logbook || createLogbook();
   let publicBase = opts.publicUrl || process.env.PUBLIC_URL || null; // learned from tunnel visits if not set
-  app.use(stats.middleware);
+  app.use((req, res, next) => stats.middleware(req, res, next, opts.business || '')); // one count for the whole PC, split by business
   // Bandwidth limit (Admin → Server, super admins): shared out between the copies of the site.
   const throttle = createThrottle(() => {
     const mbps = Number(getSettings().server_bandwidth_mbps);
@@ -203,7 +209,9 @@ function createApp(db, opts = {}) {
   const jobsHere = !opts.noTimers && bus.jobs;
   // A business the owner paused rests: no ride offers, daily report, backups or shift clean-up
   // (nothing changes while it's closed). Old customer details are still cleared, as promised.
-  const resting = () => !!(opts.paused && opts.paused());
+  // A deleted business stops all its background jobs (its database is being moved away).
+  const gone = () => !!(opts.gone && opts.gone());
+  const resting = () => gone() || !!(opts.paused && opts.paused());
   const rawLive = opts.live || createLive();
   const livePending = new Map();
   const live = {
@@ -459,23 +467,31 @@ function createApp(db, opts = {}) {
 
   // ---------- automatic customer texts ----------
   // The dealership's own number (Admin → Phone & email). The auth token stays on the server.
-  const sms = opts.sms || createTwilioSender(() => { const s = getSettings(); return { sid: s.phone_sid, token: s.phone_token, from: s.phone_number }; });
+  const sms = opts.sms || createPhoneLine(() => {
+    const s = getSettings();
+    return { provider: s.phone_provider || 'twilio', sid: s.phone_sid, token: s.phone_token, from: s.phone_number, space: s.phone_space,
+      app_id: s.phone_app_id, public_key: s.phone_public_key, signing_key: s.phone_signing_key };
+  }, { fetchImpl: opts.phoneFetch, urls: opts.phoneUrls }); // tests: a pretend phone service
   // How this dealership wants calls and texts to work. Anything that needs the dealership
   // number falls back to staff's own phones until it's set up.
   const prettyPhone = (p) => { const e = toE164(p || ''); return e && e.startsWith('+1') && e.length === 12 ? `(${e.slice(2, 5)}) ${e.slice(5, 8)}-${e.slice(8)}` : (p || ''); };
+  // Calls: personal (own phone), hidden (own phone, number hidden with *67), gvoice (Google Voice
+  // app), dealership (the business number rings staff, then connects the customer).
+  // Texts: personal, gvoice, dealership.
   function phonePolicy() {
     const s = getSettings(); const ready = !!sms.configured;
+    const gvoice = toE164(s.phone_gvoice || ''); const zoom = toE164(s.phone_zoom || '');
     return {
-      ready, line: ready ? sms.from : null,
-      calls: ready && s.phone_calls === 'dealership' ? 'dealership' : 'personal',
-      texts: ready && s.phone_texts === 'dealership' ? 'dealership' : 'personal',
-      customer_sees: ready && s.phone_customer_sees === 'line' ? 'line' : 'desk',
+      ready, line: ready ? sms.from : null, gvoice, zoom,
+      calls: s.phone_calls === 'dealership' ? (ready && sms.canCall !== false ? 'dealership' : 'personal') : ['hidden', 'gvoice', 'zoom'].includes(s.phone_calls) ? s.phone_calls : 'personal',
+      texts: s.phone_texts === 'dealership' ? (ready ? 'dealership' : 'personal') : ['gvoice', 'zoom'].includes(s.phone_texts) ? s.phone_texts : 'personal',
+      customer_sees: ready && s.phone_customer_sees === 'line' ? 'line' : gvoice && s.phone_customer_sees === 'gvoice' ? 'gvoice' : zoom && s.phone_customer_sees === 'zoom' ? 'zoom' : 'desk',
       inbound: ['ride_driver', 'on_shift', 'desk'].includes(s.phone_inbound) ? s.phone_inbound : 'ride_driver',
       desk: s.phone_desk || '',
     };
   }
   // The number customers are given to call or text.
-  const contactPhone = () => { const p = phonePolicy(); return p.customer_sees === 'line' ? prettyPhone(p.line) : getSettings().dealer_phone; };
+  const contactPhone = () => { const p = phonePolicy(); return p.customer_sees === 'line' ? prettyPhone(p.line) : p.customer_sees === 'gvoice' ? prettyPhone(p.gvoice) : p.customer_sees === 'zoom' ? prettyPhone(p.zoom) : getSettings().dealer_phone; };
   // Which emails go out (Admin → Phone & email). Customer booking emails are off unless turned on.
   const emailOn = (k) => { const v = getSettings()[`email_${k}`]; return k === 'booked' ? v === '1' : v !== '0'; };
 
@@ -553,7 +569,7 @@ function createApp(db, opts = {}) {
     if (token) {
       const row = q(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
                      WHERE s.token = ? AND s.expires_at > ? AND u.active = 1`).get(token, now());
-      if (row) { req.user = row; req.sessionToken = token; stats.sawUser(row); }
+      if (row) { req.user = row; req.sessionToken = token; stats.sawUser(row, opts.business || ''); }
     }
     next();
   });
@@ -1089,7 +1105,17 @@ function createApp(db, opts = {}) {
     const target = point || dealer;
     const best = Math.min(...free.map((f) => (f.t - t0) / 60000 + driveMin(f.from, target)));
     const wait = Math.max(5, Math.ceil(best / 5) * 5);
-    return { on_duty: vans.length, out: free.filter((f) => f.busy).length, wait_min: wait, level: wait <= 15 ? 'quiet' : wait <= 30 ? 'busy' : 'very_busy' };
+    // Each business sets what counts as busy (Settings → Rides & customers); a city shuttle and a
+    // rural dealership have very different normal waits.
+    const { busyAt, veryBusyAt, fullAt } = busyLevels();
+    return { on_duty: vans.length, out: free.filter((f) => f.busy).length, wait_min: wait,
+      level: wait < busyAt ? 'quiet' : wait < veryBusyAt ? 'busy' : 'very_busy', full: wait >= fullAt,
+      pct: Math.min(100, Math.round((wait / fullAt) * 100)), levels: { busy: busyAt, very_busy: veryBusyAt, full: fullAt } };
+  }
+  function busyLevels() {
+    const s = getSettings(); const n = (k, d) => { const v = Number(s[k]); return Number.isFinite(v) && v > 0 ? v : d; };
+    const busyAt = n('busy_at_min', 20); const veryBusyAt = Math.max(busyAt, n('very_busy_at_min', 45)); const fullAt = Math.max(veryBusyAt, n('busy_full_min', 60));
+    return { busyAt, veryBusyAt, fullAt };
   }
   app.get('/api/wait', (req, res) => {
     const lat = Number(req.query.lat); const lng = Number(req.query.lng);
@@ -2026,10 +2052,10 @@ function createApp(db, opts = {}) {
     if (!ride) { limits.hit(key, 3600000); bad(res, 'Ride not found. Check the link in your text message, or call us.', 404); return null; }
     return ride;
   }
-  app.get('/api/public/track/:token', (req, res) => {
-    const ride = trackedRide(req, res);
-    if (!ride) return;
-    stats.sawTracker(ride.track_token);
+  // How far along a ride is: when the driver should get there (from their route, or estimated from
+  // how far the van is), how many stops come first, and its place in line. Used by the customer's
+  // tracking page and the BDC / advisor desk.
+  function rideProgress(ride) {
     let driverLoc = null;
     if (ride.driver_id && ['en_route', 'onboard'].includes(ride.status)) {
       const d = q('SELECT last_lat, last_lng, last_loc_at FROM users WHERE id = ?').get(ride.driver_id);
@@ -2044,7 +2070,6 @@ function createApp(db, opts = {}) {
     }
     // No planned route? Estimate from how far the van is (road miles ≈ 1.35 × straight line, ~28 mph in town).
     let etaEstimated = false;
-    const s = getSettings();
     if (!eta && driverLoc && ride.status === 'en_route' && ride.lat != null) {
       const km = distanceKm(driverLoc, { lat: ride.lat, lng: ride.lng });
       eta = new Date(Date.now() + Math.max(1, Math.round(((km * KM_TO_MI * 1.35) / 28) * 60)) * 60000).toISOString(); etaEstimated = true;
@@ -2069,6 +2094,63 @@ function createApp(db, opts = {}) {
         if (at >= 0) stopsBefore = at;
       }
     }
+    return { driverLoc, eta, etaEstimated, position, driverPhoto, stopsBefore };
+  }
+  // ---------- desk board (BDC and advisors) ----------
+  // Everything a person answering a customer's call needs at a glance: every driver on shift and
+  // what they're doing, rides that need attention (no driver yet, running late, customer replied),
+  // and how far along each open ride is (arrival time, stops before it, place in line).
+  app.get('/api/desk/board', requireRole('advisor'), (req, res) => {
+    const nowMs = Date.now();
+    const open = q(`${RIDE_SELECT} WHERE r.status IN ('requested','assigned','en_route','onboard') ORDER BY r.scheduled_at`).all();
+    const progress = {};
+    for (const r of open) {
+      const p = rideProgress(r);
+      progress[r.id] = { eta: p.eta, eta_estimated: p.etaEstimated, stops_before: p.stopsBefore, place_in_line: p.position };
+    }
+    const first = (n) => String(n || '').split(' ')[0];
+    const ORDER = { onboard: 0, en_route: 1, assigned: 2 };
+    const drivers = q(`SELECT u.*, v.name AS vehicle_name, v.color AS vehicle_color, v.make_model AS vehicle_make_model, v.plate AS vehicle_plate
+                       FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 ORDER BY u.name`).all().map((u) => {
+      const mine = open.filter((r) => r.driver_id === u.id).sort((a, b) => ORDER[a.status] - ORDER[b.status] || new Date(a.scheduled_at) - new Date(b.scheduled_at));
+      const now1 = mine[0] || null;
+      const route = liveRoute(u);
+      const stops = route ? route.stops : [];
+      const onboard = mine.filter((r) => r.status === 'onboard');
+      return {
+        id: u.id, name: u.name, first: first(u.name), phone: u.phone || '',
+        vehicle: u.vehicle_name ? { name: u.vehicle_name, color: u.vehicle_color, make_model: u.vehicle_make_model, plate: u.vehicle_plate } : null,
+        location_age_min: u.last_loc_at ? Math.round((nowMs - new Date(u.last_loc_at)) / 60000) : null,
+        doing: now1 ? { status: now1.status, ride_id: now1.id, customer: first(now1.customer_name), type: now1.type, arrived: !!now1.arrived_at } : null,
+        on_board: onboard.map((r) => first(r.customer_name)),
+        rides: mine.length,
+        next_stop: stops[0] ? { label: stops[0].label, eta: stops[0].eta } : null,
+        free_at: stops.length ? stops[stops.length - 1].eta : null,
+      };
+    });
+    // Needs attention.
+    const late = open.filter((r) => r.status !== 'onboard' && nowMs - new Date(r.scheduled_at) > 5 * 60000)
+      .map((r) => ({ ride_id: r.id, customer: r.customer_name, type: r.type, late_min: Math.round((nowMs - new Date(r.scheduled_at)) / 60000), driver: first(r.driver_name) || null }));
+    const lateIds = new Set(late.map((x) => x.ride_id));
+    const waiting = open.filter((r) => !r.driver_id && new Date(r.scheduled_at) - nowMs < 60 * 60000 && !lateIds.has(r.id))
+      .map((r) => ({ ride_id: r.id, customer: r.customer_name, type: r.type, in_min: Math.max(0, Math.round((new Date(r.scheduled_at) - nowMs) / 60000)) }));
+    const REPLY = { coming: 'is coming out', need5: 'needs 5 more minutes' };
+    const said = [];
+    for (const r of open) {
+      if (r.customer_reply && r.customer_reply_at && nowMs - new Date(r.customer_reply_at) < 60 * 60000) said.push({ ride_id: r.id, customer: r.customer_name, what: REPLY[r.customer_reply] || r.customer_reply, at: r.customer_reply_at });
+      const lastLine = String(r.notes || '').split('\n').filter(Boolean).pop() || '';
+      const m = /^\[(.+?)\] (Customer texted: |Customer: )(.+)$/.exec(lastLine);
+      if (m && r.updated_at && nowMs - new Date(r.updated_at) < 60 * 60000) said.push({ ride_id: r.id, customer: r.customer_name, what: m[2].startsWith('Customer texted') ? `texted: “${m[3].slice(0, 120)}”` : m[3].replace(/\.$/, ''), at: r.updated_at });
+    }
+    res.json({ at: new Date(nowMs).toISOString(), drivers, attention: { late, waiting, said }, progress });
+  });
+
+  app.get('/api/public/track/:token', (req, res) => {
+    const ride = trackedRide(req, res);
+    if (!ride) return;
+    stats.sawTracker(ride.track_token);
+    const { driverLoc, eta, etaEstimated, position, driverPhoto, stopsBefore } = rideProgress(ride);
+    const s = getSettings();
     res.json({
       ride: {
         type: ride.type, status: ride.status, customer_first_name: ride.customer_name.split(' ')[0],
@@ -2269,6 +2351,11 @@ function createApp(db, opts = {}) {
         if (v === '' || !Number.isInteger(n) || n < 0 || n > 365) return bad(res, 'Keep customer info for 0 to 365 days.');
         v = String(n);
       }
+      if (['busy_at_min', 'very_busy_at_min', 'busy_full_min'].includes(k)) {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 5 || n > 240) return bad(res, 'Busy meter times must be 5 to 240 minutes.');
+        v = String(n);
+      }
       if (k === 'arrive_wait_min') {
         const n = Number(v);
         if (!Number.isInteger(n) || n < 1 || n > 30) return bad(res, 'The waiting time at a pick up must be 1 to 30 minutes.');
@@ -2456,7 +2543,8 @@ function createApp(db, opts = {}) {
   // ---------- server numbers per hour ----------
   // Every copy of the site adds what it saw to server_hours once a minute (kept 90 days).
   function saveServerHours() {
-    const hours = stats.drain ? stats.drain() : new Map();
+    // The PC's own shuttle saves them for every business (they share one count; see server.js).
+    const hours = stats.drain && !opts.business ? stats.drain() : new Map();
     if (!hours.size) return;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -2628,6 +2716,7 @@ function createApp(db, opts = {}) {
   app.locals.resetClearSchedule = customerWipe.reset;
   if (jobsHere) {
     setInterval(() => {
+      if (gone()) return;
       const rest = resting();
       if (!rest) try { autoEndShifts(); } catch (e) { console.error('Auto end of shift failed:', e.message); }
       try { autoSignOut(); } catch (e) { console.error('Auto sign-out failed:', e.message); }
@@ -2636,7 +2725,7 @@ function createApp(db, opts = {}) {
       let backedUp = null;
       if (!rest) try { backedUp = nightlyBackup.tick(); } catch (e) { console.error('Nightly backup failed:', e.message); }
       // Then a copy of every database leaves the PC (when the owner set it up).
-      if (backedUp && offsite && offsiteConfig()) offsite.run().catch((e) => console.error('Off-PC backup failed:', e.message));
+      if (backedUp && offsite && anyPlaceOn()) offsite.run().catch((e) => console.error('Backup copies failed:', e.message));
     }, 60000).unref();
   }
 
@@ -2769,9 +2858,15 @@ function createApp(db, opts = {}) {
     const c = sms.config ? sms.config() : null; const p = phonePolicy(); const s = getSettings();
     return {
       configured: p.ready, from_env: !!(c && c.source === 'env'), number: p.line ? prettyPhone(p.line) : (s.phone_number || ''),
+      provider: (c && c.provider) || s.phone_provider || 'twilio', providers: PHONE_PROVIDERS, can_call: !!sms.canCall,
+      space: s.phone_space || '', app_id: s.phone_app_id || '',
       sid_hint: c && c.sid ? `…${String(c.sid).slice(-4)}` : '', has_token: !!(c && c.token) || !!s.phone_token,
-      calls: s.phone_calls === 'dealership' ? 'dealership' : 'personal', texts: s.phone_texts === 'dealership' ? 'dealership' : 'personal',
-      customer_sees: s.phone_customer_sees === 'line' ? 'line' : 'desk', inbound: p.inbound, desk: s.phone_desk || '', desk_number: s.dealer_phone || '',
+      has_public_key: !!s.phone_public_key, has_signing_key: !!s.phone_signing_key,
+      calls: ['dealership', 'hidden', 'gvoice', 'zoom'].includes(s.phone_calls) ? s.phone_calls : 'personal',
+      texts: ['dealership', 'gvoice', 'zoom'].includes(s.phone_texts) ? s.phone_texts : 'personal',
+      customer_sees: ['line', 'gvoice', 'zoom'].includes(s.phone_customer_sees) ? s.phone_customer_sees : 'desk',
+      gvoice: p.gvoice ? prettyPhone(p.gvoice) : '', zoom: p.zoom ? prettyPhone(p.zoom) : '',
+      inbound: p.inbound, desk: s.phone_desk || '', desk_number: s.dealer_phone || '',
       in_effect: { calls: p.calls, texts: p.texts, customer_sees: p.customer_sees }, hooks: phoneHooks(req),
     };
   }
@@ -2779,16 +2874,39 @@ function createApp(db, opts = {}) {
   app.put('/api/phone', requireRole('admin'), (req, res) => {
     const b = req.body || {};
     const set = (k, v) => (v ? q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v) : q('DELETE FROM settings WHERE key = ?').run(k));
-    if (b.clear) { for (const k of ['phone_sid', 'phone_token', 'phone_number']) set(k, ''); console.log(new Date().toLocaleString(), `[phone] ${req.user.name} removed the dealership number.`); return res.json(phoneInfo(req)); }
-    if (b.account) { // the Twilio account and number
-      const sid = str(b.sid, 64) || getSettings().phone_sid; const number = toE164(b.number || ''); // blank SID keeps the saved one
-      if (!sid || !/^AC[0-9a-f]{32}$/i.test(sid)) return bad(res, 'The Account SID starts with AC and has 34 letters and numbers. Find it on your Twilio console home page.');
-      if (!number) return bad(res, 'Enter the dealership phone number from Twilio, like (303) 555-0100.');
-      if (b.token && !/^[0-9a-f]{32}$/i.test(String(b.token).trim())) return bad(res, 'The Auth Token has 32 letters and numbers. Find it next to the Account SID.');
-      if (!b.token && !getSettings().phone_token) return bad(res, 'Enter the Auth Token.');
-      set('phone_sid', sid); set('phone_number', number);
-      if (b.token) set('phone_token', String(b.token).trim()); // blank keeps the saved one
-      console.log(new Date().toLocaleString(), `[phone] ${req.user.name} set up the dealership number ${prettyPhone(number)}.`);
+    const PHONE_KEYS = ['phone_sid', 'phone_token', 'phone_number', 'phone_space', 'phone_app_id', 'phone_public_key', 'phone_signing_key'];
+    if (b.clear) { for (const k of PHONE_KEYS) set(k, ''); console.log(new Date().toLocaleString(), `[phone] ${req.user.name} removed the business number.`); return res.json(phoneInfo(req)); }
+    if (b.account) { // the phone service and number (secrets left blank keep the saved ones)
+      const cur = getSettings();
+      const provider = PHONE_PROVIDERS[b.provider] ? b.provider : 'twilio';
+      const switched = provider !== (cur.phone_provider || 'twilio');
+      const keep = (k, v) => (v ? String(v).trim() : switched ? '' : cur[k] || '');
+      const number = toE164(b.number || '');
+      const token = keep('phone_token', b.token);
+      if (!number) return bad(res, `Enter the business phone number from ${PHONE_PROVIDERS[provider].name}, like (303) 555-0100.`);
+      const vals = { phone_provider: provider, phone_number: number, phone_token: token, phone_sid: '', phone_space: '', phone_app_id: '', phone_public_key: '', phone_signing_key: '' };
+      if (provider === 'twilio') {
+        const sid = str(b.sid, 64) || (switched ? '' : cur.phone_sid);
+        if (!sid || !/^AC[0-9a-f]{32}$/i.test(sid)) return bad(res, 'The Account SID starts with AC and has 34 letters and numbers. Find it on your Twilio console home page.');
+        if (!/^[0-9a-f]{32}$/i.test(token)) return bad(res, token ? 'The Auth Token has 32 letters and numbers. Find it next to the Account SID.' : 'Enter the Auth Token.');
+        vals.phone_sid = sid;
+      } else if (provider === 'signalwire') {
+        const space = String(b.space || cur.phone_space || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+        if (!/^[a-z0-9-]+\.signalwire\.com$/.test(space)) return bad(res, 'The Space URL looks like yourname.signalwire.com. Find it on your SignalWire dashboard.');
+        const sid = str(b.sid, 64) || (switched ? '' : cur.phone_sid);
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid || '')) return bad(res, 'The Project ID looks like 1a2b3c4d-…-…-…-… (from SignalWire → API).');
+        if (!/^PT[0-9a-zA-Z]{20,80}$/.test(token)) return bad(res, token ? 'The API token starts with PT (SignalWire → API → API Tokens).' : 'Enter the API token.');
+        Object.assign(vals, { phone_sid: sid, phone_space: space, phone_signing_key: keep('phone_signing_key', b.signing_key) });
+      } else {
+        if (!/^KEY[0-9A-Za-z_-]{20,120}$/.test(token)) return bad(res, token ? 'The Telnyx API key starts with KEY (Mission Control → Account settings → Keys & Credentials).' : 'Enter the API key.');
+        const appId = String(b.app_id ?? cur.phone_app_id ?? '').trim();
+        if (appId && !/^\d{6,30}$/.test(appId)) return bad(res, 'The TeXML app ID is a long number (Voice → TeXML Applications). Leave it empty if you only want texts.');
+        const pub = keep('phone_public_key', b.public_key);
+        if (pub && Buffer.from(pub, 'base64').length !== 32) return bad(res, 'The public key is a short line ending in = (Keys & Credentials → Public Key).');
+        Object.assign(vals, { phone_app_id: appId, phone_public_key: pub });
+      }
+      for (const [k, v] of Object.entries(vals)) set(k, v);
+      console.log(new Date().toLocaleString(), `[phone] ${req.user.name} set up the business number ${prettyPhone(number)} with ${PHONE_PROVIDERS[provider].name}.`);
       return res.json(phoneInfo(req));
     }
     // How calls and texts work.
@@ -2796,23 +2914,48 @@ function createApp(db, opts = {}) {
     const desk = String(b.desk || '').trim();
     if (desk && !toE164(desk)) return bad(res, 'Enter the desk phone as a 10-digit number, or leave it empty.');
     if (b.inbound === 'desk' && !desk) return bad(res, 'Enter the desk phone that calls should ring.');
-    set('phone_calls', pick(b.calls, ['personal', 'dealership'], 'personal'));
-    set('phone_texts', pick(b.texts, ['personal', 'dealership'], 'personal'));
-    set('phone_customer_sees', pick(b.customer_sees, ['desk', 'line'], 'desk'));
+    const gv = String(b.gvoice || '').trim();
+    if (gv && !toE164(gv)) return bad(res, 'Enter the Google Voice number as a 10-digit number, or leave it empty.');
+    if (b.customer_sees === 'gvoice' && !gv) return bad(res, 'Enter the Google Voice number customers should see.');
+    const zm = String(b.zoom || '').trim();
+    if (zm && !toE164(zm)) return bad(res, 'Enter the Zoom Phone number as a 10-digit number, or leave it empty.');
+    if (b.customer_sees === 'zoom' && !zm) return bad(res, 'Enter the Zoom Phone number customers should see.');
+    set('phone_calls', pick(b.calls, ['personal', 'hidden', 'gvoice', 'zoom', 'dealership'], 'personal'));
+    set('phone_texts', pick(b.texts, ['personal', 'gvoice', 'zoom', 'dealership'], 'personal'));
+    set('phone_customer_sees', pick(b.customer_sees, ['desk', 'line', 'gvoice', 'zoom'], 'desk'));
+    set('phone_gvoice', gv ? toE164(gv) : '');
+    set('phone_zoom', zm ? toE164(zm) : '');
     set('phone_inbound', pick(b.inbound, ['ride_driver', 'on_shift', 'desk'], 'ride_driver'));
     set('phone_desk', desk ? toE164(desk) : '');
     live.soon('drivers', 300); // staff pages pick up the change
     res.json(phoneInfo(req));
   });
+  // SignalWire and Telnyx fetch a call's instructions from a link: kept 10 minutes, unguessable.
+  function bridgeUrl(req, twiml) {
+    if (!sms.needsBridge) return null;
+    const tok = crypto.randomBytes(18).toString('base64url');
+    const nowMs = Date.now();
+    for (const r of q("SELECT key, value FROM settings WHERE key LIKE 'call_bridge:%'").all()) { try { if (JSON.parse(r.value).until < nowMs) q('DELETE FROM settings WHERE key = ?').run(r.key); } catch { q('DELETE FROM settings WHERE key = ?').run(r.key); } }
+    q('INSERT INTO settings (key, value) VALUES (?, ?)').run(`call_bridge:${tok}`, JSON.stringify({ twiml, until: nowMs + 10 * 60000 }));
+    return `${baseUrl(req)}/api/phone/bridge/${tok}`;
+  }
+  app.all('/api/phone/bridge/:tok', (req, res) => {
+    const row = /^[\w-]{20,40}$/.test(req.params.tok) && q('SELECT value FROM settings WHERE key = ?').get(`call_bridge:${req.params.tok}`);
+    let b = null; try { b = row && JSON.parse(row.value); } catch { /* gone */ }
+    if (!b || b.until < Date.now()) return res.status(404).type('text/plain').send('Not found.');
+    res.type('text/xml').send(`<?xml version="1.0" encoding="UTF-8"?>${b.twiml}`);
+  });
   app.post('/api/phone/test-call', requireRole('admin'), async (req, res) => {
-    if (!sms.configured) return bad(res, 'Set up the dealership number first.');
+    if (!sms.configured) return bad(res, 'Set up the business number first.');
+    if (!sms.canCall) return bad(res, 'Calls through Telnyx need a TeXML app ID (see the steps).');
     const to = toE164(req.body && req.body.to) || toE164(req.user.phone || '');
     if (!to) return bad(res, 'Enter your mobile number.');
     try {
-      await sms.call(to, `<Response><Say>This is a test call from the ${xml(getSettings().dealer_name || '')} shuttle website. Calls through the dealership number are working. Goodbye.</Say></Response>`);
+      const twiml = `<Response><Say>This is a test call from the ${xml(getSettings().dealer_name || '')} shuttle. Calls through the business number are working. Goodbye.</Say></Response>`;
+      await sms.call(to, twiml, bridgeUrl(req, twiml));
       smsLog(null, 'test-call', to, 'Test call', 'sent');
       res.json({ ok: true, message: 'Calling you now.' });
-    } catch (e) { smsLog(null, 'test-call', to, 'Test call', 'failed', e.message); bad(res, `Twilio said: ${e.message}`, 502); }
+    } catch (e) { smsLog(null, 'test-call', to, 'Test call', 'failed', e.message); bad(res, `The phone service said: ${e.message}`, 502); }
   });
 
   // Staff call a customer through the dealership number: their own phone rings first.
@@ -2834,7 +2977,7 @@ function createApp(db, opts = {}) {
     const first = ride.customer_name.split(' ')[0];
     const twiml = `<Response><Say>Connecting you to ${xml(first)}. They will see the dealership number.</Say><Dial callerId="${xml(p.line)}" timeout="30"><Number>${xml(toE164(ride.customer_phone))}</Number></Dial><Say>The customer did not answer. Goodbye.</Say></Response>`;
     try {
-      await sms.call(mine, twiml);
+      await sms.call(mine, twiml, bridgeUrl(req, twiml));
       smsLog(ride.id, 'call', toE164(ride.customer_phone), `Call from ${req.user.name} through the dealership number`, 'sent');
       res.json({ ok: true, message: `Your phone will ring in a moment. Answer it and you'll be connected to ${first}. They'll see the dealership number.` });
     } catch (e) {
@@ -2865,8 +3008,17 @@ function createApp(db, opts = {}) {
 
   // Calls and texts TO the dealership number (Twilio sends them here; signed, or refused).
   function twilioOk(req, res) {
-    const ok = sms.checkSignature && sms.checkSignature(`${baseUrl(req)}${req.originalUrl}`, req.body || {}, req.get('X-Twilio-Signature'));
+    const headers = Object.fromEntries(Object.entries(req.headers).map(([k, v]) => [k.toLowerCase(), v]));
+    const params = req.is('json') ? {} : (req.body || {});
+    const ok = sms.checkInbound ? sms.checkInbound({ url: `${baseUrl(req)}${req.originalUrl}`, params, headers, rawBody: req.rawBody })
+      : (sms.checkSignature && sms.checkSignature(`${baseUrl(req)}${req.originalUrl}`, params, req.get('X-Twilio-Signature')));
     if (!ok) { res.status(403).type('text/plain').send('Not allowed.'); return false; }
+    // Telnyx sends texts as JSON events: use the same names as the others.
+    if (req.is('json')) {
+      const d = (req.body && req.body.data) || {};
+      if (d.event_type !== 'message.received') { res.json({ ok: true }); return false; } // delivery receipts etc.
+      req.body = { From: d.payload && d.payload.from && d.payload.from.phone_number, Body: (d.payload && d.payload.text) || '' };
+    }
     return true;
   }
   const digits10 = (p) => String(p || '').replace(/\D/g, '').slice(-10);
@@ -2957,7 +3109,7 @@ function createApp(db, opts = {}) {
     if (!to) return bad(res, 'Enter a valid mobile number.');
     const body = `Test message from the ${getSettings().dealer_name} shuttle website. Customer texts are working.`;
     try { await sms.send(to, body); smsLog(null, 'test', to, body, 'sent'); res.json({ ok: true }); }
-    catch (e) { smsLog(null, 'test', to, body, 'failed', e.message); bad(res, `Twilio said: ${e.message}`, 502); }
+    catch (e) { smsLog(null, 'test', to, body, 'failed', e.message); bad(res, `The phone service said: ${e.message}`, 502); }
   });
 
   // ---------- version + updates ----------
@@ -3033,14 +3185,27 @@ function createApp(db, opts = {}) {
   };
   const bizUrl = (req, slug) => `${siteBase(req)}/${slug}`;
 
-  // ---------- off-PC backups (owner only) ----------
-  // Settings are kept in the businesses directory (not any business's settings), and the secret
-  // key never leaves the server.
-  const OFFSITE = 'offsite_config'; const OFFSITE_STATUS = 'offsite_status';
+  // ---------- backup copies in other places (owner only) ----------
+  // Another drive or folder, cloud buckets, Dropbox, Google Drive, OneDrive. Kept in the businesses
+  // directory (not any business's settings); secrets and sign-in tokens never leave the server.
+  const PLACES = 'backup_places'; const OAUTH_STATE = 'backup_oauth_state';
   const readMeta = (k) => { try { return JSON.parse(bizzes.getMeta(k) || 'null'); } catch { return null; } };
-  const offsiteConfig = () => (bizzes ? readMeta(OFFSITE) : null);
+  const placesList = () => {
+    if (!bizzes) return [];
+    let list = readMeta(PLACES);
+    if (!Array.isArray(list)) {
+      // The one bucket from before (Off-PC copy) becomes the first place.
+      const oldCfg = readMeta('offsite_config');
+      list = oldCfg ? [{ id: crypto.randomBytes(6).toString('hex'), kind: 's3', preset: /r2\.cloudflarestorage/.test(oldCfg.endpoint) ? 'r2' : 'other',
+        label: /r2\.cloudflarestorage/.test(oldCfg.endpoint) ? 'Cloudflare R2' : 'Cloud bucket', enabled: true, ...oldCfg, status: readMeta('offsite_status') }] : [];
+      bizzes.setMeta(PLACES, JSON.stringify(list));
+    }
+    return list;
+  };
+  const savePlaces = (list) => bizzes.setMeta(PLACES, JSON.stringify(list.map(({ access, ...p }) => p))); // short-lived access tokens aren't kept
+  const savePlace = (p) => { const list = placesList(); const i = list.findIndex((x) => x.id === p.id); if (i >= 0) { list[i] = { ...list[i], ...p }; savePlaces(list); } };
   const offsite = bizzes ? createOffsite({
-    getConfig: offsiteConfig,
+    places: placesList, savePlace,
     sources: () => {
       const dir = path.dirname(bizzes.dirFile);
       return [{ name: 'shuttle', file: opts.dbFile && opts.dbFile !== ':memory:' ? opts.dbFile : path.join(dir, 'shuttle.db') },
@@ -3048,14 +3213,20 @@ function createApp(db, opts = {}) {
         ...bizzes.list().map((b) => ({ name: `businesses/${b.slug}`, file: bizzes.fileOf(b.slug) }))];
     },
     tmpDir: path.join(path.dirname(bizzes.dirFile), 'backups'),
-    saveStatus: (st) => bizzes.setMeta(OFFSITE_STATUS, JSON.stringify(st)),
     log: (m, level) => (level === 'error' ? console.error : console.log)(new Date().toLocaleString(), '[backups]', m),
+    urls: opts.backupUrls || {},
   }) : null;
-  const offsiteOut = () => {
-    const c = offsiteConfig();
-    return { available: !!offsite, set_up: !!c, busy: !!(offsite && offsite.busy), status: bizzes ? readMeta(OFFSITE_STATUS) : null,
-      config: c ? { endpoint: c.endpoint, bucket: c.bucket, region: c.region, prefix: c.prefix, access_key_id: c.access_key_id, has_secret: !!c.secret_access_key } : null };
+  const anyPlaceOn = () => placesList().some((p) => p.enabled !== false);
+  const oauthRedirect = (req) => `${baseUrl(req)}/api/server/backup-places/oauth/callback`;
+  const placesOut = (req) => ({ available: !!offsite, busy: !!(offsite && offsite.busy), places: placesList().map(publicPlace),
+    presets: S3_PRESETS, clouds: Object.entries(OAUTH).map(([kind, o]) => ({ kind, name: o.name, price: o.price, how: o.how })),
+    redirect_uri: oauthRedirect(req) });
+  const findPlace = (req, res) => {
+    const p = placesList().find((x) => x.id === req.params.id);
+    if (!p) { res.status(404).json({ error: 'That place is gone. Reload the page.' }); return null; }
+    return p;
   };
+  const sayBackup = (m) => console.log(new Date().toLocaleString(), '[backups]', m);
   // ---------- driver app updates (owner only) ----------
   // GitHub uploads each new Android app with this key; phones then update from this PC.
   const releases = opts.appReleases || null;
@@ -3067,25 +3238,68 @@ function createApp(db, opts = {}) {
     console.log(new Date().toLocaleString(), `[app] ${req.user.name} made a new app upload key (the old one no longer works).`);
     res.json({ ...appOut(), key });
   });
-  app.get('/api/server/offsite', requireRole('admin'), (req, res) => res.json(offsiteOut()));
-  app.put('/api/server/offsite', requireRole('admin'), async (req, res) => {
-    if (!offsite) return bad(res, 'Off-PC backups are not available here.');
-    const b = req.body || {}; const old = offsiteConfig() || {};
-    let cfg;
-    try { cfg = cleanConfig({ ...b, secret_access_key: b.secret_access_key || old.secret_access_key }); } catch (e) { return bad(res, e.message); } // blank secret keeps the saved one
-    try { await offsite.test(cfg); } catch (e) { return bad(res, `Not saved: the test upload didn't work. ${e.message}`); }
-    bizzes.setMeta(OFFSITE, JSON.stringify(cfg));
-    console.log(new Date().toLocaleString(), `[backups] ${req.user.name} set up off-PC backups to ${cfg.bucket} at ${new URL(cfg.endpoint).host}.`);
-    res.json(offsiteOut());
+  app.get('/api/server/backup-places', requireRole('admin'), (req, res) => res.json(placesOut(req)));
+  // Add a place. Drives, folders and buckets are tested first; sign-in clouds then need Connect.
+  app.post('/api/server/backup-places', requireRole('admin'), async (req, res) => {
+    if (!offsite) return bad(res, 'Backup copies are not available here.');
+    let p;
+    try { p = { id: crypto.randomBytes(6).toString('hex'), ...cleanPlace(req.body || {}) }; } catch (e) { return bad(res, e.message); }
+    if (placesList().length >= 12) return bad(res, 'That\'s plenty of places (12). Remove one first.');
+    if (!OAUTH[p.kind]) { try { await offsite.test(p); } catch (e) { return bad(res, `Not saved: the test copy didn't work. ${e.message}`); } }
+    savePlaces([...placesList(), p]);
+    sayBackup(`${req.user.name} added a backup place: ${p.label} (${publicPlace(p).where}).`);
+    res.status(201).json({ ...placesOut(req), added: publicPlace(p) });
   });
-  app.delete('/api/server/offsite', requireRole('admin'), (req, res) => {
-    if (!offsite) return bad(res, 'Off-PC backups are not available here.');
-    bizzes.setMeta(OFFSITE, ''); bizzes.setMeta(OFFSITE_STATUS, '');
-    res.json(offsiteOut());
+  app.put('/api/server/backup-places/:id', requireRole('admin'), async (req, res) => {
+    const old = findPlace(req, res); if (!old) return;
+    let p;
+    try { p = { ...old, ...cleanPlace({ ...req.body, kind: old.kind }, old) }; } catch (e) { return bad(res, e.message); }
+    const onlyToggle = Object.keys(req.body || {}).every((k) => k === 'enabled' || k === 'label');
+    if (!OAUTH[p.kind] && !onlyToggle) { try { await offsite.test(p); } catch (e) { return bad(res, `Not saved: the test copy didn't work. ${e.message}`); } }
+    savePlace(p);
+    res.json(placesOut(req));
   });
-  app.post('/api/server/offsite/run', requireRole('admin'), async (req, res) => {
-    if (!offsite || !offsiteConfig()) return bad(res, 'Set up off-PC backups first.');
-    try { const status = await offsite.run(); res.json({ ...offsiteOut(), status }); } catch (e) { bad(res, e.message, 500); }
+  app.delete('/api/server/backup-places/:id', requireRole('admin'), (req, res) => {
+    const p = findPlace(req, res); if (!p) return;
+    savePlaces(placesList().filter((x) => x.id !== p.id));
+    sayBackup(`${req.user.name} removed the backup place ${p.label}. Copies already there are kept.`);
+    res.json(placesOut(req));
+  });
+  app.post('/api/server/backup-places/:id/test', requireRole('admin'), async (req, res) => {
+    const p = findPlace(req, res); if (!p) return;
+    try { await offsite.test(p); res.json({ ok: true }); } catch (e) { bad(res, e.message); }
+  });
+  // Sign-in clouds: send the owner to sign in; they come back to /oauth/callback.
+  app.post('/api/server/backup-places/:id/connect', requireRole('admin'), (req, res) => {
+    const p = findPlace(req, res); if (!p) return;
+    if (!OAUTH[p.kind]) return bad(res, 'Only Dropbox, Google Drive and OneDrive need connecting.');
+    const state = crypto.randomBytes(18).toString('base64url');
+    const redirectUri = oauthRedirect(req);
+    bizzes.setMeta(OAUTH_STATE, JSON.stringify({ state, id: p.id, redirectUri, until: Date.now() + 15 * 60000 }));
+    res.json({ url: offsite.authUrl(p, { redirectUri, state }) });
+  });
+  app.get('/api/server/backup-places/oauth/callback', requireRole('admin'), async (req, res) => {
+    const back = (msg, ok) => res.redirect(`/admin?backup_${ok ? 'ok' : 'err'}=${encodeURIComponent(msg)}#server`);
+    const st = readMeta(OAUTH_STATE);
+    if (!st || st.state !== req.query.state || st.until < Date.now()) return back('That sign-in link is old or wasn\'t started here. Press Connect again.');
+    bizzes.setMeta(OAUTH_STATE, '');
+    const p = placesList().find((x) => x.id === st.id);
+    if (!p) return back('That place was removed. Add it again.');
+    if (req.query.error) return back(`Sign-in was cancelled (${String(req.query.error_description || req.query.error).slice(0, 120)}).`);
+    try {
+      const done = await offsite.finishSignIn(p, { code: String(req.query.code || ''), redirectUri: st.redirectUri });
+      savePlace(done);
+      await offsite.test(done);
+      sayBackup(`${req.user.name} connected ${OAUTH[p.kind].name} for backups.`);
+      back(`${p.label} is connected. A test copy was saved there.`, true);
+    } catch (e) { back(e.message); }
+  });
+  // Send a copy now: to every place, or one (?id=).
+  app.post('/api/server/backup-places/run', requireRole('admin'), async (req, res) => {
+    if (!offsite) return bad(res, 'Backup copies are not available here.');
+    const only = req.body && req.body.id ? String(req.body.id) : null;
+    if (!only && !anyPlaceOn()) return bad(res, 'Add a place first.');
+    try { const results = await offsite.run({ only }); res.json({ ...placesOut(req), results }); } catch (e) { bad(res, e.message, 500); }
   });
   const bizOut = (req, d) => ({ ...d, url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
   app.get('/api/server/businesses', requireRole('admin'), (req, res) => {
@@ -3206,6 +3420,20 @@ function createApp(db, opts = {}) {
     res.json({ business: bizOut(req, bizzes.details(String(req.params.slug))) });
   });
 
+  // Delete a business: type its web name to confirm. Its files are kept 30 days in data/deleted.
+  app.delete('/api/server/businesses/:slug', requireRole('admin'), (req, res) => {
+    if (!bizzes) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    const slug = String(req.params.slug);
+    if (!bizzes.row(slug)) return bad(res, 'Business not found.', 404);
+    if (String((req.body && req.body.confirm) || '').trim().toLowerCase() !== slug) return bad(res, `Type ${slug} to confirm.`);
+    const r = bizzes.remove(slug);
+    if (r.error) return bad(res, r.error);
+    bus.publish('businesses-changed');
+    if (bizzes.finishDeletesSoon) bizzes.finishDeletesSoon(); else setTimeout(() => { try { bizzes.finishDeletes(); } catch { /* next start */ } }, 3000).unref();
+    console.log(new Date().toLocaleString(), `[businesses] ${slug} deleted by ${req.user.email}. Kept 30 days in ${r.kept_as}.`);
+    res.json({ ok: true, kept_as: r.kept_as });
+  });
+
   app.get('/api/server/status', requireRole('admin'), async (req, res) => {
     const u = await updaterState();
     const b = opts.backups;
@@ -3214,6 +3442,8 @@ function createApp(db, opts = {}) {
     res.json({
       ...mergeSnapshots(parts),
       traffic_types: TRAFFIC_TYPES,
+      // Names for the "By business" list ('' is this PC's own shuttle).
+      business_names: Object.fromEntries([['', 'This shuttle'], ...(bizzes ? bizzes.list().map((b) => [b.slug, b.name]) : [])]),
       cores: await coresInfo(parts),
       supervised: !!opts.supervised,
       can_restart: !!opts.restart,
@@ -3863,6 +4093,7 @@ function createApp(db, opts = {}) {
   // Forget old sign-in failures and request counts so these lists can't grow forever.
   if (jobsHere) {
     setInterval(() => {
+      if (gone()) return;
       try { limits.prune(); } catch (e) { console.error('Clearing old limits failed:', e.message); }
       try { q('DELETE FROM perf WHERE at < ?').run(new Date(Date.now() - 14 * 86400000).toISOString()); } catch (e) { console.error('Clearing old page speeds failed:', e.message); }
     }, 10 * 60000).unref();

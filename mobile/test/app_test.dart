@@ -100,6 +100,17 @@ void main() {
     });
   });
 
+  test('call and text choices from the business', () {
+    final hidden = Settings.fromJson({'phone_calls': 'hidden', 'phone_texts': 'gvoice'});
+    expect(hidden.callMode, 'hidden');
+    expect(hidden.textMode, 'gvoice');
+    expect(hidden.callsThroughBusiness, isFalse);
+    final line = Settings.fromJson({'phone_calls': 'dealership', 'phone_texts': 'dealership'});
+    expect(line.callsThroughBusiness, isTrue);
+    expect(line.textsThroughBusiness, isTrue);
+    expect(Settings.fromJson({}).callMode, 'personal');
+  });
+
   group('the driver', () {
     test('new rides buzz the phone (but not the ones already there)', () async {
       final f = FakeShuttle(onDuty: true);

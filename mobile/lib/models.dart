@@ -46,27 +46,31 @@ class Me {
 /// The business: its name, where it is, and how calls and texts to customers go.
 class Settings {
   Settings({required this.businessName, required this.place, this.lat, this.lng, this.address = '', this.arriveWaitMin = 5,
-      this.callsThroughBusiness = false, this.textsThroughBusiness = false, this.brandColor, this.dropoffWaitMin = 0});
+      this.callMode = 'personal', this.textMode = 'personal', this.brandColor, this.dropoffWaitMin = 0});
   final String businessName;
   final String place; // "dealership", "hotel", "office"…
   final double? lat;
   final double? lng;
   final String address;
   final int arriveWaitMin;
-  final bool callsThroughBusiness;
-  final bool textsThroughBusiness;
+  /// How staff call customers: personal, hidden (*67), gvoice (Google Voice), zoom (Zoom Phone) or dealership (business number).
+  final String callMode;
+  /// How staff text customers: personal, gvoice, zoom or dealership.
+  final String textMode;
+  bool get callsThroughBusiness => callMode == 'dealership';
+  bool get textsThroughBusiness => textMode == 'dealership';
   final String? brandColor;
   final int dropoffWaitMin; // drop offs leave at least this long after booking (0 = no wait)
 
   factory Settings.fromJson(Map<String, dynamic> s) => Settings(
         businessName: _s(s['dealer_name']) ?? 'Your shuttle',
-        place: (_s(s['place']) ?? 'dealership').trim().isEmpty ? 'dealership' : _s(s['place'])!.trim(),
+        place: (_s(s['place']) ?? '').trim().isEmpty ? 'dealership' : _s(s['place'])!.trim(),
         lat: _d(s['dealer_lat']),
         lng: _d(s['dealer_lng']),
         address: _s(s['dealer_address']) ?? '',
         arriveWaitMin: _i(s['arrive_wait_min']) ?? 5,
-        callsThroughBusiness: s['phone_calls'] == 'dealership',
-        textsThroughBusiness: s['phone_texts'] == 'dealership',
+        callMode: _s(s['phone_calls']) ?? 'personal',
+        textMode: _s(s['phone_texts']) ?? 'personal',
         brandColor: _s(s['brand_color']),
         dropoffWaitMin: _i(s['dropoff_wait_min']) ?? 0,
       );

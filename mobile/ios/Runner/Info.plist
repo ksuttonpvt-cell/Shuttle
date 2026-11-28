@@ -79,6 +79,8 @@
 		<string>tel</string>
 		<string>sms</string>
 		<string>comgooglemaps</string>
+		<string>zoomphonecall</string>
+		<string>zoomphonesms</string>
 	</array>
 </dict>
 </plist>

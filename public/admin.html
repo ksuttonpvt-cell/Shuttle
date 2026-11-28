@@ -229,6 +229,13 @@
       <label>Wait at a pick up (minutes)</label>
       <input name="arrive_wait_min" type="number" min="1" max="30" step="1" style="max-width:200px">
       <p class="small muted" style="margin:.25rem 0 0">After a driver taps “I'm here”, the customer sees a timer for this long. Then the driver can cancel the ride as a no-show.</p>
+      <h3 style="margin:1.2rem 0 .2rem">Busy meter</h3>
+      <p class="small muted" style="margin:0">The meter on the desks shows how long a ride booked now would wait. Set what counts as busy where you are: a city shuttle and a rural one have very different normal waits.</p>
+      <div class="busy-set">
+        <div><label>Busy from (min)</label><input name="busy_at_min" type="number" min="5" max="240" step="5"></div>
+        <div><label>Very busy from (min)</label><input name="very_busy_at_min" type="number" min="5" max="240" step="5"></div>
+        <div><label>Meter full at (min)</label><input name="busy_full_min" type="number" min="5" max="240" step="5"></div>
+      </div>
       <h3 style="margin:1.2rem 0 .2rem">Customers</h3>
       <label class="check" style="margin-top:1rem"><input type="checkbox" name="public_requests"> Let customers request rides online (the /request page)</label>
       <label class="check"><input type="checkbox" name="customer_actions"> Let customers say they're running late or cancel from their tracking page (the driver gets a notification)</label>
@@ -409,24 +416,35 @@
   <section data-pane="comms" class="grid hidden" style="max-width:760px">
     <div class="card" data-feature="texting">
       <h2>Calls &amp; texts with customers</h2>
-      <p class="small muted" style="margin-top:0">Choose how your team calls and texts customers. Staff can use their own phones, or the dealership's number so customers only ever see the dealership. <span id="phState"></span></p>
+      <p class="small muted" style="margin-top:0">Choose how your team calls and texts customers, on the website and in the app. Free choices use each person's own phone or Google Voice; paid ones use a business number (set up in the next box) so customers only ever see the business. <span id="phState"></span></p>
       <form id="phPolicy">
         <fieldset class="opt-group"><legend>When staff tap <b>Call</b> on a ride</legend>
-          <label class="check"><input type="radio" name="calls" value="personal"> Their own phone calls the customer</label>
-          <label class="check"><input type="radio" name="calls" value="dealership" data-needs-line> The site rings their phone, then connects them. <span class="muted">The customer sees the dealership number.</span></label>
+          <label class="check"><input type="radio" name="calls" value="personal"> <span>Their own phone calls the customer <span class="muted">· free · the customer sees their number</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="hidden"> <span>Their own phone, with their number hidden <span class="muted">· free · *67 is dialed for them; shows as “No caller ID” (US &amp; Canada)</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="gvoice"> <span>Google Voice <span class="muted">· free · the number is copied and the Google Voice app opens; the customer sees the Google Voice number</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="zoom"> <span>Zoom Phone <span class="muted">· paid by Zoom (about $10–15 per person a month) · the Zoom app opens ready to call; the customer sees the Zoom Phone number</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="dealership" data-needs-line data-needs-call> <span>The business number rings their phone, then connects them <span class="muted">· paid · the customer sees the business number</span></span></label>
         </fieldset>
         <fieldset class="opt-group"><legend>When staff tap <b>Text</b> on a ride</legend>
-          <label class="check"><input type="radio" name="texts" value="personal"> Their own phone's messages app opens</label>
-          <label class="check"><input type="radio" name="texts" value="dealership" data-needs-line> They type it on the site and it's sent from the dealership number <span class="muted">(saved on the ride)</span></label>
+          <label class="check"><input type="radio" name="texts" value="personal"> <span>Their own phone's messages app opens <span class="muted">· free</span></span></label>
+          <label class="check"><input type="radio" name="texts" value="gvoice"> <span>Google Voice <span class="muted">· free · the number is copied and Google Voice opens</span></span></label>
+          <label class="check"><input type="radio" name="texts" value="zoom"> <span>Zoom Phone <span class="muted">· the Zoom app opens ready to text the customer</span></span></label>
+          <label class="check"><input type="radio" name="texts" value="dealership" data-needs-line> <span>They type it in the app or site and it's sent from the business number <span class="muted">· paid · saved on the ride; replies come back to the ride</span></span></label>
         </fieldset>
         <fieldset class="opt-group"><legend>Number customers see on their tracking page and in texts</legend>
-          <label class="check"><input type="radio" name="customer_sees" value="desk"> The service desk <span class="muted" id="phDeskNum"></span></label>
-          <label class="check"><input type="radio" name="customer_sees" value="line" data-needs-line> The dealership shuttle number</label>
+          <label class="check"><input type="radio" name="customer_sees" value="desk"> <span>The service desk <span class="muted" id="phDeskNum"></span></span></label>
+          <label class="check"><input type="radio" name="customer_sees" value="line" data-needs-line> <span>The business shuttle number</span></label>
+          <label class="check"><input type="radio" name="customer_sees" value="gvoice"> <span>The Google Voice number</span></label>
+          <label>Google Voice number <span class="muted">(if you use Google Voice; free at voice.google.com)</span></label>
+          <input name="gvoice" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
+          <label class="check"><input type="radio" name="customer_sees" value="zoom"> <span>The Zoom Phone number</span></label>
+          <label>Zoom Phone number <span class="muted">(if your team uses Zoom Phone; each person needs the Zoom app, signed in)</span></label>
+          <input name="zoom" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
         </fieldset>
-        <fieldset class="opt-group"><legend>When a customer calls the dealership shuttle number, ring</legend>
-          <label class="check"><input type="radio" name="inbound" value="ride_driver"> The driver on their ride <span class="muted">(if they have one; otherwise the desk phone, or drivers on shift)</span></label>
-          <label class="check"><input type="radio" name="inbound" value="on_shift"> Every driver on shift <span class="muted">(first to answer)</span></label>
-          <label class="check"><input type="radio" name="inbound" value="desk"> A desk phone</label>
+        <fieldset class="opt-group"><legend>When a customer calls the business shuttle number, ring</legend>
+          <label class="check"><input type="radio" name="inbound" value="ride_driver"> <span>The driver on their ride <span class="muted">(if they have one; otherwise the desk phone, or drivers on shift)</span></span></label>
+          <label class="check"><input type="radio" name="inbound" value="on_shift"> <span>Every driver on shift <span class="muted">(first to answer)</span></span></label>
+          <label class="check"><input type="radio" name="inbound" value="desk"> <span>A desk phone</span></label>
           <label>Desk phone <span class="muted">(also rings if nobody else answers)</span></label>
           <input name="desk" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
           <p class="small muted" style="margin:.3rem 0 0">Texts to the shuttle number are added to that customer's ride, and the driver and advisor get a notification.</p>
@@ -437,26 +455,34 @@
     </div>
 
     <div class="card" data-feature="texting">
-      <h2>Dealership phone number</h2>
-      <p class="small muted" style="margin-top:0">A phone number from <b>Twilio</b> (about $1–2 a month, plus about 1¢ a text and 1–2¢ a minute for calls). Everything above that uses the dealership number starts working once it's here. <span id="phNumState"></span></p>
+      <h2>Business phone number</h2>
+      <p class="small muted" style="margin-top:0">A phone number from a phone service, paid monthly. Everything above marked “paid” starts working once it's here: automatic customer texts too. <span id="phNumState"></span></p>
       <form id="phForm">
-        <label>Account SID</label><input name="sid" autocomplete="off" placeholder="AC…" spellcheck="false">
-        <label>Auth Token <span class="small muted" id="phTokState"></span></label><input name="token" type="password" autocomplete="new-password" placeholder="32 letters and numbers">
-        <label>Dealership phone number (from Twilio)</label><input name="number" type="tel" placeholder="(303) 555-0123" style="max-width:240px">
+        <fieldset class="opt-group"><legend>Phone service</legend>
+          <label class="check"><input type="radio" name="provider" value="telnyx"> <span><b>Telnyx</b> <span class="small muted" data-price="telnyx"></span></span></label>
+          <label class="check"><input type="radio" name="provider" value="signalwire"> <span><b>SignalWire</b> <span class="small muted" data-price="signalwire"></span></span></label>
+          <label class="check"><input type="radio" name="provider" value="twilio"> <span><b>Twilio</b> <span class="small muted" data-price="twilio"></span></span></label>
+        </fieldset>
+        <div data-for="signalwire"><label>Space URL</label><input name="space" autocomplete="off" placeholder="yourname.signalwire.com" spellcheck="false"></div>
+        <div data-for="twilio signalwire"><label data-sid-label>Account SID</label><input name="sid" autocomplete="off" placeholder="AC…" spellcheck="false"></div>
+        <label><span data-token-label>Auth Token</span> <span class="small muted" id="phTokState"></span></label><input name="token" type="password" autocomplete="new-password">
+        <div data-for="telnyx"><label>TeXML app ID <span class="small muted">(for calls through the number; leave empty for texts only)</span></label><input name="app_id" autocomplete="off" inputmode="numeric" spellcheck="false">
+          <label>Public key <span class="small muted" id="phPubState">(so replies and calls to the number are accepted)</span></label><input name="public_key" autocomplete="off" spellcheck="false" placeholder="ends in ="></div>
+        <div data-for="signalwire"><label>Signing key <span class="small muted" id="phSignState">(optional: only if SignalWire shows one under API)</span></label><input name="signing_key" type="password" autocomplete="new-password"></div>
+        <label>Business phone number</label><input name="number" type="tel" placeholder="(303) 555-0123" style="max-width:240px">
         <div id="phMsg"></div>
         <div class="actions" style="margin-top:.5rem"><button>Save</button><button type="button" class="btn-ghost" id="phCall">Test call to me</button><button type="button" class="btn-ghost hidden" id="phRemove">Remove</button></div>
       </form>
       <div id="phHooks" class="hidden" style="margin-top:.8rem">
-        <p class="small" style="margin:0 0 .3rem"><b>So calls and texts to the number reach you:</b> in Twilio, open the number (Phone Numbers → Manage → Active numbers) and paste these:</p>
-        <label class="small">“A call comes in” (Webhook, HTTP POST)</label><div class="linkbox"><input readonly id="phHookVoice"><button type="button" class="btn-ghost btn-sm" data-copy="phHookVoice">Copy</button></div>
-        <label class="small">“A message comes in” (Webhook, HTTP POST)</label><div class="linkbox"><input readonly id="phHookSms"><button type="button" class="btn-ghost btn-sm" data-copy="phHookSms">Copy</button></div>
+        <p class="small" style="margin:0 0 .3rem" id="phHookHow"></p>
+        <label class="small">Calls to the number (HTTP POST)</label><div class="linkbox"><input readonly id="phHookVoice"><button type="button" class="btn-ghost btn-sm" data-copy="phHookVoice">Copy</button></div>
+        <label class="small">Texts to the number (HTTP POST)</label><div class="linkbox"><input readonly id="phHookSms"><button type="button" class="btn-ghost btn-sm" data-copy="phHookSms">Copy</button></div>
       </div>
-      <details style="margin-top:.6rem"><summary class="small">Setup help</summary><ul class="small" style="padding-left:1.1rem;margin:.4rem 0">
-        <li>Make an account at twilio.com and buy a local number with <b>Voice</b> and <b>SMS</b>.</li>
-        <li>The Account SID and Auth Token are on the Twilio console's home page.</li>
-        <li>For texting in the US, Twilio asks you to register the number for business texting (A2P 10DLC). Their console walks you through it.</li>
-        <li>Staff need a mobile number on file (Staff &amp; logins → Edit) for calls through the dealership number to ring them.</li>
-        <li>The Auth Token stays on the shuttle PC. It's never shown again or sent to anyone's browser.</li>
+      <details style="margin-top:.6rem" open><summary class="small">Setup steps</summary><ul class="small" style="padding-left:1.1rem;margin:.4rem 0" id="phHelp"></ul>
+        <ul class="small" style="padding-left:1.1rem;margin:.4rem 0">
+        <li>For texting in the US, every service asks you to register the number for business texting (10DLC). Their dashboard walks you through it; it takes a few days.</li>
+        <li>Staff need a mobile number on file (People → Edit) for calls through the business number to ring them.</li>
+        <li>Keys and tokens stay on the shuttle PC. They're never shown again or sent to anyone's browser or phone.</li>
       </ul></details>
     </div>
 
@@ -581,6 +607,7 @@
         </div>
         <div id="srvChart"></div>
         <div class="traffic-types" id="srvTypes" role="group" aria-label="Kinds of traffic"></div>
+        <div id="srvByBiz"></div>
         <div class="small muted" style="margin-top:.4rem"><span class="err-pip"></span> Minute with server errors · Instant-update connections aren't counted (they stay open).</div>
       </div>
       <div class="card">
@@ -652,21 +679,14 @@
         <div id="appMsg"></div>
       </div>
       <div class="card" id="offCard" hidden>
-        <div class="card-head"><h2>Off-PC copy</h2><button type="button" class="btn-blue btn-sm" id="offRun" hidden>Send a copy now</button></div>
-        <div id="offStatus" class="small" style="margin:-.3rem 0 .6rem"></div>
-        <details id="offMore">
-          <summary class="small"><b id="offSummary">Set up: send every night's backup to Cloudflare R2</b></summary>
-          <p class="small muted">After the nightly backup, a copy of every database (this shuttle, the businesses list and each business) goes to your own storage bucket, so a dead PC or disk doesn't lose anything. In Cloudflare: <b>R2 → Create bucket</b>, then <b>Manage API tokens → Create API token</b> with <i>Object Read &amp; Write</i> for that bucket. Paste what it shows below. To keep 30 days, add a lifecycle rule in the bucket's settings that deletes objects after 30 days. Amazon S3 and Backblaze B2 work too.</p>
-          <form id="offForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.6rem">
-            <div style="grid-column:1/-1"><label for="offEndpoint">Endpoint</label><input id="offEndpoint" name="endpoint" placeholder="https://<account id>.r2.cloudflarestorage.com" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offBucket">Bucket</label><input id="offBucket" name="bucket" placeholder="turas-backups" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offPrefix">Folder <span class="muted">(optional)</span></label><input id="offPrefix" name="prefix" placeholder="shuttle-pc" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offKey">Access key ID</label><input id="offKey" name="access_key_id" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offSecret">Secret access key</label><input id="offSecret" name="secret_access_key" type="password" autocomplete="new-password"></div>
-            <div><label for="offRegion">Region <span class="muted">(R2: auto)</span></label><input id="offRegion" name="region" placeholder="auto" autocomplete="off"></div>
-            <div style="grid-column:1/-1" id="offMsg"></div>
-            <div class="actions" style="grid-column:1/-1"><button>Test &amp; save</button><button type="button" class="btn-ghost" id="offClear" hidden>Turn off</button></div>
-          </form>
+        <div class="card-head"><h2>Backup copies</h2><button type="button" class="btn-blue btn-sm" id="offRun" hidden>Send copies now</button></div>
+        <p class="small muted" style="margin:-.3rem 0 .6rem">After the nightly backup, a copy of every database (this shuttle, the businesses list and each business) goes to each place below, so a dead PC or disk doesn't lose anything. Add more than one: for example a USB drive <i>and</i> a cloud.</p>
+        <div id="offMsg"></div>
+        <div id="offList"></div>
+        <details id="offAdd" style="margin-top:.6rem">
+          <summary class="small"><b>+ Add a place</b></summary>
+          <div class="place-kinds" role="group" aria-label="Kind of place" id="offKinds"></div>
+          <form id="offForm" class="place-form" hidden></form>
         </details>
       </div>
     </div>
@@ -1372,7 +1392,7 @@
     sf.elements.place_word.value = settings.place_word || ''; sf.elements.place_word.placeholder = settings.business_type === 'shuttle' ? 'office' : 'dealership';
     sf.elements.request_path.value = settings.request_path || ''; $('#reqBase').textContent = `${location.host}/`;
     sf.querySelectorAll('[name=business_type]').forEach((r) => { r.onchange = () => { sf.elements.place_word.placeholder = r.value === 'shuttle' ? 'office' : 'dealership'; }; });
-    for (const k of ['dealer_name', 'dealer_address', 'dealer_phone', 'dealer_lat', 'dealer_lng', 'timezone', 'service_radius_mi', 'dropoff_wait_min', 'arrive_wait_min', 'auto_end_shift', 'auto_sign_out', 'clear_customer_info', 'keep_customer_days', ...MAPS.filter((m) => m.setting).map((m) => m.setting)]) sf.elements[k].value = settings[k] ?? '';
+    for (const k of ['dealer_name', 'dealer_address', 'dealer_phone', 'dealer_lat', 'dealer_lng', 'timezone', 'service_radius_mi', 'dropoff_wait_min', 'arrive_wait_min', 'busy_at_min', 'very_busy_at_min', 'busy_full_min', 'auto_end_shift', 'auto_sign_out', 'clear_customer_info', 'keep_customer_days', ...MAPS.filter((m) => m.setting).map((m) => m.setting)]) sf.elements[k].value = settings[k] ?? '';
     sf.elements.map_provider.value = settings.map_provider || 'osm'; syncMap();
     if (sf.elements.service_radius_mi.value === '') sf.elements.service_radius_mi.value = '0';
     if (!sf.elements.timezone.value) sf.elements.timezone.value = 'America/Denver';
@@ -1447,6 +1467,14 @@
     }).join('');
     $$('#srvTypes .tchip').forEach((b) => { b.onclick = () => { const k = b.dataset.type; if (trHidden.has(k)) trHidden.delete(k); else trHidden.add(k); saveTr(); drawTraffic(); }; });
     $$('.mini-seg [data-measure]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.measure === trMeasure)));
+    // By business: which business on this PC the last hour's traffic was for.
+    const biz = {};
+    for (const m of per) for (const [k, [n, b]] of Object.entries(m.biz || {})) { const o = biz[k] || (biz[k] = [0, 0]); o[0] += n; o[1] += b; }
+    const names = s.business_names || {};
+    const rows = Object.entries(biz).sort((a, b) => b[1][0] - a[1][0]);
+    const most = rows.length ? rows[0][1][0] : 0;
+    $('#srvByBiz').innerHTML = rows.length < 1 ? '' : `<h3 class="small" style="margin:.9rem 0 .4rem">By business, last hour</h3>${rows.map(([k, [n, b]]) => `
+      <div class="biz-traffic"><span class="bt-name">${esc(names[k] || k)}</span><span class="bt-bar"><i style="width:${most ? Math.max(2, Math.round((n / most) * 100)) : 0}%"></i></span><span class="bt-n">${n.toLocaleString()} · ${bytesText(b)}</span></div>`).join('')}`;
     const total = per.reduce((n, m) => n + (m.bytes || 0), 0);
     $('#srvTrafficSum').textContent = `${s.requests.last_hour.toLocaleString()} requests · ${bytesText(total)} sent · ${s.requests.errors_last_hour} server errors`;
   }
@@ -1622,39 +1650,110 @@
           <button class="btn-ghost btn-sm" data-restore>Restore</button> <button class="btn-ghost btn-sm" data-delete aria-label="Delete backup">✕</button></td></tr>`).join('')}</table>`
       : '<div class="empty">No backups yet. Tap “Back up now”, or wait for tonight\'s.</div>';
   }
-  // ---------- off-PC copy (owner only) ----------
+  // ---------- backup copies in other places (owner only) ----------
   const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
-  function showOffsite(d) {
+  let places = null; // last answer from the server
+  const KIND_ICON = { folder: '💾', s3: '☁️', dropbox: '📦', gdrive: '🟢', onedrive: '🔷' };
+  function placeStatus(p) {
+    const st = p.status;
+    if (p.kind in { dropbox: 1, gdrive: 1, onedrive: 1 } && !p.connected) return '<span class="bad-text">Not connected yet: press Connect.</span>';
+    if (!st) return '<span class="muted">No copies yet. The first goes after tonight\'s backup.</span>';
+    if (st.ok) return `✅ ${esc(fmtTime(st.at))}: ${st.sent.length} database${st.sent.length === 1 ? '' : 's'}, ${kb(st.bytes)}${st.pruned ? ` · ${st.pruned} old day${st.pruned === 1 ? '' : 's'} removed` : ''}`;
+    return `<span class="bad-text">⚠️ ${esc(fmtTime(st.at))}: ${esc((st.failed[0] || {}).error || 'nothing was sent')}${st.failed.length > 1 ? ` (and ${st.failed.length - 1} more)` : ''}</span>`;
+  }
+  function showPlaces(d) {
+    places = d;
     $('#offCard').hidden = !d.available;
     if (!d.available) return;
-    const c = d.config; const st = d.status; const f = $('#offForm');
-    $('#offRun').hidden = !d.set_up; $('#offClear').hidden = !d.set_up;
-    $('#offSummary').textContent = d.set_up ? `Sending to ${c.bucket} at ${new URL(c.endpoint).host} · change` : 'Set up: send every night\'s backup to Cloudflare R2';
-    if (c) { for (const k of ['endpoint', 'bucket', 'prefix', 'access_key_id', 'region']) f.elements[k].value = c[k] || ''; f.elements.secret_access_key.placeholder = c.has_secret ? 'Saved (leave blank to keep)' : ''; }
-    $('#offStatus').innerHTML = !d.set_up ? '<span class="muted">Not set up. Backups are only on this PC.</span>'
-      : !st ? '<span class="muted">Set up. The first copy goes after tonight\'s backup (or tap “Send a copy now”).</span>'
-      : st.ok ? `✅ Last copy ${esc(fmtTime(st.at))}: ${st.sent.length} database${st.sent.length === 1 ? '' : 's'}, ${kb(st.bytes)}.`
-      : `<div class="alert alert-err">Last copy ${esc(fmtTime(st.at))} had a problem: ${esc((st.failed[0] || {}).error || 'nothing was sent')}${st.failed.length > 1 ? ` (and ${st.failed.length - 1} more)` : ''}</div>`;
+    $('#offRun').hidden = !d.places.some((p) => p.enabled);
+    $('#offList').innerHTML = d.places.length ? d.places.map((p) => `
+      <div class="place${p.enabled ? '' : ' off'}" data-place="${esc(p.id)}">
+        <div class="place-main"><span class="place-ico" aria-hidden="true">${KIND_ICON[p.kind] || '•'}</span>
+          <div><b>${esc(p.label)}</b> <span class="small muted">${esc(p.kind_name)}${p.where ? ` · ${esc(p.where)}` : ''}${p.kind === 'folder' ? ` · keeps ${p.keep_days} days` : ''}${p.enabled ? '' : ' · turned off'}</span>
+          <div class="small">${placeStatus(p)}</div></div></div>
+        <div class="place-acts">${p.connected === false ? '<button type="button" class="btn-blue btn-sm" data-act="connect">Connect</button>' : ''}
+          ${p.enabled && p.connected !== false ? '<button type="button" class="btn-ghost btn-sm" data-act="send">Send now</button>' : ''}
+          <button type="button" class="btn-ghost btn-sm" data-act="toggle">${p.enabled ? 'Turn off' : 'Turn on'}</button>
+          <button type="button" class="btn-ghost btn-sm" data-act="edit">Edit</button>
+          <button type="button" class="btn-ghost btn-sm" data-act="remove" aria-label="Remove ${esc(p.label)}">✕</button></div>
+      </div>`).join('') : '<div class="empty small">No places yet: backups are only on this PC. Add one below.</div>';
+    // The kinds to add.
+    const kinds = [
+      { k: 'folder', name: 'Drive or folder', price: 'Free', note: 'USB drive, second disk, NAS' },
+      ...d.presets.map((x) => ({ k: 's3', preset: x.id, name: x.name, price: x.price, note: 'Cloud bucket' })),
+      ...d.clouds.map((x) => ({ k: x.kind, name: x.name, price: x.price, note: 'Sign in once' })),
+    ];
+    $('#offKinds').innerHTML = kinds.map((x, i) => `<button type="button" class="place-kind" data-i="${i}"><span class="place-ico" aria-hidden="true">${KIND_ICON[x.k]}</span><b>${esc(x.name)}</b><span class="small muted">${esc(x.price || x.note)}</span></button>`).join('');
+    $$('#offKinds .place-kind').forEach((btn) => { btn.onclick = () => openPlaceForm(kinds[btn.dataset.i]); });
   }
-  const loadOffsite = () => api('/api/server/offsite').then(showOffsite).catch(() => {});
-  $('#offForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target; const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Testing…';
-    const body = {}; for (const k of ['endpoint', 'bucket', 'prefix', 'access_key_id', 'secret_access_key', 'region']) body[k] = f.elements[k].value;
-    try { showOffsite(await api('/api/server/offsite', { method: 'PUT', body })); f.elements.secret_access_key.value = ''; App.flash($('#offMsg'), 'It works. Saved: a copy goes after every nightly backup.', true); }
-    catch (err) { App.flash($('#offMsg'), err.message); }
-    btn.disabled = false; btn.textContent = 'Test & save';
-  };
+  const field = (name, label, attrs = '', full = false) => `<div${full ? ' style="grid-column:1/-1"' : ''}><label>${label}</label><input name="${name}" autocomplete="off" spellcheck="false" ${attrs}></div>`;
+  // The form for adding (x = kind picked) or editing (existing = a place).
+  function openPlaceForm(x, existing = null, into = $('#offForm'), modal = null) {
+    const kind = existing ? existing.kind : x.k;
+    const preset = existing ? (places.presets.find((p) => p.id === existing.preset) || places.presets[places.presets.length - 1]) : (x.preset ? places.presets.find((p) => p.id === x.preset) : null);
+    const cloud = places.clouds.find((c) => c.kind === kind);
+    let html = `<h3 style="grid-column:1/-1;margin:.2rem 0 0">${existing ? 'Edit' : 'Add'}: ${esc(existing ? existing.label : x.name)}</h3>`;
+    html += field('label', 'Name it', `maxlength="60" value="${esc(existing ? existing.label : x.name)}"`, true);
+    if (kind === 'folder') {
+      html += `<p class="small muted" style="grid-column:1/-1;margin:0">The folder on this PC to copy into. Plug in the drive first. A folder named “Turas Lubtha backups” is made inside it.</p>`;
+      html += field('path', 'Folder', `placeholder="D:\\\\Backups  or  \\\\\\\\NAS\\\\backups" value="${esc(existing ? existing.path : '')}"`, true);
+      html += field('keep_days', 'Keep copies for (days)', `type="number" min="1" max="3650" value="${existing ? existing.keep_days : 30}"`);
+    } else if (kind === 's3') {
+      html += `<p class="small muted" style="grid-column:1/-1;margin:0">${esc(preset.how)}${preset.price ? ` <b>${esc(preset.price)}.</b>` : ''} To keep 30 days, add a rule in the bucket's settings that deletes files after 30 days.</p>`;
+      html += field('endpoint', 'Endpoint', `placeholder="${esc(preset.endpoint)}" value="${esc(existing ? existing.endpoint : '')}"`, true);
+      html += field('bucket', 'Bucket', `placeholder="turas-backups" value="${esc(existing ? existing.bucket : '')}"`);
+      html += field('prefix', 'Folder <span class="muted">(optional)</span>', `placeholder="shuttle-pc" value="${esc(existing ? existing.prefix || '' : '')}"`);
+      html += field('access_key_id', 'Access key ID', `value="${esc(existing ? existing.access_key_id : '')}"`);
+      html += field('secret_access_key', 'Secret access key', `type="password" autocomplete="new-password" placeholder="${existing && existing.has_secret ? 'Saved (leave blank to keep)' : ''}"`);
+      html += field('region', 'Region', `placeholder="${esc(preset.region)}" value="${esc(existing ? existing.region : preset.region)}"`);
+      html += `<input type="hidden" name="preset" value="${esc(preset.id)}">`;
+    } else {
+      html += `<ol class="small" style="grid-column:1/-1;margin:0;padding-left:1.2rem"><li>${esc(cloud.how)}</li><li>Redirect URI to paste there: <code class="copyable">${esc(places.redirect_uri)}</code></li><li>Save here, then press <b>Connect</b> and sign in.</li></ol>`;
+      html += `<p class="small muted" style="grid-column:1/-1;margin:0"><b>${esc(cloud.price)}.</b></p>`;
+      html += field('client_id', kind === 'dropbox' ? 'App key' : 'Client ID', `value="${esc(existing ? existing.client_id : '')}"`);
+      html += field('client_secret', kind === 'dropbox' ? 'App secret' : 'Client secret', `type="password" autocomplete="new-password" placeholder="${existing && existing.has_secret ? 'Saved (leave blank to keep)' : ''}"`);
+    }
+    html += `<div class="msg" style="grid-column:1/-1"></div><div class="actions" style="grid-column:1/-1"><button>${cloud ? 'Save' : 'Test & save'}</button><button type="button" class="btn-ghost" data-cancel>Cancel</button></div>`;
+    into.innerHTML = html; into.hidden = false;
+    into.querySelector('[data-cancel]').onclick = () => { if (modal) return modal.close(); into.hidden = true; into.innerHTML = ''; };
+    into.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = into.querySelector('.actions button'); btn.disabled = true; const was = btn.textContent; btn.textContent = cloud ? 'Saving…' : 'Testing…';
+      const body = { kind }; for (const el of into.querySelectorAll('input[name]')) body[el.name] = el.value;
+      try {
+        const d = existing ? await api(`/api/server/backup-places/${encodeURIComponent(existing.id)}`, { method: 'PUT', body }) : await api('/api/server/backup-places', { body });
+        into.hidden = true; into.innerHTML = ''; $('#offAdd').open = false;
+        showPlaces(d);
+        App.flash($('#offMsg'), cloud ? 'Saved. Now press Connect and sign in.' : 'It works: a test copy was saved there. Copies go after every nightly backup.', true);
+        if (modal) modal.close();
+      } catch (err) { App.flash(into.querySelector('.msg'), err.message); }
+      btn.disabled = false; btn.textContent = was;
+    };
+    into.querySelector('input[name="label"]')?.focus();
+  }
+  const loadOffsite = () => api('/api/server/backup-places').then(showPlaces).catch(() => {});
+  $('#offList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]'); if (!btn) return;
+    const id = btn.closest('[data-place]').dataset.place;
+    const p = places.places.find((x) => x.id === id);
+    const act = btn.dataset.act;
+    try {
+      if (act === 'connect') { const { url } = await api(`/api/server/backup-places/${encodeURIComponent(id)}/connect`, { body: {} }); location.href = url; return; }
+      if (act === 'send') { btn.disabled = true; btn.textContent = 'Sending…'; showPlaces(await api('/api/server/backup-places/run', { body: { id } })); return; }
+      if (act === 'toggle') { showPlaces(await api(`/api/server/backup-places/${encodeURIComponent(id)}`, { method: 'PUT', body: { enabled: !p.enabled } })); return; }
+      if (act === 'remove') { if (!confirm(`Stop copying to ${p.label}? Copies already there are kept.`)) return; showPlaces(await api(`/api/server/backup-places/${encodeURIComponent(id)}`, { method: 'DELETE' })); return; }
+      if (act === 'edit') { const m = App.modal('<form class="place-form"></form>'); openPlaceForm(null, p, m.querySelector('form'), m); }
+    } catch (err) { App.flash($('#offMsg'), err.message); btn.disabled = false; }
+  });
   $('#offRun').onclick = async (e) => {
     e.target.disabled = true; e.target.textContent = 'Sending…';
-    try { showOffsite(await api('/api/server/offsite/run', { body: {} })); } catch (err) { App.flash($('#offMsg'), err.message); $('#offMore').open = true; }
-    e.target.disabled = false; e.target.textContent = 'Send a copy now';
+    try { const d = await api('/api/server/backup-places/run', { body: {} }); showPlaces(d); const bad = d.results.filter((r) => !r.ok); App.flash($('#offMsg'), bad.length ? `${bad.length} of ${d.results.length} places had a problem (see below).` : `Copies sent to ${d.results.length} place${d.results.length === 1 ? '' : 's'}.`, !bad.length); }
+    catch (err) { App.flash($('#offMsg'), err.message); }
+    e.target.disabled = false; e.target.textContent = 'Send copies now';
   };
-  $('#offClear').onclick = async () => {
-    if (!confirm('Stop sending copies off this PC? Copies already in the bucket stay there.')) return;
-    showOffsite(await api('/api/server/offsite', { method: 'DELETE' }));
-    $('#offForm').reset();
-  };
+  // Back from signing in to Dropbox / Google / Microsoft.
+  { const q = new URLSearchParams(location.search); const ok = q.get('backup_ok'); const err = q.get('backup_err');
+    if (ok || err) { setTimeout(() => App.flash($('#offMsg'), ok || err, !!ok), 600); history.replaceState(null, '', location.pathname + location.hash); } }
 
   // ---------- driver app updates (owner only) ----------
   function showAppUpdates(d) {
@@ -1816,7 +1915,7 @@
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}</td>
-      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button></div>${planLine(b.plan)}</td></tr>`;
+      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
   // ---------- features & limits (the owner's plan for each business) ----------
@@ -1910,6 +2009,24 @@
   });
   $('#homeSlug').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); });
   $('#bizCard').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-biz-delete]');
+    if (del) {
+      const slug = del.dataset.bizDelete; const name = del.dataset.name;
+      const m = App.modal(`<h2>Delete ${esc(name)}?</h2>
+        <p>Its address <b>turaslubtha.com/${esc(slug)}</b> stops working right away, and its people can't sign in. Its staff, rides, customers, settings and backups are moved off to <code>data/deleted</code> on this PC and kept for 30 days, then removed for good.</p>
+        <p class="small muted">Only want it closed for now? Use <b>Pause</b> instead: nothing is removed.</p>
+        <form><label>Type <b>${esc(slug)}</b> to confirm</label><input name="confirm" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <div class="msg"></div><div class="actions"><button class="btn-danger" disabled>Delete ${esc(name)}</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+      const f = m.querySelector('form'); const go = f.querySelector('.btn-danger');
+      f.elements.confirm.oninput = () => { go.disabled = f.elements.confirm.value.trim().toLowerCase() !== slug; };
+      f.elements.confirm.focus();
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); go.disabled = true;
+        try { await api(`/api/server/businesses/${encodeURIComponent(slug)}`, { method: 'DELETE', body: { confirm: f.elements.confirm.value } }); m.close(); await loadBiz(); App.flash($('#bizMsg'), `${name} was deleted. Its files are kept 30 days in data/deleted on this PC.`, true); }
+        catch (err) { App.flash(f.querySelector('.msg'), err.message); go.disabled = false; }
+      };
+      return;
+    }
     const op = e.target.closest('[data-biz-open]');
     if (op) {
       // A new tab opened right away (so the browser allows it), sent to the business once the pass is ready.
@@ -2155,34 +2272,63 @@
 
   // ---------- phone: how calls and texts work, and the dealership number ----------
   const phP = $('#phPolicy'); const phF = $('#phForm');
+  const PH_HELP = {
+    twilio: ['Make an account at twilio.com and buy a local number with Voice and SMS.', 'The Account SID (starts with AC) and Auth Token are on the Twilio console home page.'],
+    signalwire: ['Make an account at signalwire.com and buy a local number (Phone Numbers → Buy).', 'Under API: copy the Space URL, the Project ID, and make an API token (starts with PT).'],
+    telnyx: ['Make an account at telnyx.com and buy a local number (Numbers → Search & Buy).', 'Messaging → create a Messaging Profile and put the number on it (for texts).', 'Voice → TeXML Applications → create one and put the number on it (for calls); copy its ID.', 'Account settings → Keys & Credentials: make an API key (starts with KEY) and copy the Public Key.'],
+  };
+  const PH_HOOKS = {
+    twilio: 'So calls and texts to the number reach you: in Twilio open the number (Phone Numbers → Manage → Active numbers) and paste these as “A call comes in” and “A message comes in”:',
+    signalwire: 'So calls and texts to the number reach you: in SignalWire open the number, set it to handle calls and messages with LaML Webhooks, and paste these:',
+    telnyx: 'So calls and texts to the number reach you: paste the first into the TeXML app (Voice URL) and the second into the Messaging Profile (Inbound webhook URL):',
+  };
+  const PH_LABELS = { twilio: ['Account SID', 'AC…', 'Auth Token', '32 letters and numbers'], signalwire: ['Project ID', '1a2b3c4d-…', 'API token', 'PT…'], telnyx: ['', '', 'API key', 'KEY…'] };
+  let phSaved = null;
+  function phShowProvider(pv) {
+    phF.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(pv); });
+    const [sidL, sidP, tokL, tokP] = PH_LABELS[pv];
+    phF.querySelector('[data-sid-label]').textContent = sidL; phF.elements.sid.placeholder = phSaved && phSaved.provider === pv && phSaved.sid_hint ? `Saved (${phSaved.sid_hint}); enter again to change` : sidP;
+    phF.querySelector('[data-token-label]').textContent = tokL; phF.elements.token.placeholder = tokP;
+    $('#phTokState').textContent = phSaved && phSaved.provider === pv && phSaved.has_token ? '(saved; leave empty to keep it)' : '';
+    $('#phHelp').innerHTML = PH_HELP[pv].map((t) => `<li>${esc(t)}</li>`).join('');
+    $('#phHookHow').textContent = PH_HOOKS[pv];
+  }
+  phF.querySelectorAll('[name=provider]').forEach((r) => { r.onchange = () => phShowProvider(r.value); });
   async function loadPhone() {
-    const d = await api('/api/phone');
+    const d = await api('/api/phone'); phSaved = d;
     for (const k of ['calls', 'texts', 'customer_sees', 'inbound']) { const el = phP.querySelector(`[name=${k}][value="${d[k]}"]`); if (el) el.checked = true; }
-    phP.elements.desk.value = d.desk ? d.desk.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : '';
-    $('#phDeskNum').textContent = d.desk_number ? `(${d.desk_number}, from Settings)` : '(set the dealership phone in Settings)';
-    phP.querySelectorAll('[data-needs-line]').forEach((el) => { el.closest('label').classList.toggle('muted', !d.configured); });
-    $('#phState').innerHTML = d.configured ? '' : '<b>The dealership-number choices start working once a number is added below.</b> Until then everyone uses their own phone.';
-    $('#phNumState').innerHTML = d.configured ? `<b>✅ ${esc(d.number)}</b>${d.from_env ? ' (in the .env file on the server PC)' : ''}` : '<b>Not set up.</b>';
-    phF.elements.sid.value = ''; phF.elements.sid.placeholder = d.sid_hint ? `Saved (${d.sid_hint}); enter again to change` : 'AC…';
-    phF.elements.token.value = ''; $('#phTokState').textContent = d.has_token ? '(saved; leave empty to keep it)' : '';
+    const pretty = (n) => (n ? n.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : '');
+    phP.elements.desk.value = pretty(d.desk); phP.elements.gvoice.value = d.gvoice || ''; phP.elements.zoom.value = d.zoom || '';
+    $('#phDeskNum').textContent = d.desk_number ? `(${d.desk_number}, from Settings)` : '(set the business phone in Settings)';
+    phP.querySelectorAll('[data-needs-line]').forEach((el) => { el.closest('label').classList.toggle('muted', !d.configured || (el.dataset.needsCall !== undefined && !d.can_call)); });
+    $('#phState').innerHTML = d.configured ? '' : '<b>The “paid” choices start working once a business number is added below.</b> Until then they fall back to each person\'s own phone.';
+    $('#phNumState').innerHTML = d.configured ? `<b>✅ ${esc(d.number)} with ${esc(d.providers[d.provider].name)}</b>${d.from_env ? ' (in the .env file on the server PC)' : ''}${d.can_call ? '' : ' · texts only until a TeXML app ID is added'}` : '<b>Not set up.</b>';
+    for (const [k, v] of Object.entries(d.providers)) { const el = phF.querySelector(`[data-price="${k}"]`); if (el) el.textContent = `· ${v.price}`; }
+    phF.querySelector(`[name=provider][value="${d.provider}"]`).checked = true;
+    phF.elements.sid.value = ''; phF.elements.token.value = ''; phF.elements.signing_key.value = '';
+    phF.elements.space.value = d.space || ''; phF.elements.app_id.value = d.app_id || ''; phF.elements.public_key.value = '';
+    phF.elements.public_key.placeholder = d.has_public_key ? 'Saved (leave empty to keep it)' : 'ends in =';
     phF.elements.number.value = d.number || '';
+    phShowProvider(d.provider);
     for (const el of phF.elements) if (d.from_env && el.tagName !== 'BUTTON' && el.type !== 'button') el.disabled = true;
     $('#phRemove').classList.toggle('hidden', !d.configured || d.from_env);
-    $('#phCall').classList.toggle('hidden', !d.configured);
+    $('#phCall').classList.toggle('hidden', !d.configured || !d.can_call);
     $('#phHooks').classList.toggle('hidden', !d.configured);
     $('#phHookVoice').value = d.hooks.voice; $('#phHookSms').value = d.hooks.sms;
   }
   phP.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(phP);
     try {
-      const d = await api('/api/phone', { method: 'PUT', body: { calls: f.get('calls'), texts: f.get('texts'), customer_sees: f.get('customer_sees'), inbound: f.get('inbound'), desk: f.get('desk') } });
+      const d = await api('/api/phone', { method: 'PUT', body: { calls: f.get('calls'), texts: f.get('texts'), customer_sees: f.get('customer_sees'), inbound: f.get('inbound'), desk: f.get('desk'), gvoice: f.get('gvoice'), zoom: f.get('zoom') } });
       const waiting = !d.configured && (d.calls === 'dealership' || d.texts === 'dealership' || d.customer_sees === 'line');
-      App.flash($('#phPolicyMsg'), waiting ? 'Saved. The dealership-number choices start once the number is set up below.' : 'Saved.', true); loadPhone();
+      App.flash($('#phPolicyMsg'), waiting ? 'Saved. The paid choices start once the business number is set up below.' : 'Saved. Staff phones and the app pick it up right away.', true); loadPhone();
     } catch (err) { App.flash($('#phPolicyMsg'), err.message); }
   };
   phF.onsubmit = async (e) => {
     e.preventDefault(); const f = phF.elements;
-    try { await api('/api/phone', { method: 'PUT', body: { account: true, sid: f.sid.value, token: f.token.value, number: f.number.value } }); App.flash($('#phMsg'), 'Saved. Try a test call or text.', true); loadPhone(); loadSms(); }
+    const body = { account: true, provider: phF.querySelector('[name=provider]:checked').value };
+    for (const k of ['sid', 'token', 'number', 'space', 'app_id', 'public_key', 'signing_key']) body[k] = f[k].value;
+    try { await api('/api/phone', { method: 'PUT', body }); App.flash($('#phMsg'), 'Saved. Try a test call or text.', true); loadPhone(); loadSms(); }
     catch (err) { App.flash($('#phMsg'), err.message); }
   };
   $('#phCall').onclick = async () => {
@@ -2190,7 +2336,7 @@
     loadSms();
   };
   $('#phRemove').onclick = async () => {
-    if (!confirm('Remove the dealership number? Staff go back to their own phones and automatic texts stop.')) return;
+    if (!confirm('Remove the business number? Staff go back to their own phones and automatic texts stop.')) return;
     await api('/api/phone', { method: 'PUT', body: { clear: true } }); loadPhone(); loadSms();
   };
   $('[data-pane="comms"]').addEventListener('click', async (e) => {
@@ -2305,6 +2451,8 @@
     body.gps_low_battery_mode = sf.elements.gps_low_battery_mode.value;
     body.driver_gps_toggle = sf.elements.driver_gps_toggle.checked ? '1' : '0';
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
+    { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));
+      if (!(b1 <= b2 && b2 <= b3)) { location.hash = 'settings/rides'; return App.flash($('#setMsg'), 'Busy meter: “busy” has to come before “very busy”, and the meter fills last.'); } }
     try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; App.flash($('#setMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#setMsg'), err.message); }
   };

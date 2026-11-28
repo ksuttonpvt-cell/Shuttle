@@ -70,6 +70,7 @@ const App = (() => {
   function waitMeter(el, { point = null, type = 'pickup', customer = false } = {}) {
     let at = point; let kind = type;
     const LEVEL = { quiet: ['ok', 'Shuttle is free'], busy: ['warn', 'Shuttle is busy'], very_busy: ['err', 'Shuttle is very busy'] };
+    // The bar fills with the wait itself: full at the business's "meter full" time (Settings).
     async function refresh(p = at, t = kind) {
       at = p; kind = t;
       const qs = new URLSearchParams({ type: kind });
@@ -79,8 +80,9 @@ const App = (() => {
         el.innerHTML = customer ? '' : '<div class="wait-meter wait-closed"><b>No shuttle on shift right now</b><span>Rides you book will wait for the next driver.</span></div>';
         el.hidden = customer; return;
       }
-      const [tone, label] = LEVEL[w.level];
-      const pct = Math.min(100, Math.round((w.out / Math.max(1, w.on_duty)) * 100));
+      const [tone, plain] = LEVEL[w.level];
+      const label = w.full ? 'Shuttle is as busy as it gets' : plain;
+      const pct = w.pct != null ? w.pct : Math.min(100, Math.round((w.out / Math.max(1, w.on_duty)) * 100));
       el.hidden = false;
       el.innerHTML = `<div class="wait-meter wait-${tone}">
         <div class="wait-top"><b>${customer ? `We can get to you in about ${w.wait_min} min` : `${label}: about ${w.wait_min} min`}</b>
@@ -98,6 +100,39 @@ const App = (() => {
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-call-ride],[data-text-ride]'); if (!a || !App.settings) return;
     const id = Number(a.dataset.callRide || a.dataset.textRide);
+    const num = String(a.getAttribute('href') || '').replace(/^(tel|sms):/, '').replace(/[^\d+]/g, '');
+    // Free: call from this phone with the number hidden (*67, US and Canada).
+    if (a.dataset.callRide && App.settings.phone_calls === 'hidden' && num) {
+      e.preventDefault(); location.href = `tel:*67${num.replace(/^\+1/, '')}`; return;
+    }
+    // Zoom Phone: the Zoom app opens with the number filled in. If it doesn't open (no Zoom app on
+    // this device), say so and copy the number instead.
+    if ((a.dataset.callRide && App.settings.phone_calls === 'zoom') || (a.dataset.textRide && App.settings.phone_texts === 'zoom')) {
+      e.preventDefault();
+      let left = false; const away = () => { left = true; };
+      window.addEventListener('blur', away, { once: true }); document.addEventListener('visibilitychange', away, { once: true });
+      location.href = `${a.dataset.callRide ? 'zoomphonecall' : 'zoomphonesms'}://${num}`;
+      setTimeout(() => {
+        window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', away);
+        if (left) return;
+        if (navigator.clipboard) navigator.clipboard.writeText(num).catch(() => {});
+        App.modal(`<h2>Zoom didn't open</h2><p>Is the Zoom app installed and signed in on this device? The number <b>${esc(num)}</b> is copied, so you can paste it in Zoom Phone.</p><div class="actions"><button data-close>OK</button></div>`);
+      }, 1800);
+      return;
+    }
+    // Free: Google Voice. It can't be opened with a number filled in, so copy it and open Voice.
+    if ((a.dataset.callRide && App.settings.phone_calls === 'gvoice') || (a.dataset.textRide && App.settings.phone_texts === 'gvoice')) {
+      e.preventDefault();
+      const shown = num.replace(/^\+?1?(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+      const what = a.dataset.callRide ? 'calls' : 'messages';
+      (navigator.clipboard ? navigator.clipboard.writeText(num).catch(() => {}) : Promise.resolve()).then(() => {
+        const m = App.modal(`<h2>${a.dataset.callRide ? '📞 Call' : '💬 Text'} with Google Voice</h2>
+          <p><b>${esc(shown)}</b> is copied. In Google Voice, ${a.dataset.callRide ? 'tap the dial pad and paste it' : 'start a new message and paste it'}.</p>
+          <div class="actions"><a class="btn" href="https://voice.google.com/u/0/${what}" target="_blank" rel="noopener" data-close>Open Google Voice</a><button type="button" class="btn-ghost" data-close>Close</button></div>`);
+        m.querySelector('a.btn').addEventListener('click', () => setTimeout(() => m.close(), 100));
+      });
+      return;
+    }
     if (a.dataset.callRide && App.settings.phone_calls === 'dealership') {
       e.preventDefault();
       api(`/api/rides/${id}/call`, { body: {} })

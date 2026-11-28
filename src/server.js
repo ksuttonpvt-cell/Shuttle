@@ -10,6 +10,7 @@ const { createBackups, applyPendingRestore } = require('./backup');
 const { createApp, ensureAdmin } = require('./app');
 const { createOsrmRouter } = require('./routing');
 const { createUpdater, RESTART_CODE } = require('./updater');
+const { createStats } = require('./serverstats');
 const { createBus, startPrimary, coresWanted } = require('./cluster');
 const http = require('node:http');
 const { createBusinesses } = require('./businesses');
@@ -60,6 +61,7 @@ function primary() {
   db.close();
   // The same for every other business on this PC.
   const dir = createBusinesses({ dataDir, openDb, makeApp: (slug, bdb) => createApp(bdb, { noTimers: true, business: slug }) });
+  dir.finishDeletes(); // businesses deleted while their files were still open
   dir.loadAll(); dir.close();
   const heapMb = ramMb ? Math.max(96, Math.floor((ramMb / count) * 0.7)) : 0; // the rest is for Node itself
   let group = null;
@@ -108,15 +110,17 @@ function runSite(db, { logbook, bus }) {
     setTimeout(() => process.exit(RESTART_CODE), 3000).unref();
   }
   const updater = createUpdater({ restart, dataDir });
+  // One traffic count for everything this copy serves (Server page: by kind and by business).
+  const stats = createStats();
   // Road routing for the driver route planner (ROUTING=off turns it off; ROUTING_URL picks another OSRM server).
   const router = process.env.ROUTING === 'off' ? null : createOsrmRouter({ baseUrl: process.env.ROUTING_URL || undefined });
   const say = (m) => console.log(stampNow(), '[businesses]', m);
   const assetVersion = process.env.SHUTTLE_ASSET_VERSION || undefined;
   const site = createSite({
     db, dataDir, domain: businessDomain, bus, openDb, createApp, log: say,
-    homeOpts: { updater, router, logbook, logsDir, backups, dbFile, supervised, restart, assetVersion },
+    homeOpts: { updater, router, logbook, logsDir, backups, dbFile, supervised, restart, assetVersion, stats },
     // Every other business on this PC: its own database, backups and private messages.
-    businessOpts: (slug, bdb, file) => ({ router, assetVersion,
+    businessOpts: (slug, bdb, file) => ({ router, assetVersion, stats,
       backups: createBackups({ db: bdb, dir: path.join(path.dirname(file), 'backups'), log: (m) => say(`${slug}: ${m}`) }) }),
   });
   server = http.createServer(site.handler).listen(port, () => {

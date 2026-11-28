@@ -12,7 +12,7 @@ const express = require('express');
 const { openDb } = require('../src/db');
 const { createLimits } = require('../src/limits');
 const { createThrottle } = require('../src/throttle');
-const { mergeSnapshots, trafficType } = require('../src/serverstats');
+const { mergeSnapshots, trafficType, TRAFFIC_TYPES } = require('../src/serverstats');
 const { coresWanted } = require('../src/cluster');
 
 const PORT = 3600 + Math.floor(Math.random() * 300);
@@ -181,13 +181,23 @@ test('traffic kinds and adding up numbers from several copies', () => {
   assert.equal(trafficType('/api/login'), 'signin');
   assert.equal(trafficType('/js/common.js'), 'files');
   assert.equal(trafficType('/advisor'), 'pages');
-  assert.equal(trafficType('/api/reports'), 'other');
-  const snap = (n, by) => ({ started_at: '2026-01-01', uptime_s: 5, requests: { per_minute: [{ at: 'x', requests: n, avg_ms: 10, errors: 0, bytes: 100 * n, by }], last_hour: n, errors_last_hour: 0, per_minute_now: n, avg_ms_now: 10 },
+  // What used to be "Admin & other", split up.
+  for (const [path, kind] of [['/api/reports', 'reports'], ['/api/server/status', 'server'], ['/api/updates/check', 'server'], ['/healthz', 'health'],
+    ['/api/perf', 'perf'], ['/api/users/3', 'people'], ['/api/vehicles', 'vehicles'], ['/api/settings', 'settings'], ['/api/brand/logo', 'settings'],
+    ['/api/sms/incoming', 'comms'], ['/api/phone', 'comms'], ['/api/spectate-links', 'spectate'], ['/s/AbC123', 'spectate'],
+    ['/api/push/subscribe', 'push'], ['/api/feedback', 'feedback'], ['/api/wait', 'desk'], ['/api/advisors', 'desk'], ['/api/something-new', 'other']]) {
+    assert.equal(trafficType(path), kind, path);
+  }
+  for (const k of ['server', 'health', 'perf', 'people', 'vehicles', 'settings', 'reports', 'comms', 'spectate', 'push', 'feedback', 'desk', 'other']) {
+    assert.ok(TRAFFIC_TYPES.some(([t]) => t === k), `${k} has a switch`);
+  }
+  const snap = (n, by, biz = {}) => ({ started_at: '2026-01-01', uptime_s: 5, requests: { per_minute: [{ at: 'x', requests: n, avg_ms: 10, errors: 0, bytes: 100 * n, by, biz }], last_hour: n, errors_last_hour: 0, per_minute_now: n, avg_ms_now: 10 },
     online: {}, cpu: { process: 10, system: 20, cores: 4 }, memory: { site_mb: 80, heap_mb: 20 } });
   const m = mergeSnapshots([
-    { snapshot: snap(3, { gps: [3, 300] }), active: { users: { 1: 'driver', 2: 'admin' }, trackers: ['t1'] } },
-    { snapshot: snap(2, { gps: [1, 100], pages: [1, 100] }), active: { users: { 1: 'driver' }, trackers: ['t1', 't2'] } },
+    { snapshot: snap(3, { gps: [3, 300] }, { '': [2, 200], pinevalley: [1, 100] }), active: { users: { 1: 'driver', 2: 'admin' }, trackers: ['t1'] } },
+    { snapshot: snap(2, { gps: [1, 100], pages: [1, 100] }, { pinevalley: [2, 200] }), active: { users: { 1: 'driver' }, trackers: ['t1', 't2'] } },
   ]);
+  assert.deepEqual(m.requests.per_minute[0].biz, { '': [2, 200], pinevalley: [3, 300] }, 'by business adds up across copies');
   assert.equal(m.requests.last_hour, 5);
   assert.deepEqual(m.requests.per_minute[0].by, { gps: [4, 400], pages: [1, 100] });
   assert.equal(m.requests.per_minute[0].bytes, 500);

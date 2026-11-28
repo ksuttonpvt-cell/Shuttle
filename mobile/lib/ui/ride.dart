@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../driver.dart';
@@ -69,12 +70,43 @@ Future<void> callCustomer(BuildContext context, Driver d, Ride r) async {
     }
     return;
   }
-  await launchUrl(Uri(scheme: 'tel', path: digits(phone)));
+  final mode = d.me!.settings.callMode;
+  if (mode == 'gvoice') return openGoogleVoice(context, phone, calling: true);
+  if (mode == 'zoom') return openZoom(context, phone, calling: true);
+  // Free: their own phone, with their number hidden (*67 works in the US and Canada).
+  final n = digits(phone);
+  await launchUrl(Uri(scheme: 'tel', path: mode == 'hidden' ? '*67${n.startsWith('+1') ? n.substring(2) : n}' : n));
+}
+
+/// Zoom Phone opens with the number filled in. Without the Zoom app, copy the number and say so.
+Future<void> openZoom(BuildContext context, String phone, {required bool calling}) async {
+  final m = ScaffoldMessenger.of(context);
+  final n = digits(phone);
+  var ok = false;
+  try {
+    ok = await launchUrl(Uri.parse('${calling ? 'zoomphonecall' : 'zoomphonesms'}://$n'), mode: LaunchMode.externalApplication);
+  } catch (_) {/* no Zoom app */}
+  if (!ok) {
+    await Clipboard.setData(ClipboardData(text: n));
+    _show(m, 'Zoom didn’t open. Is the Zoom app installed and signed in? The number is copied.');
+  }
+}
+
+/// Google Voice can't be opened with a number filled in: copy it, then open the Voice app.
+Future<void> openGoogleVoice(BuildContext context, String phone, {required bool calling}) async {
+  final m = ScaffoldMessenger.of(context);
+  await Clipboard.setData(ClipboardData(text: digits(phone)));
+  final ok = await launchUrl(Uri.parse('https://voice.google.com/u/0/${calling ? 'calls' : 'messages'}'), mode: LaunchMode.externalApplication);
+  _show(m, ok
+      ? 'Number copied. In Google Voice, ${calling ? 'tap the dial pad' : 'start a new message'} and paste it.'
+      : 'Number copied. Open Google Voice and paste it.');
 }
 
 Future<void> textCustomer(BuildContext context, Driver d, Ride r) async {
   final phone = r.customerPhone;
   if (phone == null || phone.isEmpty) return;
+  if (d.me!.settings.textMode == 'gvoice') return openGoogleVoice(context, phone, calling: false);
+  if (d.me!.settings.textMode == 'zoom') return openZoom(context, phone, calling: false);
   if (!d.me!.settings.textsThroughBusiness) {
     await launchUrl(Uri(scheme: 'sms', path: digits(phone)));
     return;
