@@ -382,6 +382,10 @@ test('driver app updates: GitHub uploads with the owner\'s key, phones check and
   assert.equal(dl.status, 200);
   assert.equal(dl.type, 'application/vnd.android.package-archive');
   assert.ok(dl.body.equals(apk));
+  // Links on a business's pages carry its path: those work too.
+  const under = await new Promise((resolve) => http.get({ host: '127.0.0.1', port, path: '/shuttle/download/turas-driver.apk', headers: { Host: SITE } }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); }));
+  assert.equal(under, 200, '/shuttle/download/turas-driver.apk');
+  assert.equal((await call(SITE, '/pinevalley/api/app/latest')).data.build, 7);
   assert.equal((await call(HOME, '/api/server/app-updates', { cookie: boss })).data.latest.build, 7);
 
   // A new key replaces the old one.
