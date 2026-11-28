@@ -1908,7 +1908,7 @@
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}</td>
-      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button></div>${planLine(b.plan)}</td></tr>`;
+      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
   // ---------- features & limits (the owner's plan for each business) ----------
@@ -2002,6 +2002,24 @@
   });
   $('#homeSlug').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); });
   $('#bizCard').addEventListener('click', async (e) => {
+    const del = e.target.closest('[data-biz-delete]');
+    if (del) {
+      const slug = del.dataset.bizDelete; const name = del.dataset.name;
+      const m = App.modal(`<h2>Delete ${esc(name)}?</h2>
+        <p>Its address <b>turaslubtha.com/${esc(slug)}</b> stops working right away, and its people can't sign in. Its staff, rides, customers, settings and backups are moved off to <code>data/deleted</code> on this PC and kept for 30 days, then removed for good.</p>
+        <p class="small muted">Only want it closed for now? Use <b>Pause</b> instead: nothing is removed.</p>
+        <form><label>Type <b>${esc(slug)}</b> to confirm</label><input name="confirm" autocomplete="off" spellcheck="false" autocapitalize="off">
+        <div class="msg"></div><div class="actions"><button class="btn-danger" disabled>Delete ${esc(name)}</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+      const f = m.querySelector('form'); const go = f.querySelector('.btn-danger');
+      f.elements.confirm.oninput = () => { go.disabled = f.elements.confirm.value.trim().toLowerCase() !== slug; };
+      f.elements.confirm.focus();
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); go.disabled = true;
+        try { await api(`/api/server/businesses/${encodeURIComponent(slug)}`, { method: 'DELETE', body: { confirm: f.elements.confirm.value } }); m.close(); await loadBiz(); App.flash($('#bizMsg'), `${name} was deleted. Its files are kept 30 days in data/deleted on this PC.`, true); }
+        catch (err) { App.flash(f.querySelector('.msg'), err.message); go.disabled = false; }
+      };
+      return;
+    }
     const op = e.target.closest('[data-biz-open]');
     if (op) {
       // A new tab opened right away (so the browser allows it), sent to the business once the pass is ready.

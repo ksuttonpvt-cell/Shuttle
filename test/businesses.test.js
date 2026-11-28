@@ -39,7 +39,7 @@ function call(host, p, { body, cookie, method } = {}) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null;
     const req = http.request({ host: '127.0.0.1', port, path: p, method: method || (data ? 'POST' : 'GET'),
-      headers: { Host: host, 'CF-Visitor': '{"scheme":"https"}', ...(data ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) } }, (res) => {
+      headers: { Host: host, 'CF-Visitor': '{"scheme":"https"}', ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}), ...(cookie ? { Cookie: cookie } : {}) } }, (res) => {
       let text = ''; res.setEncoding('utf8'); res.on('data', (d) => { text += d; });
       res.on('end', () => {
         let json = null; try { json = JSON.parse(text); } catch { /* page */ }
@@ -415,4 +415,33 @@ test('driver app updates: GitHub uploads with the owner\'s key, phones check and
   // A new key replaces the old one.
   await call(HOME, '/api/server/app-updates/key', { cookie: boss, body: {} });
   assert.equal((await upload(key, apk, 8)).status, 401);
+});
+
+test('deleting a business: confirm by name; its address stops; files are kept 30 days in data/deleted', async () => {
+  const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
+  const made = await call(HOME, '/api/server/businesses', { cookie: boss, body: { name: 'Gone Soon', slug: 'gonesoon' } });
+  assert.equal(made.status, 201, made.text);
+  assert.equal((await call(SITE, '/gonesoon/api/me')).status, 200, 'open before');
+  assert.equal((await call(HOME, '/api/server/businesses/gonesoon', { cookie: boss, method: 'DELETE', body: { confirm: 'wrong' } })).status, 400, 'must type the name');
+  assert.ok(site.businesses.row('gonesoon'), 'nothing happened');
+  const del = await call(HOME, '/api/server/businesses/gonesoon', { cookie: boss, method: 'DELETE', body: { confirm: 'gonesoon' } });
+  assert.equal(del.status, 200, del.text + JSON.stringify(del.data));
+  assert.match(del.data.kept_as, /^data\/deleted\/gonesoon-/);
+  assert.equal(site.businesses.row('gonesoon'), null);
+  assert.ok(!(await call(HOME, '/api/server/businesses', { cookie: boss })).data.businesses.some((b) => b.slug === 'gonesoon'), 'gone from the list');
+  const after = await call(SITE, '/gonesoon/api/me');
+  assert.ok(after.status === 404 && !after.data, `its address no longer opens it (${after.status})`);
+  // The files move once every copy has let go (right away here: one copy).
+  const r = site.businesses.finishDeletes();
+  assert.deepEqual(r.moved, ['gonesoon']);
+  assert.ok(!fs.existsSync(path.join(dataDir, 'businesses', 'gonesoon')));
+  const kept = fs.readdirSync(path.join(dataDir, 'deleted')).filter((d) => d.startsWith('gonesoon-'));
+  assert.equal(kept.length, 1);
+  assert.ok(fs.existsSync(path.join(dataDir, 'deleted', kept[0], 'shuttle.db')), 'the database is kept');
+  // The name can be used again.
+  assert.equal((await call(HOME, '/api/server/businesses', { cookie: boss, body: { name: 'Gone Soon Again', slug: 'gonesoon' } })).status, 201);
+  // Only the owner can delete.
+  const v = await call(HOME, '/api/server/businesses/harbor/visit', { cookie: boss, body: {} });
+  const support = (await call(SITE, `/harbor/auth/handoff${new URL(v.data.url).search}`)).cookie;
+  assert.equal((await call(SITE, '/harbor/api/server/businesses/gonesoon', { cookie: support, method: 'DELETE', body: { confirm: 'gonesoon' } })).status, 403);
 });

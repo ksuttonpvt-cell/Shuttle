@@ -255,6 +255,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       business: slug, superEmail: null, dbFile: file, bus: scopedBus(bus, slug),
       plan: () => businesses.getPlan(slug), // features and limits the owner set
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest
+      gone: () => !businesses.row(slug), // deleted: its timers stop
       redeemHandoff: (t) => businesses.redeemHandoff(slug, t),
     }),
   });
@@ -264,10 +265,15 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
     const c = checkName(homeName);
     if (!c.error && !businesses.row(c.slug)) businesses.setMeta('home_slug', c.slug);
   }
-  if (bus.jobs) {
-    businesses.loadAll(); // keep every business's background jobs running
-    bus.on('businesses-changed', () => businesses.loadAll());
-  }
+  if (bus.jobs) businesses.loadAll(); // keep every business's background jobs running
+  // A business added, paused or deleted on another copy of the site: every copy lets go of deleted
+  // ones; the jobs copy starts new ones and, a moment later, moves deleted ones to data/deleted.
+  const finishDeletesSoon = () => setTimeout(() => { try { businesses.finishDeletes(); } catch (e) { log(`Moving a deleted business failed: ${e.message}`); } }, 3000).unref();
+  bus.on('businesses-changed', () => {
+    businesses.syncLoaded();
+    if (bus.jobs) { businesses.loadAll(); finishDeletesSoon(); }
+  });
+  businesses.finishDeletesSoon = finishDeletesSoon;
   const urlOfHome = homeUrl || (() => {
     try { return (db.prepare("SELECT value FROM settings WHERE key = 'site_url'").get() || {}).value || process.env.PUBLIC_URL || ''; } catch { return ''; }
   });

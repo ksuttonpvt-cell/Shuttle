@@ -206,7 +206,9 @@ function createApp(db, opts = {}) {
   const jobsHere = !opts.noTimers && bus.jobs;
   // A business the owner paused rests: no ride offers, daily report, backups or shift clean-up
   // (nothing changes while it's closed). Old customer details are still cleared, as promised.
-  const resting = () => !!(opts.paused && opts.paused());
+  // A deleted business stops all its background jobs (its database is being moved away).
+  const gone = () => !!(opts.gone && opts.gone());
+  const resting = () => gone() || !!(opts.paused && opts.paused());
   const rawLive = opts.live || createLive();
   const livePending = new Map();
   const live = {
@@ -2640,6 +2642,7 @@ function createApp(db, opts = {}) {
   app.locals.resetClearSchedule = customerWipe.reset;
   if (jobsHere) {
     setInterval(() => {
+      if (gone()) return;
       const rest = resting();
       if (!rest) try { autoEndShifts(); } catch (e) { console.error('Auto end of shift failed:', e.message); }
       try { autoSignOut(); } catch (e) { console.error('Auto sign-out failed:', e.message); }
@@ -3343,6 +3346,20 @@ function createApp(db, opts = {}) {
     res.json({ business: bizOut(req, bizzes.details(String(req.params.slug))) });
   });
 
+  // Delete a business: type its web name to confirm. Its files are kept 30 days in data/deleted.
+  app.delete('/api/server/businesses/:slug', requireRole('admin'), (req, res) => {
+    if (!bizzes) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    const slug = String(req.params.slug);
+    if (!bizzes.row(slug)) return bad(res, 'Business not found.', 404);
+    if (String((req.body && req.body.confirm) || '').trim().toLowerCase() !== slug) return bad(res, `Type ${slug} to confirm.`);
+    const r = bizzes.remove(slug);
+    if (r.error) return bad(res, r.error);
+    bus.publish('businesses-changed');
+    if (bizzes.finishDeletesSoon) bizzes.finishDeletesSoon(); else setTimeout(() => { try { bizzes.finishDeletes(); } catch { /* next start */ } }, 3000).unref();
+    console.log(new Date().toLocaleString(), `[businesses] ${slug} deleted by ${req.user.email}. Kept 30 days in ${r.kept_as}.`);
+    res.json({ ok: true, kept_as: r.kept_as });
+  });
+
   app.get('/api/server/status', requireRole('admin'), async (req, res) => {
     const u = await updaterState();
     const b = opts.backups;
@@ -4002,6 +4019,7 @@ function createApp(db, opts = {}) {
   // Forget old sign-in failures and request counts so these lists can't grow forever.
   if (jobsHere) {
     setInterval(() => {
+      if (gone()) return;
       try { limits.prune(); } catch (e) { console.error('Clearing old limits failed:', e.message); }
       try { q('DELETE FROM perf WHERE at < ?').run(new Date(Date.now() - 14 * 86400000).toISOString()); } catch (e) { console.error('Clearing old page speeds failed:', e.message); }
     }, 10 * 60000).unref();

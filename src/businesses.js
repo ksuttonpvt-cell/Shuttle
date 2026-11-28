@@ -256,8 +256,53 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     onNew: (fn) => { demoListeners.push(fn); },
   };
 
+  // ---------- deleting a business ----------
+  // Its folder (database and backups) is moved to data/deleted/<name>-<date>, not destroyed, and
+  // kept 30 days so it can be put back by hand. Every copy of the site lets go of it first; if
+  // Windows still has the file open, the move happens at the next start (finishDeletes).
+  const deletedDir = path.join(dataDir, 'deleted');
+  function unload(slug) {
+    const e = loaded.get(slug); if (!e) return;
+    loaded.delete(slug);
+    try { e.db.close(); } catch { /* closed */ }
+  }
+  // Close anything that was deleted (another copy of the site did it).
+  function syncLoaded() { for (const slug of [...loaded.keys()]) if (!row(slug)) unload(slug); }
+  const pendingDeletes = () => { try { return JSON.parse(getMeta('pending_deletes') || '[]'); } catch { return []; } };
+  function finishDeletes() {
+    const left = []; const moved = [];
+    for (const p of pendingDeletes()) {
+      const from = path.join(dataDir, 'businesses', p.slug);
+      if (row(p.slug) || !fs.existsSync(from)) continue; // re-created since, or already gone
+      try { fs.mkdirSync(deletedDir, { recursive: true }); fs.renameSync(from, path.join(deletedDir, p.to)); moved.push(p.slug); }
+      catch { left.push(p); } // still open somewhere: next time
+    }
+    setMeta('pending_deletes', left.length ? JSON.stringify(left) : '');
+    // Deleted more than 30 days ago: gone for good.
+    try {
+      const cutoff = Date.now() - 30 * 86400000;
+      for (const d of fs.readdirSync(deletedDir)) {
+        const full = path.join(deletedDir, d);
+        if (fs.statSync(full).mtimeMs < cutoff) fs.rmSync(full, { recursive: true, force: true });
+      }
+    } catch { /* nothing deleted yet */ }
+    return { moved, waiting: left.map((p) => p.slug) };
+  }
+  function remove(slug) {
+    const b = row(slug); if (!b) return { error: 'There is no business with that name.' };
+    unload(slug);
+    const to = `${slug}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
+    dir.prepare('DELETE FROM businesses WHERE slug = ?').run(slug);
+    dir.prepare('DELETE FROM plans WHERE slug = ?').run(slug);
+    dir.prepare('DELETE FROM handoffs WHERE slug = ?').run(slug);
+    setMeta('pending_deletes', JSON.stringify([...pendingDeletes().filter((p) => p.slug !== slug), { slug, to, at: now() }]));
+    log(`Deleted business ${slug} (${b.name}). Its files go to data/deleted/${to} (kept 30 days).`);
+    return { ok: true, name: b.name, kept_as: `data/deleted/${to}` };
+  }
+
   return {
     dirFile, fileOf, list, getMeta, setMeta, demos, getPlan, setPlan, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each
     // one's timers (ride offers, nightly clearing, backups, daily reports) keep running.

@@ -61,6 +61,7 @@ function primary() {
   db.close();
   // The same for every other business on this PC.
   const dir = createBusinesses({ dataDir, openDb, makeApp: (slug, bdb) => createApp(bdb, { noTimers: true, business: slug }) });
+  dir.finishDeletes(); // businesses deleted while their files were still open
   dir.loadAll(); dir.close();
   const heapMb = ramMb ? Math.max(96, Math.floor((ramMb / count) * 0.7)) : 0; // the rest is for Node itself
   let group = null;

@@ -931,3 +931,4 @@ body.drawer-open { overflow: hidden; }
 .place-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .6rem; margin-top: .4rem; }
 .place-form code.copyable { user-select: all; word-break: break-all; }
 .check input[type=radio], .check input[type=checkbox] { flex: none; }
+.btn-danger { background: var(--red, #c4121f); color: #fff; } .btn-danger:disabled { opacity: .45; }
