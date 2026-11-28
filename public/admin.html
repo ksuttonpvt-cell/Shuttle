@@ -16,11 +16,15 @@
   <!-- Dashboard -->
   <section data-pane="dash" class="grid">
     <div class="stats" id="stats"></div>
-    <div class="grid cols-even">
-      <div class="card"><div class="card-head"><h2>Live map</h2><span class="small muted">🚐 drivers (live) · colored lines = planned routes · numbered = queue order</span></div><div id="map" class="map map-tall"></div></div>
-      <div class="card"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides" style="max-height:560px;overflow:auto"></div></div>
+    <!-- Rides | drivers | map (stacks on phones) -->
+    <div class="desk3">
+      <div class="card"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
+      <div class="desk3-col">
+        <div class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
+        <div class="card"><div class="card-head"><h2>All drivers</h2></div><div id="driverTable"></div></div>
+      </div>
+      <div class="card desk3-map"><div class="card-head"><h2>Live map</h2><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
     </div>
-    <div class="card"><div class="card-head"><h2>Drivers</h2></div><div id="driverTable"></div></div>
   </section>
 
   <!-- History -->
@@ -787,7 +791,9 @@
   const dashOpen = () => !$('[data-pane="dash"]').classList.contains('hidden');
   App.live({ rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
   let openRides = []; let drivers = [];
+  const dashBoard = App.driversBoard($('#dashBoard'));
   async function loadDash() {
+    dashBoard.refresh().catch(() => {});
     const [r, d, today] = await Promise.all([api('/api/rides?scope=open'), api('/api/drivers'), api('/api/rides?scope=today')]);
     openRides = r.queue.map((id) => r.rides.find((x) => x.id === id));
     drivers = d.drivers;
