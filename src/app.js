@@ -187,7 +187,7 @@ function createApp(db, opts = {}) {
   const stats = opts.stats || createStats({ timers: !opts.noTimers });
   const logbook = opts.logbook || createLogbook();
   let publicBase = opts.publicUrl || process.env.PUBLIC_URL || null; // learned from tunnel visits if not set
-  app.use(stats.middleware);
+  app.use((req, res, next) => stats.middleware(req, res, next, opts.business || '')); // one count for the whole PC, split by business
   // Bandwidth limit (Admin → Server, super admins): shared out between the copies of the site.
   const throttle = createThrottle(() => {
     const mbps = Number(getSettings().server_bandwidth_mbps);
@@ -553,7 +553,7 @@ function createApp(db, opts = {}) {
     if (token) {
       const row = q(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
                      WHERE s.token = ? AND s.expires_at > ? AND u.active = 1`).get(token, now());
-      if (row) { req.user = row; req.sessionToken = token; stats.sawUser(row); }
+      if (row) { req.user = row; req.sessionToken = token; stats.sawUser(row, opts.business || ''); }
     }
     next();
   });
@@ -2456,7 +2456,8 @@ function createApp(db, opts = {}) {
   // ---------- server numbers per hour ----------
   // Every copy of the site adds what it saw to server_hours once a minute (kept 90 days).
   function saveServerHours() {
-    const hours = stats.drain ? stats.drain() : new Map();
+    // The PC's own shuttle saves them for every business (they share one count; see server.js).
+    const hours = stats.drain && !opts.business ? stats.drain() : new Map();
     if (!hours.size) return;
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -3214,6 +3215,8 @@ function createApp(db, opts = {}) {
     res.json({
       ...mergeSnapshots(parts),
       traffic_types: TRAFFIC_TYPES,
+      // Names for the "By business" list ('' is this PC's own shuttle).
+      business_names: Object.fromEntries([['', 'This shuttle'], ...(bizzes ? bizzes.list().map((b) => [b.slug, b.name]) : [])]),
       cores: await coresInfo(parts),
       supervised: !!opts.supervised,
       can_restart: !!opts.restart,

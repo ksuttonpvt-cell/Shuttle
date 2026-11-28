@@ -7,8 +7,22 @@ const os = require('node:os');
 const TRAFFIC_TYPES = [
   ['pages', 'Pages'], ['files', 'Files (scripts, styles, images)'], ['rides', 'Ride lists & changes'],
   ['vans', 'Van maps'], ['gps', 'Driver GPS'], ['tracking', 'Customer tracking & requests'],
-  ['signin', 'Sign-ins'], ['other', 'Admin & other'],
+  ['signin', 'Sign-ins'], ['other', 'Other'],
+  // What used to be "Admin & other", split up (new kinds go at the end so colors stay put).
+  ['server', 'Server page & updates'], ['health', 'Health checks'], ['perf', 'Page-speed reports'],
+  ['people', 'People & accounts'], ['vehicles', 'Vehicles'], ['settings', 'Settings & branding'],
+  ['reports', 'Reports'], ['comms', 'Calls, texts & email'], ['spectate', 'Watch-only maps'],
+  ['push', 'Phone notifications'], ['feedback', 'Help & suggestions'], ['desk', 'Wait times & advisor list'],
 ];
+// /api/<first part> → kind, for everything that isn't rides, maps, GPS, tracking or sign-in.
+const API_KINDS = {
+  server: 'server', version: 'server', updates: 'server', 'site-url': 'server', 'site-id': 'server',
+  perf: 'perf', users: 'people', signup: 'people', vehicles: 'vehicles',
+  settings: 'settings', brand: 'settings', qr: 'settings', setup: 'settings', about: 'settings',
+  reports: 'reports', phone: 'comms', sms: 'comms', email: 'comms',
+  spectate: 'spectate', 'spectate-links': 'spectate', push: 'push', feedback: 'feedback',
+  wait: 'desk', advisors: 'desk',
+};
 function trafficType(p) {
   if (p.startsWith('/api/')) {
     if (p.startsWith('/api/driver/location')) return 'gps';
@@ -16,12 +30,13 @@ function trafficType(p) {
     if (/^\/api\/(rides|offers|route|driver\/|geocode|links)/.test(p)) return 'rides';
     if (p.startsWith('/api/public/')) return 'tracking';
     if (/^\/api\/(login|logout|me\b|password-reset)/.test(p)) return 'signin';
-    return 'other';
+    return API_KINDS[p.split('/')[2]] || 'other';
   }
   if (/^\/(t|request)(\/|$)/.test(p)) return 'tracking';
+  if (/^\/s(\/|$)/.test(p)) return 'spectate';
   if (/^\/(login|reset)(\/|$)/.test(p)) return 'signin';
   if (/^\/(js|css|vendor|brand|icons|img)\//.test(p) || /\.[a-z0-9]{2,5}$/i.test(p)) return 'files';
-  if (p === '/healthz') return 'other';
+  if (p === '/healthz') return 'health';
   return 'pages';
 }
 
@@ -75,18 +90,21 @@ function createStats({ sampleMs = 5000, timers = true } = {}) {
   }
   if (timers) setInterval(sample, sampleMs).unref();
 
-  function middleware(req, res, next) {
+  // business: which business on this PC the request was for ('' = this PC's own shuttle).
+  function middleware(req, res, next, business = '') {
     const t0 = process.hrtime.bigint();
     if (req.path === '/api/events') return next(); // instant-update connections stay open; not counted as requests
     const sock = req.socket; const sent0 = sock ? sock.bytesWritten : 0;
     res.on('finish', () => {
       const k = Math.floor(Date.now() / 60000);
-      const m = minutes.get(k) || { n: 0, ms: 0, s5xx: 0, s4xx: 0, bytes: 0, by: {} };
+      const m = minutes.get(k) || { n: 0, ms: 0, s5xx: 0, s4xx: 0, bytes: 0, by: {}, biz: {} };
       m.n++; m.ms += Number(process.hrtime.bigint() - t0) / 1e6;
       const bytes = sock ? Math.max(0, sock.bytesWritten - sent0) : 0;
       const type = trafficType(req.path);
       const b = m.by[type] || (m.by[type] = [0, 0]);
       b[0]++; b[1] += bytes; m.bytes += bytes;
+      const z = m.biz[business] || (m.biz[business] = [0, 0]);
+      z[0]++; z[1] += bytes;
       if (res.statusCode >= 500) m.s5xx++; else if (res.statusCode >= 400) m.s4xx++;
       minutes.set(k, m);
       // For the daily report: per hour, with response-time steps and each kind of request.
@@ -104,7 +122,8 @@ function createStats({ sampleMs = 5000, timers = true } = {}) {
     });
     next();
   }
-  const sawUser = (user) => { if (user) seen.set(user.id, { role: user.role, at: Date.now() }); };
+  // Each business has its own people (ids start at 1 in each), so the business is part of the key.
+  const sawUser = (user, business = '') => { if (user) seen.set(`${business}:${user.id}`, { role: user.role, at: Date.now() }); };
   const sawTracker = (token) => { if (token) viewers.set(String(token).slice(0, 40), Date.now()); };
 
   function snapshot() {
@@ -113,7 +132,7 @@ function createStats({ sampleMs = 5000, timers = true } = {}) {
     for (let k = nowMin - 59; k <= nowMin; k++) {
       const m = minutes.get(k);
       perMinute.push({ at: new Date(k * 60000).toISOString(), requests: m ? m.n : 0, avg_ms: m && m.n ? Math.round(m.ms / m.n) : 0, errors: m ? m.s5xx : 0,
-        bytes: m ? m.bytes : 0, by: m ? m.by : {} }); // by: { type: [requests, bytes] }
+        bytes: m ? m.bytes : 0, by: m ? m.by : {}, biz: m ? m.biz : {} }); // by: { type: [requests, bytes] }, biz: { business: [requests, bytes] }
     }
     const hour = perMinute.reduce((t, m) => ({ n: t.n + m.requests, e: t.e + m.errors }), { n: 0, e: 0 });
     const lastFive = perMinute.slice(-5);
@@ -153,13 +172,14 @@ function mergeSnapshots(parts) {
   const snaps = parts.map((p) => p.snapshot);
   const first = snaps[0];
   const per_minute = first.requests.per_minute.map((m, i) => {
-    let requests = 0; let ms = 0; let errors = 0; let bytes = 0; const by = {};
+    let requests = 0; let ms = 0; let errors = 0; let bytes = 0; const by = {}; const biz = {};
     for (const s of snaps) {
       const x = s.requests.per_minute[i]; if (!x) continue;
       requests += x.requests; ms += x.avg_ms * x.requests; errors += x.errors; bytes += x.bytes || 0;
       for (const [t, [n, b]] of Object.entries(x.by || {})) { const o = by[t] || (by[t] = [0, 0]); o[0] += n; o[1] += b; }
+      for (const [t, [n, b]] of Object.entries(x.biz || {})) { const o = biz[t] || (biz[t] = [0, 0]); o[0] += n; o[1] += b; }
     }
-    return { at: m.at, requests, avg_ms: requests ? Math.round(ms / requests) : 0, errors, bytes, by };
+    return { at: m.at, requests, avg_ms: requests ? Math.round(ms / requests) : 0, errors, bytes, by, biz };
   });
   const sum = (f) => snaps.reduce((n, s) => n + (f(s) || 0), 0);
   const recentN = sum((s) => s.requests.per_minute_now);

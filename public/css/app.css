@@ -531,9 +531,9 @@ html[data-banner] .hero .wordmark, html[data-banner] .hero .brand-sub, html[data
 .linkish { display: inline; box-shadow: none; background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 
 /* Traffic by kind (Admin → Server). Fixed color per kind; checked for color-blind separation in light and dark. */
-:root { --tr-pages:#2a78d6; --tr-files:#eb6834; --tr-rides:#1baf7a; --tr-vans:#eda100; --tr-gps:#e87ba4; --tr-tracking:#008300; --tr-signin:#6250d6; --tr-other:#8b9098; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tr-pages:#3987e5; --tr-files:#d95926; --tr-rides:#199e70; --tr-vans:#c98500; --tr-gps:#d55181; --tr-tracking:#0ca30c; --tr-signin:#9085e9; --tr-other:#7d838c; } }
-:root[data-theme="dark"] { --tr-pages:#3987e5; --tr-files:#d95926; --tr-rides:#199e70; --tr-vans:#c98500; --tr-gps:#d55181; --tr-tracking:#0ca30c; --tr-signin:#9085e9; --tr-other:#7d838c; }
+:root { --tr-pages:#2a78d6; --tr-files:#eb6834; --tr-rides:#1baf7a; --tr-vans:#eda100; --tr-gps:#e87ba4; --tr-tracking:#008300; --tr-signin:#6250d6; --tr-other:#8b9098; --tr-server:#7c3aed; --tr-health:#64748b; --tr-perf:#0891b2; --tr-people:#c026d3; --tr-vehicles:#a16207; --tr-settings:#0d9488; --tr-reports:#4f46e5; --tr-comms:#dc2626; --tr-spectate:#65a30d; --tr-push:#db2777; --tr-feedback:#ea580c; --tr-desk:#0284c7; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tr-pages:#3987e5; --tr-files:#d95926; --tr-rides:#199e70; --tr-vans:#c98500; --tr-gps:#d55181; --tr-tracking:#0ca30c; --tr-signin:#9085e9; --tr-other:#7d838c; --tr-server:#a78bfa; --tr-health:#94a3b8; --tr-perf:#22d3ee; --tr-people:#e879f9; --tr-vehicles:#ca8a04; --tr-settings:#2dd4bf; --tr-reports:#818cf8; --tr-comms:#f87171; --tr-spectate:#a3e635; --tr-push:#f472b6; --tr-feedback:#fb923c; --tr-desk:#38bdf8; } }
+:root[data-theme="dark"] { --tr-pages:#3987e5; --tr-files:#d95926; --tr-rides:#199e70; --tr-vans:#c98500; --tr-gps:#d55181; --tr-tracking:#0ca30c; --tr-signin:#9085e9; --tr-other:#7d838c; --tr-server:#a78bfa; --tr-health:#94a3b8; --tr-perf:#22d3ee; --tr-people:#e879f9; --tr-vehicles:#ca8a04; --tr-settings:#2dd4bf; --tr-reports:#818cf8; --tr-comms:#f87171; --tr-spectate:#a3e635; --tr-push:#f472b6; --tr-feedback:#fb923c; --tr-desk:#38bdf8; }
 .spark .tseg { stroke: var(--card); stroke-width: 1; }
 .spark .bar:hover .tseg { opacity: .8; }
 .spark .b-errdot { fill: var(--red); stroke: var(--card); stroke-width: 1; }
@@ -911,3 +911,8 @@ body.drawer-open { overflow: hidden; }
 .biz-more summary { cursor: pointer; font-weight: 600; color: var(--accent); margin-top: .2rem; }
 .biz-more .opt-group .check span { display: inline; }
 .opt-group .check input[type=checkbox] { flex: none; }
+.biz-traffic { display: grid; grid-template-columns: minmax(90px, 30%) 1fr auto; gap: .6rem; align-items: center; font-size: .85rem; padding: .15rem 0; }
+.biz-traffic .bt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.biz-traffic .bt-bar { height: 8px; background: var(--line, rgba(127,127,127,.2)); border-radius: 4px; overflow: hidden; }
+.biz-traffic .bt-bar i { display: block; height: 100%; background: var(--tr-pages); border-radius: 4px; }
+.biz-traffic .bt-n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -581,6 +581,7 @@
         </div>
         <div id="srvChart"></div>
         <div class="traffic-types" id="srvTypes" role="group" aria-label="Kinds of traffic"></div>
+        <div id="srvByBiz"></div>
         <div class="small muted" style="margin-top:.4rem"><span class="err-pip"></span> Minute with server errors · Instant-update connections aren't counted (they stay open).</div>
       </div>
       <div class="card">
@@ -1447,6 +1448,14 @@
     }).join('');
     $$('#srvTypes .tchip').forEach((b) => { b.onclick = () => { const k = b.dataset.type; if (trHidden.has(k)) trHidden.delete(k); else trHidden.add(k); saveTr(); drawTraffic(); }; });
     $$('.mini-seg [data-measure]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.measure === trMeasure)));
+    // By business: which business on this PC the last hour's traffic was for.
+    const biz = {};
+    for (const m of per) for (const [k, [n, b]] of Object.entries(m.biz || {})) { const o = biz[k] || (biz[k] = [0, 0]); o[0] += n; o[1] += b; }
+    const names = s.business_names || {};
+    const rows = Object.entries(biz).sort((a, b) => b[1][0] - a[1][0]);
+    const most = rows.length ? rows[0][1][0] : 0;
+    $('#srvByBiz').innerHTML = rows.length < 1 ? '' : `<h3 class="small" style="margin:.9rem 0 .4rem">By business, last hour</h3>${rows.map(([k, [n, b]]) => `
+      <div class="biz-traffic"><span class="bt-name">${esc(names[k] || k)}</span><span class="bt-bar"><i style="width:${most ? Math.max(2, Math.round((n / most) * 100)) : 0}%"></i></span><span class="bt-n">${n.toLocaleString()} · ${bytesText(b)}</span></div>`).join('')}`;
     const total = per.reduce((n, m) => n + (m.bytes || 0), 0);
     $('#srvTrafficSum').textContent = `${s.requests.last_hour.toLocaleString()} requests · ${bytesText(total)} sent · ${s.requests.errors_last_hour} server errors`;
   }
