@@ -9,33 +9,43 @@
 </head>
 <body>
 <header id="topbar"></header>
-<main class="wrap grid bdc">
+<main class="wrap bdc">
   <div class="page-head" style="margin:0"><div><h1>Customer calls</h1><p>Find a customer's ride, tell them where the shuttle is, or book a new one.</p></div></div>
-  <!-- A customer on the phone: find their ride first. -->
-  <section class="card bdc-find">
-    <label for="find" class="bdc-find-label">Find a customer</label>
-    <div class="bdc-find-row">
-      <input id="find" type="search" autocomplete="off" placeholder="Name, phone number or RO #" aria-describedby="findHelp">
-      <button type="button" class="btn-lg" id="bookBtn">Book a ride</button>
+  <!-- Needs attention: rides with no driver yet, running late, customers who replied. -->
+  <section id="attention" class="bdc-attn" aria-live="polite" hidden></section>
+  <div class="bdc-cols">
+    <div class="bdc-main">
+      <!-- A customer on the phone: find their ride first. -->
+      <section class="card bdc-find">
+        <label for="find" class="bdc-find-label">Find a customer</label>
+        <div class="bdc-find-row">
+          <input id="find" type="search" autocomplete="off" placeholder="Name, phone number or RO #" aria-describedby="findHelp">
+          <button type="button" class="btn-lg" id="bookBtn">Book a ride</button>
+        </div>
+        <p class="small muted" id="findHelp" style="margin:.3rem 0 0">Recent rides and anything booked ahead.</p>
+        <div id="results" aria-live="polite"></div>
+        <div id="waitNow" style="margin-top:.8rem"></div>
+      </section>
+      <section class="card">
+        <div class="chips" role="tablist" aria-label="Which rides">
+          <button data-scope="today" class="active">Today <span data-n="today"></span></button>
+          <button data-scope="upcoming">Booked ahead <span data-n="upcoming"></span></button>
+          <button data-scope="recent">Finished (3 days) <span data-n="recent"></span></button>
+        </div>
+        <div id="list"></div>
+      </section>
     </div>
-    <p class="small muted" id="findHelp" style="margin:.3rem 0 0">Recent rides and anything booked ahead.</p>
-    <div id="results" aria-live="polite"></div>
-    <div id="waitNow" style="margin-top:.8rem"></div>
-  </section>
-
-  <section class="card">
-    <div class="chips" role="tablist" aria-label="Which rides">
-      <button data-scope="today" class="active">Today <span data-n="today"></span></button>
-      <button data-scope="upcoming">Booked ahead <span data-n="upcoming"></span></button>
-      <button data-scope="recent">Finished (3 days) <span data-n="recent"></span></button>
-    </div>
-    <div id="list"></div>
-  </section>
-
-  <details class="card" id="vansCard">
-    <summary><b>Where are the vans?</b> <span class="small muted">live map</span></summary>
-    <div id="map" class="map" style="margin-top:.6rem"></div>
-  </details>
+    <aside class="bdc-side">
+      <section class="card">
+        <div class="card-head"><h2>Drivers on shift</h2><span class="small muted" id="boardAt"></span></div>
+        <div id="board"><div class="empty small">Loading…</div></div>
+      </section>
+      <details class="card" id="vansCard" open>
+        <summary><b>Where are the vans?</b> <span class="small muted">live map</span></summary>
+        <div id="map" class="map" style="margin-top:.6rem"></div>
+      </details>
+    </aside>
+  </div>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/js/common.js"></script>
@@ -51,15 +61,85 @@
   let scope = 'today'; let rides = []; let found = [];
   const byId = (id) => rides.concat(found).find((r) => r.id === id);
   const sortTime = (list, newestFirst) => list.slice().sort((a, b) => (newestFirst ? -1 : 1) * (new Date(a.scheduled_at) - new Date(b.scheduled_at)));
-  const STATUS_WORDS = { requested: 'Waiting for a driver', assigned: 'Driver assigned', en_route: 'Driver on the way', onboard: 'On board', completed: 'Done', cancelled: 'Cancelled' };
-  // A short line the BDC person can read to the customer.
-  const sayLine = (r) => {
-    const bits = [STATUS_WORDS[r.status] || r.status];
-    if (r.driver_name) bits.push(`driver ${r.driver_name.split(' ')[0]}${r.vehicle_name ? ` in ${r.vehicle_name}` : ''}`);
-    if (r.rank && ['requested', 'assigned'].includes(r.status)) bits.push(`#${r.rank} in line`);
-    return `<div class="bdc-say">Tell them: <b>${esc(bits.join(' · '))}</b></div>`;
-  };
+  // The desk board: drivers, what needs attention, and how far along each open ride is.
+  let board = { drivers: [], attention: { late: [], waiting: [], said: [] }, progress: {} };
+  const place = App.settings.place || 'dealership';
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const minsTo = (iso) => Math.max(1, Math.round((new Date(iso) - Date.now()) / 60000));
+  const van = (r) => { const v = [r.vehicle_color, r.vehicle_make_model].filter(Boolean).join(' ') || r.vehicle_name; return v ? `the ${v}${r.vehicle_plate ? ` (plate ${r.vehicle_plate})` : ''}` : ''; };
+  const when = (r) => { const p = board.progress[r.id]; if (!p || !p.eta) return ''; const m = minsTo(p.eta); return m <= 60 ? `about ${m} minute${m === 1 ? '' : 's'} away` : `around ${clock(p.eta)}`; };
+  // A sentence the BDC person can read to the customer, as it is right now.
+  function sayLine(r) {
+    const p = board.progress[r.id] || {};
+    const d = r.driver_name ? r.driver_name.split(' ')[0] : 'Your driver';
+    const v = van(r); const eta = when(r);
+    const stops = p.stops_before > 0 ? ` They have ${p.stops_before} stop${p.stops_before === 1 ? '' : 's'} before you.` : '';
+    let t;
+    const behind = Date.now() - new Date(r.scheduled_at) > 5 * 60000;
+    if (r.status === 'requested' && behind) t = `We're running a little behind. Your ride is next up for a driver${p.place_in_line ? ` (number ${p.place_in_line} in line)` : ''}, and we'll have someone on the way as soon as we can.`;
+    else if (r.status === 'requested') t = `Your ride is booked for ${App.fmtTime(r.scheduled_at)}${p.place_in_line ? `, and it's number ${p.place_in_line} in line` : ''}. A driver will be assigned shortly.`;
+    else if (r.status === 'assigned') t = `${d}${v ? ` in ${v}` : ''} will ${r.type === 'pickup' ? 'pick you up' : 'take you'}${eta ? `, ${eta}` : ` at ${App.fmtTime(r.scheduled_at)}`}.${stops}`;
+    else if (r.status === 'en_route' && r.arrived_at) t = `${d} is there now${v ? ` in ${v}` : ''}, waiting for you.`;
+    else if (r.status === 'en_route') t = `${d} is on the way${v ? ` in ${v}` : ''}${eta ? `, ${eta}` : ''}.${stops}`;
+    else if (r.status === 'onboard') t = r.type === 'pickup' ? `You're on board with ${d}, heading to the ${place}${eta ? `, ${eta}` : ''}.` : `${d} is taking you home${eta ? `, ${eta}` : ''}.`;
+    else if (r.status === 'completed') t = `That ride was finished${r.completed_at ? ` at ${clock(r.completed_at)}` : ''}.`;
+    else t = `That ride was cancelled${r.cancel_reason ? ` (${r.cancel_reason})` : ''}.`;
+    return `<div class="bdc-say"><span class="small muted">Tell them:</span> <b>${esc(t)}</b></div>`;
+  }
   const cardOf = (r) => Rides.card(r, { mode: 'bdc' }).replace('<div class="ride-meta">', `${sayLine(r)}<div class="ride-meta">`);
+  // Search results grouped by customer: their current ride in front, past rides folded below.
+  const custKey = (r) => (String(r.customer_phone || '').replace(/\D/g, '').slice(-10) || r.customer_name.toLowerCase());
+  const OPEN = ['requested', 'assigned', 'en_route', 'onboard'];
+  function customerCards(list) {
+    const groups = new Map();
+    for (const r of list) { const k = custKey(r); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    return [...groups.values()].map((rs) => {
+      const now1 = rs.filter((r) => OPEN.includes(r.status)).sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at));
+      const done = rs.filter((r) => !OPEN.includes(r.status)).sort((a, b) => new Date(b.scheduled_at) - new Date(a.scheduled_at));
+      const top = now1.length ? now1 : done.slice(0, 1);
+      const rest = now1.length ? done : done.slice(1);
+      const c = rs[0];
+      return `<article class="cust-card"><div class="cust-head"><b>${esc(c.customer_name)}</b>${c.customer_phone ? ` <span class="muted">${esc(c.customer_phone)}</span>` : ''}
+          <span class="small muted">· ${rs.length} ride${rs.length === 1 ? '' : 's'}</span></div>
+        ${top.map(cardOf).join('')}
+        ${rest.length ? `<details class="cust-past"><summary class="small">Earlier rides (${rest.length})</summary>${rest.map((r) => `<div class="small cust-past-row">${esc(App.fmtTime(r.scheduled_at))} · ${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.status === 'completed' ? 'done' : r.status)}${r.driver_name ? ` · ${esc(r.driver_name.split(' ')[0])}` : ''}${r.address ? ` · ${esc(r.address)}` : ''}</div>`).join('')}</details>` : ''}
+      </article>`;
+    }).join('');
+  }
+  // The drivers board.
+  const STATUS_NOW = { onboard: 'riding with', en_route: 'heading to', assigned: 'next:' };
+  function showBoard() {
+    const ds = board.drivers;
+    $('#board').innerHTML = ds.length ? ds.map((d) => {
+      const v = d.vehicle ? ([d.vehicle.color, d.vehicle.make_model].filter(Boolean).join(' ') || d.vehicle.name) + (d.vehicle.plate ? ` · ${d.vehicle.plate}` : '') : 'No van picked';
+      const doing = !d.doing ? '<span class="drv-free">Free</span>'
+        : d.doing.status === 'en_route' && d.doing.arrived ? `<b>Waiting for ${esc(d.doing.customer)}</b>`
+        : d.doing.status === 'onboard' ? `<b>Riding with ${esc(d.on_board.join(', '))}</b>`
+        : `<b>${d.doing.status === 'en_route' ? 'Heading to' : 'Next:'} ${esc(d.doing.customer)}</b> <span class="muted small">(${d.doing.type === 'pickup' ? 'pick up' : 'drop off'})</span>`;
+      const stale = d.location_age_min != null && d.location_age_min > 10 ? `<div class="small bad-text">Location not updated for ${d.location_age_min} min</div>` : '';
+      return `<div class="drv-row"><div class="drv-top"><b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${App.telLink(d.phone)}">Call</a>` : ''}</div>
+        <div class="small muted">${esc(v)}</div>
+        <div>${doing}</div>
+        ${d.next_stop ? `<div class="small">Next stop: ${esc(d.next_stop.label)} · ${esc(clock(d.next_stop.eta))}</div>` : ''}
+        ${d.free_at && d.rides ? `<div class="small muted">${d.rides} ride${d.rides === 1 ? '' : 's'} · free about ${esc(clock(d.free_at))}</div>` : ''}${stale}</div>`;
+    }).join('') : '<div class="empty small">Nobody on shift right now. Rides you book wait for the next driver.</div>';
+    $('#boardAt').textContent = `${ds.length} on shift`;
+    // Needs attention.
+    const a = board.attention; const items = [];
+    for (const x of a.late) items.push(`<button type="button" class="attn attn-late" data-ride="${x.ride_id}">⏰ <b>${esc(x.customer)}</b> · ${x.type === 'pickup' ? 'pick up' : 'drop off'} ${x.late_min} min late${x.driver ? ` · ${esc(x.driver)}` : ' · no driver'}</button>`);
+    for (const x of a.waiting) items.push(`<button type="button" class="attn attn-wait" data-ride="${x.ride_id}">🚐 <b>${esc(x.customer)}</b> · no driver yet · ${x.in_min ? `in ${x.in_min} min` : 'due now'}</button>`);
+    for (const x of a.said) items.push(`<button type="button" class="attn attn-said" data-ride="${x.ride_id}">💬 <b>${esc(x.customer)}</b> ${esc(x.what)} · ${esc(clock(x.at))}</button>`);
+    $('#attention').hidden = !items.length;
+    $('#attention').innerHTML = items.length ? `<div class="small muted" style="margin-bottom:.3rem">Needs attention</div><div class="attn-list">${items.join('')}</div>` : '';
+  }
+  async function loadBoard() { board = await api('/api/desk/board'); showBoard(); }
+  // Tap a "needs attention" item: show that customer.
+  $('#attention').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ride]'); if (!b) return;
+    const r = byId(Number(b.dataset.ride));
+    $('#find').value = r ? (r.customer_phone || r.customer_name) : ''; search().catch(() => {});
+    $('#find').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 
   async function loadList() {
     const [open, upcoming, recent] = await Promise.all(['open', 'upcoming', 'recent'].map((s) => api(`/api/rides?scope=${s}`)));
@@ -86,7 +166,7 @@
     if (text !== lastQ) return; // a newer search is on its way
     found = sortTime(r.rides, true);
     $('#results').innerHTML = found.length
-      ? `<div class="small muted" style="margin:.6rem 0 .3rem">${found.length} ride${found.length === 1 ? '' : 's'} found</div>${found.map(cardOf).join('')}`
+      ? `<div class="small muted" style="margin:.6rem 0 .3rem">${found.length} ride${found.length === 1 ? '' : 's'} found</div>${customerCards(found)}`
       : `<div class="empty">No rides for “${esc(text)}”. Check the spelling, try the phone number, or book a new ride.</div>`;
   }
   $('#find').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => search().catch(() => {}), 250); });
@@ -98,18 +178,20 @@
     Rides.newRideForm($('#bdcRide', m), (ride) => { m.close(); $('#find').value = ride.customer_name; search(); loadList(); }, { advisors });
   };
 
-  const refresh = () => { loadList().catch(() => {}); if (lastQ) search().catch(() => {}); };
+  const refresh = () => { loadBoard().then(() => { loadList().catch(() => {}); if (lastQ) search().catch(() => {}); }).catch(() => {}); };
   Rides.bind($('#results'), byId, refresh);
   Rides.bind($('#list'), byId, refresh);
 
-  // Live vans, drawn once the map is opened.
+  // Live vans: the map is open from the start (and redrawn if it's closed and opened again).
   let map = null;
-  $('#vansCard').addEventListener('toggle', (e) => {
-    if (!e.target.open) return;
+  const openMap = () => {
     if (map) { map.invalidateSize(); return; }
     map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
     App.dealerMarker(map, App.settings); App.liveDrivers(map);
-  });
+  };
+  $('#vansCard').addEventListener('toggle', (e) => { if (e.target.open) openMap(); });
+  // On a phone the map starts folded (search comes first); on a computer it's open beside the list.
+  if (matchMedia('(max-width: 900px)').matches) $('#vansCard').open = false; else openMap();
 
   const waitNow = App.waitMeter($('#waitNow')); // what to tell callers about the wait
   App.live({ rides: () => { refresh(); waitNow.refresh(); }, drivers: () => { refresh(); waitNow.refresh(); } });
@@ -118,7 +200,9 @@
   let advisors = [];
   try { advisors = (await api('/api/advisors')).advisors; } catch { /* the form still works; the server asks for one */ }
   Rides.setAdvisors(advisors);
+  await loadBoard().catch(() => {});
   await loadList();
+  setInterval(() => showBoard(), 60000); // "about N minutes" stays current between updates
   App.poll(refresh, 30000); // a backup in case an instant update is missed
   $('#find').focus();
 })();

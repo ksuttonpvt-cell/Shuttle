@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.19.0",
+    "date": "2026-11-28",
+    "title": "A better desk for customer calls",
+    "changes": [
+      "Customer calls (BDC): a Drivers on shift board beside the list: each driver's van and plate, what they're doing right now (heading to, waiting for, riding with, or free), their next stop and when they'll be free, with the live map open beside it.",
+      "Needs attention strip at the top: rides running late, rides with no driver yet, and customers who replied (coming out, need 5 more minutes, texted, running late). Tap one to bring up that customer.",
+      "Find a customer shows one card per customer: their current ride first, with past rides folded underneath.",
+      "Tell them: a ready-to-read sentence for the caller, such as “Dana is on the way in the White Toyota Sienna (plate ABC123), about 8 minutes away. They have 1 stop before you.”"
+    ]
+  },
+  {
     "version": "3.18.0",
     "date": "2026-11-28",
     "title": "More ways to call and text customers",

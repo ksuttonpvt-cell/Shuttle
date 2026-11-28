@@ -2039,10 +2039,10 @@ function createApp(db, opts = {}) {
     if (!ride) { limits.hit(key, 3600000); bad(res, 'Ride not found. Check the link in your text message, or call us.', 404); return null; }
     return ride;
   }
-  app.get('/api/public/track/:token', (req, res) => {
-    const ride = trackedRide(req, res);
-    if (!ride) return;
-    stats.sawTracker(ride.track_token);
+  // How far along a ride is: when the driver should get there (from their route, or estimated from
+  // how far the van is), how many stops come first, and its place in line. Used by the customer's
+  // tracking page and the BDC / advisor desk.
+  function rideProgress(ride) {
     let driverLoc = null;
     if (ride.driver_id && ['en_route', 'onboard'].includes(ride.status)) {
       const d = q('SELECT last_lat, last_lng, last_loc_at FROM users WHERE id = ?').get(ride.driver_id);
@@ -2057,7 +2057,6 @@ function createApp(db, opts = {}) {
     }
     // No planned route? Estimate from how far the van is (road miles ≈ 1.35 × straight line, ~28 mph in town).
     let etaEstimated = false;
-    const s = getSettings();
     if (!eta && driverLoc && ride.status === 'en_route' && ride.lat != null) {
       const km = distanceKm(driverLoc, { lat: ride.lat, lng: ride.lng });
       eta = new Date(Date.now() + Math.max(1, Math.round(((km * KM_TO_MI * 1.35) / 28) * 60)) * 60000).toISOString(); etaEstimated = true;
@@ -2082,6 +2081,63 @@ function createApp(db, opts = {}) {
         if (at >= 0) stopsBefore = at;
       }
     }
+    return { driverLoc, eta, etaEstimated, position, driverPhoto, stopsBefore };
+  }
+  // ---------- desk board (BDC and advisors) ----------
+  // Everything a person answering a customer's call needs at a glance: every driver on shift and
+  // what they're doing, rides that need attention (no driver yet, running late, customer replied),
+  // and how far along each open ride is (arrival time, stops before it, place in line).
+  app.get('/api/desk/board', requireRole('advisor'), (req, res) => {
+    const nowMs = Date.now();
+    const open = q(`${RIDE_SELECT} WHERE r.status IN ('requested','assigned','en_route','onboard') ORDER BY r.scheduled_at`).all();
+    const progress = {};
+    for (const r of open) {
+      const p = rideProgress(r);
+      progress[r.id] = { eta: p.eta, eta_estimated: p.etaEstimated, stops_before: p.stopsBefore, place_in_line: p.position };
+    }
+    const first = (n) => String(n || '').split(' ')[0];
+    const ORDER = { onboard: 0, en_route: 1, assigned: 2 };
+    const drivers = q(`SELECT u.*, v.name AS vehicle_name, v.color AS vehicle_color, v.make_model AS vehicle_make_model, v.plate AS vehicle_plate
+                       FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 ORDER BY u.name`).all().map((u) => {
+      const mine = open.filter((r) => r.driver_id === u.id).sort((a, b) => ORDER[a.status] - ORDER[b.status] || new Date(a.scheduled_at) - new Date(b.scheduled_at));
+      const now1 = mine[0] || null;
+      const route = liveRoute(u);
+      const stops = route ? route.stops : [];
+      const onboard = mine.filter((r) => r.status === 'onboard');
+      return {
+        id: u.id, name: u.name, first: first(u.name), phone: u.phone || '',
+        vehicle: u.vehicle_name ? { name: u.vehicle_name, color: u.vehicle_color, make_model: u.vehicle_make_model, plate: u.vehicle_plate } : null,
+        location_age_min: u.last_loc_at ? Math.round((nowMs - new Date(u.last_loc_at)) / 60000) : null,
+        doing: now1 ? { status: now1.status, ride_id: now1.id, customer: first(now1.customer_name), type: now1.type, arrived: !!now1.arrived_at } : null,
+        on_board: onboard.map((r) => first(r.customer_name)),
+        rides: mine.length,
+        next_stop: stops[0] ? { label: stops[0].label, eta: stops[0].eta } : null,
+        free_at: stops.length ? stops[stops.length - 1].eta : null,
+      };
+    });
+    // Needs attention.
+    const late = open.filter((r) => r.status !== 'onboard' && nowMs - new Date(r.scheduled_at) > 5 * 60000)
+      .map((r) => ({ ride_id: r.id, customer: r.customer_name, type: r.type, late_min: Math.round((nowMs - new Date(r.scheduled_at)) / 60000), driver: first(r.driver_name) || null }));
+    const lateIds = new Set(late.map((x) => x.ride_id));
+    const waiting = open.filter((r) => !r.driver_id && new Date(r.scheduled_at) - nowMs < 60 * 60000 && !lateIds.has(r.id))
+      .map((r) => ({ ride_id: r.id, customer: r.customer_name, type: r.type, in_min: Math.max(0, Math.round((new Date(r.scheduled_at) - nowMs) / 60000)) }));
+    const REPLY = { coming: 'is coming out', need5: 'needs 5 more minutes' };
+    const said = [];
+    for (const r of open) {
+      if (r.customer_reply && r.customer_reply_at && nowMs - new Date(r.customer_reply_at) < 60 * 60000) said.push({ ride_id: r.id, customer: r.customer_name, what: REPLY[r.customer_reply] || r.customer_reply, at: r.customer_reply_at });
+      const lastLine = String(r.notes || '').split('\n').filter(Boolean).pop() || '';
+      const m = /^\[(.+?)\] (Customer texted: |Customer: )(.+)$/.exec(lastLine);
+      if (m && r.updated_at && nowMs - new Date(r.updated_at) < 60 * 60000) said.push({ ride_id: r.id, customer: r.customer_name, what: m[2].startsWith('Customer texted') ? `texted: “${m[3].slice(0, 120)}”` : m[3].replace(/\.$/, ''), at: r.updated_at });
+    }
+    res.json({ at: new Date(nowMs).toISOString(), drivers, attention: { late, waiting, said }, progress });
+  });
+
+  app.get('/api/public/track/:token', (req, res) => {
+    const ride = trackedRide(req, res);
+    if (!ride) return;
+    stats.sawTracker(ride.track_token);
+    const { driverLoc, eta, etaEstimated, position, driverPhoto, stopsBefore } = rideProgress(ride);
+    const s = getSettings();
     res.json({
       ride: {
         type: ride.type, status: ride.status, customer_first_name: ride.customer_name.split(' ')[0],
