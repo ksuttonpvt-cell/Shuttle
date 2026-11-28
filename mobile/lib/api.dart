@@ -58,6 +58,9 @@ class AppRelease {
 /// This app's build number (set by GitHub when it builds the app; 0 for builds made by hand).
 const int appBuild = int.fromEnvironment('APP_BUILD');
 
+/// This app's version name, e.g. 1.0.1 (set by GitHub from pubspec.yaml).
+const String appVersion = String.fromEnvironment('APP_VERSION');
+
 class Api {
   Api({http.Client? client, this.site = siteUrl}) : _http = client ?? http.Client();
   final http.Client _http;

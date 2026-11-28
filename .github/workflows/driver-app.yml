@@ -91,10 +91,11 @@ jobs:
           [ -n "$ANDROID_KEYSTORE_FILE" ] || unset ANDROID_KEYSTORE_FILE
           export ANDROID_KEYSTORE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD:-$KEYSTORE_PASSWORD_SECRET}"
           export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$KEY_PASSWORD_SECRET}"
-          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+          appver=$(grep -m1 '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          flutter build apk --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=APP_VERSION=$appver
           mkdir -p ../out && cp build/app/outputs/flutter-apk/app-release.apk ../out/turas-driver.apk
           if [ -n "$ANDROID_KEYSTORE_FILE" ]; then
-            flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }}
+            flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=APP_BUILD=${{ github.run_number }} --dart-define=APP_VERSION=$appver
             cp build/app/outputs/bundle/release/app-release.aab ../out/turas-driver.aab
           fi
           ls -l ../out

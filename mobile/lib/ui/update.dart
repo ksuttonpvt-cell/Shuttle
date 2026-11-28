@@ -94,7 +94,7 @@ class VersionTile extends StatelessWidget {
     return ListTile(
       leading: Icon(r != null ? Icons.system_update_rounded : Icons.verified_outlined),
       title: const Text('App version'),
-      subtitle: Text(driver.build > 0 ? 'Build ${driver.build}${r != null ? ' · ${r.version} (build ${r.build}) is ready' : ' · up to date'}' : 'Test build'),
+      subtitle: Text(driver.build > 0 ? '${appVersion.isEmpty ? '' : '$appVersion · '}Build ${driver.build}${r != null ? ' · ${r.version} (build ${r.build}) is ready' : ' · up to date'}' : 'Test build'),
       trailing: driver.canUpdate && driver.build > 0 && r == null ? TextButton(onPressed: () => driver.checkForUpdate(now: true), child: const Text('Check')) : null,
     );
   }
