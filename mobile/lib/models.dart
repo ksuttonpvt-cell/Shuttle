@@ -53,9 +53,9 @@ class Settings {
   final double? lng;
   final String address;
   final int arriveWaitMin;
-  /// How staff call customers: personal, hidden (*67), gvoice (Google Voice) or dealership (business number).
+  /// How staff call customers: personal, hidden (*67), gvoice (Google Voice), zoom (Zoom Phone) or dealership (business number).
   final String callMode;
-  /// How staff text customers: personal, gvoice or dealership.
+  /// How staff text customers: personal, gvoice, zoom or dealership.
   final String textMode;
   bool get callsThroughBusiness => callMode == 'dealership';
   bool get textsThroughBusiness => textMode == 'dealership';

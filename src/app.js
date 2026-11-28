@@ -475,18 +475,18 @@ function createApp(db, opts = {}) {
   // Texts: personal, gvoice, dealership.
   function phonePolicy() {
     const s = getSettings(); const ready = !!sms.configured;
-    const gvoice = toE164(s.phone_gvoice || '');
+    const gvoice = toE164(s.phone_gvoice || ''); const zoom = toE164(s.phone_zoom || '');
     return {
-      ready, line: ready ? sms.from : null, gvoice,
-      calls: s.phone_calls === 'dealership' ? (ready && sms.canCall !== false ? 'dealership' : 'personal') : ['hidden', 'gvoice'].includes(s.phone_calls) ? s.phone_calls : 'personal',
-      texts: s.phone_texts === 'dealership' ? (ready ? 'dealership' : 'personal') : s.phone_texts === 'gvoice' ? 'gvoice' : 'personal',
-      customer_sees: ready && s.phone_customer_sees === 'line' ? 'line' : gvoice && s.phone_customer_sees === 'gvoice' ? 'gvoice' : 'desk',
+      ready, line: ready ? sms.from : null, gvoice, zoom,
+      calls: s.phone_calls === 'dealership' ? (ready && sms.canCall !== false ? 'dealership' : 'personal') : ['hidden', 'gvoice', 'zoom'].includes(s.phone_calls) ? s.phone_calls : 'personal',
+      texts: s.phone_texts === 'dealership' ? (ready ? 'dealership' : 'personal') : ['gvoice', 'zoom'].includes(s.phone_texts) ? s.phone_texts : 'personal',
+      customer_sees: ready && s.phone_customer_sees === 'line' ? 'line' : gvoice && s.phone_customer_sees === 'gvoice' ? 'gvoice' : zoom && s.phone_customer_sees === 'zoom' ? 'zoom' : 'desk',
       inbound: ['ride_driver', 'on_shift', 'desk'].includes(s.phone_inbound) ? s.phone_inbound : 'ride_driver',
       desk: s.phone_desk || '',
     };
   }
   // The number customers are given to call or text.
-  const contactPhone = () => { const p = phonePolicy(); return p.customer_sees === 'line' ? prettyPhone(p.line) : p.customer_sees === 'gvoice' ? prettyPhone(p.gvoice) : getSettings().dealer_phone; };
+  const contactPhone = () => { const p = phonePolicy(); return p.customer_sees === 'line' ? prettyPhone(p.line) : p.customer_sees === 'gvoice' ? prettyPhone(p.gvoice) : p.customer_sees === 'zoom' ? prettyPhone(p.zoom) : getSettings().dealer_phone; };
   // Which emails go out (Admin → Phone & email). Customer booking emails are off unless turned on.
   const emailOn = (k) => { const v = getSettings()[`email_${k}`]; return k === 'booked' ? v === '1' : v !== '0'; };
 
@@ -2785,9 +2785,10 @@ function createApp(db, opts = {}) {
       space: s.phone_space || '', app_id: s.phone_app_id || '',
       sid_hint: c && c.sid ? `…${String(c.sid).slice(-4)}` : '', has_token: !!(c && c.token) || !!s.phone_token,
       has_public_key: !!s.phone_public_key, has_signing_key: !!s.phone_signing_key,
-      calls: ['dealership', 'hidden', 'gvoice'].includes(s.phone_calls) ? s.phone_calls : 'personal',
-      texts: ['dealership', 'gvoice'].includes(s.phone_texts) ? s.phone_texts : 'personal',
-      customer_sees: ['line', 'gvoice'].includes(s.phone_customer_sees) ? s.phone_customer_sees : 'desk', gvoice: p.gvoice ? prettyPhone(p.gvoice) : '',
+      calls: ['dealership', 'hidden', 'gvoice', 'zoom'].includes(s.phone_calls) ? s.phone_calls : 'personal',
+      texts: ['dealership', 'gvoice', 'zoom'].includes(s.phone_texts) ? s.phone_texts : 'personal',
+      customer_sees: ['line', 'gvoice', 'zoom'].includes(s.phone_customer_sees) ? s.phone_customer_sees : 'desk',
+      gvoice: p.gvoice ? prettyPhone(p.gvoice) : '', zoom: p.zoom ? prettyPhone(p.zoom) : '',
       inbound: p.inbound, desk: s.phone_desk || '', desk_number: s.dealer_phone || '',
       in_effect: { calls: p.calls, texts: p.texts, customer_sees: p.customer_sees }, hooks: phoneHooks(req),
     };
@@ -2839,10 +2840,14 @@ function createApp(db, opts = {}) {
     const gv = String(b.gvoice || '').trim();
     if (gv && !toE164(gv)) return bad(res, 'Enter the Google Voice number as a 10-digit number, or leave it empty.');
     if (b.customer_sees === 'gvoice' && !gv) return bad(res, 'Enter the Google Voice number customers should see.');
-    set('phone_calls', pick(b.calls, ['personal', 'hidden', 'gvoice', 'dealership'], 'personal'));
-    set('phone_texts', pick(b.texts, ['personal', 'gvoice', 'dealership'], 'personal'));
-    set('phone_customer_sees', pick(b.customer_sees, ['desk', 'line', 'gvoice'], 'desk'));
+    const zm = String(b.zoom || '').trim();
+    if (zm && !toE164(zm)) return bad(res, 'Enter the Zoom Phone number as a 10-digit number, or leave it empty.');
+    if (b.customer_sees === 'zoom' && !zm) return bad(res, 'Enter the Zoom Phone number customers should see.');
+    set('phone_calls', pick(b.calls, ['personal', 'hidden', 'gvoice', 'zoom', 'dealership'], 'personal'));
+    set('phone_texts', pick(b.texts, ['personal', 'gvoice', 'zoom', 'dealership'], 'personal'));
+    set('phone_customer_sees', pick(b.customer_sees, ['desk', 'line', 'gvoice', 'zoom'], 'desk'));
     set('phone_gvoice', gv ? toE164(gv) : '');
+    set('phone_zoom', zm ? toE164(zm) : '');
     set('phone_inbound', pick(b.inbound, ['ride_driver', 'on_shift', 'desk'], 'ride_driver'));
     set('phone_desk', desk ? toE164(desk) : '');
     live.soon('drivers', 300); // staff pages pick up the change

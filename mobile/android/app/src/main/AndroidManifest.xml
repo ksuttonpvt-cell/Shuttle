@@ -63,6 +63,9 @@
         <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="sms" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
+        <!-- Zoom Phone, when the business uses it for calls and texts. -->
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="zoomphonecall" /></intent>
+        <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="zoomphonesms" /></intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

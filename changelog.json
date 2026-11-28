@@ -7,6 +7,7 @@
       "Business number from Telnyx or SignalWire as well as Twilio (Settings → Phone & email). Each is cheaper than Twilio and works the same: automatic texts, texts from the app and site, calls that show the business number, and replies landing on the ride.",
       "Free: call from your own phone with your number hidden (*67 is dialed for you, US and Canada).",
       "Free: Google Voice. Tapping Call or Text copies the customer's number and opens Google Voice; customers can be shown the Google Voice number.",
+      "Zoom Phone: if your team uses Zoom Phone, tapping Call or Text opens the Zoom app with the customer's number filled in, and customers can be shown the Zoom number.",
       "The driver app follows the same choices."
     ]
   },

@@ -415,11 +415,13 @@
           <label class="check"><input type="radio" name="calls" value="personal"> <span>Their own phone calls the customer <span class="muted">· free · the customer sees their number</span></span></label>
           <label class="check"><input type="radio" name="calls" value="hidden"> <span>Their own phone, with their number hidden <span class="muted">· free · *67 is dialed for them; shows as “No caller ID” (US &amp; Canada)</span></span></label>
           <label class="check"><input type="radio" name="calls" value="gvoice"> <span>Google Voice <span class="muted">· free · the number is copied and the Google Voice app opens; the customer sees the Google Voice number</span></span></label>
+          <label class="check"><input type="radio" name="calls" value="zoom"> <span>Zoom Phone <span class="muted">· paid by Zoom (about $10–15 per person a month) · the Zoom app opens ready to call; the customer sees the Zoom Phone number</span></span></label>
           <label class="check"><input type="radio" name="calls" value="dealership" data-needs-line data-needs-call> <span>The business number rings their phone, then connects them <span class="muted">· paid · the customer sees the business number</span></span></label>
         </fieldset>
         <fieldset class="opt-group"><legend>When staff tap <b>Text</b> on a ride</legend>
           <label class="check"><input type="radio" name="texts" value="personal"> <span>Their own phone's messages app opens <span class="muted">· free</span></span></label>
           <label class="check"><input type="radio" name="texts" value="gvoice"> <span>Google Voice <span class="muted">· free · the number is copied and Google Voice opens</span></span></label>
+          <label class="check"><input type="radio" name="texts" value="zoom"> <span>Zoom Phone <span class="muted">· the Zoom app opens ready to text the customer</span></span></label>
           <label class="check"><input type="radio" name="texts" value="dealership" data-needs-line> <span>They type it in the app or site and it's sent from the business number <span class="muted">· paid · saved on the ride; replies come back to the ride</span></span></label>
         </fieldset>
         <fieldset class="opt-group"><legend>Number customers see on their tracking page and in texts</legend>
@@ -428,6 +430,9 @@
           <label class="check"><input type="radio" name="customer_sees" value="gvoice"> <span>The Google Voice number</span></label>
           <label>Google Voice number <span class="muted">(if you use Google Voice; free at voice.google.com)</span></label>
           <input name="gvoice" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
+          <label class="check"><input type="radio" name="customer_sees" value="zoom"> <span>The Zoom Phone number</span></label>
+          <label>Zoom Phone number <span class="muted">(if your team uses Zoom Phone; each person needs the Zoom app, signed in)</span></label>
+          <input name="zoom" type="tel" placeholder="(303) 555-0100" style="max-width:240px">
         </fieldset>
         <fieldset class="opt-group"><legend>When a customer calls the business shuttle number, ring</legend>
           <label class="check"><input type="radio" name="inbound" value="ride_driver"> <span>The driver on their ride <span class="muted">(if they have one; otherwise the desk phone, or drivers on shift)</span></span></label>
@@ -2268,7 +2273,7 @@
     const d = await api('/api/phone'); phSaved = d;
     for (const k of ['calls', 'texts', 'customer_sees', 'inbound']) { const el = phP.querySelector(`[name=${k}][value="${d[k]}"]`); if (el) el.checked = true; }
     const pretty = (n) => (n ? n.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3') : '');
-    phP.elements.desk.value = pretty(d.desk); phP.elements.gvoice.value = d.gvoice || '';
+    phP.elements.desk.value = pretty(d.desk); phP.elements.gvoice.value = d.gvoice || ''; phP.elements.zoom.value = d.zoom || '';
     $('#phDeskNum').textContent = d.desk_number ? `(${d.desk_number}, from Settings)` : '(set the business phone in Settings)';
     phP.querySelectorAll('[data-needs-line]').forEach((el) => { el.closest('label').classList.toggle('muted', !d.configured || (el.dataset.needsCall !== undefined && !d.can_call)); });
     $('#phState').innerHTML = d.configured ? '' : '<b>The “paid” choices start working once a business number is added below.</b> Until then they fall back to each person\'s own phone.';
@@ -2289,7 +2294,7 @@
   phP.onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(phP);
     try {
-      const d = await api('/api/phone', { method: 'PUT', body: { calls: f.get('calls'), texts: f.get('texts'), customer_sees: f.get('customer_sees'), inbound: f.get('inbound'), desk: f.get('desk'), gvoice: f.get('gvoice') } });
+      const d = await api('/api/phone', { method: 'PUT', body: { calls: f.get('calls'), texts: f.get('texts'), customer_sees: f.get('customer_sees'), inbound: f.get('inbound'), desk: f.get('desk'), gvoice: f.get('gvoice'), zoom: f.get('zoom') } });
       const waiting = !d.configured && (d.calls === 'dealership' || d.texts === 'dealership' || d.customer_sees === 'line');
       App.flash($('#phPolicyMsg'), waiting ? 'Saved. The paid choices start once the business number is set up below.' : 'Saved. Staff phones and the app pick it up right away.', true); loadPhone();
     } catch (err) { App.flash($('#phPolicyMsg'), err.message); }

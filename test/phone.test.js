@@ -135,3 +135,19 @@ test('SignalWire and Telnyx: set up, calls bridged through a short-lived link, r
   const notes = (await a('/api/rides')).data.rides.find((x) => x.id === ride.id).notes;
   assert.match(notes, /Customer texted: Running 5 min late/);
 });
+
+test('Zoom Phone: calls and texts open the Zoom app; customers can be shown the Zoom number', async () => {
+  const a = client(); await a('/api/login', { body: { email: 'boss@phone.test', password: 'adminpass1' } });
+  await a('/api/phone', { method: 'PUT', body: { clear: true } });
+  const pol = { calls: 'zoom', texts: 'zoom', customer_sees: 'zoom', inbound: 'ride_driver' };
+  assert.equal((await a('/api/phone', { method: 'PUT', body: pol })).status, 400, 'customers can only see a Zoom number that is entered');
+  assert.equal((await a('/api/phone', { method: 'PUT', body: { ...pol, zoom: 'abc' } })).status, 400);
+  const r = await a('/api/phone', { method: 'PUT', body: { ...pol, zoom: '(970) 555-0188' } });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.data.in_effect, { calls: 'zoom', texts: 'zoom', customer_sees: 'zoom' });
+  assert.equal(r.data.zoom, '(970) 555-0188');
+  const me = (await a('/api/me')).data.settings;
+  assert.equal(me.phone_calls, 'zoom'); assert.equal(me.phone_texts, 'zoom');
+  const ride = (await a('/api/rides', { body: { type: 'pickup', customer_name: 'Zed Zoom', customer_phone: '(303) 555-0160', address: '3 Main St', lat: 40.01, lng: -105.27, scheduled_at: new Date(Date.now() + 3600000).toISOString(), passengers: 1 } })).data.ride;
+  assert.equal((await client()(`/api/public/track/${ride.track_token}`)).data.dealer.phone, '(970) 555-0188');
+});

@@ -103,6 +103,21 @@ const App = (() => {
     if (a.dataset.callRide && App.settings.phone_calls === 'hidden' && num) {
       e.preventDefault(); location.href = `tel:*67${num.replace(/^\+1/, '')}`; return;
     }
+    // Zoom Phone: the Zoom app opens with the number filled in. If it doesn't open (no Zoom app on
+    // this device), say so and copy the number instead.
+    if ((a.dataset.callRide && App.settings.phone_calls === 'zoom') || (a.dataset.textRide && App.settings.phone_texts === 'zoom')) {
+      e.preventDefault();
+      let left = false; const away = () => { left = true; };
+      window.addEventListener('blur', away, { once: true }); document.addEventListener('visibilitychange', away, { once: true });
+      location.href = `${a.dataset.callRide ? 'zoomphonecall' : 'zoomphonesms'}://${num}`;
+      setTimeout(() => {
+        window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', away);
+        if (left) return;
+        if (navigator.clipboard) navigator.clipboard.writeText(num).catch(() => {});
+        App.modal(`<h2>Zoom didn't open</h2><p>Is the Zoom app installed and signed in on this device? The number <b>${esc(num)}</b> is copied, so you can paste it in Zoom Phone.</p><div class="actions"><button data-close>OK</button></div>`);
+      }, 1800);
+      return;
+    }
     // Free: Google Voice. It can't be opened with a number filled in, so copy it and open Voice.
     if ((a.dataset.callRide && App.settings.phone_calls === 'gvoice') || (a.dataset.textRide && App.settings.phone_texts === 'gvoice')) {
       e.preventDefault();
