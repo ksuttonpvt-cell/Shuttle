@@ -29,7 +29,14 @@
       <div id="waitNow" class="desk-wait"></div>
       <div id="rides" role="list"></div>
     </section>
-    <aside class="card desk-detail" id="detail" aria-live="polite"><div class="empty">Pick a ride to see it here.</div></aside>
+    <div class="desk-side">
+      <aside class="card desk-detail" id="detail" aria-live="polite"><div class="empty">Pick a ride to see it here.</div></aside>
+      <!-- Live vans and open rides, always beside the queue (bigger on the Map & drivers page). -->
+      <section class="card desk-mini" aria-label="Live map">
+        <div class="card-head"><h2>Where are the vans?</h2><a class="small" href="#map" id="miniBig">Bigger map</a></div>
+        <div id="miniMap" class="map mini-map"></div>
+      </section>
+    </div>
   </div>
   <section class="card hidden" id="cancelledCard" data-views="queue">
     <details><summary><b>Cancelled today</b> <span class="small muted" id="cancelledN"></span></summary><div id="cancelled" style="margin-top:.7rem"></div></details>
@@ -88,6 +95,11 @@
 
   // Queue + map
   const map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
+  // The small map beside the queue: vans moving live and the open rides.
+  const mini = App.makeMap($('#miniMap'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
+  App.dealerMarker(mini, App.settings);
+  const miniDraw = App.ridesLayer(mini);
+  App.liveDrivers(mini);
   App.dealerMarker(map, App.settings);
   const draw = App.ridesLayer(map);
   const vans = App.liveDrivers(map); // vans move every few seconds, with each driver's planned route
@@ -149,6 +161,7 @@
       <td>${x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
       <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td></tr>`).join('')}</table></div>` : '<div class="empty">No drivers yet. A manager can add them.</div>';
     draw(shown, []); // drivers are drawn live below
+    miniDraw(shown, []);
     const today = await api('/api/rides?scope=today' + mine);
     const start = new Date(); start.setHours(0, 0, 0, 0);
     // Pick ups finished today whose customer may need a ride back.

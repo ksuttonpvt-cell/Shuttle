@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.19.1",
+    "date": "2026-11-28",
+    "title": "Map on the advisor desk; fairer busy meter",
+    "changes": [
+      "Advisor desk: a live map of the vans and open rides sits beside the queue, under the picked ride (Bigger map opens Map & drivers).",
+      "Busy meter: a free van whose phone is more than an hour from the base (for example a phone signed in at home) now counts from the base, so the wait no longer jumps to hours."
+    ]
+  },
+  {
     "version": "3.19.0",
     "date": "2026-11-28",
     "title": "A better desk for customer calls",
