@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.17.0",
+    "date": "2026-11-28",
+    "title": "Backups in more than one place",
+    "changes": [
+      "Server → Backup copies: add as many places as you like, and every nightly backup goes to each one, with its own result shown.",
+      "Another drive or folder (free): a USB drive, second disk or network folder/NAS. Keeps as many days as you choose and removes older ones.",
+      "Cloud buckets with ready-made choices: Cloudflare R2, Backblaze B2 and iDrive e2 (10 GB free each), Wasabi, Amazon S3, or any S3-style service.",
+      "Dropbox, Google Drive and OneDrive: make a free developer app (steps on the page), save its ID and secret, press Connect and sign in once.",
+      "Your existing Off-PC copy carries over as the first place. Each place can be tested, sent to now, turned off, edited or removed."
+    ]
+  },
+  {
     "version": "3.16.0",
     "date": "2026-11-28",
     "title": "See exactly what your traffic is",

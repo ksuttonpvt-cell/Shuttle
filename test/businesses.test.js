@@ -313,37 +313,61 @@ test('the owner opens any business as hidden Turas Lúbtha support', async () =>
   assert.equal((await call(HOME, '/api/server/businesses/notready/visit', { cookie: boss, body: {} })).status, 400);
 });
 
-test('off-PC backups: only the owner sets them up, the secret stays on the server, every database is sent', async () => {
+test('backup copies: the owner adds places (drive, bucket, sign-in cloud), secrets stay on the server, every database goes to each', async () => {
   const got = new Map();
   const store = http.createServer((req, res) => { const c = []; req.on('data', (d) => c.push(d)); req.on('end', () => { got.set(decodeURIComponent(req.url), Buffer.concat(c)); res.end(); }); });
   await new Promise((r) => store.listen(0, r));
   const endpoint = `http://127.0.0.1:${store.address().port}`;
   const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
-  assert.equal((await call(HOME, '/api/server/offsite', { cookie: boss })).data.set_up, false);
-  const cfg = { endpoint, bucket: 'turas-backups', access_key_id: 'AKIDEXAMPLE12345', secret_access_key: 'made-up-secret-key-0123456789' };
-  assert.equal((await call(HOME, '/api/server/offsite', { cookie: boss, method: 'PUT', body: { ...cfg, bucket: 'Bad Name' } })).status, 400);
-  const saved = await call(HOME, '/api/server/offsite', { cookie: boss, method: 'PUT', body: cfg });
-  assert.equal(saved.status, 200, saved.text);
-  assert.ok(got.has('/turas-backups/connection-test.txt'), 'checked with a test upload before saving');
-  assert.equal(saved.data.config.has_secret, true);
-  assert.ok(!saved.text.includes(cfg.secret_access_key), 'the secret is never sent back');
-  // Saving again with the secret left blank keeps it.
-  assert.equal((await call(HOME, '/api/server/offsite', { cookie: boss, method: 'PUT', body: { ...cfg, secret_access_key: '' } })).status, 200);
+  let d = (await call(HOME, '/api/server/backup-places', { cookie: boss })).data;
+  assert.deepEqual(d.places, []);
+  assert.ok(d.presets.some((x) => x.id === 'r2') && d.presets.some((x) => x.id === 'b2'), 'ready-made bucket choices');
+  assert.deepEqual(d.clouds.map((x) => x.kind), ['dropbox', 'gdrive', 'onedrive']);
+  assert.match(d.redirect_uri, /\/api\/server\/backup-places\/oauth\/callback$/);
 
-  const run = await call(HOME, '/api/server/offsite/run', { cookie: boss, body: {} });
+  // A bucket (tested before it's saved).
+  const secret = 'made-up-secret-key-0123456789';
+  assert.equal((await call(HOME, '/api/server/backup-places', { cookie: boss, body: { kind: 's3', endpoint, bucket: 'Bad Name', access_key_id: 'AKIDEXAMPLE12345', secret_access_key: secret } })).status, 400);
+  const added = await call(HOME, '/api/server/backup-places', { cookie: boss, body: { kind: 's3', preset: 'r2', label: 'R2', endpoint, bucket: 'turas-backups', access_key_id: 'AKIDEXAMPLE12345', secret_access_key: secret } });
+  assert.equal(added.status, 201, added.text);
+  assert.ok(got.has('/turas-backups/connection-test.txt'));
+  assert.ok(!added.text.includes(secret), 'the secret is never sent back');
+  // A folder (a second drive).
+  const drive = path.join(dataDir, 'usb-drive'); fs.mkdirSync(drive);
+  assert.equal((await call(HOME, '/api/server/backup-places', { cookie: boss, body: { kind: 'folder', label: 'USB drive', path: path.join(dataDir, 'not-plugged-in') } })).status, 400);
+  assert.equal((await call(HOME, '/api/server/backup-places', { cookie: boss, body: { kind: 'folder', label: 'USB drive', path: drive, keep_days: 14 } })).status, 201);
+  // A sign-in cloud: saved, then Connect sends you to sign in.
+  const dbx = await call(HOME, '/api/server/backup-places', { cookie: boss, body: { kind: 'dropbox', client_id: 'my-app-key', client_secret: 'my-app-secret' } });
+  assert.equal(dbx.status, 201);
+  assert.ok(!dbx.text.includes('my-app-secret'));
+  const dbxId = dbx.data.added.id;
+  assert.equal(dbx.data.added.connected, false);
+  const go = await call(HOME, `/api/server/backup-places/${dbxId}/connect`, { cookie: boss, body: {} });
+  const u = new URL(go.data.url);
+  assert.equal(u.host, 'www.dropbox.com');
+  assert.equal(u.searchParams.get('client_id'), 'my-app-key');
+  assert.ok(u.searchParams.get('state'));
+  // Coming back with a wrong state is refused.
+  const cb = await call(HOME, '/api/server/backup-places/oauth/callback?state=nope&code=x', { cookie: boss });
+  assert.equal(cb.status, 302); assert.match(decodeURIComponent(cb.location), /backup_err=.*Press Connect again/);
+  // Edit: turn the Dropbox place off (not connected, so it would only fail).
+  assert.equal((await call(HOME, `/api/server/backup-places/${dbxId}`, { cookie: boss, method: 'PUT', body: { enabled: false } })).status, 200);
+
+  const run = await call(HOME, '/api/server/backup-places/run', { cookie: boss, body: {} });
   assert.equal(run.status, 200, run.text);
-  assert.equal(run.data.status.ok, true);
-  const names = run.data.status.sent.map((x) => x.name);
-  assert.ok(names.includes('shuttle') && names.includes('directory') && names.includes('businesses/pinevalley'), names.join(','));
-  const day = run.data.status.at.slice(0, 10);
+  assert.equal(run.data.results.length, 2, 'only the places that are on');
+  assert.ok(run.data.results.every((r) => r.ok), JSON.stringify(run.data.results));
+  const day = run.data.results[0].at.slice(0, 10);
   assert.equal(got.get(`/turas-backups/${day}/businesses/pinevalley.db`).subarray(0, 15).toString(), 'SQLite format 3');
+  assert.ok(fs.existsSync(path.join(drive, 'Turas Lubtha backups', day, 'shuttle.db')));
+  assert.ok(fs.existsSync(path.join(drive, 'Turas Lubtha backups', day, 'directory.db')));
 
   // A business's own people never see it.
   const v = await call(HOME, '/api/server/businesses/harbor/visit', { cookie: boss, body: {} });
-  const u = new URL(v.data.url);
-  const support = (await call(SITE, `/harbor/auth/handoff${u.search}`)).cookie;
-  assert.equal((await call(SITE, '/harbor/api/server/offsite', { cookie: support })).status, 403);
-  assert.equal((await call(HOME, '/api/server/offsite', { cookie: boss, method: 'DELETE' })).data.set_up, false);
+  const support = (await call(SITE, `/harbor/auth/handoff${new URL(v.data.url).search}`)).cookie;
+  assert.equal((await call(SITE, '/harbor/api/server/backup-places', { cookie: support })).status, 403);
+  for (const p of run.data.places) await call(HOME, `/api/server/backup-places/${p.id}`, { cookie: boss, method: 'DELETE' });
+  assert.deepEqual((await call(HOME, '/api/server/backup-places', { cookie: boss })).data.places, []);
   store.close();
 });
 

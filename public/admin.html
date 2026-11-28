@@ -653,21 +653,14 @@
         <div id="appMsg"></div>
       </div>
       <div class="card" id="offCard" hidden>
-        <div class="card-head"><h2>Off-PC copy</h2><button type="button" class="btn-blue btn-sm" id="offRun" hidden>Send a copy now</button></div>
-        <div id="offStatus" class="small" style="margin:-.3rem 0 .6rem"></div>
-        <details id="offMore">
-          <summary class="small"><b id="offSummary">Set up: send every night's backup to Cloudflare R2</b></summary>
-          <p class="small muted">After the nightly backup, a copy of every database (this shuttle, the businesses list and each business) goes to your own storage bucket, so a dead PC or disk doesn't lose anything. In Cloudflare: <b>R2 → Create bucket</b>, then <b>Manage API tokens → Create API token</b> with <i>Object Read &amp; Write</i> for that bucket. Paste what it shows below. To keep 30 days, add a lifecycle rule in the bucket's settings that deletes objects after 30 days. Amazon S3 and Backblaze B2 work too.</p>
-          <form id="offForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:.6rem">
-            <div style="grid-column:1/-1"><label for="offEndpoint">Endpoint</label><input id="offEndpoint" name="endpoint" placeholder="https://<account id>.r2.cloudflarestorage.com" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offBucket">Bucket</label><input id="offBucket" name="bucket" placeholder="turas-backups" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offPrefix">Folder <span class="muted">(optional)</span></label><input id="offPrefix" name="prefix" placeholder="shuttle-pc" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offKey">Access key ID</label><input id="offKey" name="access_key_id" autocomplete="off" spellcheck="false"></div>
-            <div><label for="offSecret">Secret access key</label><input id="offSecret" name="secret_access_key" type="password" autocomplete="new-password"></div>
-            <div><label for="offRegion">Region <span class="muted">(R2: auto)</span></label><input id="offRegion" name="region" placeholder="auto" autocomplete="off"></div>
-            <div style="grid-column:1/-1" id="offMsg"></div>
-            <div class="actions" style="grid-column:1/-1"><button>Test &amp; save</button><button type="button" class="btn-ghost" id="offClear" hidden>Turn off</button></div>
-          </form>
+        <div class="card-head"><h2>Backup copies</h2><button type="button" class="btn-blue btn-sm" id="offRun" hidden>Send copies now</button></div>
+        <p class="small muted" style="margin:-.3rem 0 .6rem">After the nightly backup, a copy of every database (this shuttle, the businesses list and each business) goes to each place below, so a dead PC or disk doesn't lose anything. Add more than one: for example a USB drive <i>and</i> a cloud.</p>
+        <div id="offMsg"></div>
+        <div id="offList"></div>
+        <details id="offAdd" style="margin-top:.6rem">
+          <summary class="small"><b>+ Add a place</b></summary>
+          <div class="place-kinds" role="group" aria-label="Kind of place" id="offKinds"></div>
+          <form id="offForm" class="place-form" hidden></form>
         </details>
       </div>
     </div>
@@ -1631,39 +1624,110 @@
           <button class="btn-ghost btn-sm" data-restore>Restore</button> <button class="btn-ghost btn-sm" data-delete aria-label="Delete backup">✕</button></td></tr>`).join('')}</table>`
       : '<div class="empty">No backups yet. Tap “Back up now”, or wait for tonight\'s.</div>';
   }
-  // ---------- off-PC copy (owner only) ----------
+  // ---------- backup copies in other places (owner only) ----------
   const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
-  function showOffsite(d) {
+  let places = null; // last answer from the server
+  const KIND_ICON = { folder: '💾', s3: '☁️', dropbox: '📦', gdrive: '🟢', onedrive: '🔷' };
+  function placeStatus(p) {
+    const st = p.status;
+    if (p.kind in { dropbox: 1, gdrive: 1, onedrive: 1 } && !p.connected) return '<span class="bad-text">Not connected yet: press Connect.</span>';
+    if (!st) return '<span class="muted">No copies yet. The first goes after tonight\'s backup.</span>';
+    if (st.ok) return `✅ ${esc(fmtTime(st.at))}: ${st.sent.length} database${st.sent.length === 1 ? '' : 's'}, ${kb(st.bytes)}${st.pruned ? ` · ${st.pruned} old day${st.pruned === 1 ? '' : 's'} removed` : ''}`;
+    return `<span class="bad-text">⚠️ ${esc(fmtTime(st.at))}: ${esc((st.failed[0] || {}).error || 'nothing was sent')}${st.failed.length > 1 ? ` (and ${st.failed.length - 1} more)` : ''}</span>`;
+  }
+  function showPlaces(d) {
+    places = d;
     $('#offCard').hidden = !d.available;
     if (!d.available) return;
-    const c = d.config; const st = d.status; const f = $('#offForm');
-    $('#offRun').hidden = !d.set_up; $('#offClear').hidden = !d.set_up;
-    $('#offSummary').textContent = d.set_up ? `Sending to ${c.bucket} at ${new URL(c.endpoint).host} · change` : 'Set up: send every night\'s backup to Cloudflare R2';
-    if (c) { for (const k of ['endpoint', 'bucket', 'prefix', 'access_key_id', 'region']) f.elements[k].value = c[k] || ''; f.elements.secret_access_key.placeholder = c.has_secret ? 'Saved (leave blank to keep)' : ''; }
-    $('#offStatus').innerHTML = !d.set_up ? '<span class="muted">Not set up. Backups are only on this PC.</span>'
-      : !st ? '<span class="muted">Set up. The first copy goes after tonight\'s backup (or tap “Send a copy now”).</span>'
-      : st.ok ? `✅ Last copy ${esc(fmtTime(st.at))}: ${st.sent.length} database${st.sent.length === 1 ? '' : 's'}, ${kb(st.bytes)}.`
-      : `<div class="alert alert-err">Last copy ${esc(fmtTime(st.at))} had a problem: ${esc((st.failed[0] || {}).error || 'nothing was sent')}${st.failed.length > 1 ? ` (and ${st.failed.length - 1} more)` : ''}</div>`;
+    $('#offRun').hidden = !d.places.some((p) => p.enabled);
+    $('#offList').innerHTML = d.places.length ? d.places.map((p) => `
+      <div class="place${p.enabled ? '' : ' off'}" data-place="${esc(p.id)}">
+        <div class="place-main"><span class="place-ico" aria-hidden="true">${KIND_ICON[p.kind] || '•'}</span>
+          <div><b>${esc(p.label)}</b> <span class="small muted">${esc(p.kind_name)}${p.where ? ` · ${esc(p.where)}` : ''}${p.kind === 'folder' ? ` · keeps ${p.keep_days} days` : ''}${p.enabled ? '' : ' · turned off'}</span>
+          <div class="small">${placeStatus(p)}</div></div></div>
+        <div class="place-acts">${p.connected === false ? '<button type="button" class="btn-blue btn-sm" data-act="connect">Connect</button>' : ''}
+          ${p.enabled && p.connected !== false ? '<button type="button" class="btn-ghost btn-sm" data-act="send">Send now</button>' : ''}
+          <button type="button" class="btn-ghost btn-sm" data-act="toggle">${p.enabled ? 'Turn off' : 'Turn on'}</button>
+          <button type="button" class="btn-ghost btn-sm" data-act="edit">Edit</button>
+          <button type="button" class="btn-ghost btn-sm" data-act="remove" aria-label="Remove ${esc(p.label)}">✕</button></div>
+      </div>`).join('') : '<div class="empty small">No places yet: backups are only on this PC. Add one below.</div>';
+    // The kinds to add.
+    const kinds = [
+      { k: 'folder', name: 'Drive or folder', price: 'Free', note: 'USB drive, second disk, NAS' },
+      ...d.presets.map((x) => ({ k: 's3', preset: x.id, name: x.name, price: x.price, note: 'Cloud bucket' })),
+      ...d.clouds.map((x) => ({ k: x.kind, name: x.name, price: x.price, note: 'Sign in once' })),
+    ];
+    $('#offKinds').innerHTML = kinds.map((x, i) => `<button type="button" class="place-kind" data-i="${i}"><span class="place-ico" aria-hidden="true">${KIND_ICON[x.k]}</span><b>${esc(x.name)}</b><span class="small muted">${esc(x.price || x.note)}</span></button>`).join('');
+    $$('#offKinds .place-kind').forEach((btn) => { btn.onclick = () => openPlaceForm(kinds[btn.dataset.i]); });
   }
-  const loadOffsite = () => api('/api/server/offsite').then(showOffsite).catch(() => {});
-  $('#offForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target; const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Testing…';
-    const body = {}; for (const k of ['endpoint', 'bucket', 'prefix', 'access_key_id', 'secret_access_key', 'region']) body[k] = f.elements[k].value;
-    try { showOffsite(await api('/api/server/offsite', { method: 'PUT', body })); f.elements.secret_access_key.value = ''; App.flash($('#offMsg'), 'It works. Saved: a copy goes after every nightly backup.', true); }
-    catch (err) { App.flash($('#offMsg'), err.message); }
-    btn.disabled = false; btn.textContent = 'Test & save';
-  };
+  const field = (name, label, attrs = '', full = false) => `<div${full ? ' style="grid-column:1/-1"' : ''}><label>${label}</label><input name="${name}" autocomplete="off" spellcheck="false" ${attrs}></div>`;
+  // The form for adding (x = kind picked) or editing (existing = a place).
+  function openPlaceForm(x, existing = null, into = $('#offForm'), modal = null) {
+    const kind = existing ? existing.kind : x.k;
+    const preset = existing ? (places.presets.find((p) => p.id === existing.preset) || places.presets[places.presets.length - 1]) : (x.preset ? places.presets.find((p) => p.id === x.preset) : null);
+    const cloud = places.clouds.find((c) => c.kind === kind);
+    let html = `<h3 style="grid-column:1/-1;margin:.2rem 0 0">${existing ? 'Edit' : 'Add'}: ${esc(existing ? existing.label : x.name)}</h3>`;
+    html += field('label', 'Name it', `maxlength="60" value="${esc(existing ? existing.label : x.name)}"`, true);
+    if (kind === 'folder') {
+      html += `<p class="small muted" style="grid-column:1/-1;margin:0">The folder on this PC to copy into. Plug in the drive first. A folder named “Turas Lubtha backups” is made inside it.</p>`;
+      html += field('path', 'Folder', `placeholder="D:\\\\Backups  or  \\\\\\\\NAS\\\\backups" value="${esc(existing ? existing.path : '')}"`, true);
+      html += field('keep_days', 'Keep copies for (days)', `type="number" min="1" max="3650" value="${existing ? existing.keep_days : 30}"`);
+    } else if (kind === 's3') {
+      html += `<p class="small muted" style="grid-column:1/-1;margin:0">${esc(preset.how)}${preset.price ? ` <b>${esc(preset.price)}.</b>` : ''} To keep 30 days, add a rule in the bucket's settings that deletes files after 30 days.</p>`;
+      html += field('endpoint', 'Endpoint', `placeholder="${esc(preset.endpoint)}" value="${esc(existing ? existing.endpoint : '')}"`, true);
+      html += field('bucket', 'Bucket', `placeholder="turas-backups" value="${esc(existing ? existing.bucket : '')}"`);
+      html += field('prefix', 'Folder <span class="muted">(optional)</span>', `placeholder="shuttle-pc" value="${esc(existing ? existing.prefix || '' : '')}"`);
+      html += field('access_key_id', 'Access key ID', `value="${esc(existing ? existing.access_key_id : '')}"`);
+      html += field('secret_access_key', 'Secret access key', `type="password" autocomplete="new-password" placeholder="${existing && existing.has_secret ? 'Saved (leave blank to keep)' : ''}"`);
+      html += field('region', 'Region', `placeholder="${esc(preset.region)}" value="${esc(existing ? existing.region : preset.region)}"`);
+      html += `<input type="hidden" name="preset" value="${esc(preset.id)}">`;
+    } else {
+      html += `<ol class="small" style="grid-column:1/-1;margin:0;padding-left:1.2rem"><li>${esc(cloud.how)}</li><li>Redirect URI to paste there: <code class="copyable">${esc(places.redirect_uri)}</code></li><li>Save here, then press <b>Connect</b> and sign in.</li></ol>`;
+      html += `<p class="small muted" style="grid-column:1/-1;margin:0"><b>${esc(cloud.price)}.</b></p>`;
+      html += field('client_id', kind === 'dropbox' ? 'App key' : 'Client ID', `value="${esc(existing ? existing.client_id : '')}"`);
+      html += field('client_secret', kind === 'dropbox' ? 'App secret' : 'Client secret', `type="password" autocomplete="new-password" placeholder="${existing && existing.has_secret ? 'Saved (leave blank to keep)' : ''}"`);
+    }
+    html += `<div class="msg" style="grid-column:1/-1"></div><div class="actions" style="grid-column:1/-1"><button>${cloud ? 'Save' : 'Test & save'}</button><button type="button" class="btn-ghost" data-cancel>Cancel</button></div>`;
+    into.innerHTML = html; into.hidden = false;
+    into.querySelector('[data-cancel]').onclick = () => { if (modal) return modal.close(); into.hidden = true; into.innerHTML = ''; };
+    into.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = into.querySelector('.actions button'); btn.disabled = true; const was = btn.textContent; btn.textContent = cloud ? 'Saving…' : 'Testing…';
+      const body = { kind }; for (const el of into.querySelectorAll('input[name]')) body[el.name] = el.value;
+      try {
+        const d = existing ? await api(`/api/server/backup-places/${encodeURIComponent(existing.id)}`, { method: 'PUT', body }) : await api('/api/server/backup-places', { body });
+        into.hidden = true; into.innerHTML = ''; $('#offAdd').open = false;
+        showPlaces(d);
+        App.flash($('#offMsg'), cloud ? 'Saved. Now press Connect and sign in.' : 'It works: a test copy was saved there. Copies go after every nightly backup.', true);
+        if (modal) modal.close();
+      } catch (err) { App.flash(into.querySelector('.msg'), err.message); }
+      btn.disabled = false; btn.textContent = was;
+    };
+    into.querySelector('input[name="label"]')?.focus();
+  }
+  const loadOffsite = () => api('/api/server/backup-places').then(showPlaces).catch(() => {});
+  $('#offList').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]'); if (!btn) return;
+    const id = btn.closest('[data-place]').dataset.place;
+    const p = places.places.find((x) => x.id === id);
+    const act = btn.dataset.act;
+    try {
+      if (act === 'connect') { const { url } = await api(`/api/server/backup-places/${encodeURIComponent(id)}/connect`, { body: {} }); location.href = url; return; }
+      if (act === 'send') { btn.disabled = true; btn.textContent = 'Sending…'; showPlaces(await api('/api/server/backup-places/run', { body: { id } })); return; }
+      if (act === 'toggle') { showPlaces(await api(`/api/server/backup-places/${encodeURIComponent(id)}`, { method: 'PUT', body: { enabled: !p.enabled } })); return; }
+      if (act === 'remove') { if (!confirm(`Stop copying to ${p.label}? Copies already there are kept.`)) return; showPlaces(await api(`/api/server/backup-places/${encodeURIComponent(id)}`, { method: 'DELETE' })); return; }
+      if (act === 'edit') { const m = App.modal('<form class="place-form"></form>'); openPlaceForm(null, p, m.querySelector('form'), m); }
+    } catch (err) { App.flash($('#offMsg'), err.message); btn.disabled = false; }
+  });
   $('#offRun').onclick = async (e) => {
     e.target.disabled = true; e.target.textContent = 'Sending…';
-    try { showOffsite(await api('/api/server/offsite/run', { body: {} })); } catch (err) { App.flash($('#offMsg'), err.message); $('#offMore').open = true; }
-    e.target.disabled = false; e.target.textContent = 'Send a copy now';
+    try { const d = await api('/api/server/backup-places/run', { body: {} }); showPlaces(d); const bad = d.results.filter((r) => !r.ok); App.flash($('#offMsg'), bad.length ? `${bad.length} of ${d.results.length} places had a problem (see below).` : `Copies sent to ${d.results.length} place${d.results.length === 1 ? '' : 's'}.`, !bad.length); }
+    catch (err) { App.flash($('#offMsg'), err.message); }
+    e.target.disabled = false; e.target.textContent = 'Send copies now';
   };
-  $('#offClear').onclick = async () => {
-    if (!confirm('Stop sending copies off this PC? Copies already in the bucket stay there.')) return;
-    showOffsite(await api('/api/server/offsite', { method: 'DELETE' }));
-    $('#offForm').reset();
-  };
+  // Back from signing in to Dropbox / Google / Microsoft.
+  { const q = new URLSearchParams(location.search); const ok = q.get('backup_ok'); const err = q.get('backup_err');
+    if (ok || err) { setTimeout(() => App.flash($('#offMsg'), ok || err, !!ok), 600); history.replaceState(null, '', location.pathname + location.hash); } }
 
   // ---------- driver app updates (owner only) ----------
   function showAppUpdates(d) {

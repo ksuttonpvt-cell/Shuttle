@@ -20,7 +20,7 @@ const { createMailer, ADDR_RE } = require('./mailer');
 const { createBus, coresAvailable, coresWanted } = require('./cluster');
 const { createThrottle } = require('./throttle');
 const { mergeSnapshots, TRAFFIC_TYPES, percentile, BUCKETS } = require('./serverstats');
-const { createOffsite, cleanConfig } = require('./offsite');
+const { createOffsite, cleanPlace, publicPlace, S3_PRESETS, OAUTH } = require('./offsite');
 
 // The site's version (package.json) and the "What's new" list (changelog.json).
 // Both change only with an update, which restarts the site, so they're read once.
@@ -2637,7 +2637,7 @@ function createApp(db, opts = {}) {
       let backedUp = null;
       if (!rest) try { backedUp = nightlyBackup.tick(); } catch (e) { console.error('Nightly backup failed:', e.message); }
       // Then a copy of every database leaves the PC (when the owner set it up).
-      if (backedUp && offsite && offsiteConfig()) offsite.run().catch((e) => console.error('Off-PC backup failed:', e.message));
+      if (backedUp && offsite && anyPlaceOn()) offsite.run().catch((e) => console.error('Backup copies failed:', e.message));
     }, 60000).unref();
   }
 
@@ -3034,14 +3034,27 @@ function createApp(db, opts = {}) {
   };
   const bizUrl = (req, slug) => `${siteBase(req)}/${slug}`;
 
-  // ---------- off-PC backups (owner only) ----------
-  // Settings are kept in the businesses directory (not any business's settings), and the secret
-  // key never leaves the server.
-  const OFFSITE = 'offsite_config'; const OFFSITE_STATUS = 'offsite_status';
+  // ---------- backup copies in other places (owner only) ----------
+  // Another drive or folder, cloud buckets, Dropbox, Google Drive, OneDrive. Kept in the businesses
+  // directory (not any business's settings); secrets and sign-in tokens never leave the server.
+  const PLACES = 'backup_places'; const OAUTH_STATE = 'backup_oauth_state';
   const readMeta = (k) => { try { return JSON.parse(bizzes.getMeta(k) || 'null'); } catch { return null; } };
-  const offsiteConfig = () => (bizzes ? readMeta(OFFSITE) : null);
+  const placesList = () => {
+    if (!bizzes) return [];
+    let list = readMeta(PLACES);
+    if (!Array.isArray(list)) {
+      // The one bucket from before (Off-PC copy) becomes the first place.
+      const oldCfg = readMeta('offsite_config');
+      list = oldCfg ? [{ id: crypto.randomBytes(6).toString('hex'), kind: 's3', preset: /r2\.cloudflarestorage/.test(oldCfg.endpoint) ? 'r2' : 'other',
+        label: /r2\.cloudflarestorage/.test(oldCfg.endpoint) ? 'Cloudflare R2' : 'Cloud bucket', enabled: true, ...oldCfg, status: readMeta('offsite_status') }] : [];
+      bizzes.setMeta(PLACES, JSON.stringify(list));
+    }
+    return list;
+  };
+  const savePlaces = (list) => bizzes.setMeta(PLACES, JSON.stringify(list.map(({ access, ...p }) => p))); // short-lived access tokens aren't kept
+  const savePlace = (p) => { const list = placesList(); const i = list.findIndex((x) => x.id === p.id); if (i >= 0) { list[i] = { ...list[i], ...p }; savePlaces(list); } };
   const offsite = bizzes ? createOffsite({
-    getConfig: offsiteConfig,
+    places: placesList, savePlace,
     sources: () => {
       const dir = path.dirname(bizzes.dirFile);
       return [{ name: 'shuttle', file: opts.dbFile && opts.dbFile !== ':memory:' ? opts.dbFile : path.join(dir, 'shuttle.db') },
@@ -3049,14 +3062,20 @@ function createApp(db, opts = {}) {
         ...bizzes.list().map((b) => ({ name: `businesses/${b.slug}`, file: bizzes.fileOf(b.slug) }))];
     },
     tmpDir: path.join(path.dirname(bizzes.dirFile), 'backups'),
-    saveStatus: (st) => bizzes.setMeta(OFFSITE_STATUS, JSON.stringify(st)),
     log: (m, level) => (level === 'error' ? console.error : console.log)(new Date().toLocaleString(), '[backups]', m),
+    urls: opts.backupUrls || {},
   }) : null;
-  const offsiteOut = () => {
-    const c = offsiteConfig();
-    return { available: !!offsite, set_up: !!c, busy: !!(offsite && offsite.busy), status: bizzes ? readMeta(OFFSITE_STATUS) : null,
-      config: c ? { endpoint: c.endpoint, bucket: c.bucket, region: c.region, prefix: c.prefix, access_key_id: c.access_key_id, has_secret: !!c.secret_access_key } : null };
+  const anyPlaceOn = () => placesList().some((p) => p.enabled !== false);
+  const oauthRedirect = (req) => `${baseUrl(req)}/api/server/backup-places/oauth/callback`;
+  const placesOut = (req) => ({ available: !!offsite, busy: !!(offsite && offsite.busy), places: placesList().map(publicPlace),
+    presets: S3_PRESETS, clouds: Object.entries(OAUTH).map(([kind, o]) => ({ kind, name: o.name, price: o.price, how: o.how })),
+    redirect_uri: oauthRedirect(req) });
+  const findPlace = (req, res) => {
+    const p = placesList().find((x) => x.id === req.params.id);
+    if (!p) { res.status(404).json({ error: 'That place is gone. Reload the page.' }); return null; }
+    return p;
   };
+  const sayBackup = (m) => console.log(new Date().toLocaleString(), '[backups]', m);
   // ---------- driver app updates (owner only) ----------
   // GitHub uploads each new Android app with this key; phones then update from this PC.
   const releases = opts.appReleases || null;
@@ -3068,25 +3087,68 @@ function createApp(db, opts = {}) {
     console.log(new Date().toLocaleString(), `[app] ${req.user.name} made a new app upload key (the old one no longer works).`);
     res.json({ ...appOut(), key });
   });
-  app.get('/api/server/offsite', requireRole('admin'), (req, res) => res.json(offsiteOut()));
-  app.put('/api/server/offsite', requireRole('admin'), async (req, res) => {
-    if (!offsite) return bad(res, 'Off-PC backups are not available here.');
-    const b = req.body || {}; const old = offsiteConfig() || {};
-    let cfg;
-    try { cfg = cleanConfig({ ...b, secret_access_key: b.secret_access_key || old.secret_access_key }); } catch (e) { return bad(res, e.message); } // blank secret keeps the saved one
-    try { await offsite.test(cfg); } catch (e) { return bad(res, `Not saved: the test upload didn't work. ${e.message}`); }
-    bizzes.setMeta(OFFSITE, JSON.stringify(cfg));
-    console.log(new Date().toLocaleString(), `[backups] ${req.user.name} set up off-PC backups to ${cfg.bucket} at ${new URL(cfg.endpoint).host}.`);
-    res.json(offsiteOut());
+  app.get('/api/server/backup-places', requireRole('admin'), (req, res) => res.json(placesOut(req)));
+  // Add a place. Drives, folders and buckets are tested first; sign-in clouds then need Connect.
+  app.post('/api/server/backup-places', requireRole('admin'), async (req, res) => {
+    if (!offsite) return bad(res, 'Backup copies are not available here.');
+    let p;
+    try { p = { id: crypto.randomBytes(6).toString('hex'), ...cleanPlace(req.body || {}) }; } catch (e) { return bad(res, e.message); }
+    if (placesList().length >= 12) return bad(res, 'That\'s plenty of places (12). Remove one first.');
+    if (!OAUTH[p.kind]) { try { await offsite.test(p); } catch (e) { return bad(res, `Not saved: the test copy didn't work. ${e.message}`); } }
+    savePlaces([...placesList(), p]);
+    sayBackup(`${req.user.name} added a backup place: ${p.label} (${publicPlace(p).where}).`);
+    res.status(201).json({ ...placesOut(req), added: publicPlace(p) });
   });
-  app.delete('/api/server/offsite', requireRole('admin'), (req, res) => {
-    if (!offsite) return bad(res, 'Off-PC backups are not available here.');
-    bizzes.setMeta(OFFSITE, ''); bizzes.setMeta(OFFSITE_STATUS, '');
-    res.json(offsiteOut());
+  app.put('/api/server/backup-places/:id', requireRole('admin'), async (req, res) => {
+    const old = findPlace(req, res); if (!old) return;
+    let p;
+    try { p = { ...old, ...cleanPlace({ ...req.body, kind: old.kind }, old) }; } catch (e) { return bad(res, e.message); }
+    const onlyToggle = Object.keys(req.body || {}).every((k) => k === 'enabled' || k === 'label');
+    if (!OAUTH[p.kind] && !onlyToggle) { try { await offsite.test(p); } catch (e) { return bad(res, `Not saved: the test copy didn't work. ${e.message}`); } }
+    savePlace(p);
+    res.json(placesOut(req));
   });
-  app.post('/api/server/offsite/run', requireRole('admin'), async (req, res) => {
-    if (!offsite || !offsiteConfig()) return bad(res, 'Set up off-PC backups first.');
-    try { const status = await offsite.run(); res.json({ ...offsiteOut(), status }); } catch (e) { bad(res, e.message, 500); }
+  app.delete('/api/server/backup-places/:id', requireRole('admin'), (req, res) => {
+    const p = findPlace(req, res); if (!p) return;
+    savePlaces(placesList().filter((x) => x.id !== p.id));
+    sayBackup(`${req.user.name} removed the backup place ${p.label}. Copies already there are kept.`);
+    res.json(placesOut(req));
+  });
+  app.post('/api/server/backup-places/:id/test', requireRole('admin'), async (req, res) => {
+    const p = findPlace(req, res); if (!p) return;
+    try { await offsite.test(p); res.json({ ok: true }); } catch (e) { bad(res, e.message); }
+  });
+  // Sign-in clouds: send the owner to sign in; they come back to /oauth/callback.
+  app.post('/api/server/backup-places/:id/connect', requireRole('admin'), (req, res) => {
+    const p = findPlace(req, res); if (!p) return;
+    if (!OAUTH[p.kind]) return bad(res, 'Only Dropbox, Google Drive and OneDrive need connecting.');
+    const state = crypto.randomBytes(18).toString('base64url');
+    const redirectUri = oauthRedirect(req);
+    bizzes.setMeta(OAUTH_STATE, JSON.stringify({ state, id: p.id, redirectUri, until: Date.now() + 15 * 60000 }));
+    res.json({ url: offsite.authUrl(p, { redirectUri, state }) });
+  });
+  app.get('/api/server/backup-places/oauth/callback', requireRole('admin'), async (req, res) => {
+    const back = (msg, ok) => res.redirect(`/admin?backup_${ok ? 'ok' : 'err'}=${encodeURIComponent(msg)}#server`);
+    const st = readMeta(OAUTH_STATE);
+    if (!st || st.state !== req.query.state || st.until < Date.now()) return back('That sign-in link is old or wasn\'t started here. Press Connect again.');
+    bizzes.setMeta(OAUTH_STATE, '');
+    const p = placesList().find((x) => x.id === st.id);
+    if (!p) return back('That place was removed. Add it again.');
+    if (req.query.error) return back(`Sign-in was cancelled (${String(req.query.error_description || req.query.error).slice(0, 120)}).`);
+    try {
+      const done = await offsite.finishSignIn(p, { code: String(req.query.code || ''), redirectUri: st.redirectUri });
+      savePlace(done);
+      await offsite.test(done);
+      sayBackup(`${req.user.name} connected ${OAUTH[p.kind].name} for backups.`);
+      back(`${p.label} is connected. A test copy was saved there.`, true);
+    } catch (e) { back(e.message); }
+  });
+  // Send a copy now: to every place, or one (?id=).
+  app.post('/api/server/backup-places/run', requireRole('admin'), async (req, res) => {
+    if (!offsite) return bad(res, 'Backup copies are not available here.');
+    const only = req.body && req.body.id ? String(req.body.id) : null;
+    if (!only && !anyPlaceOn()) return bad(res, 'Add a place first.');
+    try { const results = await offsite.run({ only }); res.json({ ...placesOut(req), results }); } catch (e) { bad(res, e.message, 500); }
   });
   const bizOut = (req, d) => ({ ...d, url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
   app.get('/api/server/businesses', requireRole('admin'), (req, res) => {
