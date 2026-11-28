@@ -98,13 +98,18 @@ function createAppReleases({ dir, getKeyHash, setKeyHash, log = () => {} }) {
     fs.createReadStream(apkFile).on('error', () => res.destroy()).pipe(res);
   }
 
-  // Requests this module answers (any host, like the shared sign-in).
-  function handles(req) {
+  // Requests this module answers (any host, like the shared sign-in), also under a business's
+  // path (turaslubtha.com/shuttle/download/turas-driver.apk), since links on its pages carry it.
+  const OURS = new Set(['/api/app/latest', '/api/app/upload', DOWNLOAD_PATH]);
+  const pathOf = (req) => {
     const u = String(req.url || '').split('?')[0];
-    return u === '/api/app/latest' || u === '/api/app/upload' || u === DOWNLOAD_PATH;
-  }
+    if (OURS.has(u)) return u;
+    const m = /^\/[a-z0-9-]{2,32}(\/.*)$/i.exec(u);
+    return m && OURS.has(m[1]) ? m[1] : null;
+  };
+  const handles = (req) => !!pathOf(req);
   function handle(req, res) {
-    const u = String(req.url || '').split('?')[0];
+    const u = pathOf(req);
     if (u === '/api/app/upload') return req.method === 'POST' ? upload(req, res) : send(res, 405, { error: 'Use POST.' });
     if (!['GET', 'HEAD'].includes(req.method)) return send(res, 405, { error: 'Use GET.' });
     return u === DOWNLOAD_PATH ? download(req, res) : latestRoute(req, res);
