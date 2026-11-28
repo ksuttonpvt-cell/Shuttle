@@ -1831,7 +1831,7 @@
   function planFields(p) {
     const f = (p && p.features) || {}; const l = (p && p.limits) || {};
     return `<fieldset class="opt-group"><legend>Features</legend>${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${f[x.key] !== false ? 'checked' : ''}> <span><b>${esc(x.label)}</b> <span class="small muted">${esc(x.note)}</span></span></label>`).join('')}</fieldset>
-      <div class="grid cols-2" style="gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}</div>`;
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}</div>`;
   }
   function readPlan(root) {
     const features = {}; const limits = {};
