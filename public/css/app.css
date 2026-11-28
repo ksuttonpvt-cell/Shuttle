@@ -778,7 +778,9 @@ html[data-banner] .center-page { background: linear-gradient(rgba(0,0,0,.5), rgb
    Advisor desk: queue list on the left, the picked ride on the right
    ========================================================================== */
 .desk-split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 1rem; align-items: start; margin-bottom: 1rem; }
-.desk-detail { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+.desk-side { display: grid; gap: 1rem; position: sticky; top: 1rem; align-self: start; }
+.desk-detail { max-height: calc(100vh - 22rem); overflow: auto; }
+.mini-map { height: 260px; margin-top: .4rem; }
 .desk-detail .ride { border: 0; padding: 0; margin: 0; background: transparent; }
 .desk-detail .ride.first { border: 0; }
 .desk-detail .ride-name { font-size: 1.35rem; }
@@ -791,6 +793,7 @@ html[data-banner] .center-page { background: linear-gradient(rgba(0,0,0,.5), rgb
 @media (max-width: 1099px) {
   .desk-split { grid-template-columns: minmax(0, 1fr); }
   .desk-detail { display: none; }
+  .desk-side { position: static; }
 }
 .q-row {
   display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "rank who when" "rank tags tags";

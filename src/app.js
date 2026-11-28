@@ -1097,7 +1097,11 @@ function createApp(db, opts = {}) {
       const open = q("SELECT COUNT(*) AS n FROM rides WHERE driver_id = ? AND status IN ('assigned','en_route','onboard')").get(d.id).n;
       const rt = open ? liveRoute(d) : null;
       const t = rt && rt.finish_at ? Math.max(t0, new Date(rt.finish_at).getTime()) : t0 + open * AVG_RIDE_MS;
-      return { t, from: open ? dealer : (freshSpot(d) || dealer), busy: open > 0 };
+      // A free van counts from where it is, unless that's over an hour from the base: then it's
+      // almost always a phone signed in somewhere else (testing, a wrong location), not a real van.
+      const spot = open ? null : freshSpot(d);
+      const from = open ? dealer : (spot && driveMin(spot, dealer) <= 60 ? spot : dealer);
+      return { t, from, busy: open > 0 };
     });
     const waiting = q("SELECT COUNT(*) AS n FROM rides WHERE driver_id IS NULL AND status = 'requested' AND scheduled_at <= ?")
       .get(new Date(t0 + 30 * 60000).toISOString()).n;

@@ -84,3 +84,15 @@ test('busy meter: each business sets what counts as busy; the bar fills with the
   assert.equal(w2.level, w2.wait_min < 60 ? 'quiet' : w2.wait_min < 90 ? 'busy' : 'very_busy');
   assert.ok(w2.pct < 100 || w2.wait_min >= 120);
 });
+
+test('busy meter: a free van whose phone is hours away counts from the base, not from there', async () => {
+  const a = client(); await a('/api/login', { email: 'boss@desk.test', password: 'adminpass1' });
+  await a('/api/settings', { busy_at_min: '20', very_busy_at_min: '45', busy_full_min: '60' }, 'PATCH');
+  // Clear the other rides so the van is free.
+  for (const r of (await a('/api/rides?scope=open')).data.rides) await a(`/api/rides/${r.id}`, { status: 'cancelled', cancel_reason: 'test' }, 'PATCH');
+  const d = client(); await d('/api/login', { email: 'dana@desk.test', password: 'driverpw123' });
+  await d('/api/driver/location', { lat: 43.5, lng: -108.5 }); // about 250 miles away
+  const w = (await a('/api/wait')).data;
+  assert.ok(w.wait_min <= 15, `wait was ${w.wait_min} min`);
+  assert.equal(w.level, 'quiet');
+});
