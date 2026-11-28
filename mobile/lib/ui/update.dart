@@ -76,10 +76,19 @@ class _UpdateBannerState extends State<UpdateBanner> {
     final d = widget.driver;
     final r = d.update;
     if (r == null || d.me?.onDuty == true) return const SizedBox.shrink();
+    // The app's big buttons stretch full width; here the button is normal size and sits under the
+    // message (otherwise it squeezes the message into one letter per line).
     return MaterialBanner(
       leading: const Icon(Icons.system_update_rounded),
       content: Text(_note ?? 'A new version of Turas Driver (${r.version}) is ready.'),
-      actions: [FilledButton(onPressed: _working ? null : () => _install(r), child: const Text('Update'))],
+      forceActionsBelow: true,
+      actions: [
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(120, 44)),
+          onPressed: _working ? null : () => _install(r),
+          child: const Text('Update'),
+        ),
+      ],
     );
   }
 }
@@ -95,7 +104,37 @@ class VersionTile extends StatelessWidget {
       leading: Icon(r != null ? Icons.system_update_rounded : Icons.verified_outlined),
       title: const Text('App version'),
       subtitle: Text(driver.build > 0 ? '${appVersion.isEmpty ? '' : '$appVersion · '}Build ${driver.build}${r != null ? ' · ${r.version} (build ${r.build}) is ready' : ' · up to date'}' : 'Test build'),
-      trailing: driver.canUpdate && driver.build > 0 && r == null ? TextButton(onPressed: () => driver.checkForUpdate(now: true), child: const Text('Check')) : null,
+      trailing: !driver.canUpdate || driver.build <= 0
+          ? null
+          : r == null
+              ? TextButton(onPressed: () => driver.checkForUpdate(now: true), child: const Text('Check'))
+              : TextButton(onPressed: () => installUpdate(context, r), child: const Text('Update')),
     );
+  }
+}
+
+/// Update from the Me tab (the same download and install as the banner, with short messages).
+void installUpdate(BuildContext context, AppRelease r) {
+  final m = ScaffoldMessenger.of(context);
+  void say(String t) => m
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(t)));
+  say('Downloading the update…');
+  try {
+    OtaUpdate().execute(r.url, destinationFilename: 'turas-driver.apk', sha256checksum: r.sha256).listen((e) {
+      switch (e.status) {
+        case OtaStatus.DOWNLOADING:
+          break;
+        case OtaStatus.INSTALLING:
+        case OtaStatus.INSTALLATION_DONE:
+          say('Tap Install on the next screen.');
+        case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
+          say('Allow Turas Driver to install updates, then tap Update again.');
+        default:
+          say('The update didn’t download. Check your signal and try again.');
+      }
+    }, onError: (Object _) => say('The update didn’t download. Try again.'));
+  } catch (_) {
+    say('The update didn’t start. Try again.');
   }
 }
