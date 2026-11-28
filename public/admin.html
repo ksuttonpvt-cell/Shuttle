@@ -229,6 +229,13 @@
       <label>Wait at a pick up (minutes)</label>
       <input name="arrive_wait_min" type="number" min="1" max="30" step="1" style="max-width:200px">
       <p class="small muted" style="margin:.25rem 0 0">After a driver taps “I'm here”, the customer sees a timer for this long. Then the driver can cancel the ride as a no-show.</p>
+      <h3 style="margin:1.2rem 0 .2rem">Busy meter</h3>
+      <p class="small muted" style="margin:0">The meter on the desks shows how long a ride booked now would wait. Set what counts as busy where you are: a city shuttle and a rural one have very different normal waits.</p>
+      <div class="busy-set">
+        <div><label>Busy from (min)</label><input name="busy_at_min" type="number" min="5" max="240" step="5"></div>
+        <div><label>Very busy from (min)</label><input name="very_busy_at_min" type="number" min="5" max="240" step="5"></div>
+        <div><label>Meter full at (min)</label><input name="busy_full_min" type="number" min="5" max="240" step="5"></div>
+      </div>
       <h3 style="margin:1.2rem 0 .2rem">Customers</h3>
       <label class="check" style="margin-top:1rem"><input type="checkbox" name="public_requests"> Let customers request rides online (the /request page)</label>
       <label class="check"><input type="checkbox" name="customer_actions"> Let customers say they're running late or cancel from their tracking page (the driver gets a notification)</label>
@@ -1385,7 +1392,7 @@
     sf.elements.place_word.value = settings.place_word || ''; sf.elements.place_word.placeholder = settings.business_type === 'shuttle' ? 'office' : 'dealership';
     sf.elements.request_path.value = settings.request_path || ''; $('#reqBase').textContent = `${location.host}/`;
     sf.querySelectorAll('[name=business_type]').forEach((r) => { r.onchange = () => { sf.elements.place_word.placeholder = r.value === 'shuttle' ? 'office' : 'dealership'; }; });
-    for (const k of ['dealer_name', 'dealer_address', 'dealer_phone', 'dealer_lat', 'dealer_lng', 'timezone', 'service_radius_mi', 'dropoff_wait_min', 'arrive_wait_min', 'auto_end_shift', 'auto_sign_out', 'clear_customer_info', 'keep_customer_days', ...MAPS.filter((m) => m.setting).map((m) => m.setting)]) sf.elements[k].value = settings[k] ?? '';
+    for (const k of ['dealer_name', 'dealer_address', 'dealer_phone', 'dealer_lat', 'dealer_lng', 'timezone', 'service_radius_mi', 'dropoff_wait_min', 'arrive_wait_min', 'busy_at_min', 'very_busy_at_min', 'busy_full_min', 'auto_end_shift', 'auto_sign_out', 'clear_customer_info', 'keep_customer_days', ...MAPS.filter((m) => m.setting).map((m) => m.setting)]) sf.elements[k].value = settings[k] ?? '';
     sf.elements.map_provider.value = settings.map_provider || 'osm'; syncMap();
     if (sf.elements.service_radius_mi.value === '') sf.elements.service_radius_mi.value = '0';
     if (!sf.elements.timezone.value) sf.elements.timezone.value = 'America/Denver';
@@ -2444,6 +2451,8 @@
     body.gps_low_battery_mode = sf.elements.gps_low_battery_mode.value;
     body.driver_gps_toggle = sf.elements.driver_gps_toggle.checked ? '1' : '0';
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
+    { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));
+      if (!(b1 <= b2 && b2 <= b3)) { location.hash = 'settings/rides'; return App.flash($('#setMsg'), 'Busy meter: “busy” has to come before “very busy”, and the meter fills last.'); } }
     try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; App.flash($('#setMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#setMsg'), err.message); }
   };

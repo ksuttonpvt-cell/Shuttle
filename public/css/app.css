@@ -949,3 +949,4 @@ body.drawer-open { overflow: hidden; }
 .cust-head { margin-bottom: .2rem; }
 .cust-past { margin-top: .4rem; }
 .cust-past-row { padding: .2rem 0; border-top: 1px dashed var(--line); }
+.busy-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; max-width: 560px; }

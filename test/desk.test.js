@@ -67,3 +67,20 @@ test('desk board: who is doing what, what needs attention, and when the shuttle 
   // Drivers don't get the board.
   assert.equal((await d('/api/desk/board')).status, 403);
 });
+
+test('busy meter: each business sets what counts as busy; the bar fills with the wait', async () => {
+  const a = client(); await a('/api/login', { email: 'boss@desk.test', password: 'adminpass1' });
+  const w0 = (await a('/api/wait')).data;
+  assert.deepEqual(w0.levels, { busy: 20, very_busy: 45, full: 60 }, 'defaults: very busy from 45, full at 60');
+  assert.equal(w0.pct, Math.min(100, Math.round((w0.wait_min / 60) * 100)));
+  assert.equal((await a('/api/settings', { busy_at_min: '2' }, 'PATCH')).status, 400, 'at least 5 minutes');
+  // A busy city shuttle: everything counts as very busy and the meter is full.
+  await a('/api/settings', { busy_at_min: '5', very_busy_at_min: '5', busy_full_min: '5' }, 'PATCH');
+  const w1 = (await a('/api/wait')).data;
+  assert.deepEqual([w1.level, w1.full, w1.pct], ['very_busy', true, 100]);
+  // A rural shuttle where an hour is normal.
+  await a('/api/settings', { busy_at_min: '60', very_busy_at_min: '90', busy_full_min: '120' }, 'PATCH');
+  const w2 = (await a('/api/wait')).data;
+  assert.equal(w2.level, w2.wait_min < 60 ? 'quiet' : w2.wait_min < 90 ? 'busy' : 'very_busy');
+  assert.ok(w2.pct < 100 || w2.wait_min >= 120);
+});

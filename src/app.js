@@ -84,6 +84,9 @@ const DEFAULT_SETTINGS = {
   sms_cancelled: '1',
   sms_arrived: '1',
   arrive_wait_min: '5',     // how long a driver waits after "I'm here" before they can mark a no-show
+  busy_at_min: '20',        // busy meter: "busy" from this wait (minutes)
+  very_busy_at_min: '45',   // ..."very busy" from this wait
+  busy_full_min: '60',      // ...and the meter is full at this wait
 };
 const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived'];
 
@@ -1102,7 +1105,17 @@ function createApp(db, opts = {}) {
     const target = point || dealer;
     const best = Math.min(...free.map((f) => (f.t - t0) / 60000 + driveMin(f.from, target)));
     const wait = Math.max(5, Math.ceil(best / 5) * 5);
-    return { on_duty: vans.length, out: free.filter((f) => f.busy).length, wait_min: wait, level: wait <= 15 ? 'quiet' : wait <= 30 ? 'busy' : 'very_busy' };
+    // Each business sets what counts as busy (Settings → Rides & customers); a city shuttle and a
+    // rural dealership have very different normal waits.
+    const { busyAt, veryBusyAt, fullAt } = busyLevels();
+    return { on_duty: vans.length, out: free.filter((f) => f.busy).length, wait_min: wait,
+      level: wait < busyAt ? 'quiet' : wait < veryBusyAt ? 'busy' : 'very_busy', full: wait >= fullAt,
+      pct: Math.min(100, Math.round((wait / fullAt) * 100)), levels: { busy: busyAt, very_busy: veryBusyAt, full: fullAt } };
+  }
+  function busyLevels() {
+    const s = getSettings(); const n = (k, d) => { const v = Number(s[k]); return Number.isFinite(v) && v > 0 ? v : d; };
+    const busyAt = n('busy_at_min', 20); const veryBusyAt = Math.max(busyAt, n('very_busy_at_min', 45)); const fullAt = Math.max(veryBusyAt, n('busy_full_min', 60));
+    return { busyAt, veryBusyAt, fullAt };
   }
   app.get('/api/wait', (req, res) => {
     const lat = Number(req.query.lat); const lng = Number(req.query.lng);
@@ -2336,6 +2349,11 @@ function createApp(db, opts = {}) {
       if (k === 'keep_customer_days') {
         const n = Number(v);
         if (v === '' || !Number.isInteger(n) || n < 0 || n > 365) return bad(res, 'Keep customer info for 0 to 365 days.');
+        v = String(n);
+      }
+      if (['busy_at_min', 'very_busy_at_min', 'busy_full_min'].includes(k)) {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 5 || n > 240) return bad(res, 'Busy meter times must be 5 to 240 minutes.');
         v = String(n);
       }
       if (k === 'arrive_wait_min') {

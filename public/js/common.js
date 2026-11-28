@@ -70,6 +70,7 @@ const App = (() => {
   function waitMeter(el, { point = null, type = 'pickup', customer = false } = {}) {
     let at = point; let kind = type;
     const LEVEL = { quiet: ['ok', 'Shuttle is free'], busy: ['warn', 'Shuttle is busy'], very_busy: ['err', 'Shuttle is very busy'] };
+    // The bar fills with the wait itself: full at the business's "meter full" time (Settings).
     async function refresh(p = at, t = kind) {
       at = p; kind = t;
       const qs = new URLSearchParams({ type: kind });
@@ -79,8 +80,9 @@ const App = (() => {
         el.innerHTML = customer ? '' : '<div class="wait-meter wait-closed"><b>No shuttle on shift right now</b><span>Rides you book will wait for the next driver.</span></div>';
         el.hidden = customer; return;
       }
-      const [tone, label] = LEVEL[w.level];
-      const pct = Math.min(100, Math.round((w.out / Math.max(1, w.on_duty)) * 100));
+      const [tone, plain] = LEVEL[w.level];
+      const label = w.full ? 'Shuttle is as busy as it gets' : plain;
+      const pct = w.pct != null ? w.pct : Math.min(100, Math.round((w.out / Math.max(1, w.on_duty)) * 100));
       el.hidden = false;
       el.innerHTML = `<div class="wait-meter wait-${tone}">
         <div class="wait-top"><b>${customer ? `We can get to you in about ${w.wait_min} min` : `${label}: about ${w.wait_min} min`}</b>
