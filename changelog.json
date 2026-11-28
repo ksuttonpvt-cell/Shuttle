@@ -5,7 +5,8 @@
     "title": "Map on the advisor desk; fairer busy meter",
     "changes": [
       "Advisor desk: a live map of the vans and open rides sits beside the queue, under the picked ride (Bigger map opens Map & drivers).",
-      "Busy meter: a free van whose phone is more than an hour from the base (for example a phone signed in at home) now counts from the base, so the wait no longer jumps to hours."
+      "Busy meter: a free van whose phone is more than an hour from the base (for example a phone signed in at home) now counts from the base, so the wait no longer jumps to hours.",
+      "Driver app 1.0.2: the “new version is ready” banner was squeezed into one letter per line; it now reads normally with the Update button under it. Me → App version also has an Update button."
     ]
   },
   {

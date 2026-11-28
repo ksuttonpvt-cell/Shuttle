@@ -184,6 +184,28 @@ void main() {
   });
 
   group('screens', () {
+    testWidgets('update banner: the message reads across the screen, with an Update button under it', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle(onDuty: false)..signedIn = true;
+      f.latestApp = {'build': 30, 'version': '1.0.2', 'size': 100, 'url': '/download/turas-driver.apk', 'sha256': 'abc'};
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store, canUpdate: true, build: 27);
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(() async { await d.start(); await d.checkForUpdate(now: true); });
+      await tester.pumpAndSettle();
+      expect(d.update?.build, 30);
+      final msg = find.textContaining('new version of Turas Driver');
+      expect(msg, findsOneWidget);
+      expect(tester.getSize(msg).width, greaterThan(200), reason: 'not squeezed into one letter per line');
+      expect(tester.getSize(msg).height, lessThan(80));
+      final btn = find.widgetWithText(FilledButton, 'Update');
+      expect(btn, findsOneWidget);
+      expect(tester.getTopLeft(btn).dy, greaterThan(tester.getTopLeft(msg).dy), reason: 'the button is under the message');
+      d.dispose();
+    });
+
     testWidgets('sign in, start a shift, and run a ride with the big button', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
