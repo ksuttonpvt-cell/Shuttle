@@ -214,6 +214,26 @@ const App = (() => {
     root.querySelectorAll('[data-feature]').forEach((el) => { if (!featureOn(el.dataset.feature)) el.hidden = true; });
   }
 
+  // Managers of a business on a free trial see how long is left (and, after it ends, that it did).
+  // "Hide" keeps it away for a day; the last 3 days it always shows.
+  function trialBar(user, settings) {
+    const p = settings && settings.plan_info; const main = document.querySelector('main');
+    if (!p || !main || user.role !== 'admin' || document.querySelector('.trial-bar')) return;
+    const ended = !p.trial_days_left && p.trial_ended; if (p.trial_days_left == null && !ended) return;
+    const key = `tl-trial-hide-${ended ? 'ended' : 'on'}`;
+    let hiddenAt = 0; try { hiddenAt = Number(localStorage.getItem(key)) || 0; } catch { /* private window */ }
+    if (Date.now() - hiddenAt < 86400000 && (ended || p.trial_days_left > 3)) return;
+    const bar = document.createElement('div');
+    bar.className = `trial-bar${ended ? ' ended' : ''}`; bar.setAttribute('role', 'status');
+    const n = p.trial_days_left;
+    bar.innerHTML = ended
+      ? `<span>Your <b>${esc(p.trial_was)}</b> free trial has ended. You're on <b>Free</b> now, and everything you set up is kept.</span>`
+      : `<span><b>Free trial of ${esc(p.name)}: ${n} day${n === 1 ? '' : 's'} left.</b> Then you move to Free unless you keep ${esc(p.name)}.</span>`;
+    bar.innerHTML += `<span><a href="${url('/admin#settings/plan')}">Your plan</a> · <button type="button" class="linkish">Hide</button></span>`;
+    bar.querySelector('button').onclick = () => { try { localStorage.setItem(key, String(Date.now())); } catch { /* private window */ } bar.remove(); };
+    main.prepend(bar);
+  }
+
   // Ensures the visitor is signed in with one of the given roles (admin always allowed).
   async function requireUser(...roles) {
     const { user, settings, base_url, version } = await api('/api/me');
@@ -225,6 +245,7 @@ const App = (() => {
     App.user = user; App.settings = settings;
     hideSwitchedOff();
     renderTopbar(user, settings);
+    trialBar(user, settings);
     return user;
   }
 
@@ -309,7 +330,7 @@ const App = (() => {
     applyBrand(settings.dealer_name);
     $('#pwBtn').onclick = pick(changePassword);
     $('#helpBtn').onclick = pick(() => helpWindow(settings));
-    if (!featureOn('help')) $('#helpBtn').hidden = true;
+    if (!featureOn('help') && !settings.support_on) $('#helpBtn').hidden = true; // nobody to send it to
     const paintTheme = () => { $('#themeVal').textContent = { auto: 'Auto', dark: 'Dark', light: 'Light' }[getTheme()]; };
     paintTheme();
     // Stays open so you can step through Auto → Dark → Light and see each one.
@@ -350,11 +371,18 @@ const App = (() => {
 
   // ---------- Help & suggestions ----------
   // Goes to the managers' Discord channel (if set up) and is kept in Admin → Settings.
+  // Two places a message can go: the business's own managers (the Help feature, their Discord),
+  // and Turas Lúbtha, the people who make the app (always there; reaches the owner's Discord and email).
   function helpWindow(settings) {
-    const invite = settings.discord_invite;
+    const toTeam = featureOn('help'); const toUs = !!settings.support_on;
+    const invite = settings.discord_invite; const usInvite = settings.support_invite;
     const m = modal(`<h2>💬 Help &amp; suggestions</h2>
-      <p class="small muted" style="margin-top:0">Stuck, have an idea, or found a problem? Send it to the shuttle managers.</p>
+      <p class="small muted" style="margin-top:0">Stuck, have an idea, or found a problem? Send it here.</p>
       <form>
+        ${toTeam && toUs ? `<label>Send to</label><div class="seg" role="radiogroup" aria-label="Send to" style="margin-bottom:.5rem">
+          <input type="radio" name="to" value="team" id="fbTeam" checked><label for="fbTeam">Our managers</label>
+          <input type="radio" name="to" value="us" id="fbUs"><label for="fbUs">Turas Lúbtha (the app)</label></div>` : `<input type="hidden" name="to" value="${toUs ? 'us' : 'team'}">`}
+        <p class="small muted" data-to-note style="margin:0 0 .5rem"></p>
         <div class="seg seg-3" role="radiogroup" aria-label="Kind of message">
           <input type="radio" name="kind" value="help" id="fbHelp" checked><label for="fbHelp">🙋 Help</label>
           <input type="radio" name="kind" value="idea" id="fbIdea"><label for="fbIdea">💡 Idea</label>
@@ -366,15 +394,25 @@ const App = (() => {
         <div class="msg"></div>
         <div class="actions"><button>Send</button><button type="button" class="btn-ghost" data-close>Close</button></div>
       </form>
-      ${invite ? `<p class="small" style="margin-bottom:0">Or chat with the team: <a href="${esc(invite)}" target="_blank" rel="noopener">Join our Discord</a></p>` : ''}`);
+      <p class="small" data-invite style="margin-bottom:0"></p>`);
     const f = $('form', m);
+    const to = () => (f.elements.to.value || (toUs ? 'us' : 'team'));
+    const paint = () => {
+      const us = to() === 'us';
+      $('[data-to-note]', m).textContent = us ? 'Goes straight to the Turas Lúbtha team (questions about the app, bugs, ideas, your plan). We answer by email.' : 'Goes to your shuttle managers.';
+      const link = us ? usInvite : invite;
+      $('[data-invite]', m).innerHTML = link ? `Or chat with ${us ? 'us' : 'the team'}: <a href="${esc(link)}" target="_blank" rel="noopener">Join ${us ? 'the Turas Lúbtha' : 'our'} Discord</a>` : '';
+    };
+    f.addEventListener('change', (e) => { if (e.target.name === 'to') paint(); });
+    paint();
     setTimeout(() => f.elements.message.focus(), 50);
     f.onsubmit = async (e) => {
       e.preventDefault();
       const btn = $('button', f); btn.disabled = true;
+      const us = to() === 'us';
       try {
-        await api('/api/feedback', { body: { kind: f.elements.kind.value, message: f.elements.message.value, page: location.pathname } });
-        $('.modal', m).innerHTML = `<h2>✅ Sent. Thank you!</h2><p>The shuttle managers will see it shortly.</p><div class="actions"><button type="button" data-close>Close</button></div>`;
+        await api(us ? '/api/support' : '/api/feedback', { body: { kind: f.elements.kind.value, message: f.elements.message.value, page: location.pathname } });
+        $('.modal', m).innerHTML = `<h2>✅ Sent. Thank you!</h2><p>${us ? 'The Turas Lúbtha team has it and will answer by email.' : 'The shuttle managers will see it shortly.'}</p><div class="actions"><button type="button" data-close>Close</button></div>`;
       } catch (err) { flash($('.msg', m), err.message); btn.disabled = false; }
     };
   }

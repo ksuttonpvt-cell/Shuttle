@@ -19,13 +19,14 @@ const SITE = 'turaslubtha.com';
 const HOME = 'shuttle.test'; // the PC's shuttle at its old address
 
 let server; let port; let site; let dataDir; let homeDb;
+const posted = []; // what was sent to the owner's Discord
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-biz-'));
   homeDb = seedTestSite(openDb(path.join(dataDir, 'shuttle.db')));
   ensureAdmin(homeDb, { email: 'boss@home.test', password: 'home-pass-1', name: 'Home Boss' });
   site = createSite({
     db: homeDb, dataDir, domain: SITE, bus: createBus(), openDb, createApp,
-    homeOpts: { noTimers: true, superEmail: 'boss@home.test', publicUrl: 'https://shuttle.test' },
+    homeOpts: { noTimers: true, superEmail: 'boss@home.test', publicUrl: 'https://shuttle.test', discordFetch: async (url, o) => { posted.push({ url, body: JSON.parse(o.body) }); return { ok: true }; } },
     businessOpts: () => ({ noTimers: true }),
     homeUrl: () => 'https://shuttle.test',
   });
@@ -289,7 +290,7 @@ test('the owner sets each business up: starting settings, features and limits', 
 test('plans, prices and each business switching off what it doesn’t use', async () => {
   const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
   const hal = await signIn(SITE, '/harbor', 'hal@harbor.test', 'harbor-pass-1');
-  // The owner puts Harbor on Starter: no reports, no BDC, 2 vans.
+  // The owner puts Harbor on Starter: reports (free on every plan), no BDC or watch-only links, 2 vans.
   const opts = (await call(HOME, '/api/server/plan-options', { cookie: boss })).data;
   assert.deepEqual(opts.presets.map((p) => p.key), ['free', 'starter', 'dealer', 'group']);
   const put = await call(HOME, '/api/server/businesses/harbor/plan', { cookie: boss, body: { preset: 'starter' } });
@@ -297,8 +298,8 @@ test('plans, prices and each business switching off what it doesn’t use', asyn
   assert.equal(put.data.plan.tier, 'starter');
   assert.deepEqual(put.data.plan.limits, { max_drivers: 5, max_vans: 2 });
   let s = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings;
-  assert.equal(s.features.reports, false); assert.equal(s.plan_features.reports, false); assert.equal(s.features.request, true);
-  const refused = await call(SITE, '/harbor/api/reports', { cookie: hal });
+  assert.equal(s.features.reports, true); assert.equal(s.features.spectate, false); assert.equal(s.plan_features.spectate, false); assert.equal(s.features.request, true);
+  const refused = await call(SITE, '/harbor/api/spectate', { cookie: hal });
   assert.equal(refused.status, 403); assert.match(refused.data.error, /plan/);
 
   // Harbor switches off what it doesn't use. Unknown names are dropped.
@@ -320,6 +321,14 @@ test('plans, prices and each business switching off what it doesn’t use', asyn
   assert.equal((await call(HOME, '/api/me', { cookie: boss })).data.settings.plan_features, null);
   assert.equal((await call(HOME, '/api/settings', { cookie: boss, method: 'PATCH', body: { features_off: '' } })).status, 200);
 
+  // A free trial: the business sees its own plan, days left and what it uses.
+  assert.equal((await call(HOME, '/api/server/businesses/harbor/plan', { cookie: boss, body: { preset: 'dealer', trial_days: 14 } })).status, 200);
+  const info = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.plan_info;
+  assert.deepEqual([info.name, info.trial_days_left, info.limits.max_vans], ['Dealer', 14, 6]);
+  assert.equal(info.used.vans, 1, 'loaners don’t count');
+  assert.equal((await call(HOME, '/api/me', { cookie: boss })).data.settings.plan_info, null, 'the PC’s own shuttle has no plan');
+  assert.equal((await call(SITE, '/api/frontdoor/pricing')).data.trial_days, 14);
+
   // Prices: the owner sets them; the website reads them.
   let pub = (await call(SITE, '/api/frontdoor/pricing')).data;
   assert.deepEqual(pub.plans.map((p) => [p.key, p.price]), [['free', 0], ['starter', 49], ['dealer', 129], ['group', 249]]);
@@ -329,6 +338,39 @@ test('plans, prices and each business switching off what it doesn’t use', asyn
   assert.equal(pub.plans.find((p) => p.key === 'starter').price, 59);
   assert.deepEqual([pub.extra_van, pub.show], [10, false]);
   assert.equal((await call(SITE, '/harbor/api/server/pricing', { cookie: hal, method: 'PUT', body: { prices: { starter: 1 } } })).status, 403, 'only the owner');
+});
+
+test('anyone at any business can message Turas Lúbtha: Server page, Discord and a ping', async () => {
+  const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
+  const hal = await signIn(SITE, '/harbor', 'hal@harbor.test', 'harbor-pass-1');
+  assert.equal((await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.support_on, true);
+  // The owner sets up Discord: a webhook and their user ID to ping. Bad ones are refused.
+  assert.equal((await call(HOME, '/api/server/support/config', { cookie: boss, method: 'PUT', body: { webhook: 'https://example.com/x' } })).status, 400);
+  assert.equal((await call(HOME, '/api/server/support/config', { cookie: boss, method: 'PUT', body: { ping: 'me' } })).status, 400);
+  const saved = await call(HOME, '/api/server/support/config', { cookie: boss, method: 'PUT', body: { webhook: 'https://discord.com/api/webhooks/123/abc-DEF', ping: '123456789012345678', invite: 'https://discord.gg/turas', email: false } });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.data.config.webhook_set, true);
+  assert.ok(!JSON.stringify(saved.data).includes('abc-DEF'), 'the webhook is never sent back');
+  assert.equal((await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.support_invite, 'https://discord.gg/turas');
+
+  // Hal writes in, even though Harbor's Help feature is off.
+  assert.equal((await call(SITE, '/harbor/api/settings', { cookie: hal, method: 'PATCH', body: { features_off: 'help' } })).status, 200);
+  const sent = await call(SITE, '/harbor/api/support', { cookie: hal, body: { kind: 'problem', message: 'The busy meter looks stuck.', page: '/advisor' } });
+  assert.equal(sent.status, 201, sent.text);
+  await new Promise((r) => setTimeout(r, 50));
+  const hook = posted.find((p) => p.url.endsWith('/123/abc-DEF'));
+  assert.ok(hook, 'posted to the owner’s Discord');
+  assert.match(hook.body.content, /<@123456789012345678> New message from Harbor Hotel/);
+  assert.deepEqual(hook.body.allowed_mentions, { users: ['123456789012345678'] }, 'pings only the owner');
+  const list = (await call(HOME, '/api/server/support', { cookie: boss })).data;
+  assert.equal(list.new, 1);
+  const m = list.messages[0];
+  assert.deepEqual([m.business, m.slug, m.from_name, m.from_role, m.kind, m.sent], ['Harbor Hotel', 'harbor', 'Hal Harbor', 'Manager', 'problem', 'Discord']);
+  assert.equal((await call(HOME, `/api/server/support/${m.id}`, { cookie: boss, body: { status: 'done' } })).status, 200);
+  assert.equal((await call(HOME, '/api/server/support', { cookie: boss })).data.new, 0);
+  // Only the owner sees them.
+  assert.equal((await call(SITE, '/harbor/api/server/support', { cookie: hal })).status, 403);
+  assert.equal((await call(SITE, '/harbor/api/settings', { cookie: hal, method: 'PATCH', body: { features_off: '' } })).status, 200);
 });
 
 test('the owner opens any business as hidden Turas Lúbtha support', async () => {

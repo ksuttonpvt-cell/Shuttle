@@ -41,6 +41,13 @@
         var l = card.querySelector('[data-limits]'); var v = p.limits.max_vans; var dr = p.limits.max_drivers;
         if (l) l.textContent = (v ? v + ' van' + (v === 1 ? '' : 's') : 'Unlimited vans') + ' · ' + (dr ? dr + ' drivers' : 'unlimited drivers');
       });
+      var days = Number(d.trial_days) || 0; var tiers = d.trial_tiers || [];
+      cards.querySelectorAll('[data-plan]').forEach(function (card) {
+        var t = card.querySelector('[data-trial]'); var on = days > 0 && tiers.indexOf(card.getAttribute('data-plan')) >= 0;
+        if (t) { t.hidden = !on; t.textContent = days + '-day free trial'; }
+        if (!on) { var b = card.querySelector('.btn'); if (b && /free trial/i.test(b.textContent)) b.textContent = 'Book a demo'; }
+      });
+      if (!days) document.getElementById('planFine').textContent = 'Every plan: turn off what you don\u2019t need, and keep your data when you change plans. Texts and calls are billed by your phone provider.';
       var x = cards.querySelector('[data-extra]'); if (x) x.textContent = d.show ? 'Extra vans ' + money(d.extra_van) + '/mo each' : 'Room for more vans';
       if (!d.show) document.getElementById('planFine').textContent = 'Book a demo and we\u2019ll share prices for your shuttle. Every plan: turn off what you don\u2019t need.';
     }).catch(function () { /* the website on its own (no shuttle PC): keep the prices above */ });

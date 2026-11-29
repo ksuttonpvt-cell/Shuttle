@@ -356,6 +356,10 @@
       </ol></details>
     </form>
     </div>
+    <div data-sub="plan">
+      <h2>Your plan</h2>
+      <div id="planBody"></div>
+    </div>
     <div data-sub="features">
       <h2>Features</h2>
       <p class="small muted" style="margin-top:0">Turn off anything your shuttle doesn't use. It disappears from every page and menu for everyone, and comes back with everything kept when you turn it on again. Booking rides, drivers, vans and the driver page are always on.</p>
@@ -417,7 +421,7 @@
     <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-ghost btn-sm" id="eggTry">Try it now</button></div>
     <div id="eggMsg"></div>
     </div>
-    <p class="small muted" style="margin:1.4rem 0 0">Software updates, backups, the server log and restart are on the <b>Server</b> page.</p>
+    <p class="small muted" id="serverNote" style="margin:1.4rem 0 0">Software updates, backups, the server log and restart are on the <b>Server</b> page.</p>
     </div>
   </section>
 
@@ -563,9 +567,30 @@
         <div id="demoMsg"></div>
         <div id="demoList"></div>
       </div>
+      <div class="card" style="grid-column:1/-1" id="supCard" hidden>
+        <div class="card-head"><h2>Messages from businesses <span class="badge b-warn" id="supNew" hidden></span></h2><span class="small muted">Help → “Turas Lúbtha (the app)”, from anyone at any business</span></div>
+        <details class="sup-setup" id="supSetup"><summary>Where they reach you: Discord and email</summary>
+          <form id="supForm">
+            <ol class="small muted steps" style="margin:.4rem 0 .6rem">
+              <li>In your Discord server: channel ⚙️ → <b>Integrations</b> → <b>Webhooks</b> → <b>New Webhook</b> → <b>Copy Webhook URL</b>, and paste it below.</li>
+              <li>To get pinged: Discord ⚙️ User Settings → Advanced → turn on <b>Developer Mode</b>, then right-click your name → <b>Copy User ID</b>. Or use <code>here</code> / <code>everyone</code>, or <code>role:</code> and a role ID.</li>
+              <li>Optional: an invite link to your Discord, so businesses can join and chat with you.</li>
+            </ol>
+            <label for="supHook">Discord webhook</label><input id="supHook" name="webhook" type="url" autocomplete="off" placeholder="https://discord.com/api/webhooks/…">
+            <div class="small muted" id="supHookState"></div>
+            <div class="price-grid" style="margin-top:.5rem">
+              <div><label for="supPing">Ping</label><input id="supPing" name="ping" autocomplete="off" placeholder="Your Discord user ID"></div>
+              <div><label for="supInvite">Invite link (optional)</label><input id="supInvite" name="invite" type="url" autocomplete="off" placeholder="https://discord.gg/…"></div>
+            </div>
+            <label class="check" style="margin-top:.5rem"><input type="checkbox" name="email"> Also email me each message <span class="small muted" id="supEmailState"></span></label>
+            <div class="actions"><button>Save</button><button type="button" class="btn-ghost" id="supTest">Send a test</button><button type="button" class="btn-ghost" id="supRemove" hidden>Remove webhook</button><span class="small" id="supMsg" role="status"></span></div>
+          </form>
+        </details>
+        <div id="supList"></div>
+      </div>
       <div class="card" style="grid-column:1/-1" id="priceCard" hidden>
         <div class="card-head"><h2>Plans &amp; prices</h2><span class="small muted">Shown on the website's pricing section</span></div>
-        <p class="small muted" style="margin-top:0">What each plan includes is set in code (Free: 1 van · Starter: 2 · Dealer: 6 · Group: 15). Prices are yours to change any time; businesses keep the plan they're on.</p>
+        <p class="small muted" style="margin-top:0">What each plan includes is set in code (Free: 1 van · Starter: 2 · Dealer: 6 · Group: 15). Prices are yours to change any time; businesses keep the plan they're on. New Starter and Dealer businesses get the free trial; when it ends they move to Free and keep everything they set up.</p>
         <form id="priceForm">
           <div class="price-grid" id="priceFields"></div>
           <label class="check" style="margin-top:.6rem"><input type="checkbox" name="show"> Show prices on the website (off: “Contact us for pricing”)</label>
@@ -775,7 +800,7 @@
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ['maps', 'Map'], ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['plan', 'Your plan']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
@@ -792,9 +817,34 @@
       $$('[data-set-sub]').forEach((a) => { const on = a.dataset.setSub === sub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       if (sub === 'phone') return loaders.comms?.();
       if (sub === 'features') loadFeatures();
+      if (sub === 'plan') loadYourPlan();
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
     loaders[tab]?.();
+  }
+
+  // ---------- Settings → Your plan: what this business has, its free trial, and how much is used ----------
+  function loadYourPlan() {
+    const p = App.settings.plan_info; if (!p) return;
+    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
+    const meter = (label, used, max) => {
+      const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0;
+      return `<div class="use-row"><div class="use-top"><b>${label}</b><span>${used} of ${max || 'unlimited'}</span></div>${max ? `<div class="use-bar${used >= max ? ' full' : ''}"><i style="width:${used ? Math.max(4, pct) : 0}%"></i></div>` : ''}</div>`;
+    };
+    const allowed = App.settings.plan_features || {};
+    const list = App.settings.feature_list || [];
+    const on = list.filter((f) => allowed[f.key] !== false); const off = list.filter((f) => allowed[f.key] === false);
+    $('#planBody').innerHTML = `
+      <div class="plan-now"><span class="small muted">You're on</span><div class="plan-name">${esc(p.name)}</div>
+        ${p.trial_days_left != null ? `<div class="alert alert-warn" style="margin:.5rem 0 0"><b>Free trial: ${p.trial_days_left} day${p.trial_days_left === 1 ? '' : 's'} left</b> (ends ${esc(day(p.trial_ends))}). After that you move to Free: 1 van, the basics. Nothing you've set up is deleted. To keep ${esc(p.name)}, contact Turas Lúbtha.</div>` : ''}
+        ${p.trial_ended ? `<div class="alert" style="margin:.5rem 0 0">Your ${esc(p.trial_was)} free trial ended on ${esc(day(p.trial_ended))}. Everything you set up is kept; contact Turas Lúbtha to switch it back on.</div>` : ''}</div>
+      <h3 style="margin-top:1.1rem">In use</h3>
+      ${meter('Vans', p.used.vans, p.limits.max_vans)}${meter('Drivers', p.used.drivers, p.limits.max_drivers)}
+      <p class="small muted" style="margin:.3rem 0 0">Loaner cars and managers who drive don't count.</p>
+      <h3 style="margin-top:1.1rem">Included</h3>
+      <ul class="plan-feats">${on.map((f) => `<li>${esc(f.label)}</li>`).join('')}</ul>
+      ${off.length ? `<h3 style="margin-top:1rem">Not in your plan</h3><ul class="plan-feats plan-feats-off">${off.map((f) => `<li>${esc(f.label)}${f.from ? ` <span class="small muted">· ${esc(f.from)} and up</span>` : ''}</li>`).join('')}</ul>` : ''}
+      <p class="small muted" style="margin-top:1rem">You can switch off anything you don't use under <a href="#settings/features">Features</a>. To change plans, contact Turas Lúbtha (<a href="https://turaslubtha.com/#pricing" target="_blank" rel="noopener">plans and prices</a>).</p>`;
   }
 
   // ---------- Settings → Features: switch off what this shuttle doesn't use ----------
@@ -1969,7 +2019,18 @@
     const off = planOptions.features.filter((f) => p.features[f.key] === false).map((f) => f.label);
     const lim = [p.limits.max_drivers ? `up to ${p.limits.max_drivers} driver${p.limits.max_drivers === 1 ? '' : 's'}` : '', p.limits.max_vans ? `up to ${p.limits.max_vans} van${p.limits.max_vans === 1 ? '' : 's'}` : ''].filter(Boolean);
     const tier = (planOptions.presets || []).find((x) => x.key === p.tier);
-    return `<div class="small muted" style="margin-top:.35rem;text-align:right">${tier ? `<b>${esc(tier.name)}</b> plan · ` : ''}${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}</div>`;
+    const left = p.trial_ends ? Math.max(0, Math.ceil((Date.parse(p.trial_ends) - Date.now()) / 86400000)) : null;
+    const trial = left != null ? `<span class="badge b-warn">Trial · ${left} day${left === 1 ? '' : 's'} left</span> ` : p.trial_ended ? '<span class="badge">Trial ended</span> ' : '';
+    return `<div class="small muted" style="margin-top:.35rem;text-align:right">${trial}${tier ? `<b>${esc(tier.name)}</b> plan · ` : ''}${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}</div>`;
+  }
+  // Free trials: Starter and Dealer only (Group is set up with you). New: the usual length.
+  const trialOk = (tier) => ((planOptions.pricing && planOptions.pricing.trial_tiers) || ['starter', 'dealer']).includes(tier);
+  function syncTrial(box, fresh) {
+    const t = box.querySelector('[name=tier]').value; const wrap = box.querySelector('[data-trial]'); if (!wrap) return;
+    const ok = trialOk(t); wrap.hidden = !ok;
+    const input = wrap.querySelector('[name=trial_days]');
+    if (!ok) input.value = '0';
+    else if (fresh && wrap.dataset.isNew === '1') input.value = String((planOptions.pricing && planOptions.pricing.trial_days) || 14);
   }
   const money = (n) => (Number(n) ? `$${Number(n) % 1 ? Number(n).toFixed(2) : Number(n)}/mo` : 'Free');
   // Picking a plan fills in its features and limits; changing any of them makes it "Custom".
@@ -1979,6 +2040,7 @@
       const p = (planOptions.presets || []).find((x) => x.key === e.target.value); if (!p) return;
       for (const x of planOptions.features) { const c = box.querySelector(`[name="f_${x.key}"]`); if (c) c.checked = p.features.includes(x.key); }
       for (const x of planOptions.limits) { const i = box.querySelector(`[name="l_${x.key}"]`); if (i) i.value = p.limits[x.key] || ''; }
+      syncTrial(box, true);
     } else if (/^[fl]_/.test(e.target.name || '')) box.querySelector('[name=tier]').value = 'custom';
   });
   function planFields(p) {
@@ -1987,7 +2049,13 @@
     if (start) p = { tier: 'starter', features: Object.fromEntries(planOptions.features.map((x) => [x.key, start.features.includes(x.key)])), limits: start.limits };
     const f = (p && p.features) || {}; const l = (p && p.limits) || {};
     const tier = (p && p.tier) || 'custom';
-    return `<div data-plan-box><label>Plan</label><select name="tier">${(planOptions.presets || []).map((x) => `<option value="${x.key}" ${x.key === tier ? 'selected' : ''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}<option value="custom" ${tier === 'custom' ? 'selected' : ''}>Custom</option></select>
+    const isNew = !p || start;
+    const left = p && p.trial_ends ? Math.max(0, Math.ceil((Date.parse(p.trial_ends) - Date.now()) / 86400000)) : 0;
+    const days = isNew ? ((planOptions.pricing && planOptions.pricing.trial_days) || 14) : left;
+    const trialBox = `<div data-trial data-is-new="${isNew ? 1 : 0}" ${trialOk(tier) ? '' : 'hidden'} style="margin-top:.5rem"><label>Free trial (days left)</label>
+      <input type="number" name="trial_days" min="0" max="365" inputmode="numeric" value="${trialOk(tier) ? days : 0}">
+      <div class="small muted">${isNew ? 'They get this plan free for these days, then move to Free. 0 = no trial.' : left ? `Trial ends ${new Date(p.trial_ends).toLocaleDateString()}. Change the days to extend or shorten it; 0 ends it now (they keep this plan).` : 'No trial running. Enter days to start one.'}</div></div>`;
+    return `<div data-plan-box><label>Plan</label><select name="tier">${(planOptions.presets || []).map((x) => `<option value="${x.key}" ${x.key === tier ? 'selected' : ''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}<option value="custom" ${tier === 'custom' ? 'selected' : ''}>Custom</option></select>${trialBox}
       <fieldset class="opt-group"><legend>Features</legend>${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${f[x.key] !== false ? 'checked' : ''}> <span><b>${esc(x.label)}</b> <span class="small muted">${esc(x.note)}</span></span></label>`).join('')}</fieldset>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}</div></div>`;
   }
@@ -1995,7 +2063,11 @@
     const features = {}; const limits = {};
     for (const x of planOptions.features) features[x.key] = !!root.querySelector(`[name="f_${x.key}"]`)?.checked;
     for (const x of planOptions.limits) limits[x.key] = Number(root.querySelector(`[name="l_${x.key}"]`)?.value) || 0;
-    return { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits };
+    const t = root.querySelector('[name=trial_days]');
+    const out = { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits };
+    // Only send trial days when they were changed (or for a new business), so saving features doesn't restart a trial.
+    if (t && (t.closest('[data-trial]').dataset.isNew === '1' || t.value !== t.defaultValue)) out.trial_days = Number(t.value) || 0;
+    return out;
   }
   // How many people a business has, and how busy it is (counts only).
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -2037,7 +2109,8 @@
     if (planOptions && planOptions.pricing && !$('#priceForm').dataset.ready) {
       const pr = planOptions.pricing; $('#priceForm').dataset.ready = '1';
       $('#priceFields').innerHTML = planOptions.presets.map((x) => `<div><label for="pr_${x.key}">${esc(x.name)} ($/month)</label><input id="pr_${x.key}" name="pr_${x.key}" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.prices[x.key]}"></div>`).join('')
-        + `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`;
+        + `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`
+        + `<div><label for="pr_trial">Free trial (days, Starter &amp; Dealer)</label><input id="pr_trial" name="trial_days" type="number" min="0" max="90" step="1" inputmode="numeric" value="${pr.trial_days}"></div>`;
       $('#priceForm').elements.show.checked = pr.show;
     }
     showHome(d.home || {}, d.main_domain || 'turaslubtha.com');
@@ -2143,10 +2216,53 @@
     e.preventDefault(); const f = e.target;
     const prices = {}; for (const x of planOptions.presets) prices[x.key] = Number(f.elements[`pr_${x.key}`].value) || 0;
     try {
-      const { pricing } = await api('/api/server/pricing', { method: 'PUT', body: { prices, extra_van: Number(f.elements.extra_van.value) || 0, show: f.elements.show.checked } });
+      const { pricing } = await api('/api/server/pricing', { method: 'PUT', body: { prices, extra_van: Number(f.elements.extra_van.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked } });
       planOptions.pricing = pricing; for (const x of planOptions.presets) x.price = pricing.prices[x.key];
       App.flash($('#priceMsg'), 'Saved. The website shows the new prices now.', true);
     } catch (err) { App.flash($('#priceMsg'), err.message, false); }
+  };
+
+  // ---------- Messages from businesses ("Message Turas Lúbtha") ----------
+  const SUP_KIND = { help: '🙋 Help', idea: '💡 Idea', problem: '🐞 Problem' };
+  async function loadSupport() {
+    const d = await api('/api/server/support');
+    $('#supCard').hidden = !d.available; if (!d.available) return;
+    const c = d.config; const f = $('#supForm');
+    $('#supNew').hidden = !d.new; $('#supNew').textContent = `${d.new} new`;
+    $('#supHookState').textContent = c.webhook_set ? `Saved (${c.webhook_hint}). Paste a new one to replace it.` : 'Not set: messages only show here (and by email).';
+    $('#supRemove').hidden = !c.webhook_set;
+    if (document.activeElement?.form !== f) { f.elements.ping.value = c.ping || ''; f.elements.invite.value = c.invite || ''; f.elements.email.checked = c.email; }
+    $('#supEmailState').textContent = c.email_ready ? '' : '(set up email under Settings → Phone & email first)';
+    if (!c.webhook_set && !d.messages.length) $('#supSetup').open = true;
+    $('#supList').innerHTML = d.messages.length ? d.messages.map((m) => `<div class="sup-row${m.status === 'new' ? ' is-new' : ''}">
+        <div class="sup-top"><b>${esc(m.business)}</b> <span class="small muted">${esc(SUP_KIND[m.kind] || m.kind)} · ${esc(m.from_name)} (${esc(m.from_role)}) · ${esc(new Date(m.created_at).toLocaleString())}</span></div>
+        <div class="sup-msg">${esc(m.message)}</div>
+        <div class="small muted">${m.from_email ? `<a href="mailto:${esc(m.from_email)}">${esc(m.from_email)}</a> · ` : ''}${m.sent ? `Sent to: ${esc(m.sent)}` : 'Sending…'}</div>
+        <div class="actions" style="margin-top:.35rem">${m.status === 'new' ? `<button class="btn-sm" data-sup-done="${m.id}">Done</button>` : `<button class="btn-sm btn-ghost" data-sup-new="${m.id}">Mark new</button>`}<button class="btn-sm btn-ghost" data-sup-del="${m.id}">Delete</button></div>
+      </div>`).join('') : '<p class="small muted">No messages yet. Anyone at any business can send one from the menu under their name → Help &amp; ideas → Turas Lúbtha.</p>';
+  }
+  $('#supList').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    try {
+      if (b.dataset.supDone) await api(`/api/server/support/${b.dataset.supDone}`, { body: { status: 'done' } });
+      else if (b.dataset.supNew) await api(`/api/server/support/${b.dataset.supNew}`, { body: { status: 'new' } });
+      else if (b.dataset.supDel) { if (!confirm('Delete this message?')) return; await api(`/api/server/support/${b.dataset.supDel}`, { method: 'DELETE' }); }
+      await loadSupport();
+    } catch (err) { alert(err.message); }
+  });
+  $('#supForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target;
+    try {
+      await api('/api/server/support/config', { method: 'PUT', body: { webhook: f.elements.webhook.value, ping: f.elements.ping.value, invite: f.elements.invite.value, email: f.elements.email.checked } });
+      f.elements.webhook.value = ''; App.flash($('#supMsg'), 'Saved.', true); await loadSupport();
+    } catch (err) { App.flash($('#supMsg'), err.message, false); }
+  };
+  $('#supTest').onclick = async () => {
+    try { await api('/api/server/support/test', { body: {} }); App.flash($('#supMsg'), 'Sent. Check your Discord channel.', true); } catch (err) { App.flash($('#supMsg'), err.message, false); }
+  };
+  $('#supRemove').onclick = async () => {
+    if (!confirm('Remove the Discord webhook? Messages will still show here and by email.')) return;
+    try { await api('/api/server/support/config', { method: 'PUT', body: { remove_webhook: true } }); await loadSupport(); } catch (err) { App.flash($('#supMsg'), err.message, false); }
   };
 
   // ---------- Demo requests ----------
@@ -2184,7 +2300,7 @@
     } catch (err) { App.flash($('#demoMsg'), err.message); }
   });
 
-  loaders.server = () => { loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  loaders.server = () => { loadSupport().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 
@@ -2584,6 +2700,7 @@
 
   // Server tab: the owner only (the server side of Turas Lúbtha).
   if (!me.owner) delete loaders.server;
+  if (!me.owner) $('#serverNote').hidden = true; // only the owner has the Server page
   App.pageNav('Manager', [
     { id: 'dash', label: 'Overview', icon: 'manager' }, { id: 'history', label: 'Rides', icon: 'list' },
     ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' },

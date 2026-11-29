@@ -45,16 +45,20 @@ const FEATURE_KEYS = FEATURES.map(([k]) => k);
 // Plans the owner sells. Prices are defaults; the owner changes them on the Server page.
 // features: what's included (anything not listed is off). limits: 0 = no limit.
 const PLAN_PRESETS = [
+  // Free always has reports, the busy meter and your own logo; everything else is paid.
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
-    features: ['livemap', 'busy', 'help'], limits: { max_vans: 1, max_drivers: 2 } },
+    features: ['reports', 'busy', 'branding'], limits: { max_vans: 1, max_drivers: 2 } },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['advisor', 'request', 'texting', 'livemap', 'busy', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 } },
+    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 } },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
     features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help'], limits: { max_vans: 6, max_drivers: 15 } },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS, limits: { max_vans: 15, max_drivers: 0 } },
 ];
 const presetOf = (key) => PLAN_PRESETS.find((p) => p.key === key) || null;
+// Free trials are for the smaller plans; Group (enterprise) is set up with us instead.
+const TRIAL_TIERS = ['starter', 'dealer'];
+const isDate = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 // A plan from a preset ("starter"), ready to save.
 function planFromPreset(key) {
   const p = presetOf(key); if (!p) return null;
@@ -67,7 +71,11 @@ function cleanPlan(p = {}) {
   const limits = {};
   for (const [k] of LIMITS) { const n = Math.floor(Number(p.limits && p.limits[k])); limits[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; }
   const tier = presetOf(p.tier) ? p.tier : 'custom';
-  return { tier, features, limits };
+  const out = { tier, features, limits };
+  // A free trial: the plan above until trial_ends, then Free. trial_ended/trial_was remember a finished one.
+  if (isDate(p.trial_ends) && tier !== 'group') out.trial_ends = new Date(p.trial_ends).toISOString();
+  if (isDate(p.trial_ended)) { out.trial_ended = new Date(p.trial_ended).toISOString(); out.trial_was = presetOf(p.trial_was) ? p.trial_was : 'custom'; }
+  return out;
 }
 const hash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -108,7 +116,7 @@ function peopleIn(db) {
 
 // openDb: opens (and brings up to date) a business database.
 // makeApp(slug, db, file): builds that business's copy of the shuttle app.
-function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
+function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = () => Date.now() }) {
   const dirFile = path.join(dataDir, 'directory.db');
   fs.mkdirSync(dataDir, { recursive: true });
   const dir = new DatabaseSync(dirFile);
@@ -129,6 +137,20 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     CREATE TABLE IF NOT EXISTS meta (      -- small facts about this PC, like the shuttle's own address
       key   TEXT PRIMARY KEY,
       value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS support_msgs (  -- "Message Turas Lúbtha" from anyone at any business (Server → Messages)
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL,
+      slug       TEXT NOT NULL DEFAULT '',     -- '' = this PC's own shuttle
+      business   TEXT NOT NULL DEFAULT '',
+      from_name  TEXT NOT NULL DEFAULT '',
+      from_role  TEXT NOT NULL DEFAULT '',
+      from_email TEXT NOT NULL DEFAULT '',
+      kind       TEXT NOT NULL DEFAULT 'help',
+      message    TEXT NOT NULL,
+      page       TEXT,
+      status     TEXT NOT NULL DEFAULT 'new', -- new | done
+      sent       TEXT                         -- where it went: "discord, email" (or the error)
     );
     CREATE TABLE IF NOT EXISTS demo_requests ( -- "Book a demo" on the website; kept until deleted on Server → Demo requests
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -169,15 +191,31 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     return entry;
   }
 
+  const savePlan = (slug, p) => dir.prepare('INSERT INTO plans (slug, plan) VALUES (?, ?) ON CONFLICT(slug) DO UPDATE SET plan = excluded.plan').run(slug, JSON.stringify(p));
   function getPlan(slug) {
     const r = dir.prepare('SELECT plan FROM plans WHERE slug = ?').get(slug);
-    try { return cleanPlan(r ? JSON.parse(r.plan) : {}); } catch { return cleanPlan({}); }
+    let p; try { p = cleanPlan(r ? JSON.parse(r.plan) : {}); } catch { p = cleanPlan({}); }
+    // A free trial that's run out: the business moves to Free. Nothing of theirs is deleted.
+    if (p.trial_ends && Date.parse(p.trial_ends) <= clock()) {
+      const free = { ...planFromPreset('free'), trial_ended: p.trial_ends, trial_was: p.tier };
+      savePlan(slug, free);
+      log(`${slug}: free trial of ${(presetOf(p.tier) || { name: 'their plan' }).name} ended; now on Free.`);
+      return free;
+    }
+    return p;
   }
-  function setPlan(slug, plan) {
-    // A plan name ("starter", or { preset: 'starter' }) sets that plan's features and limits.
+  // plan: a plan name ("starter"), { preset: 'starter' }, or { tier, features, limits }.
+  // trial_days: start (or restart) a free trial of that many days from now; 0 ends it; left out keeps
+  // the trial that's running, if the plan stays the same.
+  function setPlan(slug, plan, { at = clock() } = {}) {
     const preset = typeof plan === 'string' ? plan : plan && plan.preset;
     const p = (preset && planFromPreset(preset)) || cleanPlan(typeof plan === 'object' ? plan : {});
-    dir.prepare('INSERT INTO plans (slug, plan) VALUES (?, ?) ON CONFLICT(slug) DO UPDATE SET plan = excluded.plan').run(slug, JSON.stringify(p));
+    const before = (() => { const r = dir.prepare('SELECT plan FROM plans WHERE slug = ?').get(slug); try { return r ? JSON.parse(r.plan) : null; } catch { return null; } })();
+    const days = plan && typeof plan === 'object' && plan.trial_days !== undefined ? Math.floor(Number(plan.trial_days)) : undefined;
+    if (p.tier !== 'group' && Number.isFinite(days) && days > 0) p.trial_ends = new Date(at + Math.min(days, 365) * 86400000).toISOString();
+    else if (days === undefined && before && isDate(before.trial_ends) && before.tier === p.tier && p.tier !== 'group') p.trial_ends = before.trial_ends;
+    if (before && isDate(before.trial_ended) && !p.trial_ends) { p.trial_ended = before.trial_ended; p.trial_was = before.trial_was; }
+    savePlan(slug, p);
     return p;
   }
 
@@ -287,6 +325,33 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     onNew: (fn) => { demoListeners.push(fn); },
   };
 
+  // ---------- "Message Turas Lúbtha": anyone at any business can reach the owner ----------
+  // Kept here (Server → Messages); the home shuttle sends each one to the owner's Discord (with a
+  // ping) and email, as set up on the Server page (supportConfig: webhook, ping, invite, email).
+  const supportListeners = [];
+  const SUPPORT_DEFAULTS = { webhook: '', ping: '', invite: '', email: true };
+  function supportConfig() {
+    let c = {}; try { c = JSON.parse(getMeta('support') || '{}') || {}; } catch { c = {}; }
+    return { ...SUPPORT_DEFAULTS, ...c };
+  }
+  const setSupportConfig = (c) => { setMeta('support', JSON.stringify({ ...supportConfig(), ...c })); return supportConfig(); };
+  const support = {
+    config: supportConfig, setConfig: setSupportConfig,
+    add(m) {
+      const id = Number(dir.prepare(`INSERT INTO support_msgs (created_at, slug, business, from_name, from_role, from_email, kind, message, page)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(now(), m.slug || '', m.business || '', m.from_name || '', m.from_role || '', m.from_email || '', m.kind || 'help', m.message, m.page || null).lastInsertRowid);
+      const row = dir.prepare('SELECT * FROM support_msgs WHERE id = ?').get(id);
+      for (const fn of supportListeners) { try { fn(row); } catch (e) { log(`Support message notice failed: ${e.message}`); } }
+      return row;
+    },
+    markSent: (id, sent) => dir.prepare('UPDATE support_msgs SET sent = ? WHERE id = ?').run(String(sent).slice(0, 300), id),
+    list: () => dir.prepare('SELECT * FROM support_msgs ORDER BY id DESC LIMIT 300').all(),
+    countNew: () => dir.prepare("SELECT COUNT(*) AS n FROM support_msgs WHERE status = 'new'").get().n,
+    setStatus: (id, status) => dir.prepare('UPDATE support_msgs SET status = ? WHERE id = ?').run(status, id).changes > 0,
+    remove: (id) => dir.prepare('DELETE FROM support_msgs WHERE id = ?').run(id).changes > 0,
+    onNew: (fn) => { supportListeners.push(fn); },
+  };
+
   // ---------- deleting a business ----------
   // Its folder (database and backups) is moved to data/deleted/<name>-<date>, not destroyed, and
   // kept 30 days so it can be put back by hand. Every copy of the site lets go of it first; if
@@ -304,11 +369,12 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     let saved = {}; try { saved = JSON.parse(getMeta('pricing') || '{}') || {}; } catch { saved = {}; }
     const money = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 99999 ? Math.round(n * 100) / 100 : d; };
     const prices = {}; for (const p of PLAN_PRESETS) prices[p.key] = money(saved.prices && saved.prices[p.key], p.price);
-    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false };
+    const td = Math.floor(Number(saved.trial_days));
+    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: TRIAL_TIERS };
   }
   function setPricing(b = {}) {
     const now = pricing();
-    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show };
+    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days };
     setMeta('pricing', JSON.stringify(next));
     return pricing();
   }
@@ -345,7 +411,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
   }
 
   return {
-    dirFile, fileOf, list, getMeta, setMeta, demos, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    dirFile, fileOf, list, getMeta, setMeta, demos, support, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each
@@ -371,4 +437,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, TRIAL_TIERS, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

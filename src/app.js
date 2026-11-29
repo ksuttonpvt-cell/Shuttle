@@ -335,6 +335,8 @@ function createApp(db, opts = {}) {
     const key = m && String(s[m.setting] || '');
     return m && m.re.test(key) ? { provider: s.map_provider, key, host: m.host } : { provider: 'osm', key: '', host: 'tile.openstreetmap.org' };
   }
+  // Where "Message Turas Lúbtha" goes: the owner's box (hosted businesses get it from the front door).
+  const ownerSupport = () => opts.ownerSupport || (opts.businesses && opts.businesses.support) || null;
   function shareableSettings() {
     const s = getSettings(); const out = {};
     for (const k of Object.keys(DEFAULT_SETTINGS)) out[k] = s[k];
@@ -348,6 +350,9 @@ function createApp(db, opts = {}) {
     out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
     const { FEATURES, PLAN_PRESETS } = require('./businesses');
     out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (PLAN_PRESETS.find((x) => x.features.includes(key)) || {}).name || '' }));
+    out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
+    // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
+    const sup = ownerSupport(); out.support_on = !!sup; out.support_invite = sup ? sup.config().invite || '' : '';
     const p = phonePolicy(); out.phone_calls = p.calls; out.phone_texts = p.texts; // how staff call and text customers
     return out;
   }
@@ -891,6 +896,21 @@ function createApp(db, opts = {}) {
     if (!max) return null;
     const n = q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND removed_at IS NULL AND ${DRIVER_ROLE} AND id <> ?`).get(exceptId).n;
     return n >= max ? `This business can have up to ${max} driver${max === 1 ? '' : 's'}. Ask Turas Lúbtha about more.` : null;
+  }
+  const vansUsed = () => q("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").get().n;
+  const driversUsed = () => q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND removed_at IS NULL AND ${DRIVER_ROLE}`).get().n;
+  // What a hosted business sees about its own plan: name, free trial, and how much of it is in use.
+  function planInfo() {
+    const pl = plan(); if (!pl) return null;
+    const { presetOf } = require('./businesses');
+    const name = (presetOf(pl.tier) || { name: 'Custom' }).name;
+    const left = pl.trial_ends ? Math.max(0, Math.ceil((Date.parse(pl.trial_ends) - Date.now()) / 86400000)) : null;
+    const endedRecently = pl.trial_ended && Date.now() - Date.parse(pl.trial_ended) < 30 * 86400000;
+    return {
+      tier: pl.tier, name, limits: pl.limits, used: { vans: vansUsed(), drivers: driversUsed() },
+      trial_ends: pl.trial_ends || null, trial_days_left: left,
+      trial_ended: endedRecently ? pl.trial_ended : null, trial_was: endedRecently ? (presetOf(pl.trial_was) || { name: 'your plan' }).name : null,
+    };
   }
   function vanLimitHit(adding = 1) {
     const max = limitOf('max_vans');
@@ -3355,6 +3375,91 @@ function createApp(db, opts = {}) {
       }
     });
   }
+  // ---------- Messages to Turas Lúbtha (Server → Messages from businesses) ----------
+  const SUPPORT_HOOK_RE = /^https:\/\/((ptb|canary)\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+  // ping: a Discord user ID (digits), "role:<id>", "here" or "everyone".
+  function pingOf(ping) {
+    const p = String(ping || '').trim();
+    if (/^\d{15,22}$/.test(p)) return { content: `<@${p}>`, allowed: { users: [p] } };
+    const r = /^role:(\d{15,22})$/.exec(p); if (r) return { content: `<@&${r[1]}>`, allowed: { roles: [r[1]] } };
+    if (p === 'here' || p === 'everyone') return { content: `@${p}`, allowed: { parse: ['everyone'] } };
+    return { content: '', allowed: { parse: [] } };
+  }
+  async function supportToDiscord(m, cfg) {
+    const ping = pingOf(cfg.ping);
+    const [title, color] = KINDS[m.kind] || KINDS.help;
+    const body = {
+      username: 'Turas Lúbtha', content: ping.content ? `${ping.content} New message from ${m.business}` : `New message from ${m.business}`, allowed_mentions: ping.allowed,
+      embeds: [{ title: `${title} · ${m.business}`.slice(0, 250), description: String(m.message).slice(0, 3900), color, timestamp: new Date().toISOString(),
+        fields: [{ name: 'From', value: `${m.from_name} (${m.from_role})`.slice(0, 200), inline: true }, { name: 'Email', value: m.from_email || '—', inline: true },
+          ...(m.slug ? [{ name: 'Business', value: `/${m.slug}`, inline: true }] : []), ...(m.page ? [{ name: 'Page', value: m.page.slice(0, 200), inline: true }] : [])],
+        footer: { text: 'Reply by email, or open the business from Server → Businesses' } }],
+    };
+    const r = await (opts.discordFetch || fetch)(cfg.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`Discord answered ${r.status}`);
+  }
+  if (bizzes && bizzes.support && !hosted) {
+    bizzes.support.onNew((m) => {
+      const cfg = bizzes.support.config(); const went = [];
+      const owners = q("SELECT * FROM users WHERE owner = 1 AND role = 'admin' AND active = 1").all();
+      quietly(push.notifyUsers(owners.map((u) => u.id), { title: `💬 ${m.business}`, body: `${m.from_name}: ${String(m.message).slice(0, 120)}`, tag: `support-${m.id}`, url: '/admin#server' }));
+      const jobs = [];
+      if (cfg.webhook) jobs.push(supportToDiscord(m, cfg).then(() => went.push('Discord')).catch((e) => went.push(`Discord failed: ${e.message}`)));
+      if (cfg.email && mailer.configured) {
+        for (const u of owners) {
+          jobs.push(mailer.send({ to: u.email, subject: `${m.business}: ${(KINDS[m.kind] || KINDS.help)[0].replace(/^\S+\s/, '')}`,
+            text: `${m.from_name} (${m.from_role}) at ${m.business} wrote:\n\n${m.message}\n\n${m.from_email ? `Reply to this email to answer them (${m.from_email}).\n` : ''}See every message on the Server page.` })
+            .then(() => { if (!went.includes('email')) went.push('email'); }).catch((e) => went.push(`email failed: ${e.message}`)));
+        }
+      }
+      Promise.all(jobs).then(() => bizzes.support.markSent(m.id, went.join(', ') || 'Server page only')).catch(() => {});
+    });
+  }
+  const needSupport = (res) => { if (!bizzes || !bizzes.support) { bad(res, 'Messages aren’t available on this site.'); return false; } return true; };
+  const supportCfgOut = () => { const c = bizzes.support.config(); return { webhook_set: !!c.webhook, webhook_hint: c.webhook ? `…/${c.webhook.split('/').pop().slice(-4)}` : null, ping: c.ping, invite: c.invite, email: c.email !== false, email_ready: !!mailer.configured }; };
+  app.get('/api/server/support', requireRole('admin'), (req, res) => {
+    if (!bizzes || !bizzes.support) return res.json({ available: false, messages: [], new: 0 });
+    res.json({ available: true, config: supportCfgOut(), messages: bizzes.support.list(), new: bizzes.support.countNew() });
+  });
+  app.put('/api/server/support/config', requireRole('admin'), (req, res) => {
+    if (!needSupport(res)) return;
+    const b = req.body || {}; const next = {};
+    if (b.remove_webhook) next.webhook = '';
+    else if (b.webhook !== undefined && String(b.webhook).trim()) {
+      const h = String(b.webhook).trim(); if (!SUPPORT_HOOK_RE.test(h)) return bad(res, 'Paste a Discord webhook link (it starts with https://discord.com/api/webhooks/).');
+      next.webhook = h;
+    }
+    if (b.ping !== undefined) {
+      const p = String(b.ping || '').trim();
+      if (p && !/^(\d{15,22}|role:\d{15,22}|here|everyone)$/.test(p)) return bad(res, 'Ping: your Discord user ID (a long number), role:<role ID>, here, everyone, or leave it empty.');
+      next.ping = p;
+    }
+    if (b.invite !== undefined) {
+      const v = String(b.invite || '').trim();
+      if (v && !/^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[\w-]+$/.test(v)) return bad(res, 'Use a Discord invite link like https://discord.gg/abc123.');
+      next.invite = v;
+    }
+    if (b.email !== undefined) next.email = !!b.email;
+    bizzes.support.setConfig(next);
+    res.json({ config: supportCfgOut() });
+  });
+  app.post('/api/server/support/test', requireRole('admin'), async (req, res) => {
+    if (!needSupport(res)) return;
+    const cfg = bizzes.support.config(); if (!cfg.webhook) return bad(res, 'Add your Discord webhook first.');
+    try { await supportToDiscord({ business: 'Turas Lúbtha (test)', from_name: req.user.name, from_role: 'Owner', from_email: '', kind: 'help', message: 'Test message: messages from businesses will show up here.' }, cfg); res.json({ ok: true }); }
+    catch (e) { bad(res, `Couldn't post to Discord: ${e.message}`); }
+  });
+  app.post('/api/server/support/:id', requireRole('admin'), (req, res) => {
+    if (!needSupport(res)) return;
+    const status = req.body && req.body.status === 'done' ? 'done' : 'new';
+    if (!bizzes.support.setStatus(Number(req.params.id), status)) return bad(res, 'Not found.', 404);
+    res.json({ ok: true });
+  });
+  app.delete('/api/server/support/:id', requireRole('admin'), (req, res) => {
+    if (!needSupport(res)) return;
+    if (!bizzes.support.remove(Number(req.params.id))) return bad(res, 'Not found.', 404);
+    res.json({ ok: true });
+  });
   const needDemos = (res) => { if (!bizzes || !bizzes.demos) { bad(res, 'Demo requests aren’t available on this site.'); return false; } return true; };
   app.get('/api/server/demos', requireRole('admin'), (req, res) => {
     if (!bizzes || !bizzes.demos) return res.json({ available: false, demos: [], new: 0 });
@@ -3781,6 +3886,20 @@ function createApp(db, opts = {}) {
       .run(req.user.id, kind, message, page, out.sent ? 1 : 0, out.error, now());
     if (out.error) console.error(new Date().toLocaleString(), '[feedback] Could not post to Discord:', out.error);
     res.status(201).json({ ok: true, sent_to_discord: out.sent });
+  });
+  // ---------- "Message Turas Lúbtha": anyone at any business reaches the owner ----------
+  // Lands on the owner's Server page, and goes to their Discord (with a ping) and email.
+  app.post('/api/support', requireRole(), (req, res) => {
+    const box = ownerSupport(); if (!box) return bad(res, 'Messages to Turas Lúbtha aren’t available here.', 404);
+    const kind = KINDS[req.body.kind] ? req.body.kind : 'help';
+    const message = str(req.body.message, 2000);
+    if (!message || message.length < 3) return bad(res, 'Type a message first.');
+    if (limits.count(`support|${req.user.id}`, 3600000) >= 6) return bad(res, 'That’s a lot of messages in an hour. Try again a bit later.', 429);
+    limits.hit(`support|${req.user.id}`, 3600000);
+    const ROLE_WORD = { admin: 'Manager', advisor: req.user.team === 'bdc' ? 'BDC' : 'Advisor', driver: 'Driver' };
+    box.add({ slug: opts.business || '', business: getSettings().dealer_name || opts.business || 'This shuttle', from_name: req.user.name, from_role: ROLE_WORD[req.user.role] || req.user.role,
+      from_email: req.user.email, kind, message, page: str(req.body.page, 200) });
+    res.status(201).json({ ok: true });
   });
   app.get('/api/feedback', requireRole('admin'), (req, res) => {
     const s = getSettings(); const hook = s.discord_webhook || '';

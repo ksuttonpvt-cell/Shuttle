@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.22.0",
+    "date": "2026-11-29",
+    "title": "Free trials, and each business sees its own plan",
+    "changes": [
+      "Free trial for Starter and Dealer (14 days by default, set on Server → Plans & prices; Group doesn't get one). When it ends the business moves to Free by itself and keeps everything it set up. The owner extends or ends a trial in Features & limits, and the business list shows the days left.",
+      "Settings → Your plan for each hosted business: its plan, trial days left, vans and drivers used against its limits, what's included and what comes with a bigger plan. Managers see a bar with the days left while a trial runs, and a note when it ends.",
+      "The website's pricing shows the free trial on Starter and Dealer, with Start a free trial buttons.",
+      "Reports, the busy meter and your own logo, icon and banner are free on every plan (each can still be switched off). Everything else is paid: the BDC desk and QR codes come with paid plans.",
+      "Message Turas Lúbtha: anyone at any business can send a message from Help & ideas (on every plan). It lands on the owner's Server page and in their Discord with a ping, and by email."
+    ]
+  },
+  {
     "version": "3.21.0",
     "date": "2026-11-29",
     "title": "Plans from free to fleet, and switch off what you don't use",

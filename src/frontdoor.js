@@ -126,7 +126,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     const pr = businesses.pricing();
     res.setHeader('Cache-Control', 'no-cache');
     res.json({
-      show: pr.show, extra_van: pr.extra_van,
+      show: pr.show, extra_van: pr.extra_van, trial_days: pr.trial_days, trial_tiers: pr.trial_tiers,
       features: FEATURES.map(([key, label]) => ({ key, label })),
       plans: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, price: pr.prices[p.key], blurb: p.blurb, limits: p.limits, features: p.features })),
     });
@@ -258,14 +258,15 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
 
 // Everything the PC serves, wired together: the home shuttle, every hosted business (each with
 // its own database and private messages) and the shared sign-in. server.js and the tests use this.
-function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {} }) {
+function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {}, clock } = {}) {
   const { createBusinesses, scopedBus, checkName } = require('./businesses');
   const businesses = createBusinesses({
-    dataDir, openDb, log,
+    dataDir, openDb, log, ...(clock ? { clock } : {}),
     makeApp: (slug, bdb, file) => createApp(bdb, {
       ...businessOpts(slug, bdb, file),
       business: slug, superEmail: null, dbFile: file, bus: scopedBus(bus, slug),
       plan: () => businesses.getPlan(slug), // features and limits the owner set
+      ownerSupport: businesses.support, // "Message Turas Lúbtha"
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest
       gone: () => !businesses.row(slug), // deleted: its timers stop
       redeemHandoff: (t) => businesses.redeemHandoff(slug, t),
