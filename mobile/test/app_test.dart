@@ -249,12 +249,25 @@ void main() {
       expect(f.rides.first['status'], 'completed');
       expect(find.text('Morgan Lee'), findsOneWidget, reason: 'on to the next stop');
 
-      // Rides tab: my rides and the waiting one.
+      // Rides tab: my run stacked in order, then the waiting ones with tick boxes.
       await tester.tap(find.text('Rides'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Waiting ('));
+      expect(find.textContaining('Your run ('), findsOneWidget);
+      expect(find.textContaining('Waiting for a driver ('), findsOneWidget);
+      final sam = find.text('Sam Ortiz');
+      await tester.scrollUntilVisible(sam, 200, scrollable: find.byType(Scrollable).first);
+      expect(sam, findsOneWidget);
+      // Tick Sam and take the picked rides together.
+      await tester.tap(find.descendant(of: find.ancestor(of: sam, matching: find.byType(Card)), matching: find.byType(Checkbox)));
       await tester.pumpAndSettle();
-      expect(find.text('Sam Ortiz'), findsOneWidget);
+      expect(find.text('Take 1 ride'), findsOneWidget);
+      await tester.runAsync(() async {
+        tester.widget<ButtonStyleButton>(find.ancestor(of: find.text('Take 1 ride'), matching: find.byWidgetPredicate((w) => w is ButtonStyleButton))).onPressed!();
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await tester.pumpAndSettle();
+      expect(f.rides.firstWhere((r) => r['customer_name'] == 'Sam Ortiz')['driver_id'], isNotNull, reason: 'taken by the driver');
+      expect(find.text('Take 1 ride'), findsNothing);
       d.dispose();
     });
   });

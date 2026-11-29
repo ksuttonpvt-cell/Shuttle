@@ -13,8 +13,9 @@
   <div class="page-head" style="margin:0"><div><h1>Customer calls</h1><p>Find a customer's ride, tell them where the shuttle is, or book a new one.</p></div></div>
   <!-- Needs attention: rides with no driver yet, running late, customers who replied. -->
   <section id="attention" class="bdc-attn" aria-live="polite" hidden></section>
-  <div class="bdc-cols">
-    <div class="bdc-main">
+  <!-- Find & rides | drivers | map (stacks on phones) -->
+  <div class="desk3">
+    <div class="desk3-col">
       <!-- A customer on the phone: find their ride first. -->
       <section class="card bdc-find">
         <label for="find" class="bdc-find-label">Find a customer</label>
@@ -35,16 +36,14 @@
         <div id="list"></div>
       </section>
     </div>
-    <aside class="bdc-side">
-      <section class="card">
-        <div class="card-head"><h2>Drivers on shift</h2><span class="small muted" id="boardAt"></span></div>
-        <div id="board"><div class="empty small">Loading…</div></div>
-      </section>
-      <details class="card" id="vansCard" open>
-        <summary><b>Where are the vans?</b> <span class="small muted">live map</span></summary>
-        <div id="map" class="map" style="margin-top:.6rem"></div>
-      </details>
-    </aside>
+    <section class="card">
+      <div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div>
+      <div id="board"><div class="empty small">Loading…</div></div>
+    </section>
+    <details class="card desk3-map" id="vansCard" open>
+      <summary><b>Where are the vans?</b> <span class="small muted">live map</span></summary>
+      <div id="map" class="map" style="margin-top:.6rem"></div>
+    </details>
   </div>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
@@ -106,24 +105,9 @@
       </article>`;
     }).join('');
   }
-  // The drivers board.
-  const STATUS_NOW = { onboard: 'riding with', en_route: 'heading to', assigned: 'next:' };
+  // The drivers board (shared with Overview and the advisor desk) and what needs attention.
+  const driverBoard = App.driversBoard($('#board'));
   function showBoard() {
-    const ds = board.drivers;
-    $('#board').innerHTML = ds.length ? ds.map((d) => {
-      const v = d.vehicle ? ([d.vehicle.color, d.vehicle.make_model].filter(Boolean).join(' ') || d.vehicle.name) + (d.vehicle.plate ? ` · ${d.vehicle.plate}` : '') : 'No van picked';
-      const doing = !d.doing ? '<span class="drv-free">Free</span>'
-        : d.doing.status === 'en_route' && d.doing.arrived ? `<b>Waiting for ${esc(d.doing.customer)}</b>`
-        : d.doing.status === 'onboard' ? `<b>Riding with ${esc(d.on_board.join(', '))}</b>`
-        : `<b>${d.doing.status === 'en_route' ? 'Heading to' : 'Next:'} ${esc(d.doing.customer)}</b> <span class="muted small">(${d.doing.type === 'pickup' ? 'pick up' : 'drop off'})</span>`;
-      const stale = d.location_age_min != null && d.location_age_min > 10 ? `<div class="small bad-text">Location not updated for ${d.location_age_min} min</div>` : '';
-      return `<div class="drv-row"><div class="drv-top"><b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${App.telLink(d.phone)}">Call</a>` : ''}</div>
-        <div class="small muted">${esc(v)}</div>
-        <div>${doing}</div>
-        ${d.next_stop ? `<div class="small">Next stop: ${esc(d.next_stop.label)} · ${esc(clock(d.next_stop.eta))}</div>` : ''}
-        ${d.free_at && d.rides ? `<div class="small muted">${d.rides} ride${d.rides === 1 ? '' : 's'} · free about ${esc(clock(d.free_at))}</div>` : ''}${stale}</div>`;
-    }).join('') : '<div class="empty small">Nobody on shift right now. Rides you book wait for the next driver.</div>';
-    $('#boardAt').textContent = `${ds.length} on shift`;
     // Needs attention.
     const a = board.attention; const items = [];
     for (const x of a.late) items.push(`<button type="button" class="attn attn-late" data-ride="${x.ride_id}">⏰ <b>${esc(x.customer)}</b> · ${x.type === 'pickup' ? 'pick up' : 'drop off'} ${x.late_min} min late${x.driver ? ` · ${esc(x.driver)}` : ' · no driver'}</button>`);
@@ -132,7 +116,7 @@
     $('#attention').hidden = !items.length;
     $('#attention').innerHTML = items.length ? `<div class="small muted" style="margin-bottom:.3rem">Needs attention</div><div class="attn-list">${items.join('')}</div>` : '';
   }
-  async function loadBoard() { board = await api('/api/desk/board'); showBoard(); }
+  async function loadBoard() { board = await driverBoard.refresh(); showBoard(); }
   // Tap a "needs attention" item: show that customer.
   $('#attention').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ride]'); if (!b) return;

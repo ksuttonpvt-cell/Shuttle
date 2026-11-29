@@ -20,7 +20,8 @@
   <div id="forYou" aria-live="polite"></div>
 
   <!-- Queue: the list on the left, the picked ride on the right -->
-  <div class="desk-split" data-views="queue">
+  <!-- Rides | the picked ride + drivers | map (stacks on phones) -->
+  <div class="desk3 desk-queue" data-views="queue">
     <section class="card list-card desk-list">
       <div class="desk-tools">
         <div id="typeChips"></div>
@@ -29,14 +30,15 @@
       <div id="waitNow" class="desk-wait"></div>
       <div id="rides" role="list"></div>
     </section>
-    <div class="desk-side">
+    <div class="desk3-col">
       <aside class="card desk-detail" id="detail" aria-live="polite"><div class="empty">Pick a ride to see it here.</div></aside>
-      <!-- Live vans and open rides, always beside the queue (bigger on the Map & drivers page). -->
-      <section class="card desk-mini" aria-label="Live map">
-        <div class="card-head"><h2>Where are the vans?</h2><a class="small" href="#map" id="miniBig">Bigger map</a></div>
-        <div id="miniMap" class="map mini-map"></div>
-      </section>
+      <section class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="deskBoard"><div class="empty small">Loading…</div></div></section>
     </div>
+    <!-- Live vans and open rides, always beside the queue. -->
+    <section class="card desk3-map" aria-label="Live map">
+      <div class="card-head"><h2>Where are the vans?</h2><a class="small" href="#map" id="miniBig">Bigger map</a></div>
+      <div id="miniMap" class="map"></div>
+    </section>
   </div>
   <section class="card hidden" id="cancelledCard" data-views="queue">
     <details><summary><b>Cancelled today</b> <span class="small muted" id="cancelledN"></span></summary><div id="cancelled" style="margin-top:.7rem"></div></details>
@@ -100,11 +102,13 @@
   App.dealerMarker(mini, App.settings);
   const miniDraw = App.ridesLayer(mini);
   App.liveDrivers(mini);
+  const deskBoard = App.driversBoard($('#deskBoard'));
+  deskBoard.refresh().catch(() => {});
   App.dealerMarker(map, App.settings);
   const draw = App.ridesLayer(map);
   const vans = App.liveDrivers(map); // vans move every few seconds, with each driver's planned route
   const waitNow = App.waitMeter($('#waitNow'));
-  App.live({ rides: () => { refresh(); waitNow.refresh(); }, drivers: () => { vans.refresh(); refresh(); waitNow.refresh(); }, moved: () => vans.refresh(), foryou: forYou }); // changes show up right away
+  App.live({ rides: () => { refresh(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, drivers: () => { vans.refresh(); refresh(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, moved: () => vans.refresh(), foryou: forYou }); // changes show up right away
   setInterval(() => waitNow.refresh(), 60000);
   // Someone else (the BDC team, usually) booked a ride for one of this advisor's customers,
   // or gave them one: show it at the top until they tap Got it.

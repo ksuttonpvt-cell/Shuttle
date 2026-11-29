@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.20.0",
+    "date": "2026-11-29",
+    "title": "Desks in columns; drivers take several rides at once",
+    "changes": [
+      "Overview, the advisor desk and Customer calls (BDC) are laid out in columns on a computer: rides on the left, drivers on shift in the middle (what each is doing, who's free), and the live map on the right. On laptops it's two columns; on phones everything stacks, rides first.",
+      "Driver app 1.0.3: the Rides screen shows Your run at the top, the driver's rides stacked and numbered in pick-up order (on board first), then the rides waiting for a driver. Tick several waiting customers and tap Take to take them all at once; they join the run in order."
+    ]
+  },
+  {
     "version": "3.19.1",
     "date": "2026-11-28",
     "title": "Map on the advisor desk; fairer busy meter",

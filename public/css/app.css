@@ -779,7 +779,7 @@ html[data-banner] .center-page { background: linear-gradient(rgba(0,0,0,.5), rgb
    ========================================================================== */
 .desk-split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 1rem; align-items: start; margin-bottom: 1rem; }
 .desk-side { display: grid; gap: 1rem; position: sticky; top: 1rem; align-self: start; }
-.desk-detail { max-height: calc(100vh - 22rem); overflow: auto; }
+.desk-detail { max-height: 60vh; overflow: auto; }
 .mini-map { height: 260px; margin-top: .4rem; }
 .desk-detail .ride { border: 0; padding: 0; margin: 0; background: transparent; }
 .desk-detail .ride.first { border: 0; }
@@ -935,7 +935,7 @@ body.drawer-open { overflow: hidden; }
 .place-form code.copyable { user-select: all; word-break: break-all; }
 .check input[type=radio], .check input[type=checkbox] { flex: none; }
 .btn-danger { background: var(--red, #c4121f); color: #fff; } .btn-danger:disabled { opacity: .45; }
-.bdc { max-width: 1240px; display: grid; gap: 1rem; }
+.bdc { max-width: 1600px; display: grid; gap: 1rem; }
 .bdc-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 1rem; align-items: start; }
 .bdc-main, .bdc-side { display: grid; gap: 1rem; min-width: 0; }
 @media (max-width: 900px) { .bdc-cols { grid-template-columns: 1fr; } }
@@ -953,3 +953,17 @@ body.drawer-open { overflow: hidden; }
 .cust-past { margin-top: .4rem; }
 .cust-past-row { padding: .2rem 0; border-top: 1px dashed var(--line); }
 .busy-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; max-width: 560px; }
+
+/* Desks on a computer: rides | drivers | map. Two columns on smaller screens, one on phones. */
+.desk3 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(290px, .9fr) minmax(280px, 1fr); gap: 1rem; align-items: start; }
+.desk3 > * { min-width: 0; }
+.desk3-col { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.desk3-map { position: sticky; top: 1rem; }
+.desk3-map .map { height: calc(100vh - 9rem); min-height: 360px; }
+@media (max-width: 1280px) { .desk3 { grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr); } .desk3 > :first-child { grid-row: span 2; } .desk3-map { grid-column: 2; position: static; } .desk3-map .map { height: 380px; } }
+@media (max-width: 900px) { .desk3 { grid-template-columns: 1fr; } .desk3 > :first-child { grid-row: auto; } .desk3-map { grid-column: auto; } .desk3-map .map { height: 320px; } }
+.drv-row.is-free { border-left: 3px solid var(--green, #15803d); padding-left: .5rem; }
+.wrap:has(.desk3) { max-width: 1640px; }
+.desk3 .card-head { flex-wrap: wrap; gap: .25rem .6rem; }
+.desk3 #driverTable { overflow-x: auto; }
+.desk3-col { grid-template-columns: minmax(0, 1fr); }

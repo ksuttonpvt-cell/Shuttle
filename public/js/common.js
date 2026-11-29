@@ -65,6 +65,36 @@ const App = (() => {
   window.addEventListener('online', () => { /* the next refresh clears the banner */ });
   window.addEventListener('offline', () => connection(false));
 
+  // "Drivers on shift": each driver's van, what they're doing now, next stop and when they're
+  // free. Shared by Overview, the advisor desk and BDC. refresh() also returns the whole desk
+  // board (rides that need attention, arrival times) for pages that use it.
+  function driversBoard(el) {
+    let data = null;
+    const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    function render() {
+      if (!data) return;
+      const ds = data.drivers;
+      el.innerHTML = ds.length ? ds.map((d) => {
+        const v = d.vehicle ? ([d.vehicle.color, d.vehicle.make_model].filter(Boolean).join(' ') || d.vehicle.name) + (d.vehicle.plate ? ` · ${d.vehicle.plate}` : '') : 'No van picked';
+        const doing = !d.doing ? '<span class="drv-free">Free</span>'
+          : d.doing.status === 'en_route' && d.doing.arrived ? `<b>Waiting for ${esc(d.doing.customer)}</b>`
+          : d.doing.status === 'onboard' ? `<b>Riding with ${esc(d.on_board.join(', '))}</b>`
+          : `<b>${d.doing.status === 'en_route' ? 'Heading to' : 'Next:'} ${esc(d.doing.customer)}</b> <span class="muted small">(${d.doing.type === 'pickup' ? 'pick up' : 'drop off'})</span>`;
+        const stale = d.location_age_min != null && d.location_age_min > 10 ? `<div class="small bad-text">Location not updated for ${d.location_age_min} min</div>` : '';
+        return `<div class="drv-row${d.doing ? '' : ' is-free'}"><div class="drv-top"><b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
+          <div class="small muted">${esc(v)}</div>
+          <div>${doing}</div>
+          ${d.next_stop ? `<div class="small">Next stop: ${esc(d.next_stop.label)} · ${esc(clock(d.next_stop.eta))}</div>` : ''}
+          ${d.free_at && d.rides ? `<div class="small muted">${d.rides} ride${d.rides === 1 ? '' : 's'} · free about ${esc(clock(d.free_at))}</div>` : ''}${stale}</div>`;
+      }).join('') : '<div class="empty small">Nobody on shift right now. Rides booked now wait for the next driver.</div>';
+      const head = el.closest('.card') && el.closest('.card').querySelector('[data-board-count]');
+      if (head) { const free = ds.filter((d) => !d.doing).length; head.textContent = ds.length ? `${ds.length} on shift · ${free} free` : ''; }
+    }
+    async function refresh() { data = await api('/api/desk/board'); render(); return data; }
+    setInterval(render, 60000); // "free about…" stays current between updates
+    return { refresh, render, get data() { return data; } };
+  }
+
   // "How long is the shuttle wait right now?" A small meter for the desks and the request page.
   // el gets filled in; returns { refresh(point) } to update it (e.g. once an address is picked).
   function waitMeter(el, { point = null, type = 'pickup', customer = false } = {}) {
@@ -970,7 +1000,7 @@ const App = (() => {
 
   return {
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, statusBadge, typeBadge, toLocalInput,
-    brandMark, applyBrand, place, Place, endOfToday, stepper, pickPhoto, waitMeter, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
+    brandMark, applyBrand, place, Place, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
 })();
