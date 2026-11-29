@@ -31,7 +31,7 @@ const pending = (dataDir) => {
   const p = readJson(path.join(dataDir, PENDING));
   return p && isCommit(p.from) && isCommit(p.to) ? p : null;
 };
-const markPending = (dataDir, { from, to }) => writeJson(path.join(dataDir, PENDING), { from, to, at: new Date().toISOString() });
+const markPending = (dataDir, { from, to, mode, prev }) => writeJson(path.join(dataDir, PENDING), { from, to, ...(mode ? { mode } : {}), ...(prev ? { prev } : {}), at: new Date().toISOString() });
 const clearPending = (dataDir) => { try { fs.unlinkSync(path.join(dataDir, PENDING)); } catch { /* not there */ } };
 const lastUndo = (dataDir) => readJson(path.join(dataDir, UNDONE));
 
@@ -47,6 +47,17 @@ const npmInstall = (cwd) => new Promise((resolve, reject) =>
 async function undo({ root, dataDir, reason, git = (args) => run('git', args, root), installPackages = npmInstall }) {
   const p = pending(dataDir);
   if (!p) throw new Error('No update to undo.');
+  if (p.mode === 'release') { // a licensed install: put the saved code back
+    const backup = path.join(dataDir, 'update-backup.tar.gz');
+    if (!fs.existsSync(backup)) throw new Error('The saved copy of the old version is missing.');
+    await new Promise((resolve, reject) => execFile('tar', ['-xzf', backup, '-C', root], { windowsHide: true, timeout: 5 * 60000 }, (err, o, e) => (err ? reject(new Error(`tar failed: ${String(e || err.message).trim()}`)) : resolve())));
+    if (p.prev) writeJson(path.join(dataDir, 'release.json'), p.prev); else { try { fs.unlinkSync(path.join(dataDir, 'release.json')); } catch { /* none */ } }
+    await installPackages(root).catch(() => {});
+    const record = { bad: p.to, good: p.from, reason, at: new Date().toISOString() };
+    writeJson(path.join(dataDir, UNDONE), record);
+    clearPending(dataDir);
+    return record;
+  }
   const changed = await git(['diff', '--name-only', p.from, p.to]).catch(() => '');
   await git(['reset', '--hard', '--quiet', p.from]);
   if (/(^|\n)package(-lock)?\.json$/m.test(changed)) await installPackages(root);

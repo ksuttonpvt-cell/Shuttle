@@ -201,7 +201,7 @@ function websiteHostsFor(domain) {
   return set;
 }
 
-function createRouter({ businesses, frontDoor, homeApp, domain, domains: domainsOf, appReleases = null }) {
+function createRouter({ businesses, frontDoor, homeApp, domain, domains: domainsOf, appReleases = null, releases = null }) {
   const domains = domainsOf || (() => [domain]);
   const { mountAt } = require('./pathmount');
   const websiteHosts = websiteHostsFor(domain);
@@ -221,6 +221,7 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
     if (url.startsWith('/api/frontdoor/')) return frontDoor(req, res);
     // Driver app updates (any address): what's newest, the download, and GitHub's upload.
     if (appReleases && appReleases.handles(req)) return appReleases.handle(req, res);
+    if (releases && releases.handles(req)) return releases.handle(req, res);
     // turaslubtha.com/<name>/…: a business, or this PC's own shuttle, under its own path.
     if (websiteHosts.has(host)) {
       const m = url.match(/^\/([a-z0-9-]{2,32})(?=\/|\?|$)/i);
@@ -258,7 +259,7 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
 
 // Everything the PC serves, wired together: the home shuttle, every hosted business (each with
 // its own database and private messages) and the shared sign-in. server.js and the tests use this.
-function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {}, clock } = {}) {
+function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {}, clock, releasesRoot } = {}) {
   const { createBusinesses, scopedBus, checkName } = require('./businesses');
   const businesses = createBusinesses({
     dataDir, openDb, log, ...(clock ? { clock } : {}),
@@ -313,9 +314,16 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
     setKeyHash: (h) => businesses.setMeta('app_upload_key', h),
     log: (m) => console.log(new Date().toLocaleString(), '[app]', m),
   });
-  const homeApp = createApp(db, { ...homeOpts, bus, businesses, appReleases, businessDomain: domain, businessDomains: domains, rememberHome, redeemHandoff: (t) => businesses.redeemHandoff('', t) });
+  // Signed releases for licensed businesses on their own servers (only from a git install: the owner's).
+  const { createReleaseServer } = require('./releases');
+  const releases = createReleaseServer({
+    root: releasesRoot || path.join(__dirname, '..'), dir: path.join(dataDir, 'releases'),
+    getMeta: businesses.getMeta, setMeta: businesses.setMeta, licenses: businesses.licenses,
+    log: (m) => console.log(new Date().toLocaleString(), '[releases]', m),
+  });
+  const homeApp = createApp(db, { ...homeOpts, bus, businesses, appReleases, releases, businessDomain: domain, businessDomains: domains, rememberHome, redeemHandoff: (t) => businesses.redeemHandoff('', t) });
   const frontDoor = createFrontDoor({ businesses, homeDb: db, domain, domains, homeUrl: urlOfHome });
-  return { handler: createRouter({ businesses, frontDoor, homeApp, domain, domains, appReleases }), businesses, homeApp, frontDoor, domains, appReleases };
+  return { handler: createRouter({ businesses, frontDoor, homeApp, domain, domains, appReleases, releases }), businesses, homeApp, frontDoor, domains, appReleases, releases };
 }
 
 module.exports = { createFrontDoor, createRouter, createSite, routeOf, domainFor, websiteHostsFor, FRONT_NAMES };

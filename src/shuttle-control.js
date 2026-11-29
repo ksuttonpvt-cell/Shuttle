@@ -18,7 +18,7 @@ const rollback = require('./rollback');
 
 // The code Shuttle Control runs. If an update changes any of it, Shuttle Control restarts
 // itself (through the starter) so the fix applies without anyone touching the PC.
-const OWN_CODE = ['shuttle-control.js', 'tunnel.js', 'logbook.js', 'updater.js', 'rollback.js'].map((f) => path.join(__dirname, f));
+const OWN_CODE = ['shuttle-control.js', 'tunnel.js', 'logbook.js', 'updater.js', 'rollback.js', 'releases.js'].map((f) => path.join(__dirname, f));
 if (process.env.SHUTTLE_CONTROL_EXTRA_CODE) OWN_CODE.push(process.env.SHUTTLE_CONTROL_EXTRA_CODE); // tests: a file to change instead of the real code
 const fingerprint = () => {
   const h = crypto.createHash('sha1');

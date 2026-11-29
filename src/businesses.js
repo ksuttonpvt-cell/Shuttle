@@ -138,6 +138,18 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       key   TEXT PRIMARY KEY,
       value TEXT
     );
+    CREATE TABLE IF NOT EXISTS licenses (      -- businesses running their own server: their update key (only its hash is kept)
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      name         TEXT NOT NULL,
+      key_hash     TEXT NOT NULL UNIQUE,
+      key_hint     TEXT NOT NULL,
+      note         TEXT,
+      active       INTEGER NOT NULL DEFAULT 1,
+      created_at   TEXT NOT NULL,
+      last_seen    TEXT,
+      last_version TEXT,
+      last_ip      TEXT
+    );
     CREATE TABLE IF NOT EXISTS support_msgs (  -- "Message Turas Lúbtha" from anyone at any business (Server → Messages)
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       created_at TEXT NOT NULL,
@@ -325,6 +337,29 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     onNew: (fn) => { demoListeners.push(fn); },
   };
 
+  // ---------- Licenses: businesses on their own server get updates with a key ----------
+  const licHash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+  const licenses = {
+    create(name, note = '') {
+      const key = `tll_${crypto.randomBytes(24).toString('base64url')}`;
+      const id = Number(dir.prepare('INSERT INTO licenses (name, key_hash, key_hint, note, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(String(name).slice(0, 120), licHash(key), key.slice(-4), String(note || '').slice(0, 300) || null, now()).lastInsertRowid);
+      log(`License made for ${name}.`);
+      return { license: licenses.get(id), key }; // the key is shown once
+    },
+    get: (id) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip FROM licenses WHERE id = ?').get(id) || null,
+    list: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip FROM licenses ORDER BY id DESC').all(),
+    setActive: (id, on) => dir.prepare('UPDATE licenses SET active = ? WHERE id = ?').run(on ? 1 : 0, id).changes > 0,
+    remove: (id) => dir.prepare('DELETE FROM licenses WHERE id = ?').run(id).changes > 0,
+    // A server checking in: { name } if the key is good and on; { error: 'missing' | 'off' } otherwise.
+    check(key, { ip = '', version = '' } = {}) {
+      const r = dir.prepare('SELECT * FROM licenses WHERE key_hash = ?').get(licHash(key));
+      if (!r) return { error: 'missing' };
+      dir.prepare('UPDATE licenses SET last_seen = ?, last_ip = ?, last_version = COALESCE(NULLIF(?, \'\'), last_version) WHERE id = ?').run(now(), ip || null, version, r.id);
+      return r.active ? { id: r.id, name: r.name } : { error: 'off' };
+    },
+  };
+
   // ---------- "Message Turas Lúbtha": anyone at any business can reach the owner ----------
   // Kept here (Server → Messages); the home shuttle sends each one to the owner's Discord (with a
   // ping) and email, as set up on the Server page (supportConfig: webhook, ping, invite, email).
@@ -411,7 +446,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   }
 
   return {
-    dirFile, fileOf, list, getMeta, setMeta, demos, support, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    dirFile, fileOf, list, getMeta, setMeta, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each

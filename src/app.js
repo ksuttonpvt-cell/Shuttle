@@ -3375,6 +3375,36 @@ function createApp(db, opts = {}) {
       }
     });
   }
+  // ---------- Licenses: businesses on their own server (Server → Own-server licenses) ----------
+  const rel = opts.releases || null;
+  const relAvailable = () => !!(rel && bizzes && bizzes.licenses && rel.isGit());
+  const installCommand = (req, key) => `curl -fsSL ${siteBase(req)}/api/releases/install.sh | sudo bash -s -- --license ${key} --from ${siteBase(req)}`;
+  const relOut = (r) => (r ? { commit: r.commit, version: r.version, date: r.date, size: r.size, built_at: r.built_at } : null);
+  app.get('/api/server/licenses', requireRole('admin'), (req, res) => {
+    if (!relAvailable()) return res.json({ available: false, licenses: [] });
+    res.json({ available: true, latest: relOut(rel.latest()), public_key: rel.publicKey(), licenses: bizzes.licenses.list(), site: siteBase(req) });
+  });
+  app.post('/api/server/licenses', requireRole('admin'), (req, res) => {
+    if (!relAvailable()) return bad(res, 'Licenses need this site to be the one installed with git (the owner’s).');
+    const name = str(req.body.name, 120); if (!name) return bad(res, 'Type the business’s name.');
+    const made = bizzes.licenses.create(name, str(req.body.note, 300));
+    res.status(201).json({ ...made, install: installCommand(req, made.key) });
+  });
+  app.post('/api/server/licenses/:id', requireRole('admin'), (req, res) => {
+    if (!relAvailable()) return bad(res, 'Licenses aren’t available here.');
+    if (!bizzes.licenses.setActive(Number(req.params.id), !!req.body.active)) return bad(res, 'Not found.', 404);
+    res.json({ license: bizzes.licenses.get(Number(req.params.id)) });
+  });
+  app.delete('/api/server/licenses/:id', requireRole('admin'), (req, res) => {
+    if (!relAvailable()) return bad(res, 'Licenses aren’t available here.');
+    if (!bizzes.licenses.remove(Number(req.params.id))) return bad(res, 'Not found.', 404);
+    res.json({ ok: true });
+  });
+  app.post('/api/server/releases/build', requireRole('admin'), async (req, res) => {
+    if (!relAvailable()) return bad(res, 'Releases are made on the git install only.');
+    try { res.json({ latest: relOut(await rel.build()) }); } catch (e) { bad(res, `Couldn't make the release: ${e.message}`); }
+  });
+
   // ---------- Messages to Turas Lúbtha (Server → Messages from businesses) ----------
   const SUPPORT_HOOK_RE = /^https:\/\/((ptb|canary)\.)?discord(app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
   // ping: a Discord user ID (digits), "role:<id>", "here" or "everyone".

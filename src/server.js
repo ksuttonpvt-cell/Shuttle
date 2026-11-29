@@ -126,6 +126,8 @@ function runSite(db, { logbook, bus }) {
   server = http.createServer(site.handler).listen(port, () => {
     if (!bus.clustered) console.log(`Shuttle app running at http://localhost:${port}`);
     if (bus.jobs) updater.start(); else updater.readVersion(); // one copy checks for updates
+    // ...and packs this version for licensed servers (owner's git install only; RELEASES=0 turns it off).
+    if (bus.jobs && process.env.RELEASES !== '0' && site.releases.isGit()) setTimeout(() => site.releases.build().catch((e) => console.log(stampNow(), '[releases]', e.message)), 20000).unref();
   });
   // The Cloudflare Tunnel keeps connections open and reuses them. If the server closes an idle
   // connection first (Node's default is after 5 seconds) a request can arrive on it at the same
