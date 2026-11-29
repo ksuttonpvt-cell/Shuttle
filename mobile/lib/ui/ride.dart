@@ -307,9 +307,14 @@ class _NextStopCardState extends State<NextStopCard> {
 
 /// A ride in a list. Tap for the full card.
 class RideTile extends StatelessWidget {
-  const RideTile({super.key, required this.driver, required this.ride});
+  const RideTile({super.key, required this.driver, required this.ride, this.number, this.selected, this.onSelect});
   final Driver driver;
   final Ride ride;
+  /// Place in the driver's own run (1 = next), shown instead of the queue number.
+  final int? number;
+  /// Waiting rides: a tick box to take several at once (null = no box).
+  final bool? selected;
+  final ValueChanged<bool>? onSelect;
   @override
   Widget build(BuildContext context) {
     final r = ride;
@@ -335,9 +340,11 @@ class RideTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            if (r.rank != null)
-              CircleAvatar(radius: 15, backgroundColor: r.rank == 1 ? purple : Theme.of(context).colorScheme.surfaceContainerHighest, child: Text('${r.rank}', style: TextStyle(fontWeight: FontWeight.w800, color: r.rank == 1 ? Colors.white : null))),
-            if (r.rank != null) const SizedBox(width: 12),
+            if (selected != null)
+              Checkbox(value: selected, onChanged: onSelect == null ? null : (v) => onSelect!(v ?? false))
+            else if ((number ?? r.rank) != null)
+              CircleAvatar(radius: 15, backgroundColor: (number ?? r.rank) == 1 ? purple : Theme.of(context).colorScheme.surfaceContainerHighest, child: Text('${number ?? r.rank}', style: TextStyle(fontWeight: FontWeight.w800, color: (number ?? r.rank) == 1 ? Colors.white : null))),
+            if (selected != null || (number ?? r.rank) != null) const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [

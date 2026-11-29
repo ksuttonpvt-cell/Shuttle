@@ -245,32 +245,87 @@ class RidesTab extends StatefulWidget {
 }
 
 class _RidesTabState extends State<RidesTab> {
-  bool _mine = true;
+  final Set<int> _picked = {}; // waiting rides ticked to take together
+  static const _order = {'onboard': 0, 'en_route': 1, 'assigned': 2};
+
+  /// The driver's own rides stacked in the order they'll do them: on board first, then on the
+  /// way, then the rest in queue order.
+  List<Ride> _run(List<Ride> mine) {
+    final idx = {for (var i = 0; i < mine.length; i++) mine[i].id: i};
+    return [...mine]..sort((a, b) => (_order[a.status] ?? 3).compareTo(_order[b.status] ?? 3) != 0
+        ? (_order[a.status] ?? 3).compareTo(_order[b.status] ?? 3)
+        : idx[a.id]!.compareTo(idx[b.id]!));
+  }
+
+  Future<void> _takePicked(Driver d) async {
+    final picked = d.rides.waiting().where((r) => _picked.contains(r.id)).toList();
+    if (picked.isEmpty) return;
+    final m = ScaffoldMessenger.of(context);
+    final err = await d.act(() async {
+      for (final r in picked) {
+        await d.api.take(r, d.me!.id);
+      }
+    });
+    if (!mounted) return;
+    setState(_picked.clear);
+    m.showSnackBar(SnackBar(content: Text(err ?? 'Taken: ${picked.map((r) => r.firstName).join(', ')}. They’re in your run, in pick-up order.')));
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = widget.driver;
     final me = d.me!;
-    final list = _mine ? d.rides.mine(me.id) : d.rides.waiting();
-    return RefreshIndicator(
-      onRefresh: () => d.refresh(quiet: true),
-      child: ListView(padding: const EdgeInsets.all(14), children: [
-        SegmentedButton<bool>(
-          segments: [
-            ButtonSegment(value: true, label: Text('My rides (${d.rides.mine(me.id).length})')),
-            ButtonSegment(value: false, label: Text('Waiting (${d.rides.waiting().length})')),
-          ],
-          selected: {_mine},
-          onSelectionChanged: (s) => setState(() => _mine = s.first),
-        ),
-        const SizedBox(height: 12),
-        if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(_mine ? 'No rides assigned to you.' : 'No rides are waiting for a driver.', textAlign: TextAlign.center),
+    final t = Theme.of(context).textTheme;
+    final run = _run(d.rides.mine(me.id));
+    final waiting = d.rides.waiting();
+    _picked.removeWhere((id) => !waiting.any((r) => r.id == id)); // taken by someone else, or cancelled
+    final canTake = me.canDrive && me.onDuty;
+    return Stack(children: [
+      RefreshIndicator(
+        onRefresh: () => d.refresh(quiet: true),
+        child: ListView(padding: EdgeInsets.fromLTRB(14, 14, 14, _picked.isEmpty ? 14 : 96), children: [
+          Text('Your run (${run.length})', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          if (run.isEmpty)
+            const Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 16), child: Text('No rides yet. Take some from the list below.'))
+          else
+            for (final (i, r) in run.indexed) Padding(padding: const EdgeInsets.only(bottom: 8), child: RideTile(driver: d, ride: r, number: i + 1)),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: Text('Waiting for a driver (${waiting.length})', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+            if (canTake && waiting.length > 1)
+              TextButton(
+                onPressed: () => setState(() => _picked.length == waiting.length ? _picked.clear() : _picked.addAll(waiting.map((r) => r.id))),
+                child: Text(_picked.length == waiting.length ? 'Clear' : 'Pick all'),
+              ),
+          ]),
+          if (canTake && waiting.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('Tick the customers you’ll pick up, then take them together.', style: t.bodySmall)),
+          if (!canTake && waiting.isNotEmpty && me.canDrive) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('Start your shift to take rides.', style: t.bodySmall)),
+          if (waiting.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('No rides are waiting for a driver.', textAlign: TextAlign.center)),
+          for (final r in waiting)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: RideTile(
+                driver: d,
+                ride: r,
+                selected: canTake ? _picked.contains(r.id) : null,
+                onSelect: canTake ? (v) => setState(() => v ? _picked.add(r.id) : _picked.remove(r.id)) : null,
+              ),
+            ),
+        ]),
+      ),
+      if (_picked.isNotEmpty)
+        Positioned(
+          left: 14,
+          right: 14,
+          bottom: 14,
+          child: FilledButton.icon(
+            onPressed: d.busy ? null : () => _takePicked(d),
+            icon: const Icon(Icons.playlist_add_check_rounded),
+            label: Text('Take ${_picked.length} ride${_picked.length == 1 ? '' : 's'}'),
           ),
-        for (final r in list) Padding(padding: const EdgeInsets.only(bottom: 8), child: RideTile(driver: d, ride: r)),
-      ]),
-    );
+        ),
+    ]);
   }
 }
 
