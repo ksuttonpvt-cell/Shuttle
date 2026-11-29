@@ -266,6 +266,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       ...businessOpts(slug, bdb, file),
       business: slug, superEmail: null, dbFile: file, bus: scopedBus(bus, slug),
       plan: () => businesses.getPlan(slug), // features and limits the owner set
+      ownerSupport: businesses.support, // "Message Turas Lúbtha"
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest
       gone: () => !businesses.row(slug), // deleted: its timers stop
       redeemHandoff: (t) => businesses.redeemHandoff(slug, t),

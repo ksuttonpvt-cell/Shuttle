@@ -21,7 +21,7 @@ test('a Dealer trial runs 14 days, survives plan edits, then becomes Free', () =
   let p = dir.getPlan('harbor');
   assert.equal(p.tier, 'dealer');
   assert.equal(p.trial_ends, new Date(at + 14 * DAY).toISOString());
-  assert.equal(p.features.reports, true, 'the whole plan during the trial');
+  assert.equal(p.features.bdc, true, 'the whole plan during the trial');
 
   // The owner changes a feature: the trial keeps running (no trial_days sent).
   dir.setPlan('harbor', { tier: 'dealer', features: { ...p.features, spectate: false }, limits: p.limits });
@@ -37,7 +37,8 @@ test('a Dealer trial runs 14 days, survives plan edits, then becomes Free', () =
   assert.equal(p.trial_was, 'dealer');
   assert.ok(p.trial_ended);
   assert.deepEqual(p.limits, { max_drivers: 2, max_vans: 1 });
-  assert.equal(p.features.reports, false);
+  assert.equal(p.features.bdc, false);
+  assert.equal(p.features.reports, true, 'reports are free on every plan');
   assert.ok(logs.some((m) => /harbor: free trial of Dealer ended/.test(m)));
 
   // Later the owner puts them on Starter for real: the old note stays, no new trial.

@@ -45,10 +45,11 @@ const FEATURE_KEYS = FEATURES.map(([k]) => k);
 // Plans the owner sells. Prices are defaults; the owner changes them on the Server page.
 // features: what's included (anything not listed is off). limits: 0 = no limit.
 const PLAN_PRESETS = [
+  // Free always has reports, the busy meter and your own logo; everything else is paid.
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
-    features: ['livemap', 'busy', 'help'], limits: { max_vans: 1, max_drivers: 2 } },
+    features: ['reports', 'busy', 'branding'], limits: { max_vans: 1, max_drivers: 2 } },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['advisor', 'request', 'texting', 'livemap', 'busy', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 } },
+    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 } },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
     features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help'], limits: { max_vans: 6, max_drivers: 15 } },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
@@ -136,6 +137,20 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     CREATE TABLE IF NOT EXISTS meta (      -- small facts about this PC, like the shuttle's own address
       key   TEXT PRIMARY KEY,
       value TEXT
+    );
+    CREATE TABLE IF NOT EXISTS support_msgs (  -- "Message Turas Lúbtha" from anyone at any business (Server → Messages)
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL,
+      slug       TEXT NOT NULL DEFAULT '',     -- '' = this PC's own shuttle
+      business   TEXT NOT NULL DEFAULT '',
+      from_name  TEXT NOT NULL DEFAULT '',
+      from_role  TEXT NOT NULL DEFAULT '',
+      from_email TEXT NOT NULL DEFAULT '',
+      kind       TEXT NOT NULL DEFAULT 'help',
+      message    TEXT NOT NULL,
+      page       TEXT,
+      status     TEXT NOT NULL DEFAULT 'new', -- new | done
+      sent       TEXT                         -- where it went: "discord, email" (or the error)
     );
     CREATE TABLE IF NOT EXISTS demo_requests ( -- "Book a demo" on the website; kept until deleted on Server → Demo requests
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -310,6 +325,33 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     onNew: (fn) => { demoListeners.push(fn); },
   };
 
+  // ---------- "Message Turas Lúbtha": anyone at any business can reach the owner ----------
+  // Kept here (Server → Messages); the home shuttle sends each one to the owner's Discord (with a
+  // ping) and email, as set up on the Server page (supportConfig: webhook, ping, invite, email).
+  const supportListeners = [];
+  const SUPPORT_DEFAULTS = { webhook: '', ping: '', invite: '', email: true };
+  function supportConfig() {
+    let c = {}; try { c = JSON.parse(getMeta('support') || '{}') || {}; } catch { c = {}; }
+    return { ...SUPPORT_DEFAULTS, ...c };
+  }
+  const setSupportConfig = (c) => { setMeta('support', JSON.stringify({ ...supportConfig(), ...c })); return supportConfig(); };
+  const support = {
+    config: supportConfig, setConfig: setSupportConfig,
+    add(m) {
+      const id = Number(dir.prepare(`INSERT INTO support_msgs (created_at, slug, business, from_name, from_role, from_email, kind, message, page)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(now(), m.slug || '', m.business || '', m.from_name || '', m.from_role || '', m.from_email || '', m.kind || 'help', m.message, m.page || null).lastInsertRowid);
+      const row = dir.prepare('SELECT * FROM support_msgs WHERE id = ?').get(id);
+      for (const fn of supportListeners) { try { fn(row); } catch (e) { log(`Support message notice failed: ${e.message}`); } }
+      return row;
+    },
+    markSent: (id, sent) => dir.prepare('UPDATE support_msgs SET sent = ? WHERE id = ?').run(String(sent).slice(0, 300), id),
+    list: () => dir.prepare('SELECT * FROM support_msgs ORDER BY id DESC LIMIT 300').all(),
+    countNew: () => dir.prepare("SELECT COUNT(*) AS n FROM support_msgs WHERE status = 'new'").get().n,
+    setStatus: (id, status) => dir.prepare('UPDATE support_msgs SET status = ? WHERE id = ?').run(status, id).changes > 0,
+    remove: (id) => dir.prepare('DELETE FROM support_msgs WHERE id = ?').run(id).changes > 0,
+    onNew: (fn) => { supportListeners.push(fn); },
+  };
+
   // ---------- deleting a business ----------
   // Its folder (database and backups) is moved to data/deleted/<name>-<date>, not destroyed, and
   // kept 30 days so it can be put back by hand. Every copy of the site lets go of it first; if
@@ -369,7 +411,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   }
 
   return {
-    dirFile, fileOf, list, getMeta, setMeta, demos, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    dirFile, fileOf, list, getMeta, setMeta, demos, support, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each

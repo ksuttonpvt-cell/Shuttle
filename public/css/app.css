@@ -968,6 +968,12 @@ body.drawer-open { overflow: hidden; }
 .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a b"; }
 @media (max-width: 900px) { .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a" "b"; } }
 .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; }
+/* Server → Messages from businesses */
+.sup-setup { margin: 0 0 .8rem; }
+.sup-setup summary { cursor: pointer; font-weight: 600; }
+.sup-row { border-top: 1px solid var(--line); padding: .7rem 0; }
+.sup-row.is-new .sup-top b::before { content: '● '; color: var(--accent, #6d28d9); }
+.sup-msg { white-space: pre-wrap; margin: .25rem 0; overflow-wrap: anywhere; }
 /* Settings → Your plan */
 .plan-name { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
 .use-row { margin-top: .55rem; max-width: 460px; }
