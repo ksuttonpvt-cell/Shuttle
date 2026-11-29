@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.20.2",
+    "date": "2026-11-29",
+    "title": "Wide map across the desks",
+    "changes": [
+      "Overview, the advisor desk and Customer calls (BDC) show a wide live map across the top, with rides and drivers in two columns underneath. On phones: rides, then the map, then drivers.",
+      "When a shuttle area (service radius) is set, the map starts with the whole circle in view, and rides outside it are still fitted in."
+    ]
+  },
+  {
     "version": "3.20.1",
     "date": "2026-11-29",
     "title": "Tidier maps on the desks",

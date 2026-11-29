@@ -954,14 +954,16 @@ body.drawer-open { overflow: hidden; }
 .cust-past-row { padding: .2rem 0; border-top: 1px dashed var(--line); }
 .busy-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; max-width: 560px; }
 
-/* Desks on a computer: rides | drivers | map. Two columns on smaller screens, one on phones. */
-.desk3 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(290px, .9fr) minmax(280px, 1fr); gap: 1rem; align-items: start; }
+/* Desks on a computer: a wide map across the top (the whole service area fits), then rides | drivers.
+   One column on phones: rides, map, drivers. */
+.desk3 { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); grid-template-areas: "map map" "a b"; gap: 1rem; align-items: start; }
 .desk3 > * { min-width: 0; }
+.desk3 > :first-child { grid-area: a; }
+.desk3 > :nth-child(2) { grid-area: b; }
+.desk3 > .desk3-map { grid-area: map; }
 .desk3-col { display: grid; gap: 1rem; align-content: start; min-width: 0; }
-.desk3-map { position: sticky; top: 1rem; }
-.desk3-map .map { height: min(520px, calc(100vh - 10rem)); min-height: 340px; border-radius: 10px; }
-@media (max-width: 1280px) { .desk3 { grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr); } .desk3 > :first-child { grid-row: span 2; } .desk3-map { grid-column: 2; position: static; } .desk3-map .map { height: 380px; } }
-@media (max-width: 900px) { .desk3 { grid-template-columns: 1fr; } .desk3 > :first-child { grid-row: auto; } .desk3-map { grid-column: auto; } .desk3-map .map { height: 320px; } }
+.desk3-map .map { height: clamp(260px, 34vh, 400px); min-height: 0; border-radius: 10px; }
+@media (max-width: 900px) { .desk3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "a" "map" "b"; } .desk3-map .map { height: 300px; } }
 .drv-row.is-free { border-left: 3px solid var(--green, #15803d); padding-left: .5rem; }
 .wrap:has(.desk3) { max-width: 1640px; }
 .desk3 .card-head { flex-wrap: wrap; gap: .25rem .6rem; }

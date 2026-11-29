@@ -99,7 +99,7 @@
   const map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
   // The small map beside the queue: vans moving live and the open rides.
   const mini = App.makeMap($('#miniMap'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
-  App.dealerMarker(mini, App.settings);
+  App.dealerMarker(mini, App.settings, { fitArea: true });
   const miniDraw = App.ridesLayer(mini);
   App.liveDrivers(mini);
   const deskBoard = App.driversBoard($('#deskBoard'));

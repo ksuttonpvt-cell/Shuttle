@@ -171,7 +171,7 @@
   const openMap = () => {
     if (map) { map.invalidateSize(); return; }
     map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
-    App.dealerMarker(map, App.settings); App.liveDrivers(map);
+    App.dealerMarker(map, App.settings, { fitArea: true }); App.liveDrivers(map);
   };
   $('#vansCard').addEventListener('toggle', (e) => { if (e.target.open) openMap(); });
   // On a phone the map starts folded (search comes first); on a computer it's open beside the list.
