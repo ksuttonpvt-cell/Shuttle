@@ -284,7 +284,7 @@ control.on('error', async (e) => {
     let other = false;
     try { other = (await fetch(`http://127.0.0.1:${controlPort}/api/status`, { signal: AbortSignal.timeout(3000) })).ok; } catch { /* not Shuttle Control */ }
     if (other) {
-      const msg = 'The shuttle website is already running on this PC, so this copy will close. Open "Shuttle Control.bat" to see it.';
+      const msg = `The shuttle website is already running on this computer, so this copy will close. ${process.platform === 'win32' ? 'Open "Shuttle Control.bat" to see it.' : 'See it with: systemctl status turas-lubtha'}`;
       console.log(`\n  ${msg}\n`); logbook.add(`[control] ${msg}`, { level: 'warn', source: 'control' });
       process.exit(0);
     }
@@ -293,6 +293,7 @@ control.on('error', async (e) => {
   begin();
 });
 control.listen(controlPort, '127.0.0.1', () => {
-  say(`Shuttle Control is ready at http://127.0.0.1:${controlPort} (this PC only). Open it with "Shuttle Control.bat".`);
+  say(process.platform === 'win32' ? `Shuttle Control is ready at http://127.0.0.1:${controlPort} (this PC only). Open it with "Shuttle Control.bat".`
+    : `Shuttle Control is ready at http://127.0.0.1:${controlPort} (this server only; from your computer: ssh -L ${controlPort}:127.0.0.1:${controlPort} <you>@<server>, then open that address).`);
   begin();
 });

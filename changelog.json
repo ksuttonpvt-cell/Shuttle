@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.23.0",
+    "date": "2026-11-29",
+    "title": "Linux servers, and signed updates for businesses on their own server",
+    "changes": [
+      "Linux installer (deploy/linux/install.sh): one command installs Turas Lúbtha as a system service that starts on boot and restarts after a crash or an update. Works from GitHub (the owner's server) or with a license (a business's own server). Shuttle Control and the Cloudflare connection work on Linux too.",
+      "Own-server licenses (Server page): make a license for a business that runs its own server, copy the one install command, switch it off any time. Licensed servers get signed releases from turaslubtha.com (no access to the code): each download's hash and signature are checked, the old version is kept and put back automatically if the new one won't run, and their data and settings are never touched.",
+      "Releases are made from the version running on the owner's server each time it updates."
+    ]
+  },
+  {
     "version": "3.22.0",
     "date": "2026-11-29",
     "title": "Free trials, and each business sees its own plan",

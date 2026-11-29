@@ -166,7 +166,7 @@ test('only one copy of the shuttle program runs: a second one says so and closes
   let out2 = ''; second.stdout.on('data', (d) => { out2 += d; });
   const code = await new Promise((r) => second.on('exit', r));
   assert.equal(code, 0);
-  assert.match(out2, /already running on this PC, so this copy will close/);
+  assert.match(out2, /already running on this computer, so this copy will close/);
   assert.doesNotMatch(out2, /Starting/i, 'it never started a second website');
   first.kill('SIGTERM'); await new Promise((r) => first.on('exit', r));
 });
@@ -205,7 +205,7 @@ test('when an update changes Shuttle Control itself, it hands over to the new ve
   await until(() => /This update also changed Shuttle Control/.test(out), 'it noticed its own update');
   await until(() => /Shuttle Control was updated\. Starting the new version/.test(out), 'the starter restarted it');
   await until(() => readyCount() === 2 && healthy(), 'the new Shuttle Control and the website are back');
-  assert.doesNotMatch(out, /already running on this PC/, 'the old copy had let go of its port');
+  assert.doesNotMatch(out, /already running on this computer/, 'the old copy had let go of its port');
   assert.equal(starter.exitCode, null, 'the starter is still running');
 
   starter.kill('SIGTERM');

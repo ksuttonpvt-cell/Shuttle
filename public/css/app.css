@@ -968,6 +968,9 @@ body.drawer-open { overflow: hidden; }
 .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a b"; }
 @media (max-width: 900px) { .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a" "b"; } }
 .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; }
+/* Server → Own-server licenses */
+.lic-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .6rem; align-items: end; margin-top: .6rem; }
+.copy-code { display: block; padding: .5rem .6rem; margin-top: .2rem; border-radius: 8px; background: var(--subtle); overflow-wrap: anywhere; font-size: .85rem; user-select: all; }
 /* Server → Messages from businesses */
 .sup-setup { margin: 0 0 .8rem; }
 .sup-setup summary { cursor: pointer; font-weight: 600; }

@@ -25,7 +25,7 @@ Highlights:
 
 ## Install
 
-Requires **Node.js 22.13 or newer** (the database is Node's built-in SQLite; nothing else to install) and **Git**.
+Requires **Node.js 22.13 or newer** (the database is Node's built-in SQLite; nothing else to install) and **Git** (not needed for a licensed install).
 
 ### On a Windows PC (with a Cloudflare Tunnel for the web address)
 1. Install **Node.js** (LTS) from nodejs.org and **Git** from git-scm.com.
@@ -40,6 +40,20 @@ Requires **Node.js 22.13 or newer** (the database is Node's built-in SQLite; not
 3. Double-click **start-shuttle.bat**. The window shows a **setup code**. Open http://localhost:3000. It goes to **Setup** (below).
 4. To reach it from phones, use a **Cloudflare Tunnel** (free, HTTPS, no router changes). In Cloudflare: **Zero Trust → Networks → Tunnels → Create a tunnel**. Copy the install command it shows and paste it into **Shuttle Control.bat → Cloudflare → tunnel token**. Shuttle Control then runs and reconnects the tunnel. Add a **Public hostname** (for example `shuttle.yourbusiness.com` → `http://localhost:3000`), then enter that address in **Manager → Settings → Web address** and tap **Check**.
 5. To start it with Windows, put **start-shuttle-hidden.vbs** in the Startup folder (`shell:startup`), or make a Task Scheduler task “At startup” that runs `start-shuttle.bat`. Only one copy ever runs: a second start just says it's already running. Set the PC to never sleep.
+
+### On a Linux server (a hosting company, a VPS, or a spare machine)
+One script installs it, sets it up as a system service (starts on boot, restarts after a crash or an update) and prints what to do next. Ubuntu/Debian get Node.js 22 installed automatically if it's missing.
+- **Your own server (from GitHub, updates from GitHub):**
+  ```bash
+  sudo bash deploy/linux/install.sh --git https://github.com/<you>/<repo>.git
+  ```
+  (For a private repository use a URL with a read-only token, or an SSH deploy key.) Moving from the Windows PC: stop it there, copy the `data` folder and `.env` into `/opt/turas-lubtha/`, run `sudo chown -R turas:turas /opt/turas-lubtha`, then `sudo systemctl restart turas-lubtha`. Keep the same Cloudflare tunnel token and nothing changes for anyone.
+- **A business's own server (with a license, no access to the code):** Manager → Server → **Own-server licenses** → *Make a license* shows the one command to run on their server:
+  ```bash
+  curl -fsSL https://turaslubtha.com/api/releases/install.sh | sudo bash -s -- --license tll_… --from https://turaslubtha.com
+  ```
+  Their server then checks turaslubtha.com every 5 minutes for a new **signed release**: the hash and Ed25519 signature are checked before anything is installed, the old version is saved first and put back automatically if the new one won't run, and `data/` and `.env` are never touched. Releases are made from the version running on your server each time it updates (Server → Own-server licenses shows the latest; *Make it again now* forces one). Switching a license off stops its updates; the server keeps the version it has.
+- Day to day: `sudo journalctl -u turas-lubtha -f` (log), `sudo systemctl restart turas-lubtha`. Shuttle Control listens on the server only (port 3001): `ssh -L 3001:127.0.0.1:3001 you@server`, then open http://127.0.0.1:3001 to paste the Cloudflare tunnel token (it downloads cloudflared for Linux) and see status. Options: `--dir`, `--user`, `--port`, `--branch`, `--no-service`.
 
 ### In the cloud
 - **Render:** New → Blueprint → this repository (`render.yaml`). Render asks for the first admin's email, name and password. Sign in, and Setup opens for the business details.
