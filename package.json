@@ -1,6 +1,6 @@
 {
   "name": "shuttle",
-  "version": "3.20.2",
+  "version": "3.20.3",
   "description": "Shuttle dispatch website: advisors, drivers, admin, maps, QR codes",
   "main": "src/server.js",
   "scripts": {

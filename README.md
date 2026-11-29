@@ -10,7 +10,7 @@ Every install is its own business: its own name, logo, colors, app icon, web add
 |---|---|---|
 | **Manager** `/admin` | Managers | Live dashboard and map, ride history, reports, staff and roles, vehicles, QR codes and links, phone & email, branding, settings. Super admins also get the **Server** page. |
 | **Advisor desk** `/advisor` | Service advisors / front desk | Book pick ups and drop offs step by step, see the ranked shuttle queue and live vans, assign drivers, send tracking links. |
-| **BDC desk** `/bdc` | Phone team | Find a customer's ride by name, phone or RO number while on the phone, book rides for an advisor, tell callers the current wait. |
+| **BDC desk** `/bdc` | Phone team | Find a customer's ride by name or phone number while on the phone, book rides for an advisor, tell callers the current wait. |
 | **Driver app** `/driver` | Drivers (phone) | Start a shift in a van, share GPS, “Do this next”, ride offers, route planner, **I'm here**, Navigate / Call / Text. |
 | **Request a ride** `/request` | Customers | Request a pick up or drop off (can be turned off), with the current wait shown. |
 | **Tracking** `/t/<code>` | The customer | Driver photo, van and plate, stops before them, live map and countdown, “Your shuttle is here”, running late / cancel. |

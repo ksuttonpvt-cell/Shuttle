@@ -29,10 +29,10 @@ const setting = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').ge
 const lat0 = Number(setting('dealer_lat')) || 39.8283; const lng0 = Number(setting('dealer_lng')) || -98.5795;
 const near = (dLat, dLng) => [Math.round((lat0 + dLat) * 1e4) / 1e4, Math.round((lng0 + dLng) * 1e4) / 1e4];
 const rides = [
-  ['pickup', 'Jordan Lee', '555-555-0201', '1777 Sample Ave (demo)', ...near(0.03, -0.03), inMin(20), 'normal', 'RO-10231', '2021 RAV4'],
-  ['dropoff', 'Priya Patel', '555-555-0202', '3300 Example St (demo)', ...near(0.02, 0.02), inMin(5), 'urgent', 'RO-10232', '2019 Camry'],
-  ['pickup', 'Chris Gomez', '555-555-0203', '600 Test Rd (demo)', ...near(-0.04, 0.06), inMin(45), 'normal', 'RO-10233', '2023 Tacoma'],
-  ['dropoff', 'Morgan Kim', '555-555-0204', '12 Demo Ct (demo)', ...near(-0.01, -0.02), inMin(-10), 'normal', 'RO-10234', '2020 Highlander'],
+  ['pickup', 'Jordan Lee', '555-555-0201', '1777 Sample Ave (demo)', ...near(0.03, -0.03), inMin(20), 'normal', null, '2021 RAV4'],
+  ['dropoff', 'Priya Patel', '555-555-0202', '3300 Example St (demo)', ...near(0.02, 0.02), inMin(5), 'urgent', null, '2019 Camry'],
+  ['pickup', 'Chris Gomez', '555-555-0203', '600 Test Rd (demo)', ...near(-0.04, 0.06), inMin(45), 'normal', null, '2023 Tacoma'],
+  ['dropoff', 'Morgan Kim', '555-555-0204', '12 Demo Ct (demo)', ...near(-0.01, -0.02), inMin(-10), 'normal', null, '2020 Highlander'],
 ];
 for (const r of rides) {
   db.prepare(`INSERT INTO rides (type, customer_name, customer_phone, address, lat, lng, scheduled_at, priority, ro_number, customer_vehicle, advisor_id, track_token)

@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.20.3",
+    "date": "2026-11-29",
+    "title": "No RO numbers anywhere",
+    "changes": [
+      "RO numbers are gone: the Customer calls search box asks for a name or phone number only, rides no longer save an RO number, and any RO numbers saved before are cleared."
+    ]
+  },
+  {
     "version": "3.20.2",
     "date": "2026-11-29",
     "title": "Wide map across the desks",
