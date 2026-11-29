@@ -567,6 +567,19 @@
         <div id="demoMsg"></div>
         <div id="demoList"></div>
       </div>
+      <div class="card" style="grid-column:1/-1" id="licCard" hidden>
+        <div class="card-head"><h2>Own-server licenses</h2><span class="small muted">Businesses that run Turas Lúbtha on their own server</span></div>
+        <p class="small muted" style="margin-top:0">Each license gets signed updates from this server (no access to your code). Switch one off and that server stops getting updates. Releases are made from the version running here, each time it updates.</p>
+        <div class="small" id="relState"></div>
+        <form id="licForm" class="lic-add">
+          <div><label for="licName">Business</label><input id="licName" name="name" required maxlength="120" placeholder="Lakeside Inn"></div>
+          <div><label for="licNote">Note (optional)</label><input id="licNote" name="note" maxlength="300" placeholder="Their server, contact…"></div>
+          <div class="lic-btn"><button>Make a license</button></div>
+        </form>
+        <div class="small" id="licMsg" role="status"></div>
+        <div id="licNew"></div>
+        <div class="table-wrap" id="licList"></div>
+      </div>
       <div class="card" style="grid-column:1/-1" id="supCard" hidden>
         <div class="card-head"><h2>Messages from businesses <span class="badge b-warn" id="supNew" hidden></span></h2><span class="small muted">Help → “Turas Lúbtha (the app)”, from anyone at any business</span></div>
         <details class="sup-setup" id="supSetup"><summary>Where they reach you: Discord and email</summary>
@@ -2222,6 +2235,45 @@
     } catch (err) { App.flash($('#priceMsg'), err.message, false); }
   };
 
+  // ---------- Own-server licenses (signed updates for businesses on their own server) ----------
+  async function loadLicenses() {
+    const d = await api('/api/server/licenses');
+    $('#licCard').hidden = !d.available; if (!d.available) return;
+    const r = d.latest;
+    $('#relState').innerHTML = r ? `Latest release: <b>${esc(r.version)}</b> (${esc(r.commit.slice(0, 7))}, ${Math.round(r.size / 1024)} KB, made ${esc(new Date(r.built_at).toLocaleString())}) · <button type="button" class="linkish" id="relBuild">Make it again now</button>`
+      : 'No release yet. <button type="button" class="linkish" id="relBuild">Make one now</button>';
+    $('#relBuild').onclick = async () => { try { await api('/api/server/releases/build', { body: {} }); await loadLicenses(); } catch (err) { App.flash($('#licMsg'), err.message, false); } };
+    const seen = (l) => (l.last_seen ? `${esc(new Date(l.last_seen).toLocaleString())}${l.last_version ? ` · runs ${esc(l.last_version)}` : ''}` : '<span class="muted">Not yet</span>');
+    $('#licList').innerHTML = d.licenses.length ? `<table><thead><tr><th>Business</th><th>Key</th><th>Last check-in</th><th>Status</th><th></th></tr></thead><tbody>${d.licenses.map((l) => `<tr>
+        <td><b>${esc(l.name)}</b>${l.note ? `<div class="small muted">${esc(l.note)}</div>` : ''}</td><td class="small">…${esc(l.key_hint)}</td><td class="small">${seen(l)}</td>
+        <td>${l.active ? '<span class="badge b-ok">On</span>' : '<span class="badge">Off</span>'}</td>
+        <td class="actions" style="margin:0">${l.active ? `<button class="btn-sm btn-ghost" data-lic-off="${l.id}">Switch off</button>` : `<button class="btn-sm" data-lic-on="${l.id}">Switch on</button>`}<button class="btn-sm btn-ghost" data-lic-del="${l.id}">Delete</button></td></tr>`).join('')}</tbody></table>`
+      : '<p class="small muted">No licenses yet.</p>';
+  }
+  $('#licForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target;
+    try {
+      const made = await api('/api/server/licenses', { body: { name: f.elements.name.value, note: f.elements.note.value } });
+      f.reset();
+      $('#licNew').innerHTML = `<div class="alert alert-ok" style="margin:.6rem 0"><b>License for ${esc(made.license.name)}</b>. Copy these now: the key isn't shown again.
+        <div class="small" style="margin-top:.4rem">Key</div><code class="copy-code">${esc(made.key)}</code>
+        <div class="small" style="margin-top:.4rem">On their Linux server, run:</div><code class="copy-code">${esc(made.install)}</code>
+        <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-sm" data-copy>Copy install command</button><button type="button" class="btn-sm btn-ghost" data-hide>Done</button></div></div>`;
+      $('#licNew [data-copy]').onclick = () => navigator.clipboard.writeText(made.install).then(() => App.flash($('#licMsg'), 'Copied.', true));
+      $('#licNew [data-hide]').onclick = () => { $('#licNew').innerHTML = ''; };
+      await loadLicenses();
+    } catch (err) { App.flash($('#licMsg'), err.message, false); }
+  };
+  $('#licList').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    try {
+      if (b.dataset.licOff) { if (!confirm('Switch this license off? That server stops getting updates (it keeps running the version it has).')) return; await api(`/api/server/licenses/${b.dataset.licOff}`, { body: { active: false } }); }
+      else if (b.dataset.licOn) await api(`/api/server/licenses/${b.dataset.licOn}`, { body: { active: true } });
+      else if (b.dataset.licDel) { if (!confirm('Delete this license? Its key stops working for good.')) return; await api(`/api/server/licenses/${b.dataset.licDel}`, { method: 'DELETE' }); }
+      await loadLicenses();
+    } catch (err) { App.flash($('#licMsg'), err.message, false); }
+  });
+
   // ---------- Messages from businesses ("Message Turas Lúbtha") ----------
   const SUP_KIND = { help: '🙋 Help', idea: '💡 Idea', problem: '🐞 Problem' };
   async function loadSupport() {
@@ -2300,7 +2352,7 @@
     } catch (err) { App.flash($('#demoMsg'), err.message); }
   });
 
-  loaders.server = () => { loadSupport().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  loaders.server = () => { loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 

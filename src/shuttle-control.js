@@ -18,7 +18,7 @@ const rollback = require('./rollback');
 
 // The code Shuttle Control runs. If an update changes any of it, Shuttle Control restarts
 // itself (through the starter) so the fix applies without anyone touching the PC.
-const OWN_CODE = ['shuttle-control.js', 'tunnel.js', 'logbook.js', 'updater.js', 'rollback.js'].map((f) => path.join(__dirname, f));
+const OWN_CODE = ['shuttle-control.js', 'tunnel.js', 'logbook.js', 'updater.js', 'rollback.js', 'releases.js'].map((f) => path.join(__dirname, f));
 if (process.env.SHUTTLE_CONTROL_EXTRA_CODE) OWN_CODE.push(process.env.SHUTTLE_CONTROL_EXTRA_CODE); // tests: a file to change instead of the real code
 const fingerprint = () => {
   const h = crypto.createHash('sha1');
@@ -284,7 +284,7 @@ control.on('error', async (e) => {
     let other = false;
     try { other = (await fetch(`http://127.0.0.1:${controlPort}/api/status`, { signal: AbortSignal.timeout(3000) })).ok; } catch { /* not Shuttle Control */ }
     if (other) {
-      const msg = 'The shuttle website is already running on this PC, so this copy will close. Open "Shuttle Control.bat" to see it.';
+      const msg = `The shuttle website is already running on this computer, so this copy will close. ${process.platform === 'win32' ? 'Open "Shuttle Control.bat" to see it.' : 'See it with: systemctl status turas-lubtha'}`;
       console.log(`\n  ${msg}\n`); logbook.add(`[control] ${msg}`, { level: 'warn', source: 'control' });
       process.exit(0);
     }
@@ -293,6 +293,7 @@ control.on('error', async (e) => {
   begin();
 });
 control.listen(controlPort, '127.0.0.1', () => {
-  say(`Shuttle Control is ready at http://127.0.0.1:${controlPort} (this PC only). Open it with "Shuttle Control.bat".`);
+  say(process.platform === 'win32' ? `Shuttle Control is ready at http://127.0.0.1:${controlPort} (this PC only). Open it with "Shuttle Control.bat".`
+    : `Shuttle Control is ready at http://127.0.0.1:${controlPort} (this server only; from your computer: ssh -L ${controlPort}:127.0.0.1:${controlPort} <you>@<server>, then open that address).`);
   begin();
 });
