@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.20.1",
+    "date": "2026-11-29",
+    "title": "Tidier maps on the desks",
+    "changes": [
+      "The map beside the rides is a normal size instead of a tall, thin strip, and starts closer in around the base.",
+      "Dark mode maps are a calm gray instead of odd greens and reds.",
+      "The base's pin uses your brand color, so it no longer looks like an empty outline on a dark map.",
+      "Maps re-fit the rides after the page finishes laying out, so pins aren't cut off at the edge."
+    ]
+  },
+  {
     "version": "3.20.0",
     "date": "2026-11-29",
     "title": "Desks in columns; drivers take several rides at once",

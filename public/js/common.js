@@ -586,8 +586,14 @@ const App = (() => {
     const url = (svc.session ? svc.tiles(k, encodeURIComponent(await svc.session(key))) : svc.tiles(k)).replace('{z}/{x}/{y}', '1/0/0').replace('{r}', '');
     return new Promise((resolve) => { const img = new Image(); img.onload = () => resolve(true); img.onerror = () => resolve(false); img.src = url; });
   }
-  function makeMap(el, center, zoom = 12) {
+  function makeMap(el, center, zoom = 13) {
     const map = L.map(el, { scrollWheelZoom: true }).setView([center.lat, center.lng], zoom);
+    // Columns change size as the page fills in; keep the map drawn to its box.
+    // Until someone moves the map, it re-fits what it was showing (map.refit) after a size change.
+    let touched = false;
+    map.on('dragstart zoomstart', (e) => { if (e.hard !== false && !map._fitting) touched = true; });
+    map.refit = null;
+    if (window.ResizeObserver) new ResizeObserver(() => { map.invalidateSize(); if (!touched && map.refit) map.refit(); }).observe(el);
     const sources = mapSources();
     let i = 0; let layer = null;
     const next = () => { if (i < sources.length - 1) { i++; use(); } };
@@ -661,7 +667,8 @@ const App = (() => {
       }
       if (fit && !fitted && pts.length) {
         pts.push([Number(App.settings.dealer_lat), Number(App.settings.dealer_lng)]);
-        map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 });
+        map.refit = () => { map._fitting = true; map.fitBounds(pts, { padding: [55, 55], maxZoom: 14, animate: false }); map._fitting = false; };
+        map.refit();
         fitted = true;
       }
     };
