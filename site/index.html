@@ -149,18 +149,20 @@
     <div class="wrap">
       <div class="head reveal">
         <div class="kicker">Pricing</div>
-        <h2>One simple monthly price per location.</h2>
-        <p class="intro">Hosted by us, or a lower price if you run it on your own computer.</p>
+        <h2>Start free. Grow when you're ready.</h2>
+        <p class="intro">One monthly price per location. Turn off anything you don't use, and add more as you grow.</p>
       </div>
-      <div class="plans reveal">
-        <div class="plan"><div class="ph"><h3>Shop</h3></div><div class="for">One van, a small team</div><div class="price">Coming soon</div>
-          <ul><li>1 van · 5 staff</li><li>Customer tracking links</li><li>Your logo and color</li></ul><a class="btn btn-line" href="#demo">Ask about it</a></div>
-        <div class="plan best"><div class="ph"><h3>Dealership</h3><span class="badge">Most popular</span></div><div class="for">A busy service drive</div><div class="price">Coming soon</div>
-          <ul><li>Unlimited vans and staff</li><li>Ride offers and best routes</li><li>Texts &amp; calls from your number</li><li>Reports</li></ul><a class="btn btn-main" href="#demo">Book a demo</a></div>
-        <div class="plan"><div class="ph"><h3>Group</h3></div><div class="for">Several locations</div><div class="price">Let's talk</div>
-          <ul><li>Every location, one sign-in</li><li>Setup and training for you</li><li>Priority help</li></ul><a class="btn btn-line" href="#demo">Contact us</a></div>
+      <div class="plans plans-4 reveal" id="planCards">
+        <div class="plan" data-plan="free"><div class="ph"><h3>Free</h3></div><div class="for">Try it with one van</div><div class="price" data-price>$0</div>
+          <ul><li data-limits>1 van · 2 drivers</li><li>Dispatch board and driver page</li><li>Customer tracking links</li><li>Live map and busy meter</li></ul><a class="btn btn-line" href="demo.html">Get started</a></div>
+        <div class="plan" data-plan="starter"><div class="ph"><h3>Starter</h3></div><div class="for">A small shop or hotel</div><div class="price" data-price>$49<small>/mo</small></div>
+          <ul><li data-limits>2 vans · 5 drivers</li><li>Everything in Free</li><li>Advisor or front desk page</li><li>Customers book their own rides (link and QR code)</li><li>Texts &amp; calls from your number</li></ul><a class="btn btn-line" href="demo.html">Book a demo</a></div>
+        <div class="plan best" data-plan="dealer"><div class="ph"><h3>Dealer</h3><span class="badge">Most popular</span></div><div class="for">A busy service drive</div><div class="price" data-price>$129<small>/mo</small></div>
+          <ul><li data-limits>6 vans · 15 drivers</li><li>Everything in Starter</li><li>Customer calls desk (BDC)</li><li>Ride offers to the closest driver</li><li>Reports and downloads</li><li>Your logo, icon and banner</li><li>Watch-only map links</li></ul><a class="btn btn-main" href="demo.html">Book a demo</a></div>
+        <div class="plan" data-plan="group"><div class="ph"><h3>Group</h3></div><div class="for">A big fleet or several rooftops</div><div class="price" data-price>$249<small>/mo</small></div>
+          <ul><li data-limits>15 vans · unlimited drivers</li><li>Everything</li><li data-extra>Extra vans $12/mo each</li><li>Priority help</li></ul><a class="btn btn-line" href="demo.html">Contact us</a></div>
       </div>
-      <p class="fine">Prices are being finalized. Book a demo and we'll share them.</p>
+      <p class="fine" id="planFine">Every plan: turn off what you don't need, and keep your data when you change plans. Texts and calls are billed by your phone provider.</p>
     </div>
   </section>
 

@@ -28,4 +28,21 @@
     items.forEach(function (el) { io.observe(el); });
   } else items.forEach(function (el) { el.classList.add('in'); });
   var y = document.getElementById('year'); if (y) y.textContent = new Date().getFullYear();
+  // Prices come from the shuttle PC (Server page → Plans & prices). Without it, the page keeps the prices above.
+  var cards = document.getElementById('planCards');
+  if (cards && window.fetch) {
+    fetch('/api/frontdoor/pricing', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      if (!d || !d.plans) return;
+      var money = function (n) { n = Number(n) || 0; return '$' + (n % 1 ? n.toFixed(2) : n); };
+      d.plans.forEach(function (p) {
+        var card = cards.querySelector('[data-plan="' + p.key + '"]'); if (!card) return;
+        var price = card.querySelector('[data-price]');
+        price.innerHTML = !d.show ? 'Ask us' : (Number(p.price) ? money(p.price) + '<small>/mo</small>' : '$0');
+        var l = card.querySelector('[data-limits]'); var v = p.limits.max_vans; var dr = p.limits.max_drivers;
+        if (l) l.textContent = (v ? v + ' van' + (v === 1 ? '' : 's') : 'Unlimited vans') + ' · ' + (dr ? dr + ' drivers' : 'unlimited drivers');
+      });
+      var x = cards.querySelector('[data-extra]'); if (x) x.textContent = d.show ? 'Extra vans ' + money(d.extra_van) + '/mo each' : 'Room for more vans';
+      if (!d.show) document.getElementById('planFine').textContent = 'Book a demo and we\u2019ll share prices for your shuttle. Every plan: turn off what you don\u2019t need.';
+    }).catch(function () { /* the website on its own (no shuttle PC): keep the prices above */ });
+  }
 })();

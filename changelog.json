@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.21.0",
+    "date": "2026-11-29",
+    "title": "Plans from free to fleet, and switch off what you don't use",
+    "changes": [
+      "Settings → Features: managers switch off anything their shuttle doesn't use (advisor desk, customer calls desk, self-booking, texts and calls, ride offers, live maps, busy meter, watch-only links, reports, QR codes page, own logo, Help button). It disappears from every page and menu and can't be used; turning it back on brings everything back.",
+      "Plans for hosted businesses: Free (1 van), Starter (2 vans), Dealer (6 vans, every feature) and Group (15 vans). The owner picks one in Features & limits, or makes a custom plan; things outside a business's plan show which plan has them.",
+      "Server → Plans & prices: set the monthly price of each plan and of extra vans, or hide prices. The website's pricing section shows the four plans with those prices."
+    ]
+  },
+  {
     "version": "3.20.3",
     "date": "2026-11-29",
     "title": "No RO numbers anywhere",

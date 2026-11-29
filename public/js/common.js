@@ -103,6 +103,7 @@ const App = (() => {
     // The bar fills with the wait itself: full at the business's "meter full" time (Settings).
     async function refresh(p = at, t = kind) {
       at = p; kind = t;
+      if (!customer && !featureOn('busy')) { el.hidden = true; return; } // switched off (Settings → Features)
       const qs = new URLSearchParams({ type: kind });
       if (at && at.lat != null) { qs.set('lat', at.lat); qs.set('lng', at.lng); }
       let w; try { w = await api(`/api/wait?${qs}`); } catch { return; }
@@ -206,6 +207,13 @@ const App = (() => {
     });
   }
 
+  // Parts of the site a business can do without (its plan, and Settings → Features).
+  // App.settings.features: { key: on? }; missing = on.
+  const featureOn = (k) => { const f = App.settings && App.settings.features; return !f || f[k] !== false; };
+  function hideSwitchedOff(root = document) {
+    root.querySelectorAll('[data-feature]').forEach((el) => { if (!featureOn(el.dataset.feature)) el.hidden = true; });
+  }
+
   // Ensures the visitor is signed in with one of the given roles (admin always allowed).
   async function requireUser(...roles) {
     const { user, settings, base_url, version } = await api('/api/me');
@@ -215,6 +223,7 @@ const App = (() => {
     const can = user.can || [user.role]; // every role they have (several for some people)
     if (roles.length && !roles.some((r) => can.includes(r))) { go(user.home || '/' + user.role); return new Promise(() => {}); }
     App.user = user; App.settings = settings;
+    hideSwitchedOff();
     renderTopbar(user, settings);
     return user;
   }
@@ -254,6 +263,9 @@ const App = (() => {
       if (roles.includes('bdc') && !roles.includes('advisor')) links.push(PAGE.advisor); // BDC can use the advisor desk too
       if (links.length < 2) links.length = 0;
     }
+    // Pages switched off for this business aren't linked.
+    for (let i = links.length - 1; i >= 0; i--) if ((links[i][2] === 'advisor' && !featureOn('advisor')) || (links[i][2] === 'bdc' && !featureOn('bdc'))) links.splice(i, 1);
+    if (user.role !== 'admin' && links.length < 2) links.length = 0;
     const link = ([href, label, ic]) => `<a href="${url(href)}" class="${location.pathname === url(href) ? 'active' : ''}"${location.pathname === url(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
     const nav = links.map(link).join('');
     const roleText = (user.support ? 'Turas Lúbtha support · ' : user.owner ? 'Owner · ' : user.super_admin ? 'Super admin · ' : '') + (user.roles || [user.role]).map((r) => ROLE_NAME[r] || r).join(' + ');
@@ -297,6 +309,7 @@ const App = (() => {
     applyBrand(settings.dealer_name);
     $('#pwBtn').onclick = pick(changePassword);
     $('#helpBtn').onclick = pick(() => helpWindow(settings));
+    if (!featureOn('help')) $('#helpBtn').hidden = true;
     const paintTheme = () => { $('#themeVal').textContent = { auto: 'Auto', dark: 'Dark', light: 'Light' }[getTheme()]; };
     paintTheme();
     // Stays open so you can step through Auto → Dark → Light and see each one.
@@ -1015,6 +1028,7 @@ const App = (() => {
   }
 
   return {
+    featureOn, hideSwitchedOff,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,

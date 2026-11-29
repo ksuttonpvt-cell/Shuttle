@@ -13,7 +13,7 @@
   <div class="page-head">
     <div><h1>Shuttle queue</h1><p>In the order the shuttle should handle them: overdue, urgent and soonest first.</p></div>
     <div class="actions" style="margin:0">
-      <button class="btn-quiet" id="shareRequest">Customer request link</button>
+      <button class="btn-quiet" id="shareRequest" data-feature="request">Customer request link</button>
       <button id="newBtn">New ride</button>
     </div>
   </div>
@@ -35,7 +35,7 @@
       <section class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="deskBoard"><div class="empty small">Loading…</div></div></section>
     </div>
     <!-- Live vans and open rides, always beside the queue. -->
-    <section class="card desk3-map" aria-label="Live map">
+    <section class="card desk3-map" aria-label="Live map" data-feature="livemap">
       <div class="card-head"><h2>Where are the vans?</h2><a class="small" href="#map" id="miniBig">Bigger map</a></div>
       <div id="miniMap" class="map"></div>
     </section>

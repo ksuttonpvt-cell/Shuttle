@@ -23,7 +23,7 @@
         <div class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
         <div class="card"><div class="card-head"><h2>All drivers</h2></div><div id="driverTable"></div></div>
       </div>
-      <div class="card desk3-map"><div class="card-head"><h2>Live map</h2><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
+      <div class="card desk3-map" data-feature="livemap"><div class="card-head"><h2>Live map</h2><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
     </div>
   </section>
 
@@ -356,6 +356,12 @@
       </ol></details>
     </form>
     </div>
+    <div data-sub="features">
+      <h2>Features</h2>
+      <p class="small muted" style="margin-top:0">Turn off anything your shuttle doesn't use. It disappears from every page and menu for everyone, and comes back with everything kept when you turn it on again. Booking rides, drivers, vans and the driver page are always on.</p>
+      <div id="featList" class="feat-list"></div>
+      <div class="actions"><button type="button" id="featSave">Save features</button><span class="small" id="featMsg" role="status"></span></div>
+    </div>
     <div data-sub="help">
     <h2>Help &amp; suggestions (Discord)</h2>
     <p class="small muted" style="margin-top:0">Everyone on staff has <b>Help &amp; ideas</b> in the menu under their name. Messages show up here, and in a Discord channel if you add its webhook.</p>
@@ -557,6 +563,15 @@
         <div id="demoMsg"></div>
         <div id="demoList"></div>
       </div>
+      <div class="card" style="grid-column:1/-1" id="priceCard" hidden>
+        <div class="card-head"><h2>Plans &amp; prices</h2><span class="small muted">Shown on the website's pricing section</span></div>
+        <p class="small muted" style="margin-top:0">What each plan includes is set in code (Free: 1 van · Starter: 2 · Dealer: 6 · Group: 15). Prices are yours to change any time; businesses keep the plan they're on.</p>
+        <form id="priceForm">
+          <div class="price-grid" id="priceFields"></div>
+          <label class="check" style="margin-top:.6rem"><input type="checkbox" name="show"> Show prices on the website (off: “Contact us for pricing”)</label>
+          <div class="actions"><button>Save prices</button><span class="small" id="priceMsg" role="status"></span></div>
+        </form>
+      </div>
       <div class="card" style="grid-column:1/-1" id="bizCard" hidden>
         <div class="card-head"><h2>Businesses on this PC</h2><span class="small muted" id="bizSignin"></span></div>
         <p class="small muted" style="margin-top:0">Each business you add gets its own separate space: its own staff, rides, customers, settings and backups. Nothing is shared with this shuttle or any other business. Its people sign in at the shared sign-in page and land in their own business.</p>
@@ -726,9 +741,7 @@
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
   const me = await App.requireUser('admin');
   // What this business gets (set by Turas Lúbtha). null = everything.
-  const features = (App.settings && App.settings.features) || null;
-  const featureOn = (k) => !features || features[k] !== false;
-  document.querySelectorAll('[data-feature]').forEach((el) => { if (!featureOn(el.dataset.feature)) el.hidden = true; });
+  const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
   const ROLE = { admin: 'Manager', advisor: 'Advisor', bdc: 'BDC', driver: 'Driver' };
   const roleOf = (u) => (u.role === 'advisor' && u.team === 'bdc' ? 'bdc' : u.role); // BDC = an advisor on the BDC team
   // Some people have several roles (an advisor who also drives, BDC who drives…).
@@ -737,7 +750,7 @@
   const ROLE_HELP = { advisor: 'Service advisor', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', admin: 'Manager (full access)' };
   const PAGE_NAME_OF = { advisor: 'Advisor desk', bdc: 'BDC page', driver: 'Driver page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
-    const boxes = ['advisor', 'bdc', 'driver', 'admin'].filter((k) => k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
+    const boxes = ['advisor', 'bdc', 'driver', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
     return `<div class="role-pick" data-role-pick data-start="${esc(start || '')}">${boxes}
       <div data-start-wrap hidden><label>Opens to</label><select name="start_page"></select>
@@ -762,7 +775,7 @@
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ['maps', 'Map'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ['maps', 'Map'], ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
@@ -778,10 +791,34 @@
       $('.set-body').classList.toggle('view-off', sub === 'phone');
       $$('[data-set-sub]').forEach((a) => { const on = a.dataset.setSub === sub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       if (sub === 'phone') return loaders.comms?.();
+      if (sub === 'features') loadFeatures();
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
     loaders[tab]?.();
   }
+
+  // ---------- Settings → Features: switch off what this shuttle doesn't use ----------
+  function loadFeatures() {
+    const list = App.settings.feature_list || []; const allowed = App.settings.plan_features; // null = everything
+    const off = new Set(String(App.settings.features_off || '').split(',').filter(Boolean));
+    $('#featList').innerHTML = list.map((f) => {
+      const inPlan = !allowed || allowed[f.key] !== false;
+      return `<label class="feat-row${inPlan ? '' : ' feat-locked'}">
+        <span class="switch"><input type="checkbox" data-feat="${f.key}" ${inPlan && !off.has(f.key) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
+        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}</span>
+        ${inPlan ? '' : `<span class="small feat-plan">Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}</span>`}</span></label>`;
+    }).join('');
+  }
+  $('#featSave').onclick = async () => {
+    const offNow = $$('#featList [data-feat]').filter((x) => !x.checked && !x.disabled).map((x) => x.dataset.feat);
+    // Switches for things outside the plan stay as they were (so they come back the same if the plan grows).
+    const kept = String(App.settings.features_off || '').split(',').filter((k) => k && $(`#featList [data-feat="${k}"]`)?.disabled);
+    try {
+      await api('/api/settings', { method: 'PATCH', body: { features_off: [...offNow, ...kept].join(',') } });
+      App.flash($('#featMsg'), 'Saved. Reloading so every menu matches…', true);
+      setTimeout(() => location.reload(), 900);
+    } catch (err) { App.flash($('#featMsg'), err.message, false); }
+  };
 
   // ---------- dashboard ----------
   const map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
@@ -1930,19 +1967,35 @@
   function planLine(p) {
     if (!p || !planOptions) return '';
     const off = planOptions.features.filter((f) => p.features[f.key] === false).map((f) => f.label);
-    const lim = [p.limits.max_drivers ? `up to ${p.limits.max_drivers} drivers` : '', p.limits.max_vans ? `up to ${p.limits.max_vans} vans` : ''].filter(Boolean);
-    return `<div class="small muted" style="margin-top:.35rem;text-align:right">${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}</div>`;
+    const lim = [p.limits.max_drivers ? `up to ${p.limits.max_drivers} driver${p.limits.max_drivers === 1 ? '' : 's'}` : '', p.limits.max_vans ? `up to ${p.limits.max_vans} van${p.limits.max_vans === 1 ? '' : 's'}` : ''].filter(Boolean);
+    const tier = (planOptions.presets || []).find((x) => x.key === p.tier);
+    return `<div class="small muted" style="margin-top:.35rem;text-align:right">${tier ? `<b>${esc(tier.name)}</b> plan · ` : ''}${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}</div>`;
   }
+  const money = (n) => (Number(n) ? `$${Number(n) % 1 ? Number(n).toFixed(2) : Number(n)}/mo` : 'Free');
+  // Picking a plan fills in its features and limits; changing any of them makes it "Custom".
+  document.addEventListener('change', (e) => {
+    const box = e.target.closest('[data-plan-box]'); if (!box || !planOptions) return;
+    if (e.target.name === 'tier') {
+      const p = (planOptions.presets || []).find((x) => x.key === e.target.value); if (!p) return;
+      for (const x of planOptions.features) { const c = box.querySelector(`[name="f_${x.key}"]`); if (c) c.checked = p.features.includes(x.key); }
+      for (const x of planOptions.limits) { const i = box.querySelector(`[name="l_${x.key}"]`); if (i) i.value = p.limits[x.key] || ''; }
+    } else if (/^[fl]_/.test(e.target.name || '')) box.querySelector('[name=tier]').value = 'custom';
+  });
   function planFields(p) {
+    // A new business starts on Starter.
+    const start = !p && (planOptions.presets || []).find((x) => x.key === 'starter');
+    if (start) p = { tier: 'starter', features: Object.fromEntries(planOptions.features.map((x) => [x.key, start.features.includes(x.key)])), limits: start.limits };
     const f = (p && p.features) || {}; const l = (p && p.limits) || {};
-    return `<fieldset class="opt-group"><legend>Features</legend>${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${f[x.key] !== false ? 'checked' : ''}> <span><b>${esc(x.label)}</b> <span class="small muted">${esc(x.note)}</span></span></label>`).join('')}</fieldset>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}</div>`;
+    const tier = (p && p.tier) || 'custom';
+    return `<div data-plan-box><label>Plan</label><select name="tier">${(planOptions.presets || []).map((x) => `<option value="${x.key}" ${x.key === tier ? 'selected' : ''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}<option value="custom" ${tier === 'custom' ? 'selected' : ''}>Custom</option></select>
+      <fieldset class="opt-group"><legend>Features</legend>${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${f[x.key] !== false ? 'checked' : ''}> <span><b>${esc(x.label)}</b> <span class="small muted">${esc(x.note)}</span></span></label>`).join('')}</fieldset>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}</div></div>`;
   }
   function readPlan(root) {
     const features = {}; const limits = {};
     for (const x of planOptions.features) features[x.key] = !!root.querySelector(`[name="f_${x.key}"]`)?.checked;
     for (const x of planOptions.limits) limits[x.key] = Number(root.querySelector(`[name="l_${x.key}"]`)?.value) || 0;
-    return { features, limits };
+    return { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits };
   }
   // How many people a business has, and how busy it is (counts only).
   const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -1979,7 +2032,14 @@
     if (planOptions && pf && !pf.dataset.ready) { pf.innerHTML = planFields(null); pf.dataset.ready = '1'; }
     const d = await api('/api/server/businesses');
     $('#bizCard').hidden = !d.available;
+    $('#priceCard').hidden = !d.available || !planOptions || !planOptions.pricing;
     if (!d.available) return;
+    if (planOptions && planOptions.pricing && !$('#priceForm').dataset.ready) {
+      const pr = planOptions.pricing; $('#priceForm').dataset.ready = '1';
+      $('#priceFields').innerHTML = planOptions.presets.map((x) => `<div><label for="pr_${x.key}">${esc(x.name)} ($/month)</label><input id="pr_${x.key}" name="pr_${x.key}" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.prices[x.key]}"></div>`).join('')
+        + `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`;
+      $('#priceForm').elements.show.checked = pr.show;
+    }
     showHome(d.home || {}, d.main_domain || 'turaslubtha.com');
     $('#bizDomain').textContent = `${bare(d.site || d.domain)}/`;
     $('#bizSignin').innerHTML = `Sign-in page: <a href="${esc(d.signin_url)}" target="_blank" rel="noopener">${esc(d.signin_url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`;
@@ -2078,6 +2138,16 @@
     try { await api(`/api/server/businesses/${encodeURIComponent(p.dataset.bizPause)}/pause`, { body: { paused: pausing } }); await loadBiz(); }
     catch (err) { App.flash($('#bizMsg'), err.message); p.disabled = false; }
   });
+
+  $('#priceForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target;
+    const prices = {}; for (const x of planOptions.presets) prices[x.key] = Number(f.elements[`pr_${x.key}`].value) || 0;
+    try {
+      const { pricing } = await api('/api/server/pricing', { method: 'PUT', body: { prices, extra_van: Number(f.elements.extra_van.value) || 0, show: f.elements.show.checked } });
+      planOptions.pricing = pricing; for (const x of planOptions.presets) x.price = pricing.prices[x.key];
+      App.flash($('#priceMsg'), 'Saved. The website shows the new prices now.', true);
+    } catch (err) { App.flash($('#priceMsg'), err.message, false); }
+  };
 
   // ---------- Demo requests ----------
   const DEMO_KIND = { dealership: 'Car dealership', hotel: 'Hotel', parking: 'Airport parking', other: 'Other' };
@@ -2517,7 +2587,7 @@
   App.pageNav('Manager', [
     { id: 'dash', label: 'Overview', icon: 'manager' }, { id: 'history', label: 'Rides', icon: 'list' },
     ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' },
-    { id: 'vehicles', label: 'Vehicles', icon: 'driver' }, { id: 'links', label: 'QR codes & links', icon: 'qr' },
+    { id: 'vehicles', label: 'Vehicles', icon: 'driver' }, ...(featureOn('qr') ? [{ id: 'links', label: 'QR codes & links', icon: 'qr' }] : []),
     { id: 'settings', label: 'Settings', icon: 'gear' },
     ...(me.owner ? [{ id: 'server', label: 'Server', icon: 'server' }] : []),
   ], show);
