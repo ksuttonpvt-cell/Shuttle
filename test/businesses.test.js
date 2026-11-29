@@ -286,6 +286,51 @@ test('the owner sets each business up: starting settings, features and limits', 
   assert.equal((await call(SITE, '/harbor/api/server/businesses/harbor/plan', { cookie: hal, body: { features: {} } })).status, 403, 'only the owner changes plans');
 });
 
+test('plans, prices and each business switching off what it doesn’t use', async () => {
+  const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
+  const hal = await signIn(SITE, '/harbor', 'hal@harbor.test', 'harbor-pass-1');
+  // The owner puts Harbor on Starter: no reports, no BDC, 2 vans.
+  const opts = (await call(HOME, '/api/server/plan-options', { cookie: boss })).data;
+  assert.deepEqual(opts.presets.map((p) => p.key), ['free', 'starter', 'dealer', 'group']);
+  const put = await call(HOME, '/api/server/businesses/harbor/plan', { cookie: boss, body: { preset: 'starter' } });
+  assert.equal(put.status, 200, put.text);
+  assert.equal(put.data.plan.tier, 'starter');
+  assert.deepEqual(put.data.plan.limits, { max_drivers: 5, max_vans: 2 });
+  let s = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings;
+  assert.equal(s.features.reports, false); assert.equal(s.plan_features.reports, false); assert.equal(s.features.request, true);
+  const refused = await call(SITE, '/harbor/api/reports', { cookie: hal });
+  assert.equal(refused.status, 403); assert.match(refused.data.error, /plan/);
+
+  // Harbor switches off what it doesn't use. Unknown names are dropped.
+  assert.equal((await call(SITE, '/harbor/api/settings', { cookie: hal, method: 'PATCH', body: { features_off: 'request,busy,nonsense' } })).status, 200);
+  s = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings;
+  assert.equal(s.features_off, 'request,busy');
+  assert.equal(s.features.request, false); assert.equal(s.plan_features.request, true, 'still in the plan');
+  assert.equal((await call(SITE, '/harbor/request')).status, 404);
+  const wait = await call(SITE, '/harbor/api/wait', { cookie: hal });
+  assert.equal(wait.status, 403); assert.match(wait.data.error, /switched off/);
+  assert.ok(s.feature_list.find((f) => f.key === 'bdc').from === 'Dealer', 'the Features page says which plan has it');
+  // ...and turns them back on.
+  assert.equal((await call(SITE, '/harbor/api/settings', { cookie: hal, method: 'PATCH', body: { features_off: '' } })).status, 200);
+  assert.equal((await call(SITE, '/harbor/request')).status, 200);
+
+  // The PC's own shuttle has every feature, and can switch things off too.
+  assert.equal((await call(HOME, '/api/settings', { cookie: boss, method: 'PATCH', body: { features_off: ['reports'] } })).status, 200);
+  assert.equal((await call(HOME, '/api/reports', { cookie: boss })).status, 403);
+  assert.equal((await call(HOME, '/api/me', { cookie: boss })).data.settings.plan_features, null);
+  assert.equal((await call(HOME, '/api/settings', { cookie: boss, method: 'PATCH', body: { features_off: '' } })).status, 200);
+
+  // Prices: the owner sets them; the website reads them.
+  let pub = (await call(SITE, '/api/frontdoor/pricing')).data;
+  assert.deepEqual(pub.plans.map((p) => [p.key, p.price]), [['free', 0], ['starter', 49], ['dealer', 129], ['group', 249]]);
+  assert.equal(pub.show, true);
+  assert.equal((await call(HOME, '/api/server/pricing', { cookie: boss, method: 'PUT', body: { prices: { starter: 59 }, extra_van: 10, show: false } })).status, 200);
+  pub = (await call(SITE, '/api/frontdoor/pricing')).data;
+  assert.equal(pub.plans.find((p) => p.key === 'starter').price, 59);
+  assert.deepEqual([pub.extra_van, pub.show], [10, false]);
+  assert.equal((await call(SITE, '/harbor/api/server/pricing', { cookie: hal, method: 'PUT', body: { prices: { starter: 1 } } })).status, 403, 'only the owner');
+});
+
 test('the owner opens any business as hidden Turas Lúbtha support', async () => {
   const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
   const v = await call(HOME, '/api/server/businesses/harbor/visit', { cookie: boss, body: {} });

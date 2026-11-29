@@ -120,6 +120,18 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     res.json(choices.length === 1 ? { go: choices[0].url } : { choose: choices });
   });
 
+  // Plans and prices for the website's pricing section (prices set on the Server page).
+  app.get('/api/frontdoor/pricing', (req, res) => {
+    const { PLAN_PRESETS, FEATURES } = require('./businesses');
+    const pr = businesses.pricing();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.json({
+      show: pr.show, extra_van: pr.extra_van,
+      features: FEATURES.map(([key, label]) => ({ key, label })),
+      plans: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, price: pr.prices[p.key], blurb: p.blurb, limits: p.limits, features: p.features })),
+    });
+  });
+
   // "Book a demo" on the website. Saved on this PC for the super admins (Server → Demo requests).
   // A hidden field catches robots; 5 requests per 15 minutes from one address, 200 a day in all.
   const DEMO_KINDS = new Set(['dealership', 'hotel', 'parking', 'other']);

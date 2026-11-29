@@ -21,24 +21,53 @@ const RESERVED = new Set(['app', 'www', 'website', 'mail', 'email', 'smtp', 'api
   'driver', 'drivers', 'get', 'download', 'downloads', 'manifest', 'well-known']);
 const HANDOFF_SECONDS = 60;
 
-// What a business gets, set by the owner (Server → Businesses). Everything is on unless turned
-// off; limits of 0 mean no limit. These are the hooks for plans and pricing.
+// What a business can use: everything optional, set per business by the owner (Server →
+// Businesses) from a plan, then switched off by the business itself where they don't need it
+// (Settings → Features). Core dispatch (rides, drivers, vans, the driver page) is never optional.
+// [key, label, what it is]
 const FEATURES = [
-  ['request', 'Customers book their own rides', 'The request page and its QR code'],
-  ['texting', 'Texts and calls through the business number', 'Twilio: texts, bridged calls, incoming messages'],
+  ['advisor', 'Advisor desk', 'A page for service advisors (or front desk staff) to book rides and follow their customers'],
+  ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the shuttle is, book for an advisor'],
+  ['request', 'Customers book their own rides', 'The ride request page, its link and QR code'],
+  ['texting', 'Texts and calls through the business number', 'Twilio, SignalWire or Telnyx: texts, bridged calls, replies on the ride'],
   ['offers', 'Ride offers', 'New rides are offered to the closest driver first'],
+  ['livemap', 'Live maps on the desks', 'Vans and rides on a map on Overview, the advisor desk and Customer calls'],
+  ['busy', 'Busy meter and wait times', 'How long a new ride would wait, on the desks and the request page'],
   ['spectate', 'Watch-only map links', 'Live map links managers can share'],
   ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads'],
-  ['bdc', 'BDC desk', 'A phone booking team with its own page'],
-  ['branding', 'Their own logo, icon and banner', 'Colors can always be changed'],
+  ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff'],
+  ['branding', 'Your own logo, icon and banner', 'Colors can always be changed'],
+  ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem'],
 ];
 const LIMITS = [['max_drivers', 'Most drivers'], ['max_vans', 'Most vans']];
+const FEATURE_KEYS = FEATURES.map(([k]) => k);
+
+// Plans the owner sells. Prices are defaults; the owner changes them on the Server page.
+// features: what's included (anything not listed is off). limits: 0 = no limit.
+const PLAN_PRESETS = [
+  { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
+    features: ['livemap', 'busy', 'help'], limits: { max_vans: 1, max_drivers: 2 } },
+  { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
+    features: ['advisor', 'request', 'texting', 'livemap', 'busy', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 } },
+  { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
+    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help'], limits: { max_vans: 6, max_drivers: 15 } },
+  { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
+    features: FEATURE_KEYS, limits: { max_vans: 15, max_drivers: 0 } },
+];
+const presetOf = (key) => PLAN_PRESETS.find((p) => p.key === key) || null;
+// A plan from a preset ("starter"), ready to save.
+function planFromPreset(key) {
+  const p = presetOf(key); if (!p) return null;
+  const features = {}; for (const k of FEATURE_KEYS) features[k] = p.features.includes(k);
+  return cleanPlan({ tier: p.key, features, limits: p.limits });
+}
 function cleanPlan(p = {}) {
   const features = {};
   for (const [k] of FEATURES) features[k] = !(p.features && p.features[k] === false);
   const limits = {};
   for (const [k] of LIMITS) { const n = Math.floor(Number(p.limits && p.limits[k])); limits[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; }
-  return { features, limits };
+  const tier = presetOf(p.tier) ? p.tier : 'custom';
+  return { tier, features, limits };
 }
 const hash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -145,7 +174,9 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     try { return cleanPlan(r ? JSON.parse(r.plan) : {}); } catch { return cleanPlan({}); }
   }
   function setPlan(slug, plan) {
-    const p = cleanPlan(plan);
+    // A plan name ("starter", or { preset: 'starter' }) sets that plan's features and limits.
+    const preset = typeof plan === 'string' ? plan : plan && plan.preset;
+    const p = (preset && planFromPreset(preset)) || cleanPlan(typeof plan === 'object' ? plan : {});
     dir.prepare('INSERT INTO plans (slug, plan) VALUES (?, ?) ON CONFLICT(slug) DO UPDATE SET plan = excluded.plan').run(slug, JSON.stringify(p));
     return p;
   }
@@ -268,6 +299,19 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
   }
   // Close anything that was deleted (another copy of the site did it).
   function syncLoaded() { for (const slug of [...loaded.keys()]) if (!row(slug)) unload(slug); }
+  // Plan prices (the owner's, Server page), shown on the website's pricing section.
+  function pricing() {
+    let saved = {}; try { saved = JSON.parse(getMeta('pricing') || '{}') || {}; } catch { saved = {}; }
+    const money = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 99999 ? Math.round(n * 100) / 100 : d; };
+    const prices = {}; for (const p of PLAN_PRESETS) prices[p.key] = money(saved.prices && saved.prices[p.key], p.price);
+    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false };
+  }
+  function setPricing(b = {}) {
+    const now = pricing();
+    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show };
+    setMeta('pricing', JSON.stringify(next));
+    return pricing();
+  }
   const pendingDeletes = () => { try { return JSON.parse(getMeta('pending_deletes') || '[]'); } catch { return []; } };
   function finishDeletes() {
     const left = []; const moved = [];
@@ -301,7 +345,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
   }
 
   return {
-    dirFile, fileOf, list, getMeta, setMeta, demos, getPlan, setPlan, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    dirFile, fileOf, list, getMeta, setMeta, demos, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each
@@ -327,4 +371,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, FEATURES, LIMITS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

@@ -58,11 +58,12 @@ Want sample data to try it? `npm run seed:demo` adds a few vans, staff (password
 The public website lives in `site/` and is served by this same program when it's visited as **turaslubtha.com** (preview on the PC: http://website.localhost:3000). Those visits only get the website, never the shuttle app. See `site/README.md`.
 
 ## Make it yours (Manager → Settings)
-Settings is a set of short pages: Business, Rides & customers, Drivers, Privacy & sign-in, Branding, Map, Phone & email, Web address, and Help & extras.
+Settings is a set of short pages: Business, Rides & customers, Drivers, Privacy & sign-in, Branding, Map, Features, Phone & email, Web address, and Help & extras.
 A new install has no branding: plain colors, a plain icon, and “Your logo” placeholders where a logo goes, until you add yours here.
 - **Business:** dealership or shuttle service, name, address, phone, and the word for your base. Drivers and customers see that word everywhere, including route stops, texts and emails.
 - **Branding:** name, your color, logo (and a second logo for light backgrounds), **app icon** (browser tab, phone home screen, notifications) and a **banner** photo for the sign-in and customer pages. Every browser tab shows your name.
 - **Map:** OpenStreetMap (free, no account), Mapbox, MapTiler, Stadia Maps, Thunderforest or Google Maps (Map Tiles API). Each keyed service has a key box, how-to and Test; restrict keys to your web address at the provider. Maps fall back to OpenStreetMap if the chosen service fails.
+- **Features:** switch off anything you don't use: advisor desk, customer calls desk (BDC), customer self-booking, texts & calls, ride offers, live maps, busy meter, watch-only links, reports, QR codes page, your own logo, Help button. It disappears from every page and menu and is refused by the server; turning it back on brings everything back. Rides, drivers, vans and the driver page are always on. Things outside your plan show which plan has them.
 - **Web address:** your own address, with a **Check** that confirms it reaches this site. Links, texts, emails and QR codes use it. There's also an optional short request link like `/ride`.
 - **Phone & email** (its own page under Settings):
   - **Calls and texts:** from staff's own phones, or through a business number. With the business number, Call rings the staff member's phone and connects them; Text sends from that number and saves the message on the ride.
@@ -93,7 +94,8 @@ Every business lives at its own path on the website's address: **turaslubtha.com
 - Each business gets **its own separate database** (`data/businesses/<name>/shuttle.db`) with its own staff, rides, customers, settings and nightly backups. Sign-ins are kept per business too.
 - **Who's on top:** 👑 **Owner** (you: the PC's own shuttle, set by `ADMIN_EMAIL`, share it under People → Edit) sees the server side: Server page, businesses, demo requests, web address. Each business has its own ⭐ **Super admin** (whoever set it up): the top of that business, can change everything in it including other managers, and never sees the server side. Managers can't change super admins.
 - **Pause** closes a business until you turn it back on. Nothing is deleted.
-- **Set it up for them** (when adding): kind of business, base word, time zone, color, features and limits. **Features & limits** changes them any time (off = hidden and refused). **Open** signs you in to that business as hidden *Turas Lúbtha support* (full access, banner on every page, not in their staff list, no password).
+- **Plans:** Free (1 van, 2 drivers), Starter (2 vans, 5 drivers), Dealer (6 vans, 15 drivers, every feature) and Group (15 vans, unlimited drivers). Pick one in **Features & limits** (or Custom); new businesses start on Starter. What each plan includes is in `src/businesses.js` (`PLAN_PRESETS`). **Plans & prices** on the Server page sets the prices ($0 / $49 / $129 / $249, extra vans $12 by default) shown on the website's pricing section, or hides them (“Ask us”). Each business can still switch off what it doesn't use (Settings → Features).
+- **Set it up for them** (when adding): kind of business, base word, time zone, color, plan, features and limits. **Features & limits** changes them any time (off = hidden and refused). **Open** signs you in to that business as hidden *Turas Lúbtha support* (full access, banner on every page, not in their staff list, no password).
 - The shuttle's old address keeps working; **Use it for new links & QR codes** switches new links to turaslubtha.com/<name>.
 - `data/directory.db` lists the businesses. Back it up with the rest of `data/`.
 - On this PC you can try it without Cloudflare: http://website.localhost:3000/shuttle and http://website.localhost:3000/signin.

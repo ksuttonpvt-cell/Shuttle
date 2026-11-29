@@ -87,6 +87,7 @@ const DEFAULT_SETTINGS = {
   busy_at_min: '20',        // busy meter: "busy" from this wait (minutes)
   very_busy_at_min: '45',   // ..."very busy" from this wait
   busy_full_min: '60',      // ...and the meter is full at this wait
+  features_off: '',         // parts the business switched off (Settings → Features), comma-separated keys
 };
 const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived'];
 
@@ -155,23 +156,29 @@ function createApp(db, opts = {}) {
   // A hosted business has a plan: features on or off, and limits. The PC's own shuttle has
   // everything. A feature that's off is refused here, so it can't be used by any page or app.
   const plan = () => (opts.plan ? opts.plan() : null);
-  const featureOn = (k) => { const p = plan(); return !p || p.features[k] !== false; };
+  const planAllows = (k) => { const p = plan(); return !p || p.features[k] !== false; };
+  // ...and the business can switch off anything it doesn't need (Settings → Features).
+  const switchedOff = (k) => String(getSettings().features_off || '').split(',').includes(k);
+  const featureOn = (k) => planAllows(k) && !switchedOff(k);
   const limitOf = (k) => { const p = plan(); return p ? p.limits[k] || 0 : 0; };
-  const FEATURE_NAMES = { request: 'Customer self-booking', texting: 'Texts and calls through the business number', spectate: 'Watch-only map links', reports: 'Reports', bdc: 'The BDC desk', branding: 'Your own logo, icon and banner' };
+  const FEATURE_NAMES = Object.fromEntries(require('./businesses').FEATURES.map(([k, label]) => [k, label]));
   const FEATURE_PATHS = [
     ['request', /^\/(request\/?$|api\/public\/rides$|api\/public\/request-qr)/],
     ['texting', /^\/api\/(rides\/\d+\/(text|call)$|phone|sms)/],
     ['spectate', /^\/(s\/|api\/spectate)/],
     ['reports', /^\/api\/reports/],
     ['bdc', /^\/bdc\/?$/],
+    ['advisor', /^\/advisor\/?$/],
+    ['busy', /^\/api\/(public\/)?wait$/],
     ['branding', /^\/api\/brand\//],
+    ['help', /^\/api\/feedback$/],
   ];
   app.use((req, res, next) => {
-    if (!opts.plan) return next();
     for (const [k, re] of FEATURE_PATHS) {
       if (!re.test(req.path) || featureOn(k)) continue;
-      if (req.path.startsWith('/api/')) return bad(res, `${FEATURE_NAMES[k]} isn't turned on for this business. Ask Turas Lúbtha to turn it on.`, 403);
-      return res.status(404).type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not available</title><body style="font:17px system-ui;padding:2rem;max-width:34rem;margin:auto"><h1>Not available</h1><p>${FEATURE_NAMES[k]} isn't turned on for this business.</p>`);
+      const why = planAllows(k) ? 'is switched off for this business (Settings → Features)' : 'isn\'t in this business\'s plan';
+      if (req.path.startsWith('/api/')) return bad(res, `${FEATURE_NAMES[k]} ${why}.`, 403);
+      return res.status(404).type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not available</title><body style="font:17px system-ui;padding:2rem;max-width:34rem;margin:auto"><h1>Not available</h1><p>${FEATURE_NAMES[k]} ${why}.</p><p><a href="./">Back</a></p>`);
     }
     next();
   });
@@ -335,7 +342,12 @@ function createApp(db, opts = {}) {
     out.logo_light_v = s.brand_logo_light ? (s.brand_logo_light_v || '1') : ''; // ...and the one for light backgrounds from /brand/logo-light
     out.icon_v = s.brand_icon_512 ? (s.brand_icon_v || '1') : ''; out.banner_v = s.brand_banner ? (s.brand_banner_v || '1') : '';
     out.place = placeWord();
-    const pl = plan(); out.features = pl ? pl.features : null; out.limits = pl ? pl.limits : null; // null = everything (the PC's own shuttle)
+    // What's on (plan and the business's own switches), and what the plan allows (null = everything: the PC's own shuttle).
+    const pl = plan(); const { FEATURE_KEYS } = require('./businesses');
+    out.features = Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureOn(k)]));
+    out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
+    const { FEATURES, PLAN_PRESETS } = require('./businesses');
+    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (PLAN_PRESETS.find((x) => x.features.includes(key)) || {}).name || '' }));
     const p = phonePolicy(); out.phone_calls = p.calls; out.phone_texts = p.texts; // how staff call and text customers
     return out;
   }
@@ -2354,6 +2366,11 @@ function createApp(db, opts = {}) {
         if (v === '' || !Number.isInteger(n) || n < 0 || n > 365) return bad(res, 'Keep customer info for 0 to 365 days.');
         v = String(n);
       }
+      if (k === 'features_off') {
+        const { FEATURE_KEYS } = require('./businesses');
+        const list = Array.isArray(req.body[k]) ? req.body[k] : String(req.body[k]).split(',');
+        v = [...new Set(list.map((x) => String(x).trim()).filter((x) => FEATURE_KEYS.includes(x)))].join(',');
+      }
       if (['busy_at_min', 'very_busy_at_min', 'busy_full_min'].includes(k)) {
         const n = Number(v);
         if (!Number.isInteger(n) || n < 5 || n > 240) return bad(res, 'Busy meter times must be 5 to 240 minutes.');
@@ -3410,8 +3427,17 @@ function createApp(db, opts = {}) {
     res.json({ url: `${bizUrl(req, slug)}/auth/handoff?t=${encodeURIComponent(token)}` });
   });
   app.get('/api/server/plan-options', requireRole('admin'), (req, res) => {
-    const { FEATURES, LIMITS } = require('./businesses');
-    res.json({ features: FEATURES.map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })) });
+    const { FEATURES, LIMITS, PLAN_PRESETS } = require('./businesses');
+    const pr = bizzes ? bizzes.pricing() : null;
+    res.json({ features: FEATURES.map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })),
+      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits })),
+      pricing: pr });
+  });
+  // Plan prices shown on the website (owner only).
+  app.put('/api/server/pricing', requireRole('admin'), (req, res) => {
+    if (!req.user.owner) return bad(res, 'Only the owner can change prices.', 403);
+    if (!bizzes) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    res.json({ pricing: bizzes.setPricing(req.body || {}) });
   });
 
   app.post('/api/server/businesses/:slug/pause', requireRole('admin'), (req, res) => {
