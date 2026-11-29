@@ -52,7 +52,7 @@ test('BDC team: their own page, booking, and finding a customer by name, phone o
   assert.deepEqual(await find('maria'), ['Maria Lopez'], 'by name');
   assert.deepEqual(await find('3035550142'), ['Maria Lopez'], 'by phone digits, whatever the format');
   assert.deepEqual(await find('555-0199'), ['Dan Brooks']);
-  assert.deepEqual(await find('88123'), ['Maria Lopez'], 'by RO number');
+  assert.deepEqual(await find('88123'), [], 'RO numbers are not kept or searched');
   assert.deepEqual(await find('x'), [], 'too short');
   assert.deepEqual(await find('%'), [], 'wildcards are just text');
 

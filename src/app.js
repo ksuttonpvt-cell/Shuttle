@@ -1625,7 +1625,6 @@ function createApp(db, opts = {}) {
     set('lng', num(b.lng));
     set('priority', b.priority);
     set('passengers', num(b.passengers));
-    set('ro_number', str(b.ro_number, 40));
     set('customer_vehicle', str(b.customer_vehicle, 120));
     set('notes', str(b.notes, 1000));
     set('urgent_reason', str(b.urgent_reason, 300));
@@ -1670,7 +1669,7 @@ function createApp(db, opts = {}) {
   }
 
   const RIDE_FIELDS = ['type', 'customer_name', 'customer_phone', 'customer_email', 'address', 'lat', 'lng',
-    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'ro_number', 'customer_vehicle', 'notes'];
+    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes'];
 
   // City and estimated miles for reports (kept when customer details are cleared).
   function stampPlace(id) {
@@ -1724,13 +1723,13 @@ function createApp(db, opts = {}) {
     } else if (scope === 'recent') { // finished in the last 3 days
       where.push("r.status IN ('completed','cancelled') AND COALESCE(r.completed_at, r.cancelled_at, r.updated_at) >= ?");
       args.push(new Date(Date.now() - 3 * 86400000).toISOString());
-    } else if (scope === 'search') { // a customer on the phone: name, phone or RO number (last 30 days, or as long as customer info is kept, and ahead)
+    } else if (scope === 'search') { // a customer on the phone: name or phone (last 30 days, or as long as customer info is kept, and ahead)
       const text = String(req.query.q || '').trim().slice(0, 60);
       if (text.length < 2) return res.json({ rides: [], queue: [] });
       const digits = text.replace(/\D/g, '');
       const like = `%${text.replace(/[%_]/g, '')}%`;
-      where.push(`(r.customer_name LIKE ? OR r.ro_number LIKE ?${digits.length >= 3 ? " OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(r.customer_phone,'-',''),' ',''),'(',''),')',''),'.',''),'+','') LIKE ?" : ''}) AND r.scheduled_at >= ? AND r.cleared_at IS NULL`);
-      args.push(like, like, ...(digits.length >= 3 ? [`%${digits}%`] : []), new Date(Date.now() - Math.max(30, keepDays()) * 86400000).toISOString());
+      where.push(`(r.customer_name LIKE ?${digits.length >= 3 ? " OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(r.customer_phone,'-',''),' ',''),'(',''),')',''),'.',''),'+','') LIKE ?" : ''}) AND r.scheduled_at >= ? AND r.cleared_at IS NULL`);
+      args.push(like, ...(digits.length >= 3 ? [`%${digits}%`] : []), new Date(Date.now() - Math.max(30, keepDays()) * 86400000).toISOString());
     }
     if ((req.query.mine === '1' && req.user.role === 'advisor') || req.query.mine === 'advisor') { where.push('r.advisor_id = ?'); args.push(req.user.id); }
     if ((req.query.mine === '1' && req.user.role === 'driver') || req.query.mine === 'driver') { where.push('r.driver_id = ?'); args.push(req.user.id); }

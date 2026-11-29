@@ -614,13 +614,19 @@ const App = (() => {
     return L.divIcon({ className: '', html: `<div class="pin pin-${kind}"><span>${esc(label)}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
   }
   const carIcon = () => L.divIcon({ className: '', html: '<div class="car">🚐</div>', iconSize: [26, 26], iconAnchor: [13, 13] });
-  function dealerMarker(map, s) {
+  function dealerMarker(map, s, { fitArea = false } = {}) {
     // Dashed circle = the shuttle's service area (when a limit is set).
     const radius = Number(s.service_radius_mi) || 0;
     if (radius > 0) {
-      L.circle([Number(s.dealer_lat), Number(s.dealer_lng)], {
+      const area = L.circle([Number(s.dealer_lat), Number(s.dealer_lng)], {
         radius: radius * 1609.344, color: getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#475569', weight: 2, dashArray: '6 6', fillOpacity: 0.04, interactive: false,
       }).addTo(map);
+      // Start with the whole service area in view; rides drawn later keep it in view too.
+      if (fitArea) map._area = area.getBounds();
+      if (fitArea && !map.refit) {
+        map.refit = () => { map._fitting = true; map.fitBounds(map._area, { padding: [20, 20], animate: false }); map._fitting = false; };
+        map.refit();
+      }
     }
     // The base's pin shows the business's first letter (⌂ until there's a name).
     const initial = String(document.documentElement.dataset.brandName || s.dealer_name || '').trim().charAt(0).toUpperCase() || '⌂';
@@ -667,7 +673,10 @@ const App = (() => {
       }
       if (fit && !fitted && pts.length) {
         pts.push([Number(App.settings.dealer_lat), Number(App.settings.dealer_lng)]);
-        map.refit = () => { map._fitting = true; map.fitBounds(pts, { padding: [55, 55], maxZoom: 14, animate: false }); map._fitting = false; };
+        map.refit = () => {
+          const b = L.latLngBounds(pts); if (map._area) b.extend(map._area);
+          map._fitting = true; map.fitBounds(b, { padding: [40, 40], maxZoom: 14, animate: false }); map._fitting = false;
+        };
         map.refit();
         fitted = true;
       }

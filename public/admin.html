@@ -785,7 +785,7 @@
 
   // ---------- dashboard ----------
   const map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });
-  App.dealerMarker(map, App.settings);
+  App.dealerMarker(map, App.settings, { fitArea: true });
   const draw = App.ridesLayer(map);
   const vans = App.liveDrivers(map); // vans move every few seconds, with each driver's planned route
   const dashOpen = () => !$('[data-pane="dash"]').classList.contains('hidden');
