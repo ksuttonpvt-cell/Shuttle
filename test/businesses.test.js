@@ -320,6 +320,14 @@ test('plans, prices and each business switching off what it doesn’t use', asyn
   assert.equal((await call(HOME, '/api/me', { cookie: boss })).data.settings.plan_features, null);
   assert.equal((await call(HOME, '/api/settings', { cookie: boss, method: 'PATCH', body: { features_off: '' } })).status, 200);
 
+  // A free trial: the business sees its own plan, days left and what it uses.
+  assert.equal((await call(HOME, '/api/server/businesses/harbor/plan', { cookie: boss, body: { preset: 'dealer', trial_days: 14 } })).status, 200);
+  const info = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.plan_info;
+  assert.deepEqual([info.name, info.trial_days_left, info.limits.max_vans], ['Dealer', 14, 6]);
+  assert.equal(info.used.vans, 1, 'loaners don’t count');
+  assert.equal((await call(HOME, '/api/me', { cookie: boss })).data.settings.plan_info, null, 'the PC’s own shuttle has no plan');
+  assert.equal((await call(SITE, '/api/frontdoor/pricing')).data.trial_days, 14);
+
   // Prices: the owner sets them; the website reads them.
   let pub = (await call(SITE, '/api/frontdoor/pricing')).data;
   assert.deepEqual(pub.plans.map((p) => [p.key, p.price]), [['free', 0], ['starter', 49], ['dealer', 129], ['group', 249]]);

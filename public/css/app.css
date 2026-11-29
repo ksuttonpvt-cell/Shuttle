@@ -968,6 +968,18 @@ body.drawer-open { overflow: hidden; }
 .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a b"; }
 @media (max-width: 900px) { .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a" "b"; } }
 .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; }
+/* Settings → Your plan */
+.plan-name { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.use-row { margin-top: .55rem; max-width: 460px; }
+.use-top { display: flex; justify-content: space-between; gap: .5rem; }
+.use-bar { height: 8px; border-radius: 99px; background: var(--subtle); overflow: hidden; margin-top: .25rem; }
+.use-bar i { display: block; height: 100%; background: var(--accent, #6d28d9); border-radius: inherit; }
+.use-bar.full i { background: var(--amber, #d97706); }
+.plan-feats { margin: .3rem 0 0; padding-left: 1.1rem; columns: 2 220px; column-gap: 1.5rem; }
+.plan-feats li { margin: .15rem 0; break-inside: avoid; }
+.plan-feats-off { color: var(--muted); }
+.trial-bar { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; justify-content: space-between; padding: .55rem .9rem; border-radius: 12px; margin: 0 0 1rem; background: var(--amber-bg, #fef3c7); border: 1px solid color-mix(in srgb, var(--amber, #d97706) 40%, transparent); font-size: .95rem; }
+.trial-bar.ended { background: var(--subtle); border-color: var(--line); }
 /* Settings → Features */
 .feat-list { display: grid; gap: .1rem; margin-top: .6rem; }
 .feat-row { display: flex; gap: .8rem; align-items: flex-start; padding: .65rem .2rem; border-top: 1px solid var(--line); cursor: pointer; font-weight: 400; }

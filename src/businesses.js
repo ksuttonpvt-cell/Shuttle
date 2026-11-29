@@ -55,6 +55,9 @@ const PLAN_PRESETS = [
     features: FEATURE_KEYS, limits: { max_vans: 15, max_drivers: 0 } },
 ];
 const presetOf = (key) => PLAN_PRESETS.find((p) => p.key === key) || null;
+// Free trials are for the smaller plans; Group (enterprise) is set up with us instead.
+const TRIAL_TIERS = ['starter', 'dealer'];
+const isDate = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 // A plan from a preset ("starter"), ready to save.
 function planFromPreset(key) {
   const p = presetOf(key); if (!p) return null;
@@ -67,7 +70,11 @@ function cleanPlan(p = {}) {
   const limits = {};
   for (const [k] of LIMITS) { const n = Math.floor(Number(p.limits && p.limits[k])); limits[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; }
   const tier = presetOf(p.tier) ? p.tier : 'custom';
-  return { tier, features, limits };
+  const out = { tier, features, limits };
+  // A free trial: the plan above until trial_ends, then Free. trial_ended/trial_was remember a finished one.
+  if (isDate(p.trial_ends) && tier !== 'group') out.trial_ends = new Date(p.trial_ends).toISOString();
+  if (isDate(p.trial_ended)) { out.trial_ended = new Date(p.trial_ended).toISOString(); out.trial_was = presetOf(p.trial_was) ? p.trial_was : 'custom'; }
+  return out;
 }
 const hash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -108,7 +115,7 @@ function peopleIn(db) {
 
 // openDb: opens (and brings up to date) a business database.
 // makeApp(slug, db, file): builds that business's copy of the shuttle app.
-function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
+function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = () => Date.now() }) {
   const dirFile = path.join(dataDir, 'directory.db');
   fs.mkdirSync(dataDir, { recursive: true });
   const dir = new DatabaseSync(dirFile);
@@ -169,15 +176,31 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     return entry;
   }
 
+  const savePlan = (slug, p) => dir.prepare('INSERT INTO plans (slug, plan) VALUES (?, ?) ON CONFLICT(slug) DO UPDATE SET plan = excluded.plan').run(slug, JSON.stringify(p));
   function getPlan(slug) {
     const r = dir.prepare('SELECT plan FROM plans WHERE slug = ?').get(slug);
-    try { return cleanPlan(r ? JSON.parse(r.plan) : {}); } catch { return cleanPlan({}); }
+    let p; try { p = cleanPlan(r ? JSON.parse(r.plan) : {}); } catch { p = cleanPlan({}); }
+    // A free trial that's run out: the business moves to Free. Nothing of theirs is deleted.
+    if (p.trial_ends && Date.parse(p.trial_ends) <= clock()) {
+      const free = { ...planFromPreset('free'), trial_ended: p.trial_ends, trial_was: p.tier };
+      savePlan(slug, free);
+      log(`${slug}: free trial of ${(presetOf(p.tier) || { name: 'their plan' }).name} ended; now on Free.`);
+      return free;
+    }
+    return p;
   }
-  function setPlan(slug, plan) {
-    // A plan name ("starter", or { preset: 'starter' }) sets that plan's features and limits.
+  // plan: a plan name ("starter"), { preset: 'starter' }, or { tier, features, limits }.
+  // trial_days: start (or restart) a free trial of that many days from now; 0 ends it; left out keeps
+  // the trial that's running, if the plan stays the same.
+  function setPlan(slug, plan, { at = clock() } = {}) {
     const preset = typeof plan === 'string' ? plan : plan && plan.preset;
     const p = (preset && planFromPreset(preset)) || cleanPlan(typeof plan === 'object' ? plan : {});
-    dir.prepare('INSERT INTO plans (slug, plan) VALUES (?, ?) ON CONFLICT(slug) DO UPDATE SET plan = excluded.plan').run(slug, JSON.stringify(p));
+    const before = (() => { const r = dir.prepare('SELECT plan FROM plans WHERE slug = ?').get(slug); try { return r ? JSON.parse(r.plan) : null; } catch { return null; } })();
+    const days = plan && typeof plan === 'object' && plan.trial_days !== undefined ? Math.floor(Number(plan.trial_days)) : undefined;
+    if (p.tier !== 'group' && Number.isFinite(days) && days > 0) p.trial_ends = new Date(at + Math.min(days, 365) * 86400000).toISOString();
+    else if (days === undefined && before && isDate(before.trial_ends) && before.tier === p.tier && p.tier !== 'group') p.trial_ends = before.trial_ends;
+    if (before && isDate(before.trial_ended) && !p.trial_ends) { p.trial_ended = before.trial_ended; p.trial_was = before.trial_was; }
+    savePlan(slug, p);
     return p;
   }
 
@@ -304,11 +327,12 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {} }) {
     let saved = {}; try { saved = JSON.parse(getMeta('pricing') || '{}') || {}; } catch { saved = {}; }
     const money = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 99999 ? Math.round(n * 100) / 100 : d; };
     const prices = {}; for (const p of PLAN_PRESETS) prices[p.key] = money(saved.prices && saved.prices[p.key], p.price);
-    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false };
+    const td = Math.floor(Number(saved.trial_days));
+    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: TRIAL_TIERS };
   }
   function setPricing(b = {}) {
     const now = pricing();
-    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show };
+    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days };
     setMeta('pricing', JSON.stringify(next));
     return pricing();
   }
@@ -371,4 +395,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, TRIAL_TIERS, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

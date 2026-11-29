@@ -348,6 +348,7 @@ function createApp(db, opts = {}) {
     out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
     const { FEATURES, PLAN_PRESETS } = require('./businesses');
     out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (PLAN_PRESETS.find((x) => x.features.includes(key)) || {}).name || '' }));
+    out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
     const p = phonePolicy(); out.phone_calls = p.calls; out.phone_texts = p.texts; // how staff call and text customers
     return out;
   }
@@ -891,6 +892,21 @@ function createApp(db, opts = {}) {
     if (!max) return null;
     const n = q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND removed_at IS NULL AND ${DRIVER_ROLE} AND id <> ?`).get(exceptId).n;
     return n >= max ? `This business can have up to ${max} driver${max === 1 ? '' : 's'}. Ask Turas Lúbtha about more.` : null;
+  }
+  const vansUsed = () => q("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").get().n;
+  const driversUsed = () => q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND removed_at IS NULL AND ${DRIVER_ROLE}`).get().n;
+  // What a hosted business sees about its own plan: name, free trial, and how much of it is in use.
+  function planInfo() {
+    const pl = plan(); if (!pl) return null;
+    const { presetOf } = require('./businesses');
+    const name = (presetOf(pl.tier) || { name: 'Custom' }).name;
+    const left = pl.trial_ends ? Math.max(0, Math.ceil((Date.parse(pl.trial_ends) - Date.now()) / 86400000)) : null;
+    const endedRecently = pl.trial_ended && Date.now() - Date.parse(pl.trial_ended) < 30 * 86400000;
+    return {
+      tier: pl.tier, name, limits: pl.limits, used: { vans: vansUsed(), drivers: driversUsed() },
+      trial_ends: pl.trial_ends || null, trial_days_left: left,
+      trial_ended: endedRecently ? pl.trial_ended : null, trial_was: endedRecently ? (presetOf(pl.trial_was) || { name: 'your plan' }).name : null,
+    };
   }
   function vanLimitHit(adding = 1) {
     const max = limitOf('max_vans');

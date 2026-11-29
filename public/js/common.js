@@ -214,6 +214,26 @@ const App = (() => {
     root.querySelectorAll('[data-feature]').forEach((el) => { if (!featureOn(el.dataset.feature)) el.hidden = true; });
   }
 
+  // Managers of a business on a free trial see how long is left (and, after it ends, that it did).
+  // "Hide" keeps it away for a day; the last 3 days it always shows.
+  function trialBar(user, settings) {
+    const p = settings && settings.plan_info; const main = document.querySelector('main');
+    if (!p || !main || user.role !== 'admin' || document.querySelector('.trial-bar')) return;
+    const ended = !p.trial_days_left && p.trial_ended; if (p.trial_days_left == null && !ended) return;
+    const key = `tl-trial-hide-${ended ? 'ended' : 'on'}`;
+    let hiddenAt = 0; try { hiddenAt = Number(localStorage.getItem(key)) || 0; } catch { /* private window */ }
+    if (Date.now() - hiddenAt < 86400000 && (ended || p.trial_days_left > 3)) return;
+    const bar = document.createElement('div');
+    bar.className = `trial-bar${ended ? ' ended' : ''}`; bar.setAttribute('role', 'status');
+    const n = p.trial_days_left;
+    bar.innerHTML = ended
+      ? `<span>Your <b>${esc(p.trial_was)}</b> free trial has ended. You're on <b>Free</b> now, and everything you set up is kept.</span>`
+      : `<span><b>Free trial of ${esc(p.name)}: ${n} day${n === 1 ? '' : 's'} left.</b> Then you move to Free unless you keep ${esc(p.name)}.</span>`;
+    bar.innerHTML += `<span><a href="${url('/admin#settings/plan')}">Your plan</a> · <button type="button" class="linkish">Hide</button></span>`;
+    bar.querySelector('button').onclick = () => { try { localStorage.setItem(key, String(Date.now())); } catch { /* private window */ } bar.remove(); };
+    main.prepend(bar);
+  }
+
   // Ensures the visitor is signed in with one of the given roles (admin always allowed).
   async function requireUser(...roles) {
     const { user, settings, base_url, version } = await api('/api/me');
@@ -225,6 +245,7 @@ const App = (() => {
     App.user = user; App.settings = settings;
     hideSwitchedOff();
     renderTopbar(user, settings);
+    trialBar(user, settings);
     return user;
   }
 
