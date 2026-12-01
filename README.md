@@ -75,6 +75,8 @@ The public website lives in `site/` and is served by this same program when it's
 
 **Map mode** (Overview and Customer calls, computers only): the live map fills the window and the rides, drivers and needs-attention lists float over it as panels you can drag (handle or arrow keys), fold or reset. The layout, and whether map mode was on, are remembered on that computer.
 
+**Lobby kiosk** (`/kiosk`, Starter and up): Settings → Kiosk → *Set up a tablet* gives a one-time link (and QR code); open it once on a tablet in your lobby and it stays a kiosk (it holds only a kiosk key, never a staff sign-in, and can only book rides). Customers book a drop off or a later pick up, in English or Spanish; the screen starts over by itself. Everything is customizable on that page with a live preview: look, live map background, what customers can do, popular places (looked up once when saved), welcome slides with photos and dates, a seasonal banner, and a rating or coupon after booking. Switch a tablet off and its link stops working. Rides booked there show the kiosk's name.
+
 ## Make it yours (Manager → Settings)
 Settings is a set of short pages: Business, Rides & customers, Drivers, Privacy & sign-in, Branding, Map, Features, Phone & email, Web address, and Help & extras.
 A new install has no branding: plain colors, a plain icon, and “Your logo” placeholders where a logo goes, until you add yours here.

@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.26.0",
+    "date": "2026-12-01",
+    "title": "Lobby kiosk",
+    "changes": [
+      "Lobby kiosk: a tablet in your lobby where customers book their own ride in a few big taps (drop off now, or pick up later), in English or Spanish. It shows your name, logo and color over a live map of your vans with “You are here”, the current wait, one-tap popular places, a QR code to follow the ride, and a rating or coupon after booking. It starts over by itself after a minute so nobody sees the last customer's details.",
+      "Settings → Kiosk: set up tablets with a one-time link or QR code (name each one, switch it off any time), and choose the look (light or dark, map or plain, map colors, lettering, corners), what customers can do, popular places, the welcome slideshow (messages and photos, order, timing, dates), a seasonal banner with dates, and the thank-you extra. A live preview shows exactly what the tablet will show.",
+      "Rides booked at a kiosk say so on the ride card; each tablet shows its rides in the last day and its star rating. The kiosk comes with Starter and up."
+    ]
+  },
+  {
     "version": "3.25.0",
     "date": "2026-12-01",
     "title": "Drivers see their team",

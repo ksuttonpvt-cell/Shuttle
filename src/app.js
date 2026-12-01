@@ -172,6 +172,7 @@ function createApp(db, opts = {}) {
     ['busy', /^\/api\/(public\/)?wait$/],
     ['branding', /^\/api\/brand\//],
     ['help', /^\/api\/feedback$/],
+    ['kiosk', /^\/(kiosk(\/|$)|api\/kiosk)/],
   ];
   app.use((req, res, next) => {
     for (const [k, re] of FEATURE_PATHS) {
@@ -2100,6 +2101,182 @@ function createApp(db, opts = {}) {
     notifyCustomer(ride.id, 'booked', baseUrl(req));
     pushNewRide(ride.id);
     res.status(201).json({ track_url: `${baseUrl(req)}/t/${ride.track_token}`, token: ride.track_token });
+  });
+
+  // ---------- Lobby kiosk ----------
+  // A tablet in the lobby where customers book their own ride. A manager makes a kiosk (a name and
+  // a secret key, kept only as a hash), opens its setup link on the tablet once, and the tablet keeps
+  // a kiosk cookie: it can book rides and show the wait and the vans, nothing else. Everything the
+  // kiosk shows is set under QR codes & links → Lobby kiosk (stored as one JSON setting).
+  const KIOSK_DEFAULTS = {
+    greeting: 'Welcome!\nNeed a ride?', tagline: 'Free shuttle for our customers', theme: 'light', background: 'map', map_style: 'brand',
+    font: 'friendly', corners: 'round', show_here: true, show_van_names: true, dropoff: true, pickup: true, show_wait: true,
+    ask_phone: true, ask_people: false, spanish: true, places: [], idle_on: true, slide_seconds: 5, slides: [],
+    banner: { text: '', from: '', until: '' }, thank_you: { kind: 'rate', line: '10% off your next service with code', code: '' },
+    reset_after: 60, off_shift: 'book',
+  };
+  const kDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const kText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').slice(0, max);
+  const pickOf = (v, ok, d) => (ok.includes(v) ? v : d);
+  function cleanKiosk(c = {}) {
+    const d = KIOSK_DEFAULTS; const b = (v, def) => (v === undefined ? def : !!v);
+    const num = (v) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : null);
+    return {
+      greeting: kText(c.greeting ?? d.greeting, 80) || d.greeting, tagline: kText(c.tagline ?? d.tagline, 80),
+      theme: pickOf(c.theme, ['light', 'dark'], d.theme), background: pickOf(c.background, ['map', 'plain'], d.background),
+      map_style: pickOf(c.map_style, ['brand', 'light', 'dark'], d.map_style), font: pickOf(c.font, ['friendly', 'modern', 'rounded'], d.font),
+      corners: pickOf(c.corners, ['round', 'soft', 'square'], d.corners),
+      show_here: b(c.show_here, d.show_here), show_van_names: b(c.show_van_names, d.show_van_names),
+      dropoff: b(c.dropoff, d.dropoff), pickup: b(c.pickup, d.pickup), show_wait: b(c.show_wait, d.show_wait),
+      ask_phone: b(c.ask_phone, d.ask_phone), ask_people: b(c.ask_people, d.ask_people), spanish: b(c.spanish, d.spanish),
+      places: (Array.isArray(c.places) ? c.places : []).slice(0, 8).map((p) => ({ name: kText(p && p.name, 40).trim(), address: kText(p && p.address, 160).trim(), lat: num(p && p.lat), lng: num(p && p.lng) })).filter((p) => p.name && p.address),
+      idle_on: b(c.idle_on, d.idle_on), slide_seconds: pickOf(Number(c.slide_seconds), [3, 5, 8, 12, 20], d.slide_seconds),
+      slides: (Array.isArray(c.slides) ? c.slides : []).slice(0, 12).map((x) => ({ text: kText(x && x.text, 120).trim(), photo: Number.isInteger(Number(x && x.photo)) && Number(x.photo) > 0 ? Number(x.photo) : null, from: kDate(x && x.from), until: kDate(x && x.until) })).filter((x) => x.text || x.photo),
+      banner: { text: kText(c.banner && c.banner.text, 120).trim(), from: kDate(c.banner && c.banner.from), until: kDate(c.banner && c.banner.until) },
+      thank_you: { kind: pickOf(c.thank_you && c.thank_you.kind, ['rate', 'coupon', 'none'], d.thank_you.kind), line: kText(c.thank_you && c.thank_you.line, 80) || d.thank_you.line, code: kText(c.thank_you && c.thank_you.code, 24).trim() },
+      reset_after: pickOf(Number(c.reset_after), [30, 60, 120], d.reset_after), off_shift: pickOf(c.off_shift, ['book', 'desk'], d.off_shift),
+    };
+  }
+  function kioskConfig() { let c = {}; try { c = JSON.parse(getSettings().kiosk_config || '{}') || {}; } catch { c = {}; } return cleanKiosk({ ...KIOSK_DEFAULTS, ...c }); }
+  const kioskHash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
+  // The tablet's kiosk (from its cookie), or null. Switched-off kiosks get nothing.
+  function kioskOf(req) {
+    const t = parseCookies(req.headers.cookie).kiosk; if (!t || t.length < 20) return null;
+    const k = q('SELECT * FROM kiosks WHERE token_hash = ? AND active = 1').get(kioskHash(t));
+    if (k && (!k.last_seen || Date.now() - Date.parse(k.last_seen) > 60000)) q('UPDATE kiosks SET last_seen = ? WHERE id = ?').run(now(), k.id);
+    return k || null;
+  }
+  const needKiosk = (req, res) => { const k = kioskOf(req); if (!k) bad(res, 'This tablet isn’t set up as a kiosk (or it was switched off). Ask a manager.', 401); return k; };
+  const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: tz() });
+  const inDates = (from, until) => { const t = todayISO(); return (!from || t >= from) && (!until || t <= until); };
+
+  // Managers: the kiosk's settings, its tablets and slide photos.
+  app.get('/api/kiosk/admin', requireRole('admin'), (req, res) => {
+    const today = `${todayISO()}`;
+    const kiosks = q('SELECT id, name, active, created_at, last_seen FROM kiosks ORDER BY id').all().map((k) => {
+      const rides = q("SELECT COUNT(*) AS n FROM rides WHERE kiosk_name = ? AND created_at >= ?").get(k.name, new Date(Date.now() - 86400000).toISOString()).n;
+      const r = q('SELECT COUNT(*) AS n, AVG(stars) AS avg FROM kiosk_ratings WHERE kiosk_id = ?').get(k.id);
+      return { ...k, rides_today: rides, ratings: r.n, stars: r.avg ? Math.round(r.avg * 10) / 10 : null };
+    });
+    res.json({ config: kioskConfig(), kiosks, photos: q('SELECT id FROM kiosk_photos ORDER BY id').all().map((p) => p.id), today });
+  });
+  app.put('/api/kiosk/admin/config', requireRole('admin'), express.json({ limit: '200kb' }), async (req, res) => {
+    const c = cleanKiosk({ ...kioskConfig(), ...(req.body || {}) });
+    // Popular places are looked up once here, so the kiosk never waits on an address search.
+    const before = kioskConfig().places;
+    for (const p of c.places) {
+      if (p.lat != null && p.lng != null) continue;
+      const known = before.find((x) => x.address === p.address && x.lat != null);
+      if (known) { p.lat = known.lat; p.lng = known.lng; continue; }
+      try {
+        const found = await Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(p.address) : lookupAddress(p.address)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]);
+        if (found && found[0]) { p.lat = found[0].lat; p.lng = found[0].lng; }
+      } catch { /* the kiosk will look it up when tapped */ }
+    }
+    setSetting('kiosk_config', JSON.stringify(c));
+    res.json({ config: c });
+  });
+  app.post('/api/kiosk/admin/kiosks', requireRole('admin'), (req, res) => {
+    const name = str(req.body.name, 60); if (!name) return bad(res, 'Give the kiosk a name, like Service lobby.');
+    if (q('SELECT COUNT(*) AS n FROM kiosks').get().n >= 20) return bad(res, 'That’s a lot of kiosks. Remove one first.');
+    const token = randomToken(24);
+    const id = Number(q('INSERT INTO kiosks (name, token_hash, created_at) VALUES (?, ?, ?)').run(name, kioskHash(token), now()).lastInsertRowid);
+    res.status(201).json({ kiosk: q('SELECT id, name, active, created_at, last_seen FROM kiosks WHERE id = ?').get(id), setup_url: `${baseUrl(req)}/kiosk/setup?t=${encodeURIComponent(token)}` });
+  });
+  app.patch('/api/kiosk/admin/kiosks/:id', requireRole('admin'), (req, res) => {
+    const k = q('SELECT * FROM kiosks WHERE id = ?').get(Number(req.params.id)); if (!k) return bad(res, 'Not found.', 404);
+    if (req.body.name !== undefined) { const n = str(req.body.name, 60); if (!n) return bad(res, 'Give the kiosk a name.'); q('UPDATE kiosks SET name = ? WHERE id = ?').run(n, k.id); }
+    if (req.body.active !== undefined) q('UPDATE kiosks SET active = ? WHERE id = ?').run(req.body.active ? 1 : 0, k.id);
+    res.json({ kiosk: q('SELECT id, name, active, created_at, last_seen FROM kiosks WHERE id = ?').get(k.id) });
+  });
+  app.delete('/api/kiosk/admin/kiosks/:id', requireRole('admin'), (req, res) => {
+    if (!q('DELETE FROM kiosks WHERE id = ?').run(Number(req.params.id)).changes) return bad(res, 'Not found.', 404);
+    res.json({ ok: true });
+  });
+  app.post('/api/kiosk/admin/photos', requireRole('admin'), express.json({ limit: '1500kb' }), (req, res) => {
+    const img = dataImage(req.body && req.body.data, ['image/jpeg']);
+    if (!img || !isJpeg(img.bytes)) return bad(res, 'Pick a photo (JPG, PNG or WebP).');
+    if (img.bytes.length > 900 * 1024) return bad(res, 'That photo is too big. Try a smaller one.');
+    if (q('SELECT COUNT(*) AS n FROM kiosk_photos').get().n >= 24) return bad(res, 'Up to 24 slide photos. Remove one first.');
+    const id = Number(q('INSERT INTO kiosk_photos (data, created_at) VALUES (?, ?)').run(`data:image/jpeg;base64,${img.bytes.toString('base64')}`, now()).lastInsertRowid);
+    res.status(201).json({ id });
+  });
+  app.delete('/api/kiosk/admin/photos/:id', requireRole('admin'), (req, res) => {
+    q('DELETE FROM kiosk_photos WHERE id = ?').run(Number(req.params.id));
+    res.json({ ok: true });
+  });
+
+  // The tablet: set up once with the manager's link, then the kiosk page.
+  app.get('/kiosk/setup', (req, res) => {
+    const t = String(req.query.t || '');
+    const k = t.length >= 20 && q('SELECT * FROM kiosks WHERE token_hash = ? AND active = 1').get(kioskHash(t));
+    if (!k) return res.status(404).type('html').send('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kiosk</title><body style="font:18px system-ui;padding:2rem;max-width:34rem;margin:auto"><h1>This kiosk link doesn’t work</h1><p>It may have been switched off. Ask a manager for a new one.</p>');
+    const secure = req.secure ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `kiosk=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${5 * 365 * 86400}${secure}`);
+    res.set('Referrer-Policy', 'no-referrer').redirect('../kiosk');
+  });
+  app.get('/kiosk', (req, res, next) => { res.set('Referrer-Policy', 'no-referrer').set('X-Robots-Tag', 'noindex'); page('kiosk.html')(req, res, next); });
+  app.get('/kiosk/photo/:id', (req, res) => {
+    if (!kioskOf(req) && !(req.user && canAct(req.user, 'admin'))) return res.status(404).end();
+    const p = q('SELECT data FROM kiosk_photos WHERE id = ?').get(Number(req.params.id));
+    const img = p && dataImage(p.data, ['image/jpeg']); if (!img) return res.status(404).end();
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).send(img.bytes);
+  });
+  // Everything the kiosk shows. Managers can see it too (the preview), with ?preview=1.
+  app.get('/api/kiosk/state', (req, res) => {
+    const k = kioskOf(req); const preview = !k && req.user && canAct(req.user, 'admin');
+    if (!k && !preview) return bad(res, 'This tablet isn’t set up as a kiosk (or it was switched off). Ask a manager.', 401);
+    const c = kioskConfig(); const s = getSettings();
+    const vans = q(`SELECT u.id, u.name, u.last_lat AS lat, u.last_lng AS lng FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL`).all();
+    res.set('Cache-Control', 'no-store').json({
+      kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview,
+      config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
+      business: { name: s.dealer_name || '', place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
+      wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
+      vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (s.dealer_name || '') : '' })),
+    });
+  });
+  app.get('/api/kiosk/geocode', async (req, res) => {
+    if (!needKiosk(req, res)) return;
+    const key = `kgeo|${clientIp(req)}`;
+    if (limits.count(key, 3600000) >= 300) return bad(res, 'Too many lookups. Try again later.', 429);
+    limits.hit(key, 3600000);
+    return geocode(req, res);
+  });
+  app.post('/api/kiosk/ride', (req, res) => {
+    const k = needKiosk(req, res); if (!k) return;
+    const key = `kiosk|${k.id}`;
+    if (limits.count(key, 3600000) >= 60) return bad(res, 'Lots of rides from this kiosk in an hour. Please ask the front desk.', 429);
+    const c = kioskConfig(); const b = req.body || {};
+    const type = b.type === 'pickup' ? 'pickup' : 'dropoff';
+    if ((type === 'pickup' && !c.pickup) || (type === 'dropoff' && !c.dropoff)) return bad(res, 'That kind of ride isn’t booked here. Please ask the front desk.');
+    if (c.ask_phone && !str(b.customer_phone)) return bad(res, 'Please add a mobile number so we can text you.');
+    if (!str(b.customer_name)) return bad(res, 'Please add your name.');
+    const people = Math.max(1, Math.min(8, Math.floor(Number(b.passengers) || 1)));
+    // A drop off leaves now. "Pick me up later" has no time yet: it's booked two hours ahead with a
+    // note, and the front desk confirms the time when the car is ready.
+    const later = type === 'pickup';
+    const notes = [later ? 'Pick up when their car is ready: please confirm the time with the customer.' : '', b.lang === 'es' ? 'Booked at the kiosk in Spanish.' : ''].filter(Boolean).join(' ') || null;
+    const { r, error } = cleanRide({ type, customer_name: b.customer_name, customer_phone: b.customer_phone, address: b.address, lat: b.lat, lng: b.lng,
+      passengers: people, priority: 'normal', notes, scheduled_at: new Date(Date.now() + (later ? 2 * 3600000 : 60000)).toISOString() }, {}, { forCustomer: true });
+    if (error) return bad(res, error);
+    if (serviceRadius() > 0 && (r.lat == null || r.lng == null)) return bad(res, 'Please pick the address from the list so we can check it’s in our shuttle area.');
+    limits.hit(key, 3600000);
+    const ride = insertRide(r, { source: 'kiosk' });
+    q('UPDATE rides SET kiosk_name = ? WHERE id = ?').run(k.name, ride.id);
+    if (r.customer_phone) notifyCustomer(ride.id, 'booked', baseUrl(req));
+    pushNewRide(ride.id);
+    res.status(201).json({ ride_id: ride.id, track_url: `${baseUrl(req)}/t/${ride.track_token}`, wait: estimateWait(null) });
+  });
+  app.post('/api/kiosk/rate', (req, res) => {
+    const k = needKiosk(req, res); if (!k) return;
+    const stars = Math.floor(Number(req.body && req.body.stars));
+    if (!(stars >= 1 && stars <= 5)) return bad(res, 'Pick 1 to 5 stars.');
+    const rideId = Number(req.body.ride_id) || null;
+    const ride = rideId && q('SELECT id FROM rides WHERE id = ? AND kiosk_name = ?').get(rideId, k.name);
+    if (ride && q('SELECT 1 FROM kiosk_ratings WHERE ride_id = ?').get(ride.id)) return res.json({ ok: true }); // once per ride
+    q('INSERT INTO kiosk_ratings (kiosk_id, ride_id, stars, created_at) VALUES (?, ?, ?, ?)').run(k.id, ride ? ride.id : null, stars, now());
+    res.status(201).json({ ok: true });
   });
 
   // Wrong codes are limited per address, so nobody can try codes until one works.
