@@ -350,4 +350,5 @@ html[data-theme="dark"] .demo-err { color: #ffb4a8; }
 .addon-price { font-size: 30px; font-weight: 800; letter-spacing: -.03em; white-space: nowrap; }
 .addon-price small { font-size: 14px; font-weight: 700; color: var(--muted); letter-spacing: 0; margin-left: 2px; }
 @media (max-width: 860px) { .addons { grid-template-columns: 1fr; } }
+.addon-wide { grid-column: 1 / -1; border-style: solid; border-color: color-mix(in srgb, var(--purple) 45%, var(--line)); }
 @media (max-width: 480px) { .addon { flex-direction: column; align-items: flex-start; } }

@@ -46,7 +46,7 @@ class Me {
 /// The business: its name, where it is, and how calls and texts to customers go.
 class Settings {
   Settings({required this.businessName, required this.place, this.lat, this.lng, this.address = '', this.arriveWaitMin = 5,
-      this.callMode = 'personal', this.textMode = 'personal', this.brandColor, this.dropoffWaitMin = 0});
+      this.callMode = 'personal', this.textMode = 'personal', this.brandColor, this.dropoffWaitMin = 0, this.partsOn = false});
   final String businessName;
   final String place; // "dealership", "hotel", "office"…
   final double? lat;
@@ -61,6 +61,7 @@ class Settings {
   bool get textsThroughBusiness => textMode == 'dealership';
   final String? brandColor;
   final int dropoffWaitMin; // drop offs leave at least this long after booking (0 = no wait)
+  final bool partsOn; // this business has parts runs (drivers can get parts stops)
 
   factory Settings.fromJson(Map<String, dynamic> s) => Settings(
         businessName: _s(s['dealer_name']) ?? 'Your shuttle',
@@ -69,6 +70,7 @@ class Settings {
         lng: _d(s['dealer_lng']),
         address: _s(s['dealer_address']) ?? '',
         arriveWaitMin: _i(s['arrive_wait_min']) ?? 5,
+        partsOn: s['features'] is Map && (s['features'] as Map)['parts'] == true,
         callMode: _s(s['phone_calls']) ?? 'personal',
         textMode: _s(s['phone_texts']) ?? 'personal',
         brandColor: _s(s['brand_color']),

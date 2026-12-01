@@ -1,5 +1,22 @@
 [
   {
+    "version": "3.30.0",
+    "date": "2026-12-01",
+    "title": "Parts runs",
+    "changes": [
+      "New: Parts runs. The parts counter has its own page (Parts): write a ticket (type the invoice number, scan its barcode, or just the shop and box count), pull and pack it, and put it on a timed run, send it as a hot shot, or leave it for will-call.",
+      "Runs are set up once (Settings → Parts runs: time, area, cut-off, days). The counter picks who drives each one each day and sends it.",
+      "Drivers get a Parts run page: one stop at a time, a checklist of invoices and cores to bring back, then a photo, who took the parts and (if you want it) a signature. Couldn't deliver? It goes back to the counter.",
+      "Each shop gets its own link: its parts on the way (\"1 stop before you\"), the last 30 days with photos, and, if you turn it on, a button to ask for a delivery.",
+      "Shuttle + Parts bundle: Ask a shuttle driver. A small part can go with a shuttle driver passing near the shop (or free at the base). Never with a customer on board, never if it would make the next customer late, and it comes back to the counter if nobody takes it in 3 minutes.",
+      "New role: Parts counter (People). They see the parts page only.",
+      "On this PC's own shuttle, parts runs are off until you switch them on (Settings → Parts runs). Hosted businesses get them with their plan: Server → Businesses → plan → Parts runs (Off, Add-on, Bundle). Prices: Server → Plans & prices (parts price and the bundle discount).",
+      "Driver app 1.0.5: a Parts run banner on Today when there's a run, stops or a request for a hand.",
+      "Fixed: kiosk slide photos bigger than 100 KB couldn't be uploaded."
+    ]
+  },
+
+  {
     "version": "3.29.2",
     "date": "2026-12-01",
     "title": "Team tab in the driver app",

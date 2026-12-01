@@ -275,11 +275,11 @@ void main() {
   });
 
   group('managers and advisors', () {
-    Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, String role) async {
+    Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, String role, {bool parts = false}) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
-      final f = FakeShuttle(role: role)..signedIn = true;
+      final f = FakeShuttle(role: role, parts: parts)..signedIn = true;
       final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
       final d = Driver(api: Api(client: f.client), store: store);
       await tester.pumpWidget(TurasDriverApp(driver: d));
@@ -330,6 +330,23 @@ void main() {
       expect(find.byTooltip('Call Sam'), findsOneWidget);
       expect(find.byTooltip('Call Pine Valley Auto'), findsOneWidget);
       expect(find.text('2 on shift'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('parts runs: a banner on Today when parts stops are out with the driver', (tester) async {
+      final (f, d) = await signedIn(tester, 'driver', parts: true);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(f.calls, contains('GET /pinevalley/api/parts/driver/summary'));
+      expect(find.text('Parts run'), findsOneWidget);
+      expect(find.text('2 stops to deliver'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('no parts runs: no banner, and the app doesn’t ask', (tester) async {
+      final (f, d) = await signedIn(tester, 'driver');
+      expect(find.text('Parts run'), findsNothing);
+      expect(f.calls, isNot(contains('GET /pinevalley/api/parts/driver/summary')));
       d.dispose();
     });
 

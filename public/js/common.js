@@ -258,6 +258,7 @@ const App = (() => {
     advisor: '<path d="M4 6h16M4 12h16M4 18h10"/>',
     bdc: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
     driver: '<path d="M3 16V8a2 2 0 0 1 2-2h10l4 4v6"/><path d="M3 16h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+    parts: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
     today: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
     map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>',
@@ -269,23 +270,23 @@ const App = (() => {
     server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   };
   const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
-  const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
+  const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter' };
   const initials = (name) => String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 
   function renderTopbar(user, settings) {
     const el = $('#topbar'); if (!el) return;
     const links = [];
-    if (user.role === 'admin') links.push(['/admin', 'Manager', 'manager'], ['/advisor', 'Front desk', 'advisor'], ['/bdc', 'BDC', 'bdc'], ['/driver', 'Driver', 'driver']);
+    if (user.role === 'admin') links.push(['/admin', 'Manager', 'manager'], ['/advisor', 'Front desk', 'advisor'], ['/bdc', 'BDC', 'bdc'], ['/driver', 'Driver', 'driver'], ['/parts', 'Parts', 'parts']);
     else {
       // People with several roles get a link to each of their pages.
       const roles = user.roles || [user.role];
-      const PAGE = { bdc: ['/bdc', 'BDC', 'bdc'], advisor: ['/advisor', 'Front desk', 'advisor'], driver: ['/driver', 'Driver', 'driver'] };
+      const PAGE = { bdc: ['/bdc', 'BDC', 'bdc'], advisor: ['/advisor', 'Front desk', 'advisor'], driver: ['/driver', 'Driver', 'driver'], parts: ['/parts', 'Parts', 'parts'] };
       for (const r of roles) if (PAGE[r]) links.push(PAGE[r]);
       if (roles.includes('bdc') && !roles.includes('advisor')) links.push(PAGE.advisor); // BDC can use the advisor desk too
       if (links.length < 2) links.length = 0;
     }
     // Pages switched off for this business aren't linked.
-    for (let i = links.length - 1; i >= 0; i--) if ((links[i][2] === 'advisor' && !featureOn('advisor')) || (links[i][2] === 'bdc' && !featureOn('bdc'))) links.splice(i, 1);
+    for (let i = links.length - 1; i >= 0; i--) if ((links[i][2] === 'advisor' && !featureOn('advisor')) || (links[i][2] === 'bdc' && !featureOn('bdc')) || (links[i][2] === 'parts' && !featureOn('parts'))) links.splice(i, 1);
     if (user.role !== 'admin' && links.length < 2) links.length = 0;
     const link = ([href, label, ic]) => `<a href="${url(href)}" class="${location.pathname === url(href) ? 'active' : ''}"${location.pathname === url(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
     const nav = links.map(link).join('');

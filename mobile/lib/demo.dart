@@ -9,7 +9,8 @@ import 'api.dart';
 import 'store.dart';
 
 class FakeShuttle {
-  FakeShuttle({this.onDuty = false, this.role = 'driver'});
+  FakeShuttle({this.onDuty = false, this.role = 'driver', this.parts = false});
+  bool parts; // the business has parts runs (a parts stop is out with Dana)
   bool onDuty;
   String role; // driver | admin | advisor
   int? vehicleId;
@@ -73,7 +74,7 @@ class FakeShuttle {
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
           'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId,
         },
-        'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine'},
+        'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'features': {'parts': parts}},
       });
     }
     if (api == '/api/logout') {
@@ -114,6 +115,9 @@ class FakeShuttle {
       final r = {...b, 'id': 20 + rides.length, 'status': 'requested', 'driver_id': null, 'track_url': 'https://turaslubtha.com/pinevalley/t/AB12CD34'};
       rides.add(r);
       return json({'ride': r, 'adjusted_to': null, 'wait_min': 0}, 201);
+    }
+    if (api == '/api/parts/driver/summary') {
+      return parts ? json({'stops': 2, 'runs': 1, 'asks': 0}) : json({'error': 'Not found.'}, 404);
     }
     if (api == '/api/driver/team') {
       final at = DateTime.now().toUtc().toIso8601String();

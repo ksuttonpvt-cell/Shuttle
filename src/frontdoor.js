@@ -126,7 +126,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     const pr = businesses.pricing();
     res.setHeader('Cache-Control', 'no-cache');
     res.json({
-      show: pr.show, extra_van: pr.extra_van, kiosk_price: pr.kiosk_price, trial_days: pr.trial_days, trial_tiers: pr.trial_tiers,
+      show: pr.show, extra_van: pr.extra_van, kiosk_price: pr.kiosk_price, parts_price: pr.parts_price, bundle_off: pr.bundle_off, trial_days: pr.trial_days, trial_tiers: pr.trial_tiers,
       features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label]) => ({ key, label })),
       plans: pr.plans.map((p) => ({ key: p.key, name: p.name, price: p.price, blurb: p.blurb, limits: p.limits, features: p.features, kiosks: p.kiosks, changed: p.changed })),
     });

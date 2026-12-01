@@ -6,6 +6,7 @@ import '../models.dart';
 import '../steps.dart';
 import 'desk.dart';
 import 'ride.dart';
+import 'parts.dart';
 import 'team.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -122,6 +123,7 @@ class TodayTab extends StatelessWidget {
       onRefresh: () => d.refresh(quiet: true),
       child: ListView(padding: const EdgeInsets.all(14), children: [
         if (!me.onDuty) StartShiftCard(driver: d),
+        if (me.settings.partsOn) PartsBanner(driver: d),
         if (d.offer != null) ...[OfferCard(driver: d, offer: d.offer!), const SizedBox(height: 12)],
         if (me.onDuty && next != null) NextStopCard(key: ValueKey(next.id), driver: d, ride: next),
         if (me.onDuty && next == null)

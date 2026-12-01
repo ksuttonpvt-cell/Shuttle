@@ -21,6 +21,7 @@
 
   <!-- Today: the one thing to do now, then what comes after -->
   <div id="gpsBar" class="gps-bar" role="status" aria-live="polite" data-views="today me"></div>
+  <a class="card drv-parts" id="partsBanner" href="/driver/parts" data-views="today" hidden></a>
   <section class="card hidden" id="startCard" data-views="today"></section>
   <div class="drv-label hidden" id="nextLabel" data-views="today"></div>
   <section class="card next-card hidden" id="nextCard" data-views="today"></section>
@@ -700,7 +701,7 @@
 
   const vans = App.liveDrivers(map, { exclude: me.id, routes: false });
   // Changes (new rides, assignments, offers) show up right away instead of on the next check.
-  App.live({ rides: () => refresh(), offer: () => offers.check(true), drivers: () => vans.refresh(), moved: () => vans.refresh() });
+  App.live({ rides: () => refresh(), offer: () => offers.check(true), drivers: () => vans.refresh(), moved: () => vans.refresh(), parts: () => partsBanner() });
 
   async function refresh() {
     // Notice if the shift was ended elsewhere (e.g. the automatic end of shift at night).
@@ -814,6 +815,18 @@
   }
   App.poll(() => (driverNav.current() === 'map' ? loadTeam() : null), 20000);
 
+  // Parts runs: a run to drive, stops out with me, or the parts counter asking for a hand.
+  async function partsBanner() {
+    if (!App.featureOn('parts')) return;
+    const p = await api('/api/parts/driver/summary').catch(() => null);
+    const el = $('#partsBanner');
+    el.hidden = !p || !(p.stops || p.runs || p.asks);
+    if (!p) return;
+    el.innerHTML = p.asks ? `<span><b>Parts needs a hand</b><br><span class="small muted">A part to drop on your way</span></span><span class="btn btn-sm">See it</span>`
+      : `<span><b>Parts run</b><br><span class="small muted">${p.stops ? `${p.stops} stop${p.stops === 1 ? '' : 's'} to deliver` : 'A run today'}</span></span><span class="btn btn-sm">Open</span>`;
+  }
+  partsBanner();
+  App.poll(() => partsBanner(), 20000, { background: true });
   await drawShift();
   applyGps(); // on whenever the page is open
   // Keep checking while the app is in the background so alerts still arrive (phones may slow this down).

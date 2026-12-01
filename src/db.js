@@ -222,6 +222,75 @@ function openDb(file) {
       stars       INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
       created_at  TEXT NOT NULL
     );`);
+  // Parts runs: the parts counter's deliveries to shops (body shops, wholesale accounts, other stores).
+  db.exec(`CREATE TABLE IF NOT EXISTS parts_shops (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      address     TEXT,
+      lat         REAL,
+      lng         REAL,
+      phone       TEXT,
+      contact     TEXT,
+      hours       TEXT,                  -- receiving hours, as the counter writes them
+      notes       TEXT,                  -- "back door, ring bell"
+      run_id      INTEGER,               -- the run that usually goes there
+      signature   TEXT NOT NULL DEFAULT '', -- '' = the business's setting | off | ask | require
+      token       TEXT NOT NULL UNIQUE,  -- the shop's own link (/p/...)
+      active      INTEGER NOT NULL DEFAULT 1,
+      created_at  TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS parts_runs (  -- timed runs: "10:30 North run"
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      leave_at    TEXT NOT NULL,           -- HH:MM, the business's time
+      area        TEXT,
+      cutoff_min  INTEGER NOT NULL DEFAULT 30,
+      days        TEXT NOT NULL DEFAULT '1,2,3,4,5', -- 0 = Sunday
+      active      INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS parts_run_days ( -- a run on one day: who drives it, when it left and came back
+      run_id      INTEGER NOT NULL REFERENCES parts_runs(id) ON DELETE CASCADE,
+      day         TEXT NOT NULL,           -- YYYY-MM-DD (business time)
+      driver_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      started_at  TEXT,
+      finished_at TEXT,
+      PRIMARY KEY (run_id, day)
+    );
+    CREATE TABLE IF NOT EXISTS parts_tickets (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      shop_id     INTEGER NOT NULL REFERENCES parts_shops(id),
+      invoice     TEXT,
+      boxes       INTEGER NOT NULL DEFAULT 1,
+      note        TEXT,
+      hot         INTEGER NOT NULL DEFAULT 0, -- hot shot: goes out on its own, now
+      will_call   INTEGER NOT NULL DEFAULT 0, -- the shop picks it up at the counter
+      cores       INTEGER NOT NULL DEFAULT 0, -- cores / returns to bring back from the shop
+      small       INTEGER NOT NULL DEFAULT 0, -- fits in a shuttle (can go with a shuttle driver)
+      status      TEXT NOT NULL DEFAULT 'pulling', -- requested|pulling|packed|loaded|out|delivered|picked_up|cancelled
+      run_id      INTEGER,
+      run_day     TEXT,
+      driver_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      help        TEXT,                    -- asking | taken | expired (Ask a shuttle driver)
+      help_at     TEXT,
+      help_passed TEXT NOT NULL DEFAULT '', -- drivers who said "Not now" (,7,9,)
+      from_shop   INTEGER NOT NULL DEFAULT 0, -- the shop asked for it from their link
+      delivered_at TEXT,
+      received_by TEXT,
+      signature   TEXT,                    -- a small picture of the signature (data: URL)
+      photo_id    INTEGER,
+      cores_back  INTEGER,
+      fail_reason TEXT,                    -- the last time it couldn't be delivered
+      created_by  INTEGER,
+      created_at  TEXT NOT NULL,
+      updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS parts_tickets_status ON parts_tickets(status);
+    CREATE INDEX IF NOT EXISTS parts_tickets_shop ON parts_tickets(shop_id, created_at);
+    CREATE TABLE IF NOT EXISTS parts_photos (  -- proof of delivery pictures (small JPEGs)
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      data        TEXT NOT NULL,
+      created_at  TEXT NOT NULL
+    );`);
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

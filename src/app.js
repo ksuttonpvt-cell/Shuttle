@@ -158,7 +158,8 @@ function createApp(db, opts = {}) {
   const plan = () => (opts.plan ? opts.plan() : null);
   const planAllows = (k) => { const p = plan(); return !p || p.features[k] !== false; };
   // ...and the business can switch off anything it doesn't need (Settings → Features).
-  const switchedOff = (k) => String(getSettings().features_off || '').split(',').includes(k);
+  // Parts runs on the PC's own shuttle are off until a manager switches them on (Settings → Parts).
+  const switchedOff = (k) => String(getSettings().features_off || '').split(',').includes(k) || (k === 'parts' && !plan() && getSettings().parts_on !== '1');
   const featureOn = (k) => planAllows(k) && !switchedOff(k);
   const limitOf = (k) => { const p = plan(); return p ? p.limits[k] || 0 : 0; };
   // Lobby kiosks are an add-on: the plan says how many (the PC's own shuttle: up to 20).
@@ -175,6 +176,7 @@ function createApp(db, opts = {}) {
     ['branding', /^\/api\/brand\//],
     ['help', /^\/api\/feedback$/],
     ['kiosk', /^\/(kiosk(\/|$)|api\/kiosk)/],
+    ['parts', /^\/(parts\/?$|p\/|driver\/parts\/?$|api\/parts)/],
   ];
   app.use((req, res, next) => {
     for (const [k, re] of FEATURE_PATHS) {
@@ -197,7 +199,9 @@ function createApp(db, opts = {}) {
   // texts). The raw body is kept: Telnyx signs it.
   const keepRaw = (req, res, buf) => { req.rawBody = buf; };
   app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb', verify: keepRaw }), express.json({ limit: '50kb', verify: keepRaw }));
-  app.use((req, res, next) => (['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import'].includes(req.path) ? next()
+  // Routes that take pictures or files read their own (bigger) bodies.
+  const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver'];
+  app.use((req, res, next) => (OWN_BODY.includes(req.path) ? next()
     : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : '100kb' })(req, res, next)));
   // Live numbers for Admin → Server.
   const stats = opts.stats || createStats({ timers: !opts.noTimers });
@@ -404,24 +408,27 @@ function createApp(db, opts = {}) {
     support: !!u.support, // the Turas Lúbtha owner looking in
   });
   // BDC team members are advisors (same access) with their own page.
-  const STAFF_ROLES = ['admin', 'advisor', 'driver', 'bdc'];
+  const STAFF_ROLES = ['admin', 'advisor', 'driver', 'bdc', 'parts'];
   // First and last name -> the full name kept for the person ("name" alone still works).
   const fullName = (b) => {
     const first = str(b.first_name, 50); const last = str(b.last_name, 50);
     if (b.first_name !== undefined || b.last_name !== undefined) return first && last ? `${first} ${last}`.replace(/\s+/g, ' ') : null;
     return str(b.name, 100);
   };
-  const RESERVED_PATHS = new Set(['setup', 'website', 'admin', 'advisor', 'bdc', 'driver', 'login', 'logout', 'request', 'reset', 't', 's', 'api', 'brand', 'icons', 'js', 'css', 'vendor', 'img', 'healthz', 'sw.js', 'manifest.webmanifest', 'favicon.ico', 'robots.txt']);
+  const RESERVED_PATHS = new Set(['setup', 'website', 'admin', 'advisor', 'bdc', 'driver', 'login', 'logout', 'request', 'reset', 't', 's', 'p', 'parts', 'api', 'brand', 'icons', 'js', 'css', 'vendor', 'img', 'healthz', 'sw.js', 'manifest.webmanifest', 'favicon.ico', 'robots.txt']);
   const brandName = () => { const s = getSettings(); return String(s.brand_name || s.dealer_name || 'Turas Lúbtha').trim(); };
-  const asRole = (r) => (r === 'bdc' ? { role: 'advisor', team: 'bdc' } : { role: r, team: null });
+  // BDC and the parts counter are kept as an advisor on a team (the users table only knows admin,
+  // advisor and driver); the parts counter gets none of an advisor's access (see canAct).
+  const asRole = (r) => (r === 'bdc' || r === 'parts' ? { role: 'advisor', team: r } : { role: r, team: null });
   // Several roles: `role` (+ team) is a person's strongest role (admin, then advisor or BDC,
   // then driver), so every admin/advisor check keeps working; the others are in extra_roles.
-  const ROLE_ORDER = ['admin', 'advisor', 'bdc', 'driver'];
+  const ROLE_ORDER = ['admin', 'advisor', 'bdc', 'driver', 'parts'];
   const extrasOf = (u) => String((u && u.extra_roles) || '').split(',').filter((r) => STAFF_ROLES.includes(r));
-  const mainOf = (u) => (u.role === 'advisor' && u.team === 'bdc' ? 'bdc' : u.role);
+  const mainOf = (u) => (u.role === 'advisor' && (u.team === 'bdc' || u.team === 'parts') ? u.team : u.role);
   const rolesOf = (u) => ROLE_ORDER.filter((r) => r === mainOf(u) || extrasOf(u).includes(r)); // as the admin picked them
   // Can this person act as `r`? Admins can do everything; BDC has an advisor's access.
-  const canAct = (u, r) => !!u && (u.role === 'admin' || u.role === r || extrasOf(u).includes(r) || (r === 'advisor' && extrasOf(u).includes('bdc')));
+  const canAct = (u, r) => !!u && (u.role === 'admin' || mainOf(u) === r || (u.role === r && mainOf(u) !== 'parts') || extrasOf(u).includes(r)
+    || (r === 'advisor' && (mainOf(u) === 'bdc' || extrasOf(u).includes('bdc'))));
   const canList = (u) => ROLE_ORDER.filter((r) => canAct(u, r) || (r === 'bdc' && rolesOf(u).includes('bdc')));
   const homeOf = (u) => (u.start_page && rolesOf(u).includes(u.start_page) ? `/${u.start_page}` : `/${mainOf(u)}`);
   // A list of roles -> the columns. null = not given; { error } = a bad list.
@@ -431,7 +438,8 @@ function createApp(db, opts = {}) {
     const set = [...new Set(list.map(String))];
     if (!set.length || set.some((r) => !STAFF_ROLES.includes(r))) return { error: 'Pick at least one role.' };
     if (set.includes('bdc') && !featureOn('bdc')) return { error: 'The BDC desk isn\u2019t turned on for this business.' };
-    const main = ['admin', 'advisor', 'bdc', 'driver'].find((r) => set.includes(r)); // the strongest one
+    if (set.includes('parts') && !featureOn('parts')) return { error: 'Parts runs aren\u2019t turned on for this business.' };
+    const main = ['admin', 'advisor', 'bdc', 'driver', 'parts'].find((r) => set.includes(r)); // the strongest one
     const rr = asRole(main);
     const extras = ROLE_ORDER.filter((r) => set.includes(r) && r !== main);
     const start = b.start_page && set.includes(b.start_page) && set.length > 1 ? b.start_page : null;
@@ -440,7 +448,7 @@ function createApp(db, opts = {}) {
   // SQL: is this person a driver (main or extra role)?
   // Drivers, and managers while they're on shift (a manager can drive the van too).
   const IS_DRIVER = (a = 'u') => `(${a}.role = 'driver' OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',driver,') > 0 OR (${a}.role = 'admin' AND ${a}.on_duty = 1))`;
-  const IS_ADVISOR = (a = 'users') => `((${a}.role = 'advisor' AND COALESCE(${a}.team, '') <> 'bdc') OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',advisor,') > 0)`;
+  const IS_ADVISOR = (a = 'users') => `((${a}.role = 'advisor' AND COALESCE(${a}.team, '') NOT IN ('bdc', 'parts')) OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',advisor,') > 0)`;
   const str = (v, max = 500) => (v == null ? null : String(v).trim().slice(0, max) || null);
   const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
   function bad(res, msg, code = 400) { return res.status(code).json({ error: msg }); }
@@ -912,7 +920,7 @@ function createApp(db, opts = {}) {
     const endedRecently = pl.trial_ended && Date.now() - Date.parse(pl.trial_ended) < 30 * 86400000;
     return {
       tier: pl.tier, name, limits: pl.limits, used: { vans: vansUsed(), drivers: driversUsed(), kiosks: q('SELECT COUNT(*) AS n FROM kiosks WHERE active = 1').get().n },
-      kiosks: pl.kiosks || 0,
+      kiosks: pl.kiosks || 0, parts: pl.parts || 'off',
       trial_ends: pl.trial_ends || null, trial_days_left: left,
       trial_ended: endedRecently ? pl.trial_ended : null, trial_was: endedRecently ? (presetOf(pl.trial_was) || { name: 'your plan' }).name : null,
     };
@@ -2292,6 +2300,21 @@ function createApp(db, opts = {}) {
   });
 
   // Wrong codes are limited per address, so nobody can try codes until one works.
+  // ---------- parts runs (src/parts.js) ----------
+  require('./parts').mountParts(app, {
+    q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName, baseUrl, live, push, quietly, atomic, randomToken,
+    IS_DRIVER, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
+  });
+  // The PC's own shuttle switches parts runs on and off itself (a hosted business gets them with its plan).
+  app.post('/api/settings/parts-on', requireRole('admin'), (req, res) => {
+    if (plan()) return bad(res, 'Parts runs come with your plan. Ask Turas Lúbtha to add them.');
+    setSetting('parts_on', req.body && req.body.on ? '1' : '0');
+    res.json({ on: featureOn('parts') });
+  });
+  app.get('/parts', (req, res, next) => page('parts.html')(req, res, next));
+  app.get('/driver/parts', (req, res, next) => page('parts-driver.html')(req, res, next));
+  app.get('/p/:token', (req, res, next) => { res.set('Referrer-Policy', 'strict-origin').set('X-Robots-Tag', 'noindex'); page('parts-shop.html')(req, res, next); });
+
   function trackedRide(req, res) {
     const key = `trackmiss|${clientIp(req)}`;
     if (limits.count(key, 3600000) >= 40) { bad(res, 'Too many tries. Check the link in your text message, or call us.', 429); return null; }
@@ -3777,7 +3800,7 @@ function createApp(db, opts = {}) {
     const { FEATURES, LIMITS, PLAN_PRESETS, ADDONS, MAX_KIOSKS } = require('./businesses');
     const pr = bizzes ? bizzes.pricing() : null;
     res.json({ features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })), max_kiosks: MAX_KIOSKS,
-      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits, kiosks: p.kiosks || 0 })),
+      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits, kiosks: p.kiosks || 0, parts: p.parts || 'off' })),
       pricing: pr });
   });
   // Plan prices shown on the website (owner only).

@@ -426,6 +426,46 @@
         </aside>
       </div>
     </div>
+    <div data-sub="parts">
+      <h2>Parts runs</h2>
+      <p class="small muted" style="margin-top:0">The parts counter's deliveries to shops: tickets, timed runs, photo proof, and a link for each shop. The counter works from the <a href="/parts">Parts</a> page.</p>
+      <label class="check" id="partsOnWrap" hidden><input type="checkbox" id="partsOn"> Use parts runs at this shuttle</label>
+      <div id="partsBody">
+        <fieldset class="opt-group"><legend>New tickets: how the counter enters them</legend>
+          <label class="check"><input type="radio" name="p_entry" value="type"> <span><b>Type the invoice number</b> <span class="small muted">Works with any parts system. Drivers and the shop see the number.</span></span></label>
+          <label class="check"><input type="radio" name="p_entry" value="scan"> <span><b>Scan the barcode</b> <span class="small muted">A USB scanner, or the camera on a phone or tablet. Needs invoices with a barcode.</span></span></label>
+          <label class="check"><input type="radio" name="p_entry" value="boxes"> <span><b>Shop and box count only</b> <span class="small muted">No numbers. The shop matches boxes to their order.</span></span></label>
+        </fieldset>
+        <fieldset class="opt-group"><legend>Who can book a delivery</legend>
+          <label class="check"><input type="checkbox" checked disabled> <span><b>The parts counter</b> <span class="small muted">Always</span></span></label>
+          <label class="check"><input type="checkbox" id="pShopReq"> <span><b>Shops, from their link</b> <span class="small muted">A shop asks for a delivery; the counter accepts it</span></span></label>
+        </fieldset>
+        <fieldset class="opt-group"><legend>Ask a shuttle driver</legend>
+          <p class="small muted" id="pHelpNote" style="margin:0 0 .3rem" hidden>Comes with the Shuttle + Parts bundle. Ask Turas Lúbtha to switch to the bundle.</p>
+          <label class="check"><input type="radio" name="p_help" value="off"> <span><b>Off</b> <span class="small muted">Parts only goes out on parts runs</span></span></label>
+          <label class="check"><input type="radio" name="p_help" value="nearby"> <span><b>Shuttle drivers passing nearby</b> <span class="small muted">Only when the shop is near their route, and never with a customer on board</span></span></label>
+          <label class="check"><input type="radio" name="p_help" value="free"> <span><b>Also shuttle drivers free at the base</b> <span class="small muted">A driver with nothing lined up can take it too</span></span></label>
+        </fieldset>
+        <fieldset class="opt-group"><legend>Proof of delivery</legend>
+          <label class="check"><input type="checkbox" id="pPhoto"> <span><b>Photo of the parts</b> <span class="small muted">The driver takes one at every stop</span></span></label>
+          <label>Signature</label>
+          <select id="pSig"><option value="off">Not needed</option><option value="ask">Ask for it</option><option value="require">Always needed</option></select>
+          <p class="small muted" style="margin:.2rem 0 0">Each shop can be different (Parts → Shops → Edit).</p>
+        </fieldset>
+        <div class="actions"><button type="button" id="pSave">Save</button><span class="small" id="pSetMsg" role="status"></span></div>
+        <h3 style="margin-top:1.4rem">Runs</h3>
+        <p class="small muted" style="margin-top:0">Set the times once. The counter picks who drives each one, each day.</p>
+        <div id="pRuns"></div>
+        <form id="pRunForm" class="p-runform">
+          <input name="leave_at" type="time" required aria-label="Leaves at" value="10:30">
+          <input name="name" required maxlength="60" placeholder="North run" aria-label="Name">
+          <input name="area" maxlength="120" placeholder="Gunbarrel, Niwot, Longmont" aria-label="Area">
+          <label class="small" style="display:flex;gap:.3rem;align-items:center;margin:0">Cut-off <input name="cutoff_min" type="number" min="0" max="240" value="30" style="width:4.5em"> min</label>
+          <button>Add run</button>
+        </form>
+        <div class="small" id="pRunMsg" role="status"></div>
+      </div>
+    </div>
     <div data-sub="features">
       <h2>Features</h2>
       <p class="small muted" style="margin-top:0">Turn off anything your shuttle doesn't use. It disappears from every page and menu for everyone, and comes back with everything kept when you turn it on again. Booking rides, drivers, vans and the driver page are always on.</p>
@@ -850,15 +890,15 @@
   const me = await App.requireUser('admin');
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
-  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
-  const roleOf = (u) => (u.role === 'advisor' && u.team === 'bdc' ? 'bdc' : u.role); // BDC = an advisor on the BDC team
+  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter' };
+  const roleOf = (u) => (u.role === 'advisor' && (u.team === 'bdc' || u.team === 'parts') ? u.team : u.role); // BDC and parts = an advisor on that team
   // Some people have several roles (an advisor who also drives, BDC who drives…).
   const rolesOfU = (u) => (u.roles && u.roles.length ? u.roles : [roleOf(u)]);
   const roleNames = (u) => rolesOfU(u).map((r) => ROLE[r]).join(' + ');
-  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', admin: 'Manager (full access)' };
-  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', admin: 'Manager page' };
+  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', parts: 'Parts counter (parts deliveries, its own page)', admin: 'Manager (full access)' };
+  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', parts: 'Parts page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
-    const boxes = ['advisor', 'bdc', 'driver', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
+    const boxes = ['advisor', 'bdc', 'driver', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
     return `<div class="role-pick" data-role-pick data-start="${esc(start || '')}">${boxes}
       <div data-start-wrap hidden><label>Opens to</label><select name="start_page"></select>
@@ -876,14 +916,14 @@
     pick.addEventListener('change', (e) => { if (e.target.name === 'roles') sync(); });
     sync();
   }
-  const readRoles = (root) => ['admin', 'advisor', 'bdc', 'driver'].filter((r) => root.querySelector(`[name=roles][value=${r}]:checked`));
+  const readRoles = (root) => ['admin', 'advisor', 'bdc', 'driver', 'parts'].filter((r) => root.querySelector(`[name=roles][value=${r}]:checked`));
 
   // ---------- sections ----------
   // Overview, Rides, Reports… are in the side menu (the bottom bar on a phone). Settings
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
@@ -925,6 +965,7 @@
       $$('[data-set-sub]').forEach((a) => { const on = a.dataset.setSub === sub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       if (sub === 'phone') return loaders.comms?.();
       if (sub === 'features') loadFeatures();
+      if (sub === 'parts') loadPartsSettings().catch((err) => App.flash($('#pSetMsg'), err.message, false));
       if (sub === 'kiosk') loadKiosk().catch((err) => App.flash($('#kioMsg'), err.message, false));
       if (sub === 'plan') loadYourPlan();
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
@@ -1052,6 +1093,9 @@
       <div class="addon-row"><div><b>Lobby kiosks</b> <span class="small muted">A tablet in your lobby where customers book their own ride.</span>
         <div class="small">${p.kiosks ? `${p.used.kiosks} of ${p.kiosks} in use` : 'None yet'}</div></div>
         ${App.settings.support_on ? `<button type="button" class="btn-ghost btn-sm" id="askKiosk">${p.kiosks ? 'Ask for another' : 'Ask for a kiosk'}</button>` : ''}</div>
+      <div class="addon-row" style="margin-top:.5rem"><div><b>Parts runs</b> <span class="small muted">Deliveries to shops on timed runs, with photo proof.</span>
+        <div class="small">${p.parts === 'bundle' ? 'On · Shuttle + Parts bundle (includes Ask a shuttle driver)' : p.parts === 'addon' ? 'On · add-on' : 'Not yet'}</div></div>
+        ${App.settings.support_on && p.parts !== 'bundle' ? `<button type="button" class="btn-ghost btn-sm" id="askParts">${p.parts === 'addon' ? 'Ask for the bundle' : 'Ask for parts runs'}</button>` : ''}</div>
       <div class="small" id="askKioskMsg" role="status"></div>
       <h3 style="margin-top:1.1rem">Included</h3>
       <ul class="plan-feats">${on.map((f) => `<li>${esc(f.label)}</li>`).join('')}</ul>
@@ -1060,19 +1104,70 @@
   }
 
   document.addEventListener('click', async (e) => {
-    if (!e.target.closest('#askKiosk')) return;
-    const p = App.settings.plan_info; const b = e.target.closest('#askKiosk'); b.disabled = true;
+    const b = e.target.closest('#askKiosk, #askParts'); if (!b) return;
+    const p = App.settings.plan_info; b.disabled = true;
+    const msg = b.id === 'askParts' ? (p.parts === 'addon' ? 'We\'d like to switch to the Shuttle + Parts bundle.' : 'We\'d like to add parts runs to our plan.')
+      : `Please add ${p.kiosks ? 'another lobby kiosk' : 'a lobby kiosk'} to our plan (we have ${p.kiosks || 0} now).`;
     try {
-      await api('/api/support', { body: { kind: 'help', page: 'Settings → Your plan', message: `Please add ${p.kiosks ? 'another lobby kiosk' : 'a lobby kiosk'} to our plan (we have ${p.kiosks || 0} now).` } });
-      App.flash($('#askKioskMsg'), 'Sent. Turas Lúbtha will be in touch, and the kiosk shows up under Settings → Kiosk once it’s added.', true);
+      await api('/api/support', { body: { kind: 'help', page: 'Settings → Your plan', message: msg } });
+      App.flash($('#askKioskMsg'), b.id === 'askParts' ? 'Sent. Turas Lúbtha will be in touch.' : 'Sent. Turas Lúbtha will be in touch, and the kiosk shows up under Settings → Kiosk once it’s added.', true);
     } catch (err) { App.flash($('#askKioskMsg'), err.message, false); b.disabled = false; }
+  });
+
+  // ---------- Settings → Parts runs ----------
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const hm12 = (s) => { const [h, m] = s.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  async function loadPartsSettings() {
+    const home = !App.settings.plan_info; // the PC's own shuttle switches parts on itself
+    $('#partsOnWrap').hidden = !home; $('#partsOn').checked = featureOn('parts');
+    $('#partsBody').hidden = !featureOn('parts');
+    if (!featureOn('parts')) return;
+    const [{ settings: st, bundle }, board] = await Promise.all([api('/api/parts/settings'), api('/api/parts/board')]);
+    $$('[name=p_entry]').forEach((r) => { r.checked = r.value === st.entry; });
+    $$('[name=p_help]').forEach((r) => { r.checked = r.value === st.help; r.disabled = !bundle && r.value !== 'off'; });
+    $('#pHelpNote').hidden = bundle;
+    $('#pShopReq').checked = st.shop_requests; $('#pPhoto').checked = st.photo; $('#pSig').value = st.signature;
+    drawPartsRuns(board.all_runs);
+  }
+  function drawPartsRuns(runs) {
+    $('#pRuns').innerHTML = runs.length ? runs.map((r) => `<div class="p-runrow${r.active ? '' : ' muted'}" data-prun="${r.id}">
+      <div><b>${esc(hm12(r.leave_at))} ${esc(r.name)}</b><div class="small muted">${r.area ? `${esc(r.area)} · ` : ''}cut-off ${r.cutoff_min} min before · ${r.days.split(',').map((d) => DAYS[d]).join(' ')}</div>
+        <div class="p-days">${DAYS.map((d, i) => `<label class="check"><input type="checkbox" data-pday="${i}" ${r.days.split(',').includes(String(i)) ? 'checked' : ''}> ${d}</label>`).join('')}</div></div>
+      <button type="button" class="btn-sm btn-ghost" data-prun-active="${r.active ? 0 : 1}">${r.active ? 'Pause' : 'Turn on'}</button></div>`).join('') : '<p class="small muted">No runs yet. Add your first one below.</p>';
+  }
+  $('#partsOn').onchange = async (e) => {
+    try { await api('/api/settings/parts-on', { body: { on: e.target.checked } }); App.flash($('#pSetMsg'), 'Saved. Reloading so every menu matches…', true); setTimeout(() => location.reload(), 900); }
+    catch (err) { App.flash($('#pSetMsg'), err.message, false); e.target.checked = !e.target.checked; }
+  };
+  $('#pSave').onclick = async () => {
+    const pick = (n) => ($(`[name=${n}]:checked`) || {}).value;
+    try {
+      await api('/api/parts/settings', { method: 'PUT', body: { entry: pick('p_entry'), help: pick('p_help'), shop_requests: $('#pShopReq').checked, photo: $('#pPhoto').checked, signature: $('#pSig').value } });
+      App.flash($('#pSetMsg'), 'Saved.', true);
+    } catch (err) { App.flash($('#pSetMsg'), err.message, false); }
+  };
+  $('#pRunForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target;
+    try {
+      await api('/api/parts/runs', { body: { leave_at: f.elements.leave_at.value, name: f.elements.name.value, area: f.elements.area.value, cutoff_min: Number(f.elements.cutoff_min.value) || 0 } });
+      f.elements.name.value = ''; f.elements.area.value = ''; await loadPartsSettings(); App.flash($('#pRunMsg'), 'Added (Monday to Friday; tick other days above).', true);
+    } catch (err) { App.flash($('#pRunMsg'), err.message, false); }
+  };
+  $('#pRuns').addEventListener('change', async (e) => {
+    const row = e.target.closest('[data-prun]'); if (!row || !e.target.hasAttribute('data-pday')) return;
+    const days = [...row.querySelectorAll('[data-pday]:checked')].map((x) => Number(x.dataset.pday));
+    try { await api(`/api/parts/runs/${row.dataset.prun}`, { method: 'PATCH', body: { days } }); await loadPartsSettings(); } catch (err) { App.flash($('#pRunMsg'), err.message, false); await loadPartsSettings(); }
+  });
+  $('#pRuns').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-prun-active]'); if (!b) return;
+    try { await api(`/api/parts/runs/${b.closest('[data-prun]').dataset.prun}`, { method: 'PATCH', body: { active: b.dataset.prunActive === '1' } }); await loadPartsSettings(); } catch (err) { App.flash($('#pRunMsg'), err.message, false); }
   });
 
   // ---------- Settings → Features: switch off what this shuttle doesn't use ----------
   function loadFeatures() {
     const list = App.settings.feature_list || []; const allowed = App.settings.plan_features; // null = everything
     const off = new Set(String(App.settings.features_off || '').split(',').filter(Boolean));
-    $('#featList').innerHTML = list.map((f) => {
+    $('#featList').innerHTML = list.filter((f) => f.key !== 'parts').map((f) => { // parts runs: Settings → Parts runs
       const inPlan = !allowed || allowed[f.key] !== false;
       return `<label class="feat-row${inPlan ? '' : ' feat-locked'}">
         <span class="switch"><input type="checkbox" data-feat="${f.key}" ${inPlan && !off.has(f.key) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
@@ -2246,7 +2341,7 @@
     const tier = (planOptions.presets || []).find((x) => x.key === p.tier);
     const left = p.trial_ends ? Math.max(0, Math.ceil((Date.parse(p.trial_ends) - Date.now()) / 86400000)) : null;
     const trial = left != null ? `<span class="badge b-warn">Trial · ${left} day${left === 1 ? '' : 's'} left</span> ` : p.trial_ended ? '<span class="badge">Trial ended</span> ' : '';
-    const kio = p.kiosks ? ` · ${p.kiosks} kiosk${p.kiosks === 1 ? '' : 's'}` : '';
+    const kio = (p.kiosks ? ` · ${p.kiosks} kiosk${p.kiosks === 1 ? '' : 's'}` : '') + (p.parts === 'bundle' ? ' · Shuttle + Parts bundle' : p.parts === 'addon' ? ' · Parts runs' : '');
     return `<div class="small muted" style="margin-top:.35rem;text-align:right">${trial}${tier ? `<b>${esc(tier.name)}</b> plan · ` : ''}${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}${kio}</div>`;
   }
   // Free trials: Starter and Dealer only (Group is set up with you). New: the usual length.
@@ -2267,6 +2362,7 @@
       for (const x of planOptions.features) { const c = box.querySelector(`[name="f_${x.key}"]`); if (c) c.checked = p.features.includes(x.key); }
       for (const x of planOptions.limits) { const i = box.querySelector(`[name="l_${x.key}"]`); if (i) i.value = p.limits[x.key] || ''; }
       const k = box.querySelector('[name=kiosks]'); if (k) k.value = p.kiosks || 0;
+      const pt = box.querySelector('[name=parts]'); if (pt) pt.value = p.parts || 'off';
       syncTrial(box, true);
     } else if (/^[fl]_/.test(e.target.name || '')) box.querySelector('[name=tier]').value = 'custom';
   });
@@ -2285,6 +2381,8 @@
     return `<div data-plan-box><label>Plan</label><select name="tier">${(planOptions.presets || []).map((x) => `<option value="${x.key}" ${x.key === tier ? 'selected' : ''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}<option value="custom" ${tier === 'custom' ? 'selected' : ''}>Custom</option></select>${trialBox}
       <fieldset class="opt-group"><legend>Features</legend>${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${f[x.key] !== false ? 'checked' : ''}> <span><b>${esc(x.label)}</b> <span class="small muted">${esc(x.note)}</span></span></label>`).join('')}</fieldset>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}
+        <div><label>Parts runs</label><select name="parts">${[['off', 'Off'], ['addon', 'Add-on'], ['bundle', 'Shuttle + Parts bundle']].map(([v, l]) => `<option value="${v}" ${((p && p.parts) || 'off') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <div class="small muted">${planOptions.pricing ? `${money(planOptions.pricing.parts_price)} · bundle ${planOptions.pricing.bundle_off}% off` : ''}</div></div>
         <div><label>Lobby kiosks (add-on)</label><input type="number" min="0" max="${planOptions.max_kiosks || 20}" name="kiosks" value="${(p && p.kiosks) || 0}" inputmode="numeric">
           <div class="small muted">${planOptions.pricing ? `${money(planOptions.pricing.kiosk_price)} each` : ''}</div></div></div></div>`;
   }
@@ -2293,7 +2391,7 @@
     for (const x of planOptions.features) features[x.key] = !!root.querySelector(`[name="f_${x.key}"]`)?.checked;
     for (const x of planOptions.limits) limits[x.key] = Number(root.querySelector(`[name="l_${x.key}"]`)?.value) || 0;
     const t = root.querySelector('[name=trial_days]');
-    const out = { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits, kiosks: Number(root.querySelector('[name=kiosks]')?.value) || 0 };
+    const out = { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits, kiosks: Number(root.querySelector('[name=kiosks]')?.value) || 0, parts: root.querySelector('[name=parts]')?.value || 'off' };
     // Only send trial days when they were changed (or for a new business), so saving features doesn't restart a trial.
     if (t && (t.closest('[data-trial]').dataset.isNew === '1' || t.value !== t.defaultValue)) out.trial_days = Number(t.value) || 0;
     return out;
@@ -2339,6 +2437,8 @@
       const pr = planOptions.pricing; $('#priceForm').dataset.ready = '1';
       $('#priceFields').innerHTML = `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`
         + `<div><label for="pr_kiosk">Each lobby kiosk ($/month)</label><input id="pr_kiosk" name="kiosk_price" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.kiosk_price}"></div>`
+        + `<div><label for="pr_parts">Parts runs ($/month)</label><input id="pr_parts" name="parts_price" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.parts_price}"></div>`
+        + `<div><label for="pr_bundle">Shuttle + Parts bundle (% off both)</label><input id="pr_bundle" name="bundle_off" type="number" min="0" max="90" step="1" inputmode="numeric" value="${pr.bundle_off}"></div>`
         + `<div><label for="pr_trial">Free trial length (days)</label><input id="pr_trial" name="trial_days" type="number" min="0" max="90" step="1" inputmode="numeric" value="${pr.trial_days}"></div>`;
       drawPlanEdit(pr.plans);
       $('#priceForm').elements.show.checked = pr.show;
@@ -2450,6 +2550,7 @@
         <div><label>$/month</label><input name="price" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${p.price}"></div></div>
       <label>Says on the website</label><input name="blurb" maxlength="160" value="${esc(p.blurb || '')}">
       <div class="pe-row">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input name="l_${x.key}" type="number" min="0" max="9999" inputmode="numeric" placeholder="No limit" value="${p.limits[x.key] || ''}"></div>`).join('')}</div>
+      <label>Parts runs included</label><select name="parts">${[['off', 'Not included'], ['addon', 'Parts runs'], ['bundle', 'Shuttle + Parts bundle']].map(([v, l]) => `<option value="${v}" ${(p.parts || 'off') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div class="pe-row"><div><label>Kiosks included</label><input name="kiosks" type="number" min="0" max="${planOptions.max_kiosks || 20}" inputmode="numeric" value="${p.kiosks || 0}"></div><div class="small muted" style="align-self:end;padding-bottom:.5rem">More are add-ons</div></div>
       ${p.trial_can ? `<label class="check"><input type="checkbox" name="trial" ${p.trial ? 'checked' : ''}> New businesses get the free trial</label>` : ''}
       <details><summary>Includes ${p.features.length} of ${planOptions.features.length} features</summary>
@@ -2464,7 +2565,7 @@
   const savePricing = async (body, note) => {
     const { pricing } = await api('/api/server/pricing', { method: 'PUT', body });
     planOptions.pricing = pricing;
-    planOptions.presets = pricing.plans.map((x) => ({ key: x.key, name: x.name, blurb: x.blurb, price: x.price, features: x.features, limits: x.limits, kiosks: x.kiosks }));
+    planOptions.presets = pricing.plans.map((x) => ({ key: x.key, name: x.name, blurb: x.blurb, price: x.price, features: x.features, limits: x.limits, kiosks: x.kiosks, parts: x.parts }));
     drawPlanEdit(pricing.plans);
     const n = pricing.businesses_updated;
     App.flash($('#priceMsg'), `${note}${n ? ` ${n} business${n === 1 ? '' : 'es'} on those plans updated.` : ''}`, true);
@@ -2484,11 +2585,11 @@
       prices[key] = Number(v('price').value) || 0;
       plans[key] = { name: v('name').value, blurb: v('blurb').value,
         features: planOptions.features.filter((x) => v(`f_${x.key}`).checked).map((x) => x.key),
-        limits: Object.fromEntries(planOptions.limits.map((x) => [x.key, Number(v(`l_${x.key}`).value) || 0])), kiosks: Number(v('kiosks').value) || 0 };
+        limits: Object.fromEntries(planOptions.limits.map((x) => [x.key, Number(v(`l_${x.key}`).value) || 0])), kiosks: Number(v('kiosks').value) || 0, parts: v('parts').value };
       if (v('trial')) plans[key].trial = v('trial').checked;
     }
     try {
-      await savePricing({ prices, plans, extra_van: Number(f.elements.extra_van.value) || 0, kiosk_price: Number(f.elements.kiosk_price.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked }, 'Saved. The website shows it now.');
+      await savePricing({ prices, plans, extra_van: Number(f.elements.extra_van.value) || 0, kiosk_price: Number(f.elements.kiosk_price.value) || 0, parts_price: Number(f.elements.parts_price.value) || 0, bundle_off: Number(f.elements.bundle_off.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked }, 'Saved. The website shows it now.');
     } catch (err) { App.flash($('#priceMsg'), err.message, false); }
   };
 

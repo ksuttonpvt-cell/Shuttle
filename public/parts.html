@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* apply the saved light/dark choice before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parts counter</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header id="topbar"></header>
+<main class="wrap parts">
+  <div class="page-head">
+    <div><h1>Parts counter</h1><p id="pHead">Tickets pulled, packed and loaded onto runs.</p></div>
+    <div class="actions" style="margin:0"><button type="button" class="btn-ghost" id="shopsBtn">Shops</button><button type="button" class="btn-lg" id="newBtn">New ticket</button></div>
+  </div>
+
+  <section class="card" aria-labelledby="runsH">
+    <div class="card-head"><h2 id="runsH">Today's runs</h2><span class="small muted" id="runsNote"></span></div>
+    <div id="runs" class="p-runs"></div>
+  </section>
+
+  <div class="p-lanes" id="lanes" aria-live="polite"></div>
+  <p class="small muted" id="pMsg" role="status"></p>
+</main>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, $$, api, esc } = App;
+  const me = await App.requireUser('parts');
+  let B = null; // the board
+  const LANES = [
+    ['requested', 'Asked by shops', (t) => t.status === 'requested'],
+    ['pulling', 'Pulling', (t) => t.status === 'pulling'],
+    ['packed', 'Packed', (t) => t.status === 'packed'],
+    ['out', 'On a run', (t) => t.status === 'loaded' || t.status === 'out'],
+    ['done', 'Done today', (t) => t.status === 'delivered' || t.status === 'picked_up'],
+  ];
+  const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const hm = (s) => { const [h, m] = s.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('x') ? 'es' : 's'}`;
+  const runOf = (id) => (B.runs || []).find((r) => r.id === id) || (B.all_runs || []).find((r) => r.id === id);
+
+  function runCard(r) {
+    const [h, m] = r.leave_at.split(':').map(Number); const leave = new Date(); leave.setHours(h, m, 0, 0);
+    const cut = new Date(leave - r.cutoff_min * 60000);
+    const state = r.finished_at ? `<span class="badge b-ok">Back ${time(r.finished_at)}</span>` : r.started_at ? `<span class="badge b-warn">Out since ${time(r.started_at)}</span>`
+      : Date.now() > cut ? '<span class="badge">Cut-off passed</span>' : `<span class="badge b-purple">Cut-off ${cut.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`;
+    const drivers = `<select data-run-driver="${r.id}" aria-label="Who drives the ${esc(r.name)}"><option value="">Pick a driver</option>${B.drivers.map((d) => `<option value="${d.id}" ${d.id === r.driver_id ? 'selected' : ''}>${esc(d.name)}${d.on_duty ? '' : ' (off shift)'}</option>`).join('')}</select>`;
+    return `<div class="p-run${r.started_at && !r.finished_at ? ' is-out' : ''}">
+      <div class="p-run-top"><b>${esc(hm(r.leave_at))} ${esc(r.name)}</b>${state}</div>
+      <div class="small muted">${r.area ? `${esc(r.area)} · ` : ''}${plural(r.tickets, 'ticket')} · ${plural(r.stops, 'stop')}${r.delivered ? ` · ${r.delivered} delivered` : ''}</div>
+      <div class="p-run-act">${drivers}${!r.started_at && r.tickets ? `<button type="button" class="btn-sm" data-run-go="${r.id}">Send it</button>` : ''}</div></div>`;
+  }
+
+  function tags(t) {
+    const out = [];
+    if (t.hot) out.push('<span class="badge b-urgent">Hot shot</span>');
+    if (t.will_call) out.push('<span class="badge b-pickup">Will-call</span>');
+    if (t.cores) out.push(`<span class="badge b-warn">${plural(t.cores, 'core')} back</span>`);
+    if (t.small) out.push('<span class="badge">Fits in a shuttle</span>');
+    if (t.from_shop) out.push('<span class="badge b-purple">From the shop</span>');
+    if (t.help === 'asking') out.push('<span class="badge b-warn">Asking shuttle drivers…</span>');
+    if (t.help === 'expired') out.push('<span class="badge">No shuttle driver took it</span>');
+    if (t.help === 'taken') out.push('<span class="badge b-ok">With a shuttle driver</span>');
+    if (t.fail_reason && t.status === 'packed') out.push(`<span class="badge b-urgent">Not delivered: ${esc(t.fail_reason)}</span>`);
+    return out.join(' ');
+  }
+  function actions(t) {
+    const a = [];
+    const todayRuns = B.runs.filter((r) => !r.finished_at);
+    if (t.status === 'requested') a.push(`<button type="button" class="btn-sm" data-st="pulling">Accept</button>`, `<button type="button" class="btn-sm btn-ghost" data-st="cancelled">Can't do</button>`);
+    if (t.status === 'pulling') a.push(`<button type="button" class="btn-sm" data-st="packed">Packed</button>`);
+    if (t.status === 'pulling' || t.status === 'packed') {
+      if (t.will_call) a.push(`<button type="button" class="btn-sm" data-pickup>Picked up</button>`);
+      else {
+        if (todayRuns.length) a.push(`<select data-put-run aria-label="Put on a run"><option value="">Put on a run…</option>${todayRuns.map((r) => `<option value="${r.id}">${esc(hm(r.leave_at))} ${esc(r.name)}${r.started_at ? ' (out now)' : ''}</option>`).join('')}</select>`);
+        a.push(`<select data-give aria-label="Give to a driver now"><option value="">${t.hot ? 'Send now with…' : 'Driver now…'}</option>${B.drivers.filter((d) => d.on_duty).map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select>`);
+        if (B.help !== 'off' && t.help !== 'asking') a.push(`<button type="button" class="btn-sm btn-ghost" data-ask ${t.small ? '' : 'title="Mark it “fits in a shuttle” first"'}>Ask a shuttle driver</button>`);
+      }
+    }
+    if (t.status === 'loaded') a.push(`<span class="small muted">On the ${esc((runOf(t.run_id) || {}).name || 'run')}</span>`, `<button type="button" class="btn-sm btn-ghost" data-off-run>Take off</button>`);
+    if (t.status === 'out') a.push(`<span class="small muted">Out with ${esc(t.driver_name || 'a driver')}</span>`);
+    if (t.status === 'delivered') a.push(`<span class="small muted">${time(t.delivered_at)} · ${esc(t.received_by || '')}${t.has_signature ? ' · signed' : ''}</span>`, t.photo_id ? `<a class="small" href="${App.url(`/api/parts/photos/${t.photo_id}`)}" target="_blank" rel="noopener">Photo</a>` : '');
+    if (t.status === 'picked_up') a.push(`<span class="small muted">Picked up ${time(t.delivered_at)}${t.received_by ? ` by ${esc(t.received_by)}` : ''}</span>`);
+    if (['pulling', 'packed', 'loaded'].includes(t.status)) a.push(`<button type="button" class="btn-sm btn-ghost" data-edit>Edit</button>`);
+    return a.join('');
+  }
+  const card = (t) => `<div class="p-tk${t.hot ? ' is-hot' : ''}" data-tk="${t.id}">
+    <div class="p-tk-top"><b>${esc(t.shop_name)}</b><span class="small muted">${t.invoice ? `Inv ${esc(t.invoice)} · ` : ''}${plural(t.boxes, 'box')}</span></div>
+    ${t.note ? `<div class="small">${esc(t.note)}</div>` : ''}
+    <div class="p-tags">${tags(t)}</div>
+    <div class="p-act">${actions(t)}</div></div>`;
+
+  function draw() {
+    $('#runs').innerHTML = B.runs.length ? B.runs.map(runCard).join('') : `<p class="small muted" style="margin:0">No runs today.${me.role === 'admin' ? ' Set them up under <a href="/admin#settings/parts">Settings → Parts</a>.' : ' A manager sets them up.'}</p>`;
+    $('#runsNote').textContent = B.help === 'off' ? '' : B.help === 'free' ? 'Ask a shuttle driver: drivers passing by or free' : 'Ask a shuttle driver: drivers passing by';
+    $('#lanes').innerHTML = LANES.map(([id, title, fn]) => {
+      const list = B.tickets.filter(fn);
+      if (id === 'requested' && !list.length) return '';
+      return `<section class="card p-lane"><div class="card-head"><h2>${title}</h2><span class="badge">${list.length}</span></div>${list.map(card).join('') || '<p class="small muted">Nothing here.</p>'}</section>`;
+    }).join('');
+    $('#lanes').classList.toggle('has-requests', B.tickets.some((t) => t.status === 'requested'));
+  }
+  async function load() { B = await api('/api/parts/board'); draw(); }
+
+  // ---------- actions on the board ----------
+  const patch = (id, body) => api(`/api/parts/tickets/${id}`, { method: 'PATCH', body });
+  const done = (p) => p.then(load).catch((err) => App.flash($('#pMsg'), err.message, false));
+  $('#lanes').addEventListener('click', (e) => {
+    const host = e.target.closest('[data-tk]'); if (!host) return;
+    const id = Number(host.dataset.tk); const t = B.tickets.find((x) => x.id === id);
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.st) return done(patch(id, { status: b.dataset.st }));
+    if (b.hasAttribute('data-off-run')) return done(patch(id, { run_id: null }));
+    if (b.hasAttribute('data-pickup')) { const who = prompt('Who picked it up? (optional)') || ''; return done(patch(id, { status: 'picked_up', received_by: who })); }
+    if (b.hasAttribute('data-ask')) {
+      if (!t.small) return App.flash($('#pMsg'), 'Mark it “fits in a shuttle” first (Edit). Shuttle drivers only carry small parts.', false);
+      return done(api(`/api/parts/tickets/${id}/ask`, { body: {} }).then((r) => App.flash($('#pMsg'), r.drivers ? `Asked ${plural(r.drivers, 'shuttle driver')} on the way. It comes back here if nobody takes it in 3 minutes.` : 'No shuttle driver is near that shop right now. It comes back here in 3 minutes.', !!r.drivers)));
+    }
+    if (b.hasAttribute('data-edit')) return ticketForm(t);
+  });
+  $('#lanes').addEventListener('change', (e) => {
+    const host = e.target.closest('[data-tk]'); if (!host || !e.target.value) return;
+    const id = Number(host.dataset.tk);
+    if (e.target.hasAttribute('data-put-run')) return done(patch(id, { run_id: Number(e.target.value) }));
+    if (e.target.hasAttribute('data-give')) return done(patch(id, { driver_id: Number(e.target.value) }));
+  });
+  $('#runs').addEventListener('change', (e) => {
+    const s = e.target.closest('[data-run-driver]'); if (!s) return;
+    done(api(`/api/parts/runs/${s.dataset.runDriver}/driver`, { body: { driver_id: s.value ? Number(s.value) : null } }));
+  });
+  $('#runs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-run-go]'); if (!b) return;
+    done(api(`/api/parts/runs/${b.dataset.runGo}/start`, { body: {} }));
+  });
+
+  // ---------- a new ticket (or editing one) ----------
+  function ticketForm(t = null) {
+    const entry = B.settings.entry;
+    const shopOpts = B.shops.map((s) => `<option value="${s.id}" ${t && t.shop_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+    const scan = entry === 'scan' && 'BarcodeDetector' in window;
+    const m = App.modal(`<h2>${t ? 'Edit ticket' : 'New ticket'}</h2>
+      ${B.shops.length ? '' : '<p class="alert">Add your shops first (Shops, top right).</p>'}
+      <form class="p-form">
+        <label>Shop</label><select name="shop_id" required ${t ? 'disabled' : ''}><option value="">Pick the shop</option>${shopOpts}</select>
+        ${entry === 'boxes' ? '' : `<label>Invoice number</label><div class="p-inv"><input name="invoice" inputmode="numeric" autocomplete="off" value="${esc((t && t.invoice) || '')}" ${entry === 'scan' ? 'placeholder="Scan the barcode, or type it"' : 'placeholder="48213"'}>${scan ? '<button type="button" class="btn-ghost" data-camera>Camera</button>' : ''}</div>
+          ${entry === 'scan' ? '<div class="small muted">A USB scanner types straight into this box.</div>' : ''}<video class="p-cam" hidden playsinline muted></video>`}
+        <div class="p-two"><div><label>Boxes</label><input name="boxes" type="number" min="1" max="99" value="${(t && t.boxes) || 1}"></div>
+          <div><label>Cores to bring back</label><input name="cores" type="number" min="0" max="99" value="${(t && t.cores) || 0}"></div></div>
+        <label>Note (optional)</label><input name="note" maxlength="200" value="${esc((t && t.note) || '')}" placeholder="bumper cover, long box">
+        <label class="check"><input type="checkbox" name="hot" ${t && t.hot ? 'checked' : ''}> Hot shot (goes out on its own, now)</label>
+        <label class="check"><input type="checkbox" name="will_call" ${t && t.will_call ? 'checked' : ''}> Will-call (the shop picks it up here)</label>
+        <label class="check"><input type="checkbox" name="small" ${t && t.small ? 'checked' : ''}> Fits in a shuttle${B.help !== 'off' ? ' (a shuttle driver can take it)' : ''}</label>
+        ${t ? '' : '<label class="check"><input type="checkbox" name="packed"> Already packed</label>'}
+        <div class="msg"></div>
+        <div class="actions"><button>${t ? 'Save' : 'Add ticket'}</button><button type="button" class="btn-ghost" data-close>Cancel</button>${t ? '<button type="button" class="btn-ghost danger-text" data-cancel-ticket>Cancel ticket</button>' : ''}</div>
+      </form>`);
+    const f = m.querySelector('form');
+    if (!t) setTimeout(() => f.elements.shop_id.focus(), 50);
+    let stream = null;
+    m.addEventListener('close', () => { if (stream) stream.getTracks().forEach((x) => x.stop()); });
+    const cam = m.querySelector('[data-camera]');
+    if (cam) cam.onclick = async () => {
+      // The phone or tablet camera reads the invoice's barcode.
+      try {
+        const video = m.querySelector('.p-cam'); stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream; video.hidden = false; await video.play();
+        const det = new BarcodeDetector();
+        const look = async () => {
+          if (!stream) return;
+          const codes = await det.detect(video).catch(() => []);
+          if (codes[0]) { f.elements.invoice.value = codes[0].rawValue; stream.getTracks().forEach((x) => x.stop()); stream = null; video.hidden = true; return; }
+          requestAnimationFrame(look);
+        };
+        look();
+      } catch { App.flash(f.querySelector('.msg'), 'The camera isn’t available here. Type the number instead.', false); }
+    };
+    const cancel = m.querySelector('[data-cancel-ticket]');
+    if (cancel) cancel.onclick = () => { if (confirm('Cancel this ticket?')) done(patch(t.id, { status: 'cancelled' }).then(() => m.close())); };
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const v = (n) => f.elements[n];
+      const body = { invoice: v('invoice') ? v('invoice').value : undefined, boxes: Number(v('boxes').value) || 1, cores: Number(v('cores').value) || 0, note: v('note').value,
+        hot: v('hot').checked, will_call: v('will_call').checked, small: v('small').checked };
+      try {
+        if (t) { await patch(t.id, body); m.close(); return load(); }
+        const r = await api('/api/parts/tickets', { body: { ...body, shop_id: Number(v('shop_id').value), status: v('packed').checked ? 'packed' : 'pulling' } });
+        m.close(); await load();
+        App.flash($('#pMsg'), r.suggested_run ? `Added. It can catch the ${hm(r.suggested_run.leave_at)} ${r.suggested_run.name}.` : 'Added.', true);
+      } catch (err) { App.flash(f.querySelector('.msg'), err.message, false); }
+    };
+  }
+  $('#newBtn').onclick = () => ticketForm();
+
+  // ---------- shops ----------
+  function shopsList() {
+    const m = App.modal(`<h2>Shops you deliver to</h2>
+      <div class="p-shops">${B.shops.map((s) => `<div class="p-shop"><div><b>${esc(s.name)}</b><div class="small muted">${esc(s.address || 'No address')}${s.hours ? ` · open ${esc(s.hours)}` : ''}${s.lat == null && s.address ? ' · ⚠️ not found on the map' : ''}</div></div>
+        <div class="actions" style="margin:0"><button type="button" class="btn-sm btn-ghost" data-link="${s.id}">Their link</button><button type="button" class="btn-sm btn-ghost" data-shop="${s.id}">Edit</button></div></div>`).join('') || '<p class="small muted">No shops yet.</p>'}</div>
+      <div class="actions"><button type="button" data-shop="new">Add a shop</button><button type="button" class="btn-ghost" data-close>Done</button></div><div class="msg"></div>`);
+    m.addEventListener('click', async (e) => {
+      const l = e.target.closest('[data-link]');
+      if (l) {
+        try {
+          const { url } = await api(`/api/parts/shops/${l.dataset.link}/link`);
+          try { await navigator.clipboard.writeText(url); App.flash(m.querySelector('.msg'), `Copied: ${url}`, true); } catch { prompt('Their link (text it or save it as a bookmark):', url); }
+        } catch (err) { App.flash(m.querySelector('.msg'), err.message, false); }
+        return;
+      }
+      const b = e.target.closest('[data-shop]'); if (!b) return;
+      m.close(); shopForm(b.dataset.shop === 'new' ? null : B.shops.find((s) => s.id === Number(b.dataset.shop)));
+    });
+  }
+  function shopForm(s) {
+    const m = App.modal(`<h2>${s ? esc(s.name) : 'Add a shop'}</h2><form class="p-form">
+      <label>Name</label><input name="name" required maxlength="120" value="${esc((s && s.name) || '')}" placeholder="Ridgeline Collision">
+      <label>Address</label><input name="address" maxlength="120" value="${esc((s && s.address) || '')}" placeholder="4180 Arapahoe Ave, Boulder">
+      <div class="p-two"><div><label>Phone</label><input name="phone" maxlength="40" value="${esc((s && s.phone) || '')}"></div><div><label>Contact</label><input name="contact" maxlength="80" value="${esc((s && s.contact) || '')}" placeholder="Marco"></div></div>
+      <div class="p-two"><div><label>Receiving hours</label><input name="hours" maxlength="60" value="${esc((s && s.hours) || '')}" placeholder="7:30–4:30"></div>
+        <div><label>Usual run</label><select name="run_id"><option value="">Any run</option>${(B.all_runs || []).map((r) => `<option value="${r.id}" ${s && s.run_id === r.id ? 'selected' : ''}>${esc(hm(r.leave_at))} ${esc(r.name)}</option>`).join('')}</select></div></div>
+      <label>Delivery notes</label><input name="notes" maxlength="300" value="${esc((s && s.notes) || '')}" placeholder="Back door, ring bell">
+      <label>Signature</label><select name="signature">${[['', 'Same as the business setting'], ['off', 'Not needed'], ['ask', 'Ask for it'], ['require', 'Always needed']].map(([v, l]) => `<option value="${v}" ${s && s.signature === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${s ? `<label class="check"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> We still deliver here</label>` : ''}
+      <div class="msg"></div><div class="actions"><button>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+    const f = m.querySelector('form');
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const body = Object.fromEntries(['name', 'address', 'phone', 'contact', 'hours', 'notes', 'signature'].map((k) => [k, f.elements[k].value]));
+      body.run_id = f.elements.run_id.value ? Number(f.elements.run_id.value) : null;
+      if (f.elements.active) body.active = f.elements.active.checked;
+      try { await api(s ? `/api/parts/shops/${s.id}` : '/api/parts/shops', { method: s ? 'PATCH' : 'POST', body }); m.close(); await load(); shopsList(); }
+      catch (err) { App.flash(f.querySelector('.msg'), err.message, false); }
+    };
+  }
+  $('#shopsBtn').onclick = shopsList;
+
+  await load();
+  App.live({ parts: () => load().catch(() => {}) });
+  App.poll(() => load(), 20000);
+})();
+</script>
+</body>
+</html>
