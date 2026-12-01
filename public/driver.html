@@ -45,10 +45,15 @@
     <div id="list"></div>
   </section>
 
-  <!-- Map -->
+  <!-- Team: every van on the map, and a call button for each driver -->
   <section class="card map-card" data-views="map">
-    <div class="card-head"><h2>Map</h2><button class="btn-ghost btn-sm" id="recenter">Fit all</button></div>
+    <div class="card-head"><h2>Your team</h2><button class="btn-ghost btn-sm" id="recenter">Fit all</button></div>
     <div id="map" class="map map-tall"></div>
+  </section>
+  <section class="card" data-views="map">
+    <div class="card-head"><h2>On shift</h2><span class="small muted" id="teamCount"></span></div>
+    <div id="teamList"><div class="empty small">Loading…</div></div>
+    <p class="small muted" style="margin:.6rem 0 0">Please only call when you're parked.</p>
   </section>
 
   <!-- Me: shift, photo, phone alerts -->
@@ -785,10 +790,29 @@
   };
 
   // Today / Rides / Map / Me: the bottom bar on a phone, the side menu on a computer.
-  App.pageNav('Driver', [
+  const driverNav = App.pageNav('Driver', [
     { id: 'today', label: 'Today', icon: 'today' }, { id: 'rides', label: 'Rides', icon: 'list' },
-    { id: 'map', label: 'Map', icon: 'map' }, { id: 'me', label: 'Me', icon: 'me' },
-  ], (v) => { if (v === 'map') setTimeout(() => map.invalidateSize(), 50); });
+    { id: 'map', label: 'Team', icon: 'people' }, { id: 'me', label: 'Me', icon: 'me' },
+  ], (v) => { if (v === 'map') { setTimeout(() => map.invalidateSize(), 50); loadTeam().catch(() => {}); } });
+
+  // Team: who else is on shift, where, and a button to call them (or the shuttle's own line).
+  const DOING = { free: 'Free', to_pickup: 'On the way to a pick up', to_dropoff: 'On the way to a drop off', with_customer: 'With a customer', has_rides: 'Has rides lined up' };
+  const PHONE_ICO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
+  async function loadTeam() {
+    const t = await api('/api/driver/team');
+    const others = t.drivers.filter((d) => !d.me);
+    $('#teamCount').textContent = `${t.drivers.length} on shift`;
+    const callBtn = (phone, who) => (phone ? `<a class="team-call" href="${App.telLink(phone)}" aria-label="Call ${esc(who)}">${PHONE_ICO}</a>` : '<span class="small muted">No number</span>');
+    const ago = (iso) => { if (!iso) return 'location unknown'; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 2 ? 'just now' : `${m} min ago`; };
+    $('#teamList').innerHTML = [
+      ...others.map((d) => `<div class="team-row">${App.vanSvg(App.vanColor(d.id), 30, d.vehicle_name || 'Van')}
+        <div class="team-who"><b>${esc(d.name)}</b>${d.vehicle_name ? ` <span class="muted">· ${esc(d.vehicle_name)}</span>` : ''}<div class="small ${d.doing === 'free' ? 'good-text' : 'muted'}">${esc(DOING[d.doing] || '')} · ${esc(ago(d.at))}</div></div>
+        ${callBtn(d.phone, d.first)}</div>`),
+      t.base.phone ? `<div class="team-row"><span class="team-base" aria-hidden="true">${esc((t.base.name || '?').trim().charAt(0).toUpperCase())}</span>
+        <div class="team-who"><b>${esc(t.base.name || App.Place())}</b><div class="small muted">The ${esc(t.base.word)}'s line</div></div>${callBtn(t.base.phone, t.base.name || 'the base')}</div>` : '',
+    ].join('') || '<div class="empty small">Nobody else is on shift right now.</div>';
+  }
+  App.poll(() => (driverNav.current() === 'map' ? loadTeam() : null), 20000);
 
   await drawShift();
   applyGps(); // on whenever the page is open

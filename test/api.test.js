@@ -316,3 +316,33 @@ test('odd input gets a clear answer, never a server error', async () => {
     assert.equal(r.status, 400, raw);
   }
 });
+
+test('drivers see their team: where everyone is, roughly what they are doing, and a number to call', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  await admin('/api/settings', { method: 'PATCH', body: { dealer_phone: '(303) 555-0100' } });
+  const mk = async (first, email, phone) => (await admin('/api/users', { body: { first_name: first, last_name: 'Team', email, roles: ['driver'], password: 'teampass11', phone } })).data.user;
+  const ann = await mk('Ann', 'ann.team@test.local', '(303) 555-0141');
+  const bo = await mk('Bo', 'bo.team@test.local', '(303) 555-0142');
+  const a = client(); await a('/api/login', { body: { email: 'ann.team@test.local', password: 'teampass11' } });
+  const b = client(); await b('/api/login', { body: { email: 'bo.team@test.local', password: 'teampass11' } });
+  const v1 = (await admin('/api/vehicles', { body: { name: 'Team Van 1', seats: 7 } })).data.vehicle;
+  const v2 = (await admin('/api/vehicles', { body: { name: 'Team Van 2', seats: 7 } })).data.vehicle;
+  assert.equal((await a('/api/driver/shift', { body: { on_duty: true, vehicle_id: v1.id } })).status, 200);
+  assert.equal((await b('/api/driver/shift', { body: { on_duty: true, vehicle_id: v2.id } })).status, 200);
+  await b('/api/driver/location', { body: { lat: 40.03, lng: -105.25 } });
+  const team = await a('/api/driver/team');
+  assert.equal(team.status, 200);
+  const boRow = team.data.drivers.find((d) => d.id === bo.id);
+  assert.ok(boRow, 'Bo is listed');
+  assert.deepEqual([boRow.first, boRow.phone, boRow.doing, boRow.me, boRow.lat, boRow.vehicle_name], ['Bo', '(303) 555-0142', 'free', false, 40.03, 'Team Van 2']);
+  assert.equal(team.data.drivers.find((d) => d.id === ann.id).me, true);
+  assert.equal(team.data.base.phone, '(303) 555-0100');
+  assert.ok(!JSON.stringify(team.data).includes('customer'), 'no customer details');
+  // Not for people who don't drive.
+  await admin('/api/users', { body: { first_name: 'Fay', last_name: 'Desk', email: 'fay.desk@test.local', roles: ['advisor'], password: 'deskpass11' } });
+  const f = client(); await f('/api/login', { body: { email: 'fay.desk@test.local', password: 'deskpass11' } });
+  assert.equal((await f('/api/driver/team')).status, 403);
+  await a('/api/driver/shift', { body: { on_duty: false } });
+  await b('/api/driver/shift', { body: { on_duty: false } });
+});

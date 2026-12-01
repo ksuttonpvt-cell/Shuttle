@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.25.0",
+    "date": "2026-12-01",
+    "title": "Drivers see their team",
+    "changes": [
+      "Driver page: the Map tab is now Team. It shows every van on the map and lists the other drivers on shift with their van, what they're doing (no customer details) and when their location last came in, plus a big Call button for each of them and for the shuttle's own line. It reminds drivers to call only when parked."
+    ]
+  },
+  {
     "version": "3.24.0",
     "date": "2026-12-01",
     "title": "The dispatch look, Front desk, and Map mode",

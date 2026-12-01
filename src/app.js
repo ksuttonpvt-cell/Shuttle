@@ -1396,6 +1396,29 @@ function createApp(db, opts = {}) {
     }));
   });
 
+  // ---------- the driver's team ----------
+  // Drivers see who else is on shift: where they are, roughly what they're doing (no customer
+  // names), and a number to call them, plus the shuttle's own line.
+  app.get('/api/driver/team', requireRole('driver'), (req, res) => {
+    const rows = q(`SELECT u.id, u.name, u.phone, u.last_lat, u.last_lng, u.last_loc_at, v.name AS vehicle_name FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id
+                    WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.removed_at IS NULL ORDER BY u.name`).all();
+    const busy = q(`SELECT driver_id, status, type FROM rides WHERE status IN ('en_route','onboard','assigned') AND driver_id IS NOT NULL`).all();
+    const doing = (id) => {
+      const mine = busy.filter((r) => r.driver_id === id);
+      if (mine.some((r) => r.status === 'onboard')) return 'with_customer';
+      if (mine.some((r) => r.status === 'en_route')) return mine.find((r) => r.status === 'en_route').type === 'pickup' ? 'to_pickup' : 'to_dropoff';
+      return mine.length ? 'has_rides' : 'free';
+    };
+    const s = getSettings();
+    res.json({
+      drivers: rows.map((u) => ({
+        id: u.id, name: u.name, first: String(u.name || '').split(' ')[0], vehicle_name: u.vehicle_name || null, phone: u.phone || null,
+        lat: u.last_lat, lng: u.last_lng, at: u.last_loc_at, doing: doing(u.id), me: u.id === req.user.id,
+      })),
+      base: { name: s.dealer_name || '', word: placeWord(), phone: s.dealer_phone || null },
+    });
+  });
+
   // ---------- nearby ride offers ----------
   // A ride waiting for a driver is offered to the closest free driver (no rides, or just
   // finishing one) with a ding and a phone notification. They accept or pass; if they

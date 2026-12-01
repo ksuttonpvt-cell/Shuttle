@@ -1096,3 +1096,10 @@ body.mapmode .mm-panel .card-head h2, body.mapmode #attention > .small.muted:fir
 body.mapmode .mm-panel .card-head { margin-bottom: .2rem; }
 body.mapmode .mm-panel { overflow-x: hidden; }
 body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align: left; }
+/* Driver → Team */
+.good-text { color: var(--green); }
+.team-row { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.team-row:first-child { border-top: 0; padding-top: 0; }
+.team-who { flex: 1; min-width: 0; }
+.team-call { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 12px; background: var(--accent); color: #fff; }
+.team-base { width: 30px; height: 30px; flex: none; border-radius: 8px; background: var(--accent-soft); color: var(--ink); display: grid; place-items: center; font-weight: 700; }
