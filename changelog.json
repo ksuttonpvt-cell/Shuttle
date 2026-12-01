@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.29.2",
+    "date": "2026-12-01",
+    "title": "Team tab in the driver app",
+    "changes": [
+      "Driver app 1.0.4: a new Team tab, like the driver website's. The live map at the top shows every van (yours too), the open rides and your base, with Fit all.",
+      "Under the map: everyone else on shift, what they're doing, and a call button for each, plus your business's own line.",
+      "Phones get the new app version from your PC as usual once it's built."
+    ]
+  },
+  {
     "version": "3.29.1",
     "date": "2026-12-01",
     "title": "Map mode on the front desk",

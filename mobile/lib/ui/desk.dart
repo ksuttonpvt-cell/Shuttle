@@ -238,14 +238,20 @@ Future<void> showDeskRide(BuildContext context, Driver d, Ride ride) => showModa
       ),
     );
 
-/// The full website for this business, inside the app and already signed in.
-Future<void> openFullSite(BuildContext context, Driver d, String path) async {
+/// Signs the app's web views in as this person, for a page at this business. Null when signed out.
+Future<Uri?> signedInPage(Driver d, String path) async {
   final session = d.api.session;
-  if (session == null) return;
+  if (session == null) return null;
   final uri = Uri.parse(d.api.pageUrl(path));
   final prefix = Uri.parse(session.base).path;
   await WebViewCookieManager().setCookie(WebViewCookie(name: 'sid', value: session.sid, domain: uri.host, path: prefix.isEmpty ? '/' : prefix));
-  if (!context.mounted) return;
+  return uri;
+}
+
+/// The full website for this business, inside the app and already signed in.
+Future<void> openFullSite(BuildContext context, Driver d, String path) async {
+  final uri = await signedInPage(d, path);
+  if (uri == null || !context.mounted) return;
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FullSiteScreen(url: uri, title: d.me?.settings.businessName ?? 'Turas Lúbtha')));
   d.refresh(quiet: true);
 }

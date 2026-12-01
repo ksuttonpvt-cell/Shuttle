@@ -343,6 +343,12 @@ test('drivers see their team: where everyone is, roughly what they are doing, an
   await admin('/api/users', { body: { first_name: 'Fay', last_name: 'Desk', email: 'fay.desk@test.local', roles: ['advisor'], password: 'deskpass11' } });
   const f = client(); await f('/api/login', { body: { email: 'fay.desk@test.local', password: 'deskpass11' } });
   assert.equal((await f('/api/driver/team')).status, 403);
+  // The app's Team tab shows the team map page: just the map, no menus.
+  const mapPage = await fetch(`${base}/driver/map`);
+  assert.equal(mapPage.status, 200);
+  const html = await mapPage.text();
+  assert.ok(html.includes('id="map"') && html.includes("requireUser('driver')"), 'the map, for drivers');
+  assert.ok(!html.includes('id="topbar"'), 'no menus');
   await a('/api/driver/shift', { body: { on_duty: false } });
   await b('/api/driver/shift', { body: { on_duty: false } });
 });

@@ -37,7 +37,7 @@ void _demo() {
   final store = MemoryStore()..email = 'dana@drivers.test';
   if (screen != 'signin') store.s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
   final driver = Driver(api: Api(client: f.client), store: store);
-  runApp(TurasDriverApp(driver: driver, startTab: {'rides': 1, 'desk': 2, 'book': 2, 'me': 3}[screen] ?? 0));
+  runApp(TurasDriverApp(driver: driver, startTab: {'rides': 1, 'team': 2, 'desk': 3, 'book': 3, 'me': 4}[screen] ?? 0));
   if (screen == 'book') {
     Future<void>.delayed(const Duration(seconds: 2), () {
       final nav = navigatorKey.currentState;

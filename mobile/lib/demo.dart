@@ -115,6 +115,16 @@ class FakeShuttle {
       rides.add(r);
       return json({'ride': r, 'adjusted_to': null, 'wait_min': 0}, 201);
     }
+    if (api == '/api/driver/team') {
+      final at = DateTime.now().toUtc().toIso8601String();
+      return json({
+        'drivers': [
+          {'id': 7, 'name': 'Dana Driver', 'vehicle_name': 'Shuttle 1', 'phone': '5550101', 'lat': 40.01, 'lng': -105.27, 'at': at, 'doing': 'has_rides', 'me': true},
+          {'id': 8, 'name': 'Sam Wheels', 'vehicle_name': 'Shuttle 2', 'phone': '5550102', 'lat': 40.02, 'lng': -105.25, 'at': at, 'doing': 'to_pickup', 'me': false},
+        ],
+        'base': {'name': 'Pine Valley Auto', 'word': 'dealership', 'phone': '5550100'},
+      });
+    }
     if (api == '/api/drivers') {
       return json({'drivers': [
         {'id': 7, 'name': 'Dana Driver', 'on_duty': true, 'vehicle_name': 'Shuttle 1', 'open_rides': 2, 'phone': '5550101', 'last_loc_at': DateTime.now().toUtc().toIso8601String()},

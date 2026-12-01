@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* the app's light/dark: ?theme=dark|light from the phone, else the saved choice, else dark */try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("shuttle.theme")||"dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Team map</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  /* Just the map: shown inside the driver app's Team tab. */
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); overflow: hidden; }
+  #map { position: fixed; inset: 0; height: auto; border-radius: 0; margin: 0; }
+  .fit-all { position: fixed; right: 10px; top: 10px; z-index: 500; box-shadow: var(--shadow); }
+  .leaflet-top.leaflet-left { top: auto; bottom: 18px; }
+</style>
+</head>
+<body>
+<div id="map" class="map"></div>
+<button type="button" class="btn-sm fit-all" id="fitAll">Fit all</button>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  // The same team map as the driver website's Team tab: every van (yours too), the open rides
+  // and your base. Only for drivers; it has no menus because the app has its own.
+  await App.requireUser('driver');
+  const s = App.settings;
+  const map = App.makeMap(document.getElementById('map'), { lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) });
+  App.dealerMarker(map, s);
+  const draw = App.ridesLayer(map);
+  let rides = []; let fitted = false;
+  const fitAll = () => {
+    const pts = rides.filter((r) => r.lat != null).map((r) => [r.lat, r.lng]);
+    pts.push([Number(s.dealer_lat), Number(s.dealer_lng)]);
+    vans.points().forEach((p) => pts.push([p.lat, p.lng]));
+    if (pts.length > 1) map.fitBounds(pts, { padding: [36, 36], maxZoom: 15 }); else map.setView(pts[0], 13);
+  };
+  const vans = App.liveDrivers(map, { routes: false, onUpdate: () => { if (!fitted) { fitted = true; fitAll(); } } });
+  async function loadRides() { ({ rides } = await App.api('/api/rides?scope=open')); draw(rides, []); }
+  await loadRides().catch(() => {});
+  document.getElementById('fitAll').onclick = fitAll;
+  App.live({ rides: () => loadRides().catch(() => {}), drivers: () => vans.refresh(), moved: () => vans.refresh() });
+  App.poll(() => loadRides(), 20000);
+})();
+</script>
+</body>
+</html>

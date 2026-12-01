@@ -215,6 +215,45 @@ class DriverInfo {
       );
 }
 
+/// Someone on shift, for the Team tab: their van, what they're doing, and a number to call.
+class TeamMate {
+  TeamMate({required this.id, required this.name, this.vehicleName, this.phone, this.at, this.doing = 'free', this.me = false});
+  final int id;
+  final String name;
+  final String? vehicleName;
+  final String? phone;
+  final DateTime? at; // when their phone last sent its location
+  final String doing; // free | to_pickup | to_dropoff | with_customer | has_rides
+  final bool me;
+  factory TeamMate.fromJson(Map<String, dynamic> j) => TeamMate(
+        id: _i(j['id'])!,
+        name: _s(j['name']) ?? 'Driver',
+        vehicleName: _s(j['vehicle_name']),
+        phone: _s(j['phone']),
+        at: _t(j['at']),
+        doing: _s(j['doing']) ?? 'free',
+        me: j['me'] == true,
+      );
+}
+
+/// Everyone on shift, and the business's own line.
+class Team {
+  Team({required this.drivers, this.baseName = '', this.baseWord = 'dealership', this.basePhone});
+  final List<TeamMate> drivers;
+  final String baseName;
+  final String baseWord;
+  final String? basePhone;
+  factory Team.fromJson(Map<String, dynamic> j) {
+    final base = (j['base'] as Map<String, dynamic>?) ?? const {};
+    return Team(
+      drivers: ((j['drivers'] as List?) ?? const []).map((d) => TeamMate.fromJson(d as Map<String, dynamic>)).toList(),
+      baseName: _s(base['name']) ?? '',
+      baseWord: _s(base['word']) ?? 'dealership',
+      basePhone: _s(base['phone']),
+    );
+  }
+}
+
 /// An address search result.
 class FoundPlace {
   const FoundPlace(this.label, this.lat, this.lng);

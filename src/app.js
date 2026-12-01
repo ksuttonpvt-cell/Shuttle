@@ -4424,6 +4424,8 @@ function createApp(db, opts = {}) {
   app.get('/advisor', page('advisor.html'));
   app.get('/bdc', page('bdc.html'));
   app.get('/driver', page('driver.html'));
+  // Just the team map, for the driver app's Team tab (drivers only; the page asks the API who's signed in).
+  app.get('/driver/map', page('team-map.html'));
   app.get('/admin', (req, res, next) => (!setupDone() && (noUsers() || (req.user && req.user.role === 'admin')) ? res.redirect('/setup') : next()), page('admin.html'));
   app.get('/request', page('request.html'));
   // The short link for customers (Admin → Settings), e.g. yoursite.com/ride.
