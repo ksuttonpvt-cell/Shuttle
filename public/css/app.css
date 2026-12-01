@@ -1111,6 +1111,9 @@ body.mapmode .leaflet-top.leaflet-left { top: auto; bottom: 28px; left: auto; ri
 body.mapmode .mm-panel .card-head h2, body.mapmode #attention > .small.muted:first-child { display: none; }
 body.mapmode .mm-panel .card-head { margin-bottom: .2rem; }
 body.mapmode .mm-panel { overflow-x: hidden; }
+/* The front desk's queue in a floating panel: the narrow two-line rows, so names have room. */
+body.mapmode .mm-panel .q-row { grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "rank who when" "rank tags tags"; padding: .65rem .8rem; }
+body.mapmode .mm-panel .q-tags { justify-content: flex-start; }
 body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align: left; }
 /* Settings → Kiosk */
 .kio-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.2rem; align-items: start; }

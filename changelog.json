@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.29.1",
+    "date": "2026-12-01",
+    "title": "Map mode on the front desk",
+    "changes": [
+      "Front desk: a Map mode button on “Where are the vans?” turns the whole window into the map, with Up next, the picked ride and the drivers floating on top. Drag them anywhere or fold them; your layout is remembered on each computer.",
+      "In map mode the queue uses its narrow two-line rows, so customer names have room."
+    ]
+  },
+  {
     "version": "3.29.0",
     "date": "2026-12-01",
     "title": "Kiosks as an add-on, and a new website",

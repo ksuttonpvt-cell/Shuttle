@@ -22,7 +22,7 @@
   <!-- Queue: the list on the left, the picked ride on the right -->
   <!-- Rides | the picked ride + drivers | map (stacks on phones) -->
   <div class="desk3 desk-queue" data-views="queue">
-    <section class="card list-card desk-list">
+    <section class="card list-card desk-list" id="deskListCard">
       <div class="desk-tools">
         <div id="typeChips"></div>
         <label class="check" style="margin:0"><input type="checkbox" id="mineOnly"> My customers only</label>
@@ -31,12 +31,12 @@
       <div id="rides" role="list"></div>
     </section>
     <div class="desk3-col">
-      <aside class="card desk-detail" id="detail" aria-live="polite"><div class="empty">Pick a ride to see it here.</div></aside>
-      <section class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="deskBoard"><div class="empty small">Loading…</div></div></section>
+      <div id="deskDetailPanel"><aside class="card desk-detail" id="detail" aria-live="polite"><div class="empty">Pick a ride to see it here.</div></aside></div>
+      <section class="card" id="deskBoardCard"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="deskBoard"><div class="empty small">Loading…</div></div></section>
     </div>
     <!-- Live vans and open rides, always beside the queue. -->
-    <section class="card desk3-map" aria-label="Live map" data-feature="livemap">
-      <div class="card-head"><h2>Where are the vans?</h2><a class="small" href="#map" id="miniBig">Bigger map</a></div>
+    <section class="card desk3-map" id="deskMapCard" aria-label="Live map" data-feature="livemap">
+      <div class="card-head"><h2>Where are the vans?</h2><button type="button" class="btn-sm mm-toggle" id="deskMapMode">Map mode</button><a class="small" href="#map" id="miniBig">Bigger map</a></div>
       <div id="miniMap" class="map"></div>
     </section>
   </div>
@@ -102,6 +102,11 @@
   App.dealerMarker(mini, App.settings, { fitArea: true });
   const miniDraw = App.ridesLayer(mini);
   App.liveDrivers(mini);
+  // Map mode: the map fills the window; the queue, the picked ride and the drivers float over it.
+  if (App.featureOn('livemap')) App.mapMode({ key: 'frontdesk', button: $('#deskMapMode'), mapCard: $('#deskMapCard'), getMap: () => mini,
+    before: () => { if (location.hash && location.hash !== '#queue') nav.go('queue'); },
+    panels: [{ el: $('#deskListCard'), id: 'queue', title: 'Up next', side: 'left' }, { el: $('#deskDetailPanel'), id: 'ride', title: 'Picked ride', side: 'right' },
+      { el: $('#deskBoardCard'), id: 'drivers', title: 'Drivers', side: 'right', top: 440 }] });
   const deskBoard = App.driversBoard($('#deskBoard'));
   deskBoard.refresh().catch(() => {});
   App.dealerMarker(map, App.settings);
