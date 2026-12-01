@@ -967,6 +967,13 @@ body.drawer-open { overflow: hidden; }
 /* No map (switched off): rides | drivers only. */
 .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a b"; }
 @media (max-width: 900px) { .desk3:not(:has(> .desk3-map:not([hidden]))) { grid-template-areas: "a" "b"; } }
+.plan-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: .8rem; margin-top: .9rem; }
+.plan-edit { border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem .6rem; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
+.plan-edit legend { font-weight: 700; padding: 0 .3rem; }
+.plan-edit .pe-row { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.plan-edit details summary { cursor: pointer; font-size: .9rem; margin: .2rem 0; }
+.plan-edit details .check { font-size: .88rem; }
+.plan-edit [data-plan-reset] { align-self: flex-start; margin-top: auto; }
 .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .6rem; }
 /* Server → Own-server licenses */
 .lic-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .6rem; align-items: end; margin-top: .6rem; }

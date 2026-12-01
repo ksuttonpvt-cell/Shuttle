@@ -669,11 +669,12 @@
       </div>
       <div class="card" style="grid-column:1/-1" id="priceCard" hidden>
         <div class="card-head"><h2>Plans &amp; prices</h2><span class="small muted">Shown on the website's pricing section</span></div>
-        <p class="small muted" style="margin-top:0">What each plan includes is set in code (Free: 1 van · Starter: 2 · Dealer: 6 · Group: 15). Prices are yours to change any time; businesses keep the plan they're on. New Starter and Dealer businesses get the free trial; when it ends they move to Free and keep everything they set up.</p>
+        <p class="small muted" style="margin-top:0">Name each plan, set its price, and choose what it includes. Businesses on a plan get your changes right away (ones on Custom keep their own). When a free trial ends, the business moves to Free and keeps everything it set up.</p>
         <form id="priceForm">
           <div class="price-grid" id="priceFields"></div>
           <label class="check" style="margin-top:.6rem"><input type="checkbox" name="show"> Show prices on the website (off: “Contact us for pricing”)</label>
-          <div class="actions"><button>Save prices</button><span class="small" id="priceMsg" role="status"></span></div>
+          <div class="plan-edit-grid" id="planEdit"></div>
+          <div class="actions"><button>Save plans &amp; prices</button><span class="small" id="priceMsg" role="status"></span></div>
         </form>
       </div>
       <div class="card" style="grid-column:1/-1" id="bizCard" hidden>
@@ -2285,9 +2286,9 @@
     if (!d.available) return;
     if (planOptions && planOptions.pricing && !$('#priceForm').dataset.ready) {
       const pr = planOptions.pricing; $('#priceForm').dataset.ready = '1';
-      $('#priceFields').innerHTML = planOptions.presets.map((x) => `<div><label for="pr_${x.key}">${esc(x.name)} ($/month)</label><input id="pr_${x.key}" name="pr_${x.key}" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.prices[x.key]}"></div>`).join('')
-        + `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`
-        + `<div><label for="pr_trial">Free trial (days, Starter &amp; Dealer)</label><input id="pr_trial" name="trial_days" type="number" min="0" max="90" step="1" inputmode="numeric" value="${pr.trial_days}"></div>`;
+      $('#priceFields').innerHTML = `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`
+        + `<div><label for="pr_trial">Free trial length (days)</label><input id="pr_trial" name="trial_days" type="number" min="0" max="90" step="1" inputmode="numeric" value="${pr.trial_days}"></div>`;
+      drawPlanEdit(pr.plans);
       $('#priceForm').elements.show.checked = pr.show;
     }
     showHome(d.home || {}, d.main_domain || 'turaslubtha.com');
@@ -2389,13 +2390,52 @@
     catch (err) { App.flash($('#bizMsg'), err.message); p.disabled = false; }
   });
 
+  // Plans & prices: one box per plan (name, price, words for the website, limits, trial, features).
+  function drawPlanEdit(plans) {
+    $('#planEdit').innerHTML = plans.map((p) => `<fieldset class="plan-edit" data-plan-edit="${p.key}">
+      <legend>${esc(p.name)}${p.changed && (p.changed.name || p.changed.blurb || p.changed.features) ? ' <span class="badge">Changed</span>' : ''}</legend>
+      <div class="pe-row"><div><label>Name</label><input name="name" maxlength="24" value="${esc(p.name)}" required></div>
+        <div><label>$/month</label><input name="price" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${p.price}"></div></div>
+      <label>Says on the website</label><input name="blurb" maxlength="160" value="${esc(p.blurb || '')}">
+      <div class="pe-row">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input name="l_${x.key}" type="number" min="0" max="9999" inputmode="numeric" placeholder="No limit" value="${p.limits[x.key] || ''}"></div>`).join('')}</div>
+      ${p.trial_can ? `<label class="check"><input type="checkbox" name="trial" ${p.trial ? 'checked' : ''}> New businesses get the free trial</label>` : ''}
+      <details><summary>Includes ${p.features.length} of ${planOptions.features.length} features</summary>
+        ${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${p.features.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</details>
+      <button type="button" class="linkish small" data-plan-reset="${p.key}">Back to how it came</button>
+    </fieldset>`).join('');
+  }
+  $('#planEdit').addEventListener('change', (e) => {
+    const box = e.target.closest('[data-plan-edit]'); if (!box || !/^f_/.test(e.target.name)) return;
+    box.querySelector('summary').textContent = `Includes ${box.querySelectorAll('[name^=f_]:checked').length} of ${planOptions.features.length} features`;
+  });
+  const savePricing = async (body, note) => {
+    const { pricing } = await api('/api/server/pricing', { method: 'PUT', body });
+    planOptions.pricing = pricing;
+    planOptions.presets = pricing.plans.map((x) => ({ key: x.key, name: x.name, blurb: x.blurb, price: x.price, features: x.features, limits: x.limits }));
+    drawPlanEdit(pricing.plans);
+    const n = pricing.businesses_updated;
+    App.flash($('#priceMsg'), `${note}${n ? ` ${n} business${n === 1 ? '' : 'es'} on those plans updated.` : ''}`, true);
+    loadBiz().catch(() => {});
+  };
+  $('#planEdit').addEventListener('click', async (e) => {
+    const r = e.target.closest('[data-plan-reset]'); if (!r) return;
+    const p = planOptions.pricing.plans.find((x) => x.key === r.dataset.planReset);
+    if (!confirm(`Put ${p.name} back to how it came (name, words, features, limits, trial)? Its price stays.`)) return;
+    try { await savePricing({ plans: { [p.key]: { reset: true } } }, `${p.name} is back to how it came.`); } catch (err) { App.flash($('#priceMsg'), err.message, false); }
+  });
   $('#priceForm').onsubmit = async (e) => {
     e.preventDefault(); const f = e.target;
-    const prices = {}; for (const x of planOptions.presets) prices[x.key] = Number(f.elements[`pr_${x.key}`].value) || 0;
+    const prices = {}; const plans = {};
+    for (const box of $('#planEdit').querySelectorAll('[data-plan-edit]')) {
+      const key = box.dataset.planEdit; const v = (n) => box.querySelector(`[name="${n}"]`);
+      prices[key] = Number(v('price').value) || 0;
+      plans[key] = { name: v('name').value, blurb: v('blurb').value,
+        features: planOptions.features.filter((x) => v(`f_${x.key}`).checked).map((x) => x.key),
+        limits: Object.fromEntries(planOptions.limits.map((x) => [x.key, Number(v(`l_${x.key}`).value) || 0])) };
+      if (v('trial')) plans[key].trial = v('trial').checked;
+    }
     try {
-      const { pricing } = await api('/api/server/pricing', { method: 'PUT', body: { prices, extra_van: Number(f.elements.extra_van.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked } });
-      planOptions.pricing = pricing; for (const x of planOptions.presets) x.price = pricing.prices[x.key];
-      App.flash($('#priceMsg'), 'Saved. The website shows the new prices now.', true);
+      await savePricing({ prices, plans, extra_van: Number(f.elements.extra_van.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked }, 'Saved. The website shows it now.');
     } catch (err) { App.flash($('#priceMsg'), err.message, false); }
   };
 

@@ -56,9 +56,43 @@ const PLAN_PRESETS = [
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS, limits: { max_vans: 15, max_drivers: 0 } },
 ];
-const presetOf = (key) => PLAN_PRESETS.find((p) => p.key === key) || null;
+// The plans as shipped. The owner can rename them and change what each includes (Server page);
+// those edits are kept in the directory and laid over these (see applyPlanEdits).
+const DEFAULT_PLANS = JSON.parse(JSON.stringify(PLAN_PRESETS));
 // Free trials are for the smaller plans; Group (enterprise) is set up with us instead.
-const TRIAL_TIERS = ['starter', 'dealer'];
+// The owner can switch the trial off for either one.
+const TRIAL_CAN = ['starter', 'dealer'];
+const TRIAL_TIERS = [...TRIAL_CAN];
+// Another copy of the site (a second core) may have changed the plans: look again now and then.
+let refreshPlans = () => {}; let refreshedAt = 0;
+function freshPlans() { if (Date.now() - refreshedAt > 3000) { refreshedAt = Date.now(); try { refreshPlans(); } catch { /* keep what we have */ } } return PLAN_PRESETS; }
+const presetOf = (key) => freshPlans().find((p) => p.key === key) || null;
+const oneLine = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+// One plan's edits, cleaned: name, blurb, features, limits, trial.
+function cleanPlanEdit(key, e = {}) {
+  const d = DEFAULT_PLANS.find((x) => x.key === key); if (!d || !e || typeof e !== 'object') return null;
+  const out = {};
+  const name = oneLine(e.name, 24); if (name) out.name = name;
+  if (e.blurb !== undefined) out.blurb = oneLine(e.blurb, 160);
+  if (Array.isArray(e.features)) out.features = FEATURE_KEYS.filter((k) => e.features.includes(k));
+  if (e.limits && typeof e.limits === 'object') {
+    out.limits = {};
+    for (const [k] of LIMITS) { const n = Math.floor(Number(e.limits[k])); out.limits[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; }
+  }
+  if (TRIAL_CAN.includes(key) && e.trial !== undefined) out.trial = !!e.trial;
+  return out;
+}
+// Lay the owner's edits over the shipped plans (in place, so everything that holds PLAN_PRESETS sees them).
+function applyPlanEdits(edits = {}) {
+  for (const p of PLAN_PRESETS) {
+    const d = DEFAULT_PLANS.find((x) => x.key === p.key); const e = cleanPlanEdit(p.key, edits[p.key]) || {};
+    p.name = e.name || d.name; p.blurb = e.blurb ?? d.blurb;
+    p.features = e.features ? [...e.features] : [...d.features];
+    p.limits = { ...d.limits, ...(e.limits || {}) };
+  }
+  TRIAL_TIERS.length = 0;
+  for (const k of TRIAL_CAN) if (!(edits[k] && edits[k].trial === false)) TRIAL_TIERS.push(k);
+}
 const isDate = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 // A plan from a preset ("starter"), ready to save.
 function planFromPreset(key) {
@@ -225,7 +259,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     const p = (preset && planFromPreset(preset)) || cleanPlan(typeof plan === 'object' ? plan : {});
     const before = (() => { const r = dir.prepare('SELECT plan FROM plans WHERE slug = ?').get(slug); try { return r ? JSON.parse(r.plan) : null; } catch { return null; } })();
     const days = plan && typeof plan === 'object' && plan.trial_days !== undefined ? Math.floor(Number(plan.trial_days)) : undefined;
-    if (p.tier !== 'group' && Number.isFinite(days) && days > 0) p.trial_ends = new Date(at + Math.min(days, 365) * 86400000).toISOString();
+    if (TRIAL_TIERS.includes(p.tier) && Number.isFinite(days) && days > 0) p.trial_ends = new Date(at + Math.min(days, 365) * 86400000).toISOString();
     else if (days === undefined && before && isDate(before.trial_ends) && before.tier === p.tier && p.tier !== 'group') p.trial_ends = before.trial_ends;
     if (before && isDate(before.trial_ended) && !p.trial_ends) { p.trial_ended = before.trial_ended; p.trial_was = before.trial_was; }
     savePlan(slug, p);
@@ -400,19 +434,46 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   }
   // Close anything that was deleted (another copy of the site did it).
   function syncLoaded() { for (const slug of [...loaded.keys()]) if (!row(slug)) unload(slug); }
-  // Plan prices (the owner's, Server page), shown on the website's pricing section.
+  // Plans and prices (the owner's, Server page), shown on the website's pricing section.
+  const savedPricing = () => { try { return JSON.parse(getMeta('pricing') || '{}') || {}; } catch { return {}; } };
+  refreshPlans = () => applyPlanEdits(savedPricing().plans || {});
+  refreshPlans(); refreshedAt = Date.now();
+  // Which parts of a plan the owner changed from how it shipped (the website keeps its own wording otherwise).
+  const changedOf = (p) => { const d = DEFAULT_PLANS.find((x) => x.key === p.key); return { name: p.name !== d.name, blurb: p.blurb !== d.blurb, features: [...p.features].sort().join() !== [...d.features].sort().join() }; };
   function pricing() {
-    let saved = {}; try { saved = JSON.parse(getMeta('pricing') || '{}') || {}; } catch { saved = {}; }
+    const saved = savedPricing();
+    applyPlanEdits(saved.plans || {}); refreshedAt = Date.now();
     const money = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 99999 ? Math.round(n * 100) / 100 : d; };
     const prices = {}; for (const p of PLAN_PRESETS) prices[p.key] = money(saved.prices && saved.prices[p.key], p.price);
     const td = Math.floor(Number(saved.trial_days));
-    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: TRIAL_TIERS };
+    const plans = PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, features: [...p.features], limits: { ...p.limits }, price: prices[p.key], trial: TRIAL_TIERS.includes(p.key), trial_can: TRIAL_CAN.includes(p.key), changed: changedOf(p) }));
+    return { prices, extra_van: money(saved.extra_van, 12), show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: [...TRIAL_TIERS], plans };
   }
+  // b.plans: { starter: { name, blurb, features: [...], limits: {...}, trial }, ... } (any part; reset: true goes back
+  // to how it shipped). Businesses on a plan whose features or limits changed get the change too (not Custom ones).
   function setPricing(b = {}) {
-    const now = pricing();
-    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days };
+    const saved = savedPricing(); const now = pricing();
+    const edits = { ...(saved.plans || {}) };
+    const before = Object.fromEntries(PLAN_PRESETS.map((p) => [p.key, JSON.stringify([p.features, p.limits])]));
+    for (const [key, e] of Object.entries(b.plans && typeof b.plans === 'object' ? b.plans : {})) {
+      if (e && e.reset) { delete edits[key]; continue; }
+      const c = cleanPlanEdit(key, e); if (c) edits[key] = { ...(edits[key] || {}), ...c };
+    }
+    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days, plans: edits };
     setMeta('pricing', JSON.stringify(next));
-    return pricing();
+    const out = pricing();
+    let moved = 0;
+    for (const p of PLAN_PRESETS) {
+      if (JSON.stringify([p.features, p.limits]) === before[p.key]) continue;
+      for (const r of dir.prepare('SELECT slug, plan FROM plans').all()) {
+        let cur; try { cur = JSON.parse(r.plan); } catch { continue; }
+        if (!cur || cur.tier !== p.key) continue;
+        const features = {}; for (const k of FEATURE_KEYS) features[k] = p.features.includes(k);
+        savePlan(r.slug, { ...cleanPlan(cur), features, limits: { ...p.limits } }); moved++;
+      }
+    }
+    if (moved) log(`Plans changed: ${moved} business${moved === 1 ? '' : 'es'} updated to match.`);
+    return { ...out, businesses_updated: moved };
   }
   const pendingDeletes = () => { try { return JSON.parse(getMeta('pending_deletes') || '[]'); } catch { return []; } };
   function finishDeletes() {
@@ -473,4 +534,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, TRIAL_TIERS, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

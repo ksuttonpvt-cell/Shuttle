@@ -338,6 +338,25 @@ test('plans, prices and each business switching off what it doesn’t use', asyn
   assert.equal(pub.plans.find((p) => p.key === 'starter').price, 59);
   assert.deepEqual([pub.extra_van, pub.show], [10, false]);
   assert.equal((await call(SITE, '/harbor/api/server/pricing', { cookie: hal, method: 'PUT', body: { prices: { starter: 1 } } })).status, 403, 'only the owner');
+
+  // The owner shapes the plans too: name, words, features, limits. Businesses on that plan follow.
+  const ed = await call(HOME, '/api/server/pricing', { cookie: boss, method: 'PUT', body: { plans: { dealer: { name: 'Pro Store', blurb: 'For busy stores', features: ['reports', 'bdc', 'nonsense'], limits: { max_vans: 9, max_drivers: 0 } } } } });
+  assert.equal(ed.status, 200);
+  assert.equal(ed.data.pricing.businesses_updated, 1, 'harbor is on Dealer');
+  pub = (await call(SITE, '/api/frontdoor/pricing')).data;
+  const pro = pub.plans.find((p) => p.key === 'dealer');
+  assert.deepEqual([pro.name, pro.blurb, pro.features, pro.limits.max_vans, pro.changed.features], ['Pro Store', 'For busy stores', ['bdc', 'reports'], 9, true]);
+  s = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings;
+  assert.deepEqual([s.plan_info.name, s.plan_info.limits.max_vans, s.plan_features.bdc, s.plan_features.advisor], ['Pro Store', 9, true, false]);
+  assert.ok(s.plan_info.trial_days_left > 0, 'their trial keeps running');
+  // Trial off for Dealer: new Dealer businesses start without one.
+  await call(HOME, '/api/server/pricing', { cookie: boss, method: 'PUT', body: { plans: { dealer: { trial: false } } } });
+  assert.deepEqual((await call(SITE, '/api/frontdoor/pricing')).data.trial_tiers, ['starter']);
+  // Back to how it came.
+  await call(HOME, '/api/server/pricing', { cookie: boss, method: 'PUT', body: { plans: { dealer: { reset: true } } } });
+  pub = (await call(SITE, '/api/frontdoor/pricing')).data;
+  assert.deepEqual([pub.plans.find((p) => p.key === 'dealer').name, pub.trial_tiers], ['Dealer', ['starter', 'dealer']]);
+  assert.equal((await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.plan_features.advisor, true, 'harbor follows the reset');
 });
 
 test('anyone at any business can message Turas Lúbtha: Server page, Discord and a ping', async () => {

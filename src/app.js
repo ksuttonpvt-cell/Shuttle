@@ -349,8 +349,8 @@ function createApp(db, opts = {}) {
     const pl = plan(); const { FEATURE_KEYS } = require('./businesses');
     out.features = Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureOn(k)]));
     out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
-    const { FEATURES, PLAN_PRESETS } = require('./businesses');
-    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (PLAN_PRESETS.find((x) => x.features.includes(key)) || {}).name || '' }));
+    const { FEATURES, freshPlans } = require('./businesses');
+    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
     out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
     // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
     const sup = ownerSupport(); out.support_on = !!sup; out.support_invite = sup ? sup.config().invite || '' : '';
@@ -3767,7 +3767,7 @@ function createApp(db, opts = {}) {
     const { FEATURES, LIMITS, PLAN_PRESETS } = require('./businesses');
     const pr = bizzes ? bizzes.pricing() : null;
     res.json({ features: FEATURES.map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })),
-      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits })),
+      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits })),
       pricing: pr });
   });
   // Plan prices shown on the website (owner only).
