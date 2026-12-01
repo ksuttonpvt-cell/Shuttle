@@ -1,5 +1,34 @@
 [
   {
+    "version": "3.26.0",
+    "date": "2026-12-01",
+    "title": "Lobby kiosk",
+    "changes": [
+      "Lobby kiosk: a tablet in your lobby where customers book their own ride in a few big taps (drop off now, or pick up later), in English or Spanish. It shows your name, logo and color over a live map of your vans with “You are here”, the current wait, one-tap popular places, a QR code to follow the ride, and a rating or coupon after booking. It starts over by itself after a minute so nobody sees the last customer's details.",
+      "Settings → Kiosk: set up tablets with a one-time link or QR code (name each one, switch it off any time), and choose the look (light or dark, map or plain, map colors, lettering, corners), what customers can do, popular places, the welcome slideshow (messages and photos, order, timing, dates), a seasonal banner with dates, and the thank-you extra. A live preview shows exactly what the tablet will show.",
+      "Rides booked at a kiosk say so on the ride card; each tablet shows its rides in the last day and its star rating. The kiosk comes with Starter and up."
+    ]
+  },
+  {
+    "version": "3.25.0",
+    "date": "2026-12-01",
+    "title": "Drivers see their team",
+    "changes": [
+      "Driver page: the Map tab is now Team. It shows every van on the map and lists the other drivers on shift with their van, what they're doing (no customer details) and when their location last came in, plus a big Call button for each of them and for the shuttle's own line. It reminds drivers to call only when parked."
+    ]
+  },
+  {
+    "version": "3.24.0",
+    "date": "2026-12-01",
+    "title": "The dispatch look, Front desk, and Map mode",
+    "changes": [
+      "New look for staff pages: a darker dispatch-console style (light is still one tap away under your name), and on a computer the side menu is now a slim bar across the top. Phones keep the same top and bottom bars.",
+      "The Advisor desk is now the Front desk, everywhere it shows (pages, menus, people, ride cards and reports).",
+      "Vans are little vans: each driver has one color, used for their van on every map, their route line and their row on the drivers board.",
+      "Map mode on Overview and Customer calls (computers only): the live map fills the window and the rides, drivers and needs-attention lists float over it. Drag a panel by its handle (or with the arrow keys), fold it out of the way, or reset them. Your layout and whether map mode was on are remembered on that computer."
+    ]
+  },
+  {
     "version": "3.23.0",
     "date": "2026-11-29",
     "title": "Linux servers, and signed updates for businesses on their own server",

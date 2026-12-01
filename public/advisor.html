@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Advisor desk</title>
+<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front desk</title>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
 </head>
@@ -78,7 +78,7 @@
   await App.requireUser('advisor');
 
   // Queue / Back at the dealership / Map: the side menu on a computer, the bottom bar on a phone.
-  const nav = App.pageNav('Advisor desk', [
+  const nav = App.pageNav('Front desk', [
     { id: 'queue', label: 'Queue', icon: 'list' },
     { id: 'ready', label: 'At the ' + App.place(), icon: 'today' },
     { id: 'map', label: 'Map & drivers', icon: 'map' },
@@ -175,7 +175,7 @@
       <div class="ride" data-id="${x.id}">
         <div class="ride-top"><span class="ride-name">${esc(x.customer_name)}</span><span class="small muted">arrived ${App.fmtTime(x.completed_at)}</span></div>
         <div class="ride-meta"><div>${esc(x.address)}</div>${x.customer_phone ? `<div><a href="${App.telLink(x.customer_phone)}" data-call-ride="${x.id}">${esc(x.customer_phone)}</a></div>` : ''}
-          <div>Advisor: ${esc(x.advisor_name || '—')}</div></div>
+          <div>Front desk: ${esc(x.advisor_name || '—')}</div></div>
         <div class="actions"><button class="btn-green" data-ready>Customer ready · book drop off</button>
           <button class="btn-ghost btn-sm" data-noreturn title="They're driving their own car home">No ride back needed</button></div>
       </div>`).join('') : `<div class="empty">Nobody is waiting at the ${App.place()} right now.</div>`;

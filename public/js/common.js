@@ -81,7 +81,7 @@ const App = (() => {
           : d.doing.status === 'onboard' ? `<b>Riding with ${esc(d.on_board.join(', '))}</b>`
           : `<b>${d.doing.status === 'en_route' ? 'Heading to' : 'Next:'} ${esc(d.doing.customer)}</b> <span class="muted small">(${d.doing.type === 'pickup' ? 'pick up' : 'drop off'})</span>`;
         const stale = d.location_age_min != null && d.location_age_min > 10 ? `<div class="small bad-text">Location not updated for ${d.location_age_min} min</div>` : '';
-        return `<div class="drv-row${d.doing ? '' : ' is-free'}"><div class="drv-top"><b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
+        return `<div class="drv-row${d.doing ? '' : ' is-free'}"><div class="drv-top">${vanSvg(vanColor(d.id), 24, `${d.name}${d.doing ? ', busy' : ', free'}`)}<b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
           <div class="small muted">${esc(v)}</div>
           <div>${doing}</div>
           ${d.next_stop ? `<div class="small">Next stop: ${esc(d.next_stop.label)} · ${esc(clock(d.next_stop.eta))}</div>` : ''}
@@ -269,17 +269,17 @@ const App = (() => {
     server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   };
   const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
-  const ROLE_NAME = { admin: 'Manager', advisor: 'Advisor', bdc: 'BDC', driver: 'Driver' };
+  const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
   const initials = (name) => String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 
   function renderTopbar(user, settings) {
     const el = $('#topbar'); if (!el) return;
     const links = [];
-    if (user.role === 'admin') links.push(['/admin', 'Manager', 'manager'], ['/advisor', 'Advisor desk', 'advisor'], ['/bdc', 'BDC', 'bdc'], ['/driver', 'Driver', 'driver']);
+    if (user.role === 'admin') links.push(['/admin', 'Manager', 'manager'], ['/advisor', 'Front desk', 'advisor'], ['/bdc', 'BDC', 'bdc'], ['/driver', 'Driver', 'driver']);
     else {
       // People with several roles get a link to each of their pages.
       const roles = user.roles || [user.role];
-      const PAGE = { bdc: ['/bdc', 'BDC', 'bdc'], advisor: ['/advisor', 'Advisor desk', 'advisor'], driver: ['/driver', 'Driver', 'driver'] };
+      const PAGE = { bdc: ['/bdc', 'BDC', 'bdc'], advisor: ['/advisor', 'Front desk', 'advisor'], driver: ['/driver', 'Driver', 'driver'] };
       for (const r of roles) if (PAGE[r]) links.push(PAGE[r]);
       if (roles.includes('bdc') && !roles.includes('advisor')) links.push(PAGE.advisor); // BDC can use the advisor desk too
       if (links.length < 2) links.length = 0;
@@ -469,11 +469,17 @@ const App = (() => {
   }
 
   // Light / dark screen: 'auto' follows the device setting. Saved on this device only.
+  // Staff pages open dark (the dispatch look) until someone picks Light or Auto.
+  const staffPage = () => document.documentElement.dataset.staff === '1';
   function getTheme() {
-    try { const t = localStorage.getItem('shuttle.theme'); return t === 'dark' || t === 'light' ? t : 'auto'; } catch { return 'auto'; }
+    try {
+      const t = localStorage.getItem('shuttle.theme');
+      if (t === 'dark' || t === 'light') return t;
+      return t === null && staffPage() ? 'dark' : 'auto';
+    } catch { return staffPage() ? 'dark' : 'auto'; }
   }
   function setTheme(t) {
-    try { if (t === 'auto') localStorage.removeItem('shuttle.theme'); else localStorage.setItem('shuttle.theme', t); } catch { /* storage blocked */ }
+    try { if (t === 'auto' && !staffPage()) localStorage.removeItem('shuttle.theme'); else localStorage.setItem('shuttle.theme', t); } catch { /* storage blocked */ }
     if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
   }
 
@@ -664,7 +670,7 @@ const App = (() => {
   function pinIcon(kind, label = '') {
     return L.divIcon({ className: '', html: `<div class="pin pin-${kind}"><span>${esc(label)}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
   }
-  const carIcon = () => L.divIcon({ className: '', html: '<div class="car">🚐</div>', iconSize: [26, 26], iconAnchor: [13, 13] });
+  const carIcon = (d = {}) => L.divIcon({ className: '', html: `<div class="van">${vanSvg(vanColor(d.id), 34)}</div>`, iconSize: [34, 24], iconAnchor: [17, 12] });
   function dealerMarker(map, s, { fitArea = false } = {}) {
     // Dashed circle = the shuttle's service area (when a limit is set).
     const radius = Number(s.service_radius_mi) || 0;
@@ -718,7 +724,7 @@ const App = (() => {
       }
       for (const d of drivers) {
         if (d.last_lat == null || !d.on_duty) continue;
-        L.marker([d.last_lat, d.last_lng], { icon: carIcon(), zIndexOffset: 500 })
+        L.marker([d.last_lat, d.last_lng], { icon: carIcon(d), zIndexOffset: 500 })
           .bindPopup(`<b>${esc(d.name)}</b><br>${esc(d.vehicle_name || '')}<br><span class="small">seen ${fmtTime(d.last_loc_at)}</span>`).addTo(layer);
         pts.push([d.last_lat, d.last_lng]);
       }
@@ -864,14 +870,18 @@ const App = (() => {
   }
 
   // ---------- live driver map ----------
+  // Each driver keeps one color everywhere: their van on every map, their route line and their
+  // row on the drivers board.
+  const VAN_COLORS = ['#f59e0b', '#8b5cf6', '#16a34a', '#3b82f6', '#ec4899', '#14b8a6', '#ef4444', '#84cc16'];
+  const vanColor = (id) => VAN_COLORS[Math.abs(Number(id) || 0) % VAN_COLORS.length];
+  const vanSvg = (color, w = 24, label = '') => `<svg class="van-svg" width="${w}" height="${Math.round(w * 2 / 3)}" viewBox="0 0 24 16" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}><path d="M1 3a2 2 0 0 1 2-2h12l6 5h1a1 1 0 0 1 1 1v5H1z" fill="${color}" stroke="rgba(0,0,0,.35)" stroke-width=".6"></path><path d="M15 2.5V6h4.5" stroke="rgba(0,0,0,.55)" stroke-width="1.3" fill="none"></path><circle cx="6.5" cy="13" r="2.3" fill="#11151b" stroke="${color}" stroke-width="1.4"></circle><circle cx="17.5" cy="13" r="2.3" fill="#11151b" stroke="${color}" stroke-width="1.4"></circle></svg>`;
   // Van icon with the driver's name and an arrow for the direction they're heading.
   // Greyed out when the phone hasn't reported in for 2 minutes.
-  const ROUTE_COLORS = ['#1a73e8', '#9c27b0', '#00897b', '#f4511e', '#6d4c41', '#3949ab'];
   function vanIcon(d, stale) {
     const arrow = d.heading != null && (d.speed == null || d.speed > 0.8)
       ? `<span class="van-arrow" style="transform:rotate(${Math.round(d.heading)}deg)">▲</span>` : '';
-    return L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -14],
-      html: `<div class="van ${stale ? 'van-stale' : ''}">${arrow}<span class="car">🚐</span><span class="van-name">${esc((d.name || '').split(' ')[0])}</span></div>` });
+    return L.divIcon({ className: '', iconSize: [40, 30], iconAnchor: [20, 15], popupAnchor: [0, -14],
+      html: `<div class="van ${stale ? 'van-stale' : ''}">${arrow}${vanSvg(vanColor(d.id), 38)}<span class="van-name">${esc((d.name || '').split(' ')[0])}</span></div>` });
   }
   const ago = (iso) => {
     const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
@@ -910,7 +920,7 @@ const App = (() => {
         const old = lines.get(d.id);
         if (old) { old.remove(); lines.delete(d.id); }
         if (routes && d.route && d.route.path && d.route.path.length > 1) {
-          const color = ROUTE_COLORS[i % ROUTE_COLORS.length];
+          const color = vanColor(d.id);
           lines.set(d.id, L.polyline(d.route.path, { color, weight: 4, opacity: 0.55, dashArray: d.route.source === 'roads' ? null : '6 8' })
             .bindPopup(`<b>${esc(d.name)}'s route</b><br>${d.route.stops.map((x, n) => `${n + 1}. ${esc(x.label)} · ${fmtTime(x.eta)}`).join('<br>')}`).addTo(map));
         }
@@ -923,6 +933,76 @@ const App = (() => {
     // only a backup (every 15 s), which keeps traffic low with many people on the site.
     poll(() => (liveState.connected && Date.now() - lastTick < 15000 ? null : tick()), every);
     return { get drivers() { return latest; }, refresh: () => tick().catch(() => {}), points: () => [...markers.values()].map((m) => m.getLatLng()) };
+  }
+
+  // ---------- Map mode (computers only) ----------
+  // The page's live map fills the window and its cards float over it as panels that can be
+  // dragged anywhere or folded, so they never hide a van. Where each panel sits, and whether
+  // map mode was on, is remembered on this computer (per page).
+  //   button   - the "Map mode" button (shown only on wide screens)
+  //   mapCard  - the card holding the map;  getMap() - its Leaflet map (may be made lazily)
+  //   panels   - [{ el, id, title, side: 'left'|'right', top }]
+  function mapMode({ key, button, mapCard, getMap, panels, before = () => {} }) {
+    const store = `shuttle.mapmode.${key}`;
+    const wide = matchMedia('(min-width: 1100px)');
+    const load = () => { try { return JSON.parse(localStorage.getItem(store) || '{}') || {}; } catch { return {}; } };
+    const save = (s) => { try { localStorage.setItem(store, JSON.stringify(s)); } catch { /* storage blocked */ } };
+    let state = load(); let on = false; let bar = null;
+    const home = (p, i) => ({ side: p.side || (i % 2 ? 'right' : 'left'), h: 16, top: p.top != null ? p.top : 76 + Math.floor(i / 2) * 340, folded: false });
+    const pos = (p, i) => ({ ...home(p, i), ...((state.panels || {})[p.id] || {}) });
+    const place = (el, s) => { el.style.left = s.side === 'left' ? `${Math.round(s.h)}px` : ''; el.style.right = s.side === 'right' ? `${Math.round(s.h)}px` : ''; el.style.top = `${Math.round(s.top)}px`; el.classList.toggle('mm-folded', !!s.folded); };
+    function remember(id, s) { state = { ...state, panels: { ...(state.panels || {}), [id]: s } }; save(state); }
+    function head(p, i) {
+      const h = document.createElement('div'); h.className = 'mm-head';
+      h.innerHTML = `<button type="button" class="mm-grip" aria-label="Move the ${esc(p.title)} panel" title="Drag to move"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></button><b>${esc(p.title)}</b><button type="button" class="mm-fold"></button>`;
+      const fold = h.querySelector('.mm-fold');
+      const paintFold = () => { const f = p.el.classList.contains('mm-folded'); fold.textContent = f ? 'Open' : 'Fold'; fold.setAttribute('aria-expanded', String(!f)); };
+      fold.onclick = () => { const s = { ...pos(p, i), folded: !p.el.classList.contains('mm-folded') }; place(p.el, s); remember(p.id, s); paintFold(); };
+      const grip = h.querySelector('.mm-grip');
+      grip.addEventListener('pointerdown', (e) => {
+        const start = pos(p, i); const x0 = e.clientX; const y0 = e.clientY; grip.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          const dx = ev.clientX - x0; const dy = ev.clientY - y0;
+          const s = { ...start, h: Math.max(0, Math.min(innerWidth - 120, start.h + (start.side === 'left' ? dx : -dx))), top: Math.max(56, Math.min(innerHeight - 48, start.top + dy)) };
+          place(p.el, s); p._drag = s;
+        };
+        const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); if (p._drag) remember(p.id, p._drag); p._drag = null; };
+        grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+      });
+      // Keyboard: arrow keys move a panel too.
+      grip.addEventListener('keydown', (e) => {
+        const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!d) return;
+        e.preventDefault(); const s = pos(p, i); const n = { ...s, h: Math.max(0, s.h + (s.side === 'left' ? d[0] : -d[0])), top: Math.max(56, s.top + d[1]) }; place(p.el, n); remember(p.id, n);
+      });
+      p.el.prepend(h); paintFold();
+    }
+    function refit() { const m = getMap(); if (m) setTimeout(() => { m.invalidateSize(); if (m.refit) m.refit(); }, 60); }
+    function enter() {
+      if (on || !wide.matches) return; on = true; before();
+      document.body.classList.add('mapmode'); mapCard.classList.add('mm-map');
+      panels.forEach((p, i) => { if (!p.el || p.el.hidden) return; p.el.classList.add('mm-panel'); head(p, i); place(p.el, pos(p, i)); });
+      bar = document.createElement('div'); bar.className = 'mm-bar';
+      bar.innerHTML = `<span class="mm-brand">${esc(document.documentElement.dataset.brandName || (App.settings && App.settings.dealer_name) || '')}</span><span class="mm-live"><i></i>Live</span>
+        <span class="mm-spacer"></span><button type="button" data-mm-reset>Reset panels</button><button type="button" data-mm-exit>Exit map mode</button>`;
+      bar.querySelector('[data-mm-exit]').onclick = () => leave(true);
+      bar.querySelector('[data-mm-reset]').onclick = () => { state = { ...state, panels: {} }; save(state); panels.forEach((p, i) => { if (p.el.classList.contains('mm-panel')) { place(p.el, home(p, i)); const f = p.el.querySelector('.mm-fold'); if (f) { f.textContent = 'Fold'; f.setAttribute('aria-expanded', 'true'); } } }); };
+      document.body.appendChild(bar);
+      state = { ...state, on: true }; save(state); button.setAttribute('aria-pressed', 'true'); refit();
+    }
+    function leave(remember = true) {
+      if (!on) return; on = false;
+      document.body.classList.remove('mapmode'); mapCard.classList.remove('mm-map');
+      panels.forEach((p) => { if (!p.el) return; p.el.classList.remove('mm-panel', 'mm-folded'); p.el.style.left = p.el.style.right = p.el.style.top = ''; const h = p.el.querySelector(':scope > .mm-head'); if (h) h.remove(); });
+      if (bar) { bar.remove(); bar = null; }
+      if (remember) { state = { ...state, on: false }; save(state); }
+      button.setAttribute('aria-pressed', 'false'); refit();
+    }
+    button.onclick = () => (on ? leave(true) : enter());
+    button.setAttribute('aria-pressed', 'false');
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && on && !document.querySelector('.modal-back')) leave(true); });
+    wide.addEventListener('change', () => { if (!wide.matches) leave(false); else if (state.on) enter(); });
+    if (state.on && wide.matches) setTimeout(enter, 0);
+    return { enter, leave, get on() { return on; } };
   }
 
   // Google Maps directions through several stops (it takes up to 10 points from a phone).
@@ -1066,7 +1146,7 @@ const App = (() => {
   }
 
   return {
-    featureOn, hideSwitchedOff,
+    featureOn, hideSwitchedOff, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,

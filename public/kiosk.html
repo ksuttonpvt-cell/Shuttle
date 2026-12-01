@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Book a shuttle ride</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/kiosk.css">
+</head>
+<body class="kiosk-body">
+<div class="kiosk" id="kiosk" data-theme-k="light" data-font="friendly" data-corners="round" data-bg="map">
+  <div class="k-map" id="kmap" aria-hidden="true"></div>
+  <div class="k-tint" aria-hidden="true"></div>
+
+  <div class="k-frame">
+    <header class="k-head">
+      <span class="k-logo" id="kLogo" aria-hidden="true"></span>
+      <div class="k-name"><b id="kName"></b><span id="kTagline"></span></div>
+      <div class="k-lang" role="group" aria-label="Language" id="kLang" hidden>
+        <button type="button" data-lang="en" aria-pressed="true">English</button>
+        <button type="button" data-lang="es" aria-pressed="false">Español</button>
+      </div>
+    </header>
+    <div class="k-progress" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <!-- Welcome screen: rotating slides; any touch starts booking -->
+    <button type="button" class="k-screen k-idle" data-screen="idle" id="kIdle" hidden>
+      <div class="k-slide" id="kSlide"><span class="k-kicker" id="kSlideKicker"></span><span class="k-slide-text" id="kSlideText"></span></div>
+      <span class="k-dots" id="kDots" aria-hidden="true"></span>
+      <span class="k-touch" data-t="touch"></span>
+    </button>
+
+    <!-- Start -->
+    <main class="k-screen k-start" data-screen="start" hidden>
+      <div class="k-banner" id="kBanner" role="note" hidden></div>
+      <div class="k-card k-hello"><span class="k-date" id="kDate"></span><h1 id="kGreeting"></h1></div>
+      <div class="k-card k-wait" id="kWait" hidden></div>
+      <div class="k-choices">
+        <button type="button" class="k-big k-primary" data-kind="dropoff" id="kDrop"><span class="k-big-t" data-t="dropT"></span><span class="k-big-s" data-t="dropS"></span></button>
+        <button type="button" class="k-big" data-kind="pickup" id="kPick"><span class="k-big-t" data-t="pickT"></span><span class="k-big-s" data-t="pickS"></span></button>
+      </div>
+      <p class="k-desk" id="kDeskNote" hidden data-t="deskOnly"></p>
+    </main>
+
+    <!-- Where -->
+    <main class="k-screen k-panel" data-screen="where" hidden>
+      <h1 id="kWhereTitle"></h1>
+      <div class="k-places" id="kPlaces"></div>
+      <label for="kAddr" class="k-label" data-t="other"></label>
+      <input id="kAddr" class="k-input" type="text" autocomplete="off" data-t-ph="street">
+      <div class="k-sugs" id="kSugs" role="listbox" aria-label="Addresses"></div>
+      <p class="k-msg" id="kWhereMsg" role="alert"></p>
+      <div class="k-nav"><button type="button" class="k-btn" data-go="start" data-t="back"></button></div>
+    </main>
+
+    <!-- Who -->
+    <main class="k-screen k-panel" data-screen="who" hidden>
+      <h1 data-t="who"></h1>
+      <label for="kNameIn" class="k-label" data-t="name"></label>
+      <input id="kNameIn" class="k-input" type="text" autocomplete="off" maxlength="60">
+      <div id="kPhoneWrap"><label for="kPhone" class="k-label" data-t="phone"></label>
+      <input id="kPhone" class="k-input" type="tel" inputmode="tel" autocomplete="off" maxlength="20"></div>
+      <div id="kPeopleWrap" hidden><span class="k-label" data-t="people"></span><div class="k-people" id="kPeople" role="group"></div></div>
+      <div class="k-summary" id="kSummary"></div>
+      <p class="k-msg" id="kWhoMsg" role="alert"></p>
+      <div class="k-nav"><button type="button" class="k-btn" data-go="where" data-t="back"></button><button type="button" class="k-btn k-primary" id="kBook" data-t="book"></button></div>
+    </main>
+
+    <!-- Booked -->
+    <main class="k-screen k-panel k-done" data-screen="done" hidden>
+      <span class="k-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="60" height="60" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>
+      <h1 id="kDoneTitle"></h1>
+      <p id="kDoneText"></p>
+      <div class="k-qr"><img id="kQr" alt="" width="132" height="132"><span data-t="scan"></span></div>
+      <div class="k-extra" id="kRate" hidden><div><b data-t="rateT"></b><span data-t="rateS"></span></div><div class="k-stars" role="group" id="kStars"></div></div>
+      <div class="k-extra k-coupon" id="kCoupon" hidden></div>
+      <button type="button" class="k-btn" data-go="home" data-t="done"></button>
+    </main>
+    <span class="k-tag" id="kTag"></span>
+  </div>
+</div>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/kiosk.js"></script>
+</body>
+</html>

@@ -26,7 +26,7 @@ const HANDOFF_SECONDS = 60;
 // (Settings → Features). Core dispatch (rides, drivers, vans, the driver page) is never optional.
 // [key, label, what it is]
 const FEATURES = [
-  ['advisor', 'Advisor desk', 'A page for service advisors (or front desk staff) to book rides and follow their customers'],
+  ['advisor', 'Front desk', 'A page for service advisors or front desk staff to book rides and follow their customers'],
   ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the shuttle is, book for an advisor'],
   ['request', 'Customers book their own rides', 'The ride request page, its link and QR code'],
   ['texting', 'Texts and calls through the business number', 'Twilio, SignalWire or Telnyx: texts, bridged calls, replies on the ride'],
@@ -36,6 +36,7 @@ const FEATURES = [
   ['spectate', 'Watch-only map links', 'Live map links managers can share'],
   ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads'],
   ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff'],
+  ['kiosk', 'Lobby kiosk', 'A tablet where customers book their own ride'],
   ['branding', 'Your own logo, icon and banner', 'Colors can always be changed'],
   ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem'],
 ];
@@ -49,9 +50,9 @@ const PLAN_PRESETS = [
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
     features: ['reports', 'busy', 'branding'], limits: { max_vans: 1, max_drivers: 2 } },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 } },
+    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help', 'kiosk'], limits: { max_vans: 2, max_drivers: 5 } },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
-    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help'], limits: { max_vans: 6, max_drivers: 15 } },
+    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help', 'kiosk'], limits: { max_vans: 6, max_drivers: 15 } },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS, limits: { max_vans: 15, max_drivers: 0 } },
 ];

@@ -1008,3 +1008,121 @@ body.drawer-open { overflow: hidden; }
 .desk3 .card-head { flex-wrap: wrap; gap: .25rem .6rem; }
 .desk3 #driverTable { overflow-x: auto; }
 .desk3-col { grid-template-columns: minmax(0, 1fr); }
+
+/* ==========================================================================
+   Look A: the dispatch console (v3.24)
+   Staff pages open dark; on a computer the side menu becomes a slim top bar.
+   Phones keep their top bar + bottom bar. Your brand color stays the one accent.
+   ========================================================================== */
+body { font-variant-numeric: tabular-nums; }
+:root { --radius: 12px; --radius-sm: 9px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0a0d12; --card: #121720; --line: #232a35; --hover: #1a202b; --subtle: #161b24; --muted: #a7b0bf; --input-border: #333b48; }
+}
+:root[data-theme="dark"] { --bg: #0a0d12; --card: #121720; --line: #232a35; --hover: #1a202b; --subtle: #161b24; --muted: #a7b0bf; --input-border: #333b48; }
+.drv-top { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.van-svg { flex: none; display: block; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.45)); }
+.van { width: 40px; height: 30px; }
+
+@media (min-width: 900px) {
+  body:has(> .topbar) { padding-left: 0; }
+  .topbar {
+    position: sticky; top: 0; inset: 0 0 auto 0; width: auto; height: 56px; z-index: 1000;
+    flex-direction: row; align-items: center; gap: .9rem; padding: 0 1rem;
+    border-right: 0; border-bottom: 1px solid var(--line); overflow: visible;
+  }
+  .topbar .brand { flex-direction: row; align-items: baseline; gap: .45rem; padding: 0 .25rem; flex: none; }
+  .topbar .brand .brand-logo { max-height: 34px; }
+  .topbar .brand .wordmark { font-size: 1.05rem; }
+  .topbar .brand .brand-sub { font-size: .72rem; }
+  .topbar .side-label { display: none; }
+  .topbar .side-nav { flex-direction: row; gap: 2px; flex-wrap: nowrap; }
+  /* With page sections showing, the links to your other pages live in the menu under your name. */
+  .topbar:has(#pageNav .side-nav) > nav.side-nav { display: none; }
+  .topbar #pageNav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .topbar #pageNav::-webkit-scrollbar { display: none; }
+  .topbar .side-nav a, .topbar .side-nav button {
+    width: auto; min-height: 40px; padding: .4rem .7rem; gap: .45rem; border-radius: 8px; font-size: .9rem;
+  }
+  .topbar .side-nav a.active, .topbar .side-nav button.active { box-shadow: inset 0 -2px 0 var(--accent); background: var(--hover); }
+  .topbar .side-nav .ico { width: 17px; height: 17px; }
+  .topbar .runs-on { display: none; }
+  .topbar .side-foot { margin: 0 0 0 auto; flex: none; }
+  .topbar .acct-btn { background: transparent; min-height: 44px; padding: .2rem .35rem; }
+  .topbar .acct-who { display: none; }
+  .topbar .acct-menu { left: auto; right: 0; bottom: auto; top: calc(100% + 8px); width: 260px; }
+  body:has(> .topbar) .ride-alert { top: 68px; }
+}
+@media (min-width: 900px) and (max-width: 1180px) { .topbar .side-nav a span { font-size: .85rem; } .topbar .side-nav .ico { display: none; } }
+
+/* ---------- Map mode (computers only) ---------- */
+.mm-toggle { display: none; }
+@media (min-width: 1100px) { .mm-toggle { display: inline-flex; margin-left: auto; } }
+body.mapmode { overflow: hidden; }
+body.mapmode > .topbar { display: none; }
+body.mapmode .mm-map {
+  position: fixed; inset: 0; z-index: 900; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg);
+}
+body.mapmode .mm-map > .card-head, body.mapmode .mm-map > summary { display: none; }
+body.mapmode .mm-map .map { height: 100vh !important; margin: 0 !important; border-radius: 0; }
+body.mapmode .mm-panel {
+  position: fixed; z-index: 950; width: 380px; max-height: calc(100vh - 92px); overflow: auto; margin: 0;
+  background: color-mix(in srgb, var(--card) 90%, transparent); backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.35);
+  display: flex; flex-direction: column; gap: .6rem; padding: 0 .9rem .9rem;
+}
+body.mapmode .mm-panel > .card { background: transparent; box-shadow: none; border: 0; padding: 0; }
+body.mapmode .mm-panel.desk3-col { gap: .8rem; }
+.mm-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .4rem; margin: 0 -.9rem; padding: .4rem .5rem .4rem .35rem; background: color-mix(in srgb, var(--card) 96%, transparent); border-bottom: 1px solid var(--line); }
+.mm-head b { flex: 1; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.mm-grip { width: 36px; min-height: 36px; padding: 0; border-radius: 8px; border: 0; background: transparent; color: var(--muted); cursor: grab; touch-action: none; display: grid; place-items: center; }
+.mm-grip:active { cursor: grabbing; }
+.mm-fold { min-height: 32px; padding: 0 .7rem; border-radius: 8px; border: 0; background: var(--hover); color: var(--ink); font-size: .8rem; font-weight: 600; }
+body.mapmode .mm-panel.mm-folded { max-height: none; padding-bottom: 0; }
+body.mapmode .mm-panel.mm-folded > :not(.mm-head) { display: none !important; }
+.mm-bar {
+  position: fixed; top: 12px; left: 12px; right: 12px; z-index: 960; display: flex; align-items: center; gap: .6rem; pointer-events: none;
+}
+.mm-bar > * { pointer-events: auto; }
+.mm-bar .mm-brand, .mm-bar .mm-live, .mm-bar button {
+  min-height: 40px; display: inline-flex; align-items: center; gap: .45rem; padding: 0 .9rem; border-radius: 10px;
+  background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: .9rem;
+}
+.mm-bar .mm-live i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+.mm-bar .mm-spacer { flex: 1; pointer-events: none; }
+body.mapmode .mm-panel { top: 64px; }
+body.mapmode .leaflet-top.leaflet-left { top: auto; bottom: 28px; left: auto; right: 12px; }
+body.mapmode .mm-panel .card-head h2, body.mapmode #attention > .small.muted:first-child { display: none; }
+body.mapmode .mm-panel .card-head { margin-bottom: .2rem; }
+body.mapmode .mm-panel { overflow-x: hidden; }
+body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align: left; }
+/* Settings → Kiosk */
+.kio-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.2rem; align-items: start; }
+@media (max-width: 1100px) { .kio-grid { grid-template-columns: minmax(0, 1fr); } .kio-preview { order: -1; } }
+.kio-form { display: grid; gap: .2rem; min-width: 0; }
+.kio-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .2rem .8rem; }
+.kio-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+@media (max-width: 600px) { .kio-row { grid-template-columns: 1fr; } }
+.kio-tab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.kio-tab:first-child { border-top: 0; }
+.kio-tab input { font-weight: 600; max-width: 260px; }
+.kio-slides { list-style: none; margin: .3rem 0; padding: 0; display: grid; gap: .5rem; }
+.kio-slide { display: grid; grid-template-columns: 28px 110px minmax(0, 1fr); gap: .6rem; align-items: start; padding: .6rem; border: 1px solid var(--line); border-radius: 10px; }
+.kio-n { width: 26px; height: 26px; border-radius: 7px; background: var(--hover); display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
+.kio-thumb { height: 62px; border-radius: 8px; background: var(--subtle); display: grid; place-items: center; overflow: hidden; }
+.kio-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.kio-dates { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin-top: .3rem; font-size: .85rem; color: var(--muted); }
+.kio-dates input { width: auto; min-height: 34px; padding: 0 .4rem; }
+.kio-sbtns { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .3rem; }
+.kio-preview { position: sticky; top: 76px; display: grid; gap: .5rem; justify-items: center; }
+.kio-device { width: 300px; height: 432px; padding: 10px; border-radius: 24px; background: #1b1f26; box-shadow: var(--shadow-lg); overflow: hidden; }
+.kio-device iframe { width: 820px; height: 1180px; border: 0; border-radius: 14px; transform: scale(.341); transform-origin: 0 0; background: #fff; }
+/* Driver → Team */
+.good-text { color: var(--green); }
+.team-row { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.team-row:first-child { border-top: 0; padding-top: 0; }
+.team-who { flex: 1; min-width: 0; }
+.team-call { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 12px; background: var(--accent); color: #fff; }
+.team-base { width: 30px; height: 30px; flex: none; border-radius: 8px; background: var(--accent-soft); color: var(--ink); display: grid; place-items: center; font-weight: 700; }
+/* The kiosk page needs the room for its preview. */
+.settings-pane > .set-body:has(> [data-sub="kiosk"]:not(.view-off)) { max-width: 1180px; }

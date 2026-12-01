@@ -200,6 +200,28 @@ function openDb(file) {
   addColumn('users', 'signup_at', 'TEXT');   // asked for an account from the sign-in page; waiting for an admin
   addColumn('users', 'signup_note', 'TEXT');
   addColumn('ride_offers', 'rotation', 'INTEGER NOT NULL DEFAULT 0'); // offered on the way back to the dealership
+  // Lobby kiosks: tablets where customers book their own ride (Settings → Kiosk).
+  addColumn('rides', 'kiosk_name', 'TEXT'); // booked on this kiosk (its name then)
+  db.exec(`CREATE TABLE IF NOT EXISTS kiosks (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      token_hash  TEXT NOT NULL UNIQUE,    -- only a hash of the tablet's key is kept
+      active      INTEGER NOT NULL DEFAULT 1,
+      created_at  TEXT NOT NULL,
+      last_seen   TEXT
+    );
+    CREATE TABLE IF NOT EXISTS kiosk_photos (  -- slide pictures (small JPEGs)
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      data        TEXT NOT NULL,
+      created_at  TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS kiosk_ratings (  -- "How was your visit?" stars after booking
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      kiosk_id    INTEGER REFERENCES kiosks(id) ON DELETE SET NULL,
+      ride_id     INTEGER REFERENCES rides(id) ON DELETE SET NULL,
+      stars       INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      created_at  TEXT NOT NULL
+    );`);
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

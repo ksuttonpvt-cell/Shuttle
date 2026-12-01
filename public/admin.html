@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manager</title>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
@@ -18,12 +18,12 @@
     <div class="stats" id="stats"></div>
     <!-- Rides | drivers | map (stacks on phones) -->
     <div class="desk3">
-      <div class="card"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
+      <div class="card" id="dashRidesCard"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
       <div class="desk3-col">
-        <div class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
+        <div class="card" id="dashBoardCard"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
         <div class="card"><div class="card-head"><h2>All drivers</h2></div><div id="driverTable"></div></div>
       </div>
-      <div class="card desk3-map" data-feature="livemap"><div class="card-head"><h2>Live map</h2><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
+      <div class="card desk3-map" id="dashMapCard" data-feature="livemap"><div class="card-head"><h2>Live map</h2><button type="button" class="btn-sm mm-toggle" id="dashMapMode">Map mode</button><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
     </div>
   </section>
 
@@ -359,6 +359,72 @@
     <div data-sub="plan">
       <h2>Your plan</h2>
       <div id="planBody"></div>
+    </div>
+    <div data-sub="kiosk" data-feature="kiosk">
+      <h2>Lobby kiosk</h2>
+      <p class="small muted" style="margin-top:0">A tablet in your lobby where customers book their own ride. It shows your name, logo and color, and only ever books rides: it can't see other customers or anything else. Changes reach the tablets within a minute.</p>
+      <div class="kio-grid">
+        <div class="kio-form" id="kioForm">
+          <fieldset class="opt-group"><legend>Tablets</legend>
+            <div id="kioTablets"></div>
+            <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-sm" id="kioAdd">Set up a tablet</button></div>
+            <div id="kioSetup"></div>
+          </fieldset>
+          <fieldset class="opt-group"><legend>Look</legend>
+            <label for="kioGreeting">Welcome message (two lines)</label><textarea id="kioGreeting" rows="2" maxlength="80"></textarea>
+            <label for="kioTagline">Line under your name</label><input id="kioTagline" maxlength="80">
+            <div class="kio-2">
+              <div><label for="kioTheme">Screen</label><select id="kioTheme"><option value="light">Light</option><option value="dark">Dark</option></select></div>
+              <div><label for="kioBg">Background</label><select id="kioBg"><option value="map">Live map of your vans</option><option value="plain">Plain</option></select></div>
+              <div><label for="kioMap">Map colors</label><select id="kioMap"><option value="brand">Tinted with your color</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+              <div><label for="kioFont">Lettering</label><select id="kioFont"><option value="friendly">Friendly</option><option value="modern">Modern</option><option value="rounded">Rounded</option></select></div>
+              <div><label for="kioCorners">Button corners</label><select id="kioCorners"><option value="round">Round</option><option value="soft">Soft</option><option value="square">Square</option></select></div>
+            </div>
+            <label class="check"><input type="checkbox" id="kioHere"> Show “You are here” on the map</label>
+            <label class="check"><input type="checkbox" id="kioVanNames"> Show your name on the vans</label>
+            <p class="small muted" style="margin:.2rem 0 0">Colors and logo come from Settings → Branding. The map only ever shows your vans and your place.</p>
+          </fieldset>
+          <fieldset class="opt-group"><legend>What customers can do</legend>
+            <label class="check"><input type="checkbox" id="kioDrop"> Drop off: “Take me somewhere”</label>
+            <label class="check"><input type="checkbox" id="kioPick"> Pick up later: “Pick me up when my car is ready”</label>
+            <label class="check"><input type="checkbox" id="kioWait"> Show the shuttle wait time</label>
+            <label class="check"><input type="checkbox" id="kioPhone"> Ask for a mobile number (for the tracking text)</label>
+            <label class="check"><input type="checkbox" id="kioPeople"> Ask how many people are riding</label>
+            <label class="check"><input type="checkbox" id="kioEs"> Español button</label>
+          </fieldset>
+          <fieldset class="opt-group"><legend>Popular places (one-tap buttons)</legend>
+            <div id="kioPlaces"></div>
+            <button type="button" class="btn-ghost btn-sm" id="kioAddPlace" style="justify-self:start">+ Add a place</button>
+          </fieldset>
+          <fieldset class="opt-group"><legend>Welcome screen (when nobody is using it)</legend>
+            <label class="check"><input type="checkbox" id="kioIdle"> Show a slideshow; a touch starts booking</label>
+            <label for="kioSecs">Change slides every</label><select id="kioSecs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option></select>
+            <ol class="kio-slides" id="kioSlides" aria-label="Slides, in the order they show"></ol>
+            <button type="button" class="btn-ghost btn-sm" id="kioAddSlide" style="justify-self:start">+ Add a slide</button>
+            <p class="small muted" style="margin:0">Slides show top to bottom, then start over. A slide with dates only shows between them.</p>
+          </fieldset>
+          <fieldset class="opt-group"><legend>Seasonal banner</legend>
+            <label for="kioBanner">Banner text (leave empty for none)</label><input id="kioBanner" maxlength="120" placeholder="Holiday hours: closed Thursday">
+            <div class="kio-2"><div><label for="kioBFrom">Show from</label><input type="date" id="kioBFrom"></div><div><label for="kioBUntil">Until</label><input type="date" id="kioBUntil"></div></div>
+          </fieldset>
+          <fieldset class="opt-group"><legend>After booking</legend>
+            <label for="kioTy">Thank-you extra</label><select id="kioTy"><option value="rate">Rate your visit (1–5 stars)</option><option value="coupon">Coupon</option><option value="none">Nothing</option></select>
+            <div class="kio-2"><div><label for="kioCLine">Coupon line</label><input id="kioCLine" maxlength="80"></div><div><label for="kioCCode">Coupon code</label><input id="kioCCode" maxlength="24"></div></div>
+          </fieldset>
+          <fieldset class="opt-group"><legend>Privacy and hours</legend>
+            <div class="kio-2">
+              <div><label for="kioReset">Start over after nobody touches it for</label><select id="kioReset"><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="120">2 minutes</option></select></div>
+              <div><label for="kioOff">When no shuttle is on shift</label><select id="kioOff"><option value="book">Book for the next shift</option><option value="desk">Show “Please ask the front desk”</option></select></div>
+            </div>
+          </fieldset>
+          <div class="actions"><button type="button" id="kioSave">Save kiosk</button><span class="small" id="kioMsg" role="status"></span></div>
+        </div>
+        <aside class="kio-preview" aria-label="Preview">
+          <span class="small muted">Preview (try it: it doesn't book anything)</span>
+          <div class="kio-device"><iframe id="kioFrame" title="Kiosk preview" src="about:blank"></iframe></div>
+          <a class="small" href="/kiosk?preview=1" target="_blank" rel="noopener">Open full size</a>
+        </aside>
+      </div>
     </div>
     <div data-sub="features">
       <h2>Features</h2>
@@ -780,13 +846,13 @@
   const me = await App.requireUser('admin');
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
-  const ROLE = { admin: 'Manager', advisor: 'Advisor', bdc: 'BDC', driver: 'Driver' };
+  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
   const roleOf = (u) => (u.role === 'advisor' && u.team === 'bdc' ? 'bdc' : u.role); // BDC = an advisor on the BDC team
   // Some people have several roles (an advisor who also drives, BDC who drives…).
   const rolesOfU = (u) => (u.roles && u.roles.length ? u.roles : [roleOf(u)]);
   const roleNames = (u) => rolesOfU(u).map((r) => ROLE[r]).join(' + ');
-  const ROLE_HELP = { advisor: 'Service advisor', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', admin: 'Manager (full access)' };
-  const PAGE_NAME_OF = { advisor: 'Advisor desk', bdc: 'BDC page', driver: 'Driver page', admin: 'Manager page' };
+  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', admin: 'Manager (full access)' };
+  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
     const boxes = ['advisor', 'bdc', 'driver', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
@@ -813,7 +879,7 @@
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['plan', 'Your plan']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
@@ -830,11 +896,105 @@
       $$('[data-set-sub]').forEach((a) => { const on = a.dataset.setSub === sub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
       if (sub === 'phone') return loaders.comms?.();
       if (sub === 'features') loadFeatures();
+      if (sub === 'kiosk') loadKiosk().catch((err) => App.flash($('#kioMsg'), err.message, false));
       if (sub === 'plan') loadYourPlan();
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
     loaders[tab]?.();
   }
+
+  // ---------- Settings → Kiosk: the lobby tablet ----------
+  let kio = null; let kioPhotos = [];
+  const KIO_FIELDS = { greeting: '#kioGreeting', tagline: '#kioTagline', theme: '#kioTheme', background: '#kioBg', map_style: '#kioMap', font: '#kioFont', corners: '#kioCorners', slide_seconds: '#kioSecs', reset_after: '#kioReset', off_shift: '#kioOff' };
+  const KIO_CHECKS = { show_here: '#kioHere', show_van_names: '#kioVanNames', dropoff: '#kioDrop', pickup: '#kioPick', show_wait: '#kioWait', ask_phone: '#kioPhone', ask_people: '#kioPeople', spanish: '#kioEs', idle_on: '#kioIdle' };
+  async function loadKiosk() {
+    const d = await api('/api/kiosk/admin'); kio = d.config; kioPhotos = d.photos;
+    for (const [k, sel] of Object.entries(KIO_FIELDS)) $(sel).value = String(kio[k]);
+    for (const [k, sel] of Object.entries(KIO_CHECKS)) $(sel).checked = !!kio[k];
+    $('#kioBanner').value = kio.banner.text; $('#kioBFrom').value = kio.banner.from; $('#kioBUntil').value = kio.banner.until;
+    $('#kioTy').value = kio.thank_you.kind; $('#kioCLine').value = kio.thank_you.line; $('#kioCCode').value = kio.thank_you.code;
+    drawKioPlaces(); drawKioSlides(); drawKioTablets(d.kiosks);
+    $('#kioFrame').src = App.url('/kiosk?preview=1');
+  }
+  const kioAgo = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
+  const kioDay = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
+  function drawKioTablets(list) {
+    $('#kioTablets').innerHTML = list.length ? list.map((k) => `<div class="kio-tab" data-kid="${k.id}">
+      <div><input aria-label="Kiosk name" value="${esc(k.name)}" data-kname maxlength="60"><div class="small muted">${k.active ? 'On' : 'Off'} · ${k.rides_today} ride${k.rides_today === 1 ? '' : 's'} in 24 h${k.stars ? ` · ${k.stars}★ (${k.ratings})` : ''} · ${k.last_seen ? `seen ${esc(kioAgo(k.last_seen))}` : 'not opened yet'}</div></div>
+      <div class="actions" style="margin:0"><button type="button" class="btn-sm btn-ghost" data-krename>Rename</button><button type="button" class="btn-sm btn-ghost" data-ktoggle="${k.active ? 0 : 1}">${k.active ? 'Switch off' : 'Switch on'}</button><button type="button" class="btn-sm btn-ghost" data-kdel>Remove</button></div></div>`).join('')
+      : '<p class="small muted" style="margin:0">No tablets yet. Tap <b>Set up a tablet</b>, then open the link on the tablet once.</p>';
+  }
+  $('#kioTablets').addEventListener('click', async (e) => {
+    const row = e.target.closest('[data-kid]'); if (!row) return; const id = row.dataset.kid;
+    try {
+      if (e.target.closest('[data-krename]')) await api(`/api/kiosk/admin/kiosks/${id}`, { method: 'PATCH', body: { name: row.querySelector('[data-kname]').value } });
+      else if (e.target.closest('[data-ktoggle]')) await api(`/api/kiosk/admin/kiosks/${id}`, { method: 'PATCH', body: { active: e.target.closest('[data-ktoggle]').dataset.ktoggle === '1' } });
+      else if (e.target.closest('[data-kdel]')) { if (!confirm('Remove this tablet? Its link stops working.')) return; await api(`/api/kiosk/admin/kiosks/${id}`, { method: 'DELETE' }); }
+      else return;
+      drawKioTablets((await api('/api/kiosk/admin')).kiosks);
+    } catch (err) { App.flash($('#kioMsg'), err.message, false); }
+  });
+  $('#kioAdd').onclick = async () => {
+    const name = prompt('Name this kiosk (shown on the tablet and on every ride it books):', 'Service lobby'); if (!name) return;
+    try {
+      const r = await api('/api/kiosk/admin/kiosks', { body: { name } });
+      $('#kioSetup').innerHTML = `<div class="alert alert-ok" style="margin:.5rem 0 0"><b>Open this link once on the tablet</b> (or scan the code with it). It stays set up after that. Don't share it: anyone with it can book rides as this kiosk.
+        <code class="copy-code">${esc(r.setup_url)}</code><img alt="QR code of the setup link" width="160" height="160" src="${App.url(`/api/qr?text=${encodeURIComponent(r.setup_url)}&size=320`)}" style="margin-top:.4rem;background:#fff;border-radius:8px"></div>`;
+      drawKioTablets((await api('/api/kiosk/admin')).kiosks);
+    } catch (err) { App.flash($('#kioMsg'), err.message, false); }
+  };
+  function drawKioPlaces() {
+    $('#kioPlaces').innerHTML = kio.places.map((p, i) => `<div class="kio-row" data-pi="${i}"><input aria-label="Button name" value="${esc(p.name)}" data-pname maxlength="40" placeholder="Downtown"><input aria-label="Address" value="${esc(p.address)}" data-paddr maxlength="160" placeholder="Street address"><button type="button" class="btn-sm btn-ghost" data-pdel>Remove</button></div>`).join('') || '<p class="small muted" style="margin:0">None yet. Customers can always type an address.</p>';
+  }
+  const readKioPlaces = () => $$('#kioPlaces [data-pi]').map((r) => ({ name: r.querySelector('[data-pname]').value, address: r.querySelector('[data-paddr]').value }));
+  $('#kioAddPlace').onclick = () => { kio.places = [...readKioPlaces(), { name: '', address: '' }]; drawKioPlaces(); };
+  $('#kioPlaces').addEventListener('click', (e) => { const r = e.target.closest('[data-pi]'); if (r && e.target.closest('[data-pdel]')) { const ps = readKioPlaces(); ps.splice(Number(r.dataset.pi), 1); kio.places = ps; drawKioPlaces(); } });
+  function drawKioSlides() {
+    const today = new Date().toLocaleDateString('en-CA');
+    $('#kioSlides').innerHTML = kio.slides.map((s, i) => {
+      const status = s.until && s.until < today ? 'Ended' : s.from && s.from > today ? `Starts ${kioDay(s.from)}` : (s.from || s.until) ? 'Showing now' : 'Always shows';
+      return `<li class="kio-slide" data-si="${i}"><span class="kio-n">${i + 1}</span>
+        <div class="kio-thumb">${s.photo ? `<img alt="" src="${App.url(`/kiosk/photo/${s.photo}`)}">` : '<span class="small muted">Text only</span>'}</div>
+        <div class="kio-sbody"><input aria-label="Slide ${i + 1} message" value="${esc(s.text)}" data-stext maxlength="120" placeholder="Ask us about…">
+          <div class="kio-dates"><label>From <input type="date" value="${s.from}" data-sfrom></label><label>until <input type="date" value="${s.until}" data-suntil></label><span class="badge">${esc(status)}</span></div></div>
+        <div class="kio-sbtns"><button type="button" class="btn-sm btn-ghost" data-sphoto>${s.photo ? 'Change photo' : 'Add photo'}</button>${s.photo ? '<button type="button" class="btn-sm btn-ghost" data-snophoto>No photo</button>' : ''}
+          <button type="button" class="btn-sm btn-ghost" data-sup aria-label="Move slide ${i + 1} up" ${i ? '' : 'disabled'}>↑</button><button type="button" class="btn-sm btn-ghost" data-sdown aria-label="Move slide ${i + 1} down" ${i < kio.slides.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="btn-sm btn-ghost" data-sdel>Remove</button></div></li>`;
+    }).join('') || '<li class="small muted">No slides yet. Without slides the kiosk opens straight on “Need a ride?”.</li>';
+  }
+  const readKioSlides = () => $$('#kioSlides [data-si]').map((r, i) => ({ ...kio.slides[i], text: r.querySelector('[data-stext]').value, from: r.querySelector('[data-sfrom]').value, until: r.querySelector('[data-suntil]').value }));
+  $('#kioAddSlide').onclick = () => { kio.slides = [...readKioSlides(), { text: '', photo: null, from: '', until: '' }]; drawKioSlides(); };
+  // Slide photos: shrunk on this computer to a wide JPEG before they're sent.
+  const widePhoto = () => new Promise((resolve, reject) => {
+    const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*';
+    input.onchange = () => {
+      const f = input.files && input.files[0]; if (!f) return resolve(null);
+      const u = URL.createObjectURL(f); const img = new Image();
+      img.onload = () => { const k = Math.min(1, 1280 / img.naturalWidth); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u); resolve(c.toDataURL('image/jpeg', 0.8)); };
+      img.onerror = () => { URL.revokeObjectURL(u); reject(new Error('That file isn’t a photo this computer can open.')); };
+      img.src = u;
+    };
+    input.click();
+  });
+  $('#kioSlides').addEventListener('click', async (e) => {
+    const r = e.target.closest('[data-si]'); if (!r) return; const i = Number(r.dataset.si); const ss = readKioSlides();
+    if (e.target.closest('[data-sup]') && i > 0) [ss[i - 1], ss[i]] = [ss[i], ss[i - 1]];
+    else if (e.target.closest('[data-sdown]') && i < ss.length - 1) [ss[i + 1], ss[i]] = [ss[i], ss[i + 1]];
+    else if (e.target.closest('[data-sdel]')) ss.splice(i, 1);
+    else if (e.target.closest('[data-snophoto]')) ss[i] = { ...ss[i], photo: null };
+    else if (e.target.closest('[data-sphoto]')) {
+      try { const data = await widePhoto(); if (!data) return; const up = await api('/api/kiosk/admin/photos', { body: { data } }); ss[i] = { ...ss[i], photo: up.id }; }
+      catch (err) { return App.flash($('#kioMsg'), err.message, false); }
+    } else return;
+    kio.slides = ss; drawKioSlides();
+  });
+  $('#kioSave').onclick = async () => {
+    const body = { places: readKioPlaces(), slides: readKioSlides(), banner: { text: $('#kioBanner').value, from: $('#kioBFrom').value, until: $('#kioBUntil').value },
+      thank_you: { kind: $('#kioTy').value, line: $('#kioCLine').value, code: $('#kioCCode').value } };
+    for (const [k, sel] of Object.entries(KIO_FIELDS)) body[k] = $(sel).value;
+    for (const [k, sel] of Object.entries(KIO_CHECKS)) body[k] = $(sel).checked;
+    try { const r = await api('/api/kiosk/admin/config', { method: 'PUT', body }); kio = r.config; drawKioPlaces(); drawKioSlides(); $('#kioFrame').src = App.url('/kiosk?preview=1'); App.flash($('#kioMsg'), 'Saved. The tablets update within a minute.', true); }
+    catch (err) { App.flash($('#kioMsg'), err.message, false); }
+  };
 
   // ---------- Settings → Your plan: what this business has, its free trial, and how much is used ----------
   function loadYourPlan() {
@@ -892,6 +1052,10 @@
   App.live({ rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
   let openRides = []; let drivers = [];
   const dashBoard = App.driversBoard($('#dashBoard'));
+  // Map mode: the map fills the window; open rides and drivers float over it.
+  if (featureOn('livemap')) App.mapMode({ key: 'overview', button: $('#dashMapMode'), mapCard: $('#dashMapCard'), getMap: () => map,
+    before: () => { if (location.hash && location.hash !== '#dash') location.hash = 'dash'; },
+    panels: [{ el: $('#dashRidesCard'), id: 'rides', title: 'Up next', side: 'left' }, { el: $('#dashBoardCard'), id: 'drivers', title: 'Drivers', side: 'right' }] });
   async function loadDash() {
     dashBoard.refresh().catch(() => {});
     const [r, d, today] = await Promise.all([api('/api/rides?scope=open'), api('/api/drivers'), api('/api/rides?scope=today')]);
@@ -1249,7 +1413,7 @@
   const STAFF = {
     login: { icon: '🔐', title: 'Staff sign-in', who: 'Everyone on the team signs in here.' },
     driver: { icon: '🚐', title: 'Driver app', who: 'For drivers. Add it to the phone’s home screen for ride alerts.' },
-    advisor: { icon: '🧾', title: 'Advisor desk', who: 'For service advisors booking rides.' },
+    advisor: { icon: '🧾', title: 'Front desk', who: 'For service advisors and front desk staff booking rides.' },
   };
   const linkPill = (url) => `<div class="link-pill"><span title="${esc(url)}">${esc(shortUrl(url))}</span><button type="button" class="btn-ghost btn-sm" data-copy="${esc(url)}">Copy</button></div>`;
   async function loadLinks() {
@@ -1590,7 +1754,7 @@
 
   // ---------- page speed on real devices ----------
   const secs = (v) => (v == null ? '—' : v >= 10000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
-  const PAGE_NAME = { '/': 'Home', '/admin': 'Manager', '/advisor': 'Advisor', '/driver': 'Driver', '/login': 'Sign in', '/request': 'Customer request', '/t': 'Customer tracking', '/reset': 'Password reset' };
+  const PAGE_NAME = { '/': 'Home', '/admin': 'Manager', '/advisor': 'Front desk', '/driver': 'Driver', '/login': 'Sign in', '/request': 'Customer request', '/t': 'Customer tracking', '/reset': 'Password reset' };
   async function loadPerf() {
     const d = await api(`/api/server/perf?days=${$('#perfDays').value}`);
     if (!d.count) { $('#perfOut').innerHTML = 'No page loads measured yet. They appear here as people open the site (after this update reaches the phones).'; return; }
@@ -1970,7 +2134,7 @@
   // Remove all staff except super admins (with a preview and a typed confirmation).
   $('#wipeBtn').onclick = async () => {
     let d; try { d = await api('/api/server/staff-wipe'); } catch (err) { return alert(err.message); }
-    const ROLE_NAME = { admin: 'Manager', advisor: 'Advisor', bdc: 'BDC', driver: 'Driver' };
+    const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
     const m = App.modal(`<h2>Remove all staff?</h2>
       ${d.remove.length || d.requests ? `<p>These <b>${d.remove.length}</b> account${d.remove.length === 1 ? '' : 's'} will be removed${d.requests ? `, plus <b>${d.requests}</b> account request${d.requests === 1 ? '' : 's'} waiting for approval` : ''}:</p>
       <div class="wipe-list">${d.remove.map((u) => `<div>${esc(u.name)} <span class="small muted">${esc(u.roles.map((r) => ROLE_NAME[r] || r).join(' + '))}</span></div>`).join('') || '<div class="muted">No accounts</div>'}</div>
