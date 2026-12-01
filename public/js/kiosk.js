@@ -183,8 +183,16 @@
       if (map.zoomControl) map.zoomControl.remove();
       const pin = L.divIcon({ className: '', html: `<div class="k-here"></div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
       hereMarker = L.marker([b.lat, b.lng], { icon: pin, interactive: false }).addTo(map);
-      if (b.radius > 0) map.fitBounds(L.latLng(b.lat, b.lng).toBounds(b.radius * 2 * 1609.344), { padding: [10, 10] });
     }
+    // Frame the business and the vans near it (not the whole service area, which can be a county).
+    // Re-framed only when the vans move a lot, so the map doesn't keep jumping.
+    const near = st.vans.filter((v) => map.distance([b.lat, b.lng], [v.lat, v.lng]) < Math.max(b.radius || 15, 3) * 1609.344);
+    const box = L.latLng(b.lat, b.lng).toBounds(3 * 1609.344); near.forEach((v) => box.extend([v.lat, v.lng]));
+    if (!map._framed || !map._framedBox.contains(box) || Date.now() - map._framed > 600000) {
+      map._framed = Date.now(); map._framedBox = box.pad(0.15);
+      map.fitBounds(box, { padding: [60, 60], animate: false });
+    }
+
     if (st.config.show_here) hereMarker.bindTooltip(t('here'), { permanent: true, direction: 'bottom', className: 'k-here-tip', offset: [0, 14] }).openTooltip();
     else hereMarker.unbindTooltip();
     const seen = new Set();

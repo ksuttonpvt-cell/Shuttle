@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.29.0",
+    "date": "2026-12-01",
+    "title": "Kiosks as an add-on, and a new website",
+    "changes": [
+      "Lobby kiosks are now a paid add-on, priced per kiosk (Server → Plans & prices → Each lobby kiosk). Each business has its own number of kiosks, set in its plan; a plan can include some (Group comes with one).",
+      "Businesses see their kiosks under Settings → Your plan, with an “Ask for a kiosk” button that messages you. Setting up more tablets than they have is stopped with a clear note.",
+      "Businesses that already had the kiosk keep one.",
+      "The website's home page is rebuilt with everything new: front desk, phone desk, map mode, the driver Team tab, the lobby kiosk, your-brand-your-way, own-server installs, and add-ons under the prices. New screenshots of the current look.",
+      "Kiosk map: frames the vans near your business instead of the whole service area, and labels each van by its name (Van 1, Van 2).",
+      "Maps everywhere zoom in quarter steps, so the service area fills the map instead of rounding a whole step out."
+    ]
+  },
+  {
     "version": "3.28.0",
     "date": "2026-12-01",
     "title": "Server page in sections",

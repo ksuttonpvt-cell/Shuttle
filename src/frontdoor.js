@@ -122,13 +122,13 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
 
   // Plans and prices for the website's pricing section (prices set on the Server page).
   app.get('/api/frontdoor/pricing', (req, res) => {
-    const { FEATURES } = require('./businesses');
+    const { FEATURES, ADDONS } = require('./businesses');
     const pr = businesses.pricing();
     res.setHeader('Cache-Control', 'no-cache');
     res.json({
-      show: pr.show, extra_van: pr.extra_van, trial_days: pr.trial_days, trial_tiers: pr.trial_tiers,
-      features: FEATURES.map(([key, label]) => ({ key, label })),
-      plans: pr.plans.map((p) => ({ key: p.key, name: p.name, price: p.price, blurb: p.blurb, limits: p.limits, features: p.features, changed: p.changed })),
+      show: pr.show, extra_van: pr.extra_van, kiosk_price: pr.kiosk_price, trial_days: pr.trial_days, trial_tiers: pr.trial_tiers,
+      features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label]) => ({ key, label })),
+      plans: pr.plans.map((p) => ({ key: p.key, name: p.name, price: p.price, blurb: p.blurb, limits: p.limits, features: p.features, kiosks: p.kiosks, changed: p.changed })),
     });
   });
 

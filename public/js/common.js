@@ -644,7 +644,8 @@ const App = (() => {
     return new Promise((resolve) => { const img = new Image(); img.onload = () => resolve(true); img.onerror = () => resolve(false); img.src = url; });
   }
   function makeMap(el, center, zoom = 13) {
-    const map = L.map(el, { scrollWheelZoom: true }).setView([center.lat, center.lng], zoom);
+    // Quarter steps: a service area or a set of vans fills the map instead of rounding a whole step out.
+    const map = L.map(el, { scrollWheelZoom: true, zoomSnap: 0.25, zoomDelta: 0.5 }).setView([center.lat, center.lng], zoom);
     // Columns change size as the page fills in; keep the map drawn to its box.
     // Until someone moves the map, it re-fits what it was showing (map.refit) after a size change.
     let touched = false;

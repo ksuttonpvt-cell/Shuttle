@@ -44,13 +44,15 @@
         // The owner changed what this plan includes: list it from what's really in it.
         if (ch.features) {
           var ul = card.querySelector('ul'); var labels = {}; (d.features || []).forEach(function (x) { labels[x.key] = x.label; });
-          var items = ['<li data-limits></li>', '<li>Dispatch board and driver page</li>', '<li>Customer tracking links</li>'];
+          var items = ['<li data-limits></li>', '<li data-kiosks hidden></li>', '<li>Dispatch board and driver page</li>', '<li>Customer tracking links</li>'];
           p.features.forEach(function (k) { if (labels[k]) items.push('<li></li>'); });
           ul.innerHTML = items.join('');
-          var lis = ul.querySelectorAll('li'); var i = 3;
+          var lis = ul.querySelectorAll('li'); var i = 4;
           p.features.forEach(function (k) { if (labels[k]) lis[i++].textContent = labels[k]; });
           if (p.key === 'group') { var e = document.createElement('li'); e.setAttribute('data-extra', ''); ul.appendChild(e); }
         }
+        var kk = card.querySelector('[data-kiosks]');
+        if (kk) { kk.hidden = !p.kiosks; kk.textContent = p.kiosks + ' lobby kiosk' + (p.kiosks === 1 ? '' : 's') + ' included'; }
         var l = card.querySelector('[data-limits]'); var v = p.limits.max_vans; var dr = p.limits.max_drivers;
         if (l) l.textContent = (v ? v + ' van' + (v === 1 ? '' : 's') : 'Unlimited vans') + ' · ' + (dr ? dr + ' driver' + (dr === 1 ? '' : 's') : 'unlimited drivers');
       });
@@ -61,6 +63,13 @@
         if (!on) { var b = card.querySelector('.btn'); if (b && /free trial/i.test(b.textContent)) b.textContent = 'Book a demo'; }
       });
       if (!days) document.getElementById('planFine').textContent = 'Every plan: turn off what you don\u2019t need, and keep your data when you change plans. Texts and calls are billed by your phone provider.';
+      // Add-ons: each lobby kiosk, each extra van.
+      var each = function (sel, n) { document.querySelectorAll(sel).forEach(function (el) { el.innerHTML = d.show ? money(n) + '<small>/mo each</small>' : 'Ask us'; }); };
+      if (d.kiosk_price != null) {
+        each('[data-kiosk-price-big]', d.kiosk_price);
+        document.querySelectorAll('[data-kiosk-price]').forEach(function (el) { el.textContent = d.show ? money(d.kiosk_price) + '/mo' : 'A monthly add-on'; });
+      }
+      each('[data-van-price-big]', d.extra_van);
       var x = cards.querySelector('[data-extra]'); if (x) x.textContent = d.show ? 'Extra vans ' + money(d.extra_van) + '/mo each' : 'Room for more vans';
       if (!d.show) document.getElementById('planFine').textContent = 'Book a demo and we\u2019ll share prices for your shuttle. Every plan: turn off what you don\u2019t need.';
     }).catch(function () { /* the website on its own (no shuttle PC): keep the prices above */ });

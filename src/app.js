@@ -161,6 +161,8 @@ function createApp(db, opts = {}) {
   const switchedOff = (k) => String(getSettings().features_off || '').split(',').includes(k);
   const featureOn = (k) => planAllows(k) && !switchedOff(k);
   const limitOf = (k) => { const p = plan(); return p ? p.limits[k] || 0 : 0; };
+  // Lobby kiosks are an add-on: the plan says how many (the PC's own shuttle: up to 20).
+  const kioskLimit = () => { const p = plan(); return p ? p.kiosks || 0 : 20; };
   const FEATURE_NAMES = Object.fromEntries(require('./businesses').FEATURES.map(([k, label]) => [k, label]));
   const FEATURE_PATHS = [
     ['request', /^\/(request\/?$|api\/public\/rides$|api\/public\/request-qr)/],
@@ -350,7 +352,8 @@ function createApp(db, opts = {}) {
     out.features = Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureOn(k)]));
     out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
     const { FEATURES, freshPlans } = require('./businesses');
-    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
+    const { ADDONS } = require('./businesses');
+    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, addon: ADDONS.includes(key), from: ADDONS.includes(key) ? '' : (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
     out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
     // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
     const sup = ownerSupport(); out.support_on = !!sup; out.support_invite = sup ? sup.config().invite || '' : '';
@@ -908,7 +911,8 @@ function createApp(db, opts = {}) {
     const left = pl.trial_ends ? Math.max(0, Math.ceil((Date.parse(pl.trial_ends) - Date.now()) / 86400000)) : null;
     const endedRecently = pl.trial_ended && Date.now() - Date.parse(pl.trial_ended) < 30 * 86400000;
     return {
-      tier: pl.tier, name, limits: pl.limits, used: { vans: vansUsed(), drivers: driversUsed() },
+      tier: pl.tier, name, limits: pl.limits, used: { vans: vansUsed(), drivers: driversUsed(), kiosks: q('SELECT COUNT(*) AS n FROM kiosks WHERE active = 1').get().n },
+      kiosks: pl.kiosks || 0,
       trial_ends: pl.trial_ends || null, trial_days_left: left,
       trial_ended: endedRecently ? pl.trial_ended : null, trial_was: endedRecently ? (presetOf(pl.trial_was) || { name: 'your plan' }).name : null,
     };
@@ -2142,10 +2146,13 @@ function createApp(db, opts = {}) {
   // The tablet's kiosk (from its cookie), or null. Switched-off kiosks get nothing.
   function kioskOf(req) {
     const t = parseCookies(req.headers.cookie).kiosk; if (!t || t.length < 20) return null;
-    const k = q('SELECT * FROM kiosks WHERE token_hash = ? AND active = 1').get(kioskHash(t));
+    let k = q('SELECT * FROM kiosks WHERE token_hash = ? AND active = 1').get(kioskHash(t));
+    // More kiosks switched on than the business has (its add-on went down): the newest ones rest.
+    if (k && q('SELECT COUNT(*) AS n FROM kiosks WHERE active = 1 AND id < ?').get(k.id).n >= kioskLimit()) k = null;
     if (k && (!k.last_seen || Date.now() - Date.parse(k.last_seen) > 60000)) q('UPDATE kiosks SET last_seen = ? WHERE id = ?').run(now(), k.id);
     return k || null;
   }
+  const kioskFull = () => { const n = kioskLimit(); return `Your plan has ${n} kiosk${n === 1 ? '' : 's'}, and ${n === 1 ? 'it’s' : 'they’re'} all in use. Switch one off, or ask Turas Lúbtha to add another (Settings → Your plan).`; };
   const needKiosk = (req, res) => { const k = kioskOf(req); if (!k) bad(res, 'This tablet isn’t set up as a kiosk (or it was switched off). Ask a manager.', 401); return k; };
   const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: tz() });
   const inDates = (from, until) => { const t = todayISO(); return (!from || t >= from) && (!until || t <= until); };
@@ -2158,7 +2165,7 @@ function createApp(db, opts = {}) {
       const r = q('SELECT COUNT(*) AS n, AVG(stars) AS avg FROM kiosk_ratings WHERE kiosk_id = ?').get(k.id);
       return { ...k, rides_today: rides, ratings: r.n, stars: r.avg ? Math.round(r.avg * 10) / 10 : null };
     });
-    res.json({ config: kioskConfig(), kiosks, photos: q('SELECT id FROM kiosk_photos ORDER BY id').all().map((p) => p.id), today });
+    res.json({ config: kioskConfig(), kiosks, photos: q('SELECT id FROM kiosk_photos ORDER BY id').all().map((p) => p.id), today, limit: kioskLimit(), hosted: !!plan() });
   });
   app.put('/api/kiosk/admin/config', requireRole('admin'), express.json({ limit: '200kb' }), async (req, res) => {
     const c = cleanKiosk({ ...kioskConfig(), ...(req.body || {}) });
@@ -2179,6 +2186,7 @@ function createApp(db, opts = {}) {
   app.post('/api/kiosk/admin/kiosks', requireRole('admin'), (req, res) => {
     const name = str(req.body.name, 60); if (!name) return bad(res, 'Give the kiosk a name, like Service lobby.');
     if (q('SELECT COUNT(*) AS n FROM kiosks').get().n >= 20) return bad(res, 'That’s a lot of kiosks. Remove one first.');
+    if (q('SELECT COUNT(*) AS n FROM kiosks WHERE active = 1').get().n >= kioskLimit()) return bad(res, kioskFull());
     const token = randomToken(24);
     const id = Number(q('INSERT INTO kiosks (name, token_hash, created_at) VALUES (?, ?, ?)').run(name, kioskHash(token), now()).lastInsertRowid);
     res.status(201).json({ kiosk: q('SELECT id, name, active, created_at, last_seen FROM kiosks WHERE id = ?').get(id), setup_url: `${baseUrl(req)}/kiosk/setup?t=${encodeURIComponent(token)}` });
@@ -2186,6 +2194,7 @@ function createApp(db, opts = {}) {
   app.patch('/api/kiosk/admin/kiosks/:id', requireRole('admin'), (req, res) => {
     const k = q('SELECT * FROM kiosks WHERE id = ?').get(Number(req.params.id)); if (!k) return bad(res, 'Not found.', 404);
     if (req.body.name !== undefined) { const n = str(req.body.name, 60); if (!n) return bad(res, 'Give the kiosk a name.'); q('UPDATE kiosks SET name = ? WHERE id = ?').run(n, k.id); }
+    if (req.body.active && !k.active && q('SELECT COUNT(*) AS n FROM kiosks WHERE active = 1').get().n >= kioskLimit()) return bad(res, kioskFull());
     if (req.body.active !== undefined) q('UPDATE kiosks SET active = ? WHERE id = ?').run(req.body.active ? 1 : 0, k.id);
     res.json({ kiosk: q('SELECT id, name, active, created_at, last_seen FROM kiosks WHERE id = ?').get(k.id) });
   });
@@ -2229,13 +2238,14 @@ function createApp(db, opts = {}) {
     const k = kioskOf(req); const preview = !k && req.user && canAct(req.user, 'admin');
     if (!k && !preview) return bad(res, 'This tablet isn’t set up as a kiosk (or it was switched off). Ask a manager.', 401);
     const c = kioskConfig(); const s = getSettings();
-    const vans = q(`SELECT u.id, u.name, u.last_lat AS lat, u.last_lng AS lng FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL`).all();
+    // Vans only: never who's driving. Labels (when on) are the van's own name, like "Van 2".
+    const vans = q(`SELECT u.id, u.last_lat AS lat, u.last_lng AS lng, v.name AS van FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL`).all();
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
       business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
-      vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (s.dealer_name || '') : '' })),
+      vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (v.van || 'Shuttle') : '' })),
     });
   });
   app.get('/api/kiosk/geocode', async (req, res) => {
@@ -3764,10 +3774,10 @@ function createApp(db, opts = {}) {
     res.json({ url: `${bizUrl(req, slug)}/auth/handoff?t=${encodeURIComponent(token)}` });
   });
   app.get('/api/server/plan-options', requireRole('admin'), (req, res) => {
-    const { FEATURES, LIMITS, PLAN_PRESETS } = require('./businesses');
+    const { FEATURES, LIMITS, PLAN_PRESETS, ADDONS, MAX_KIOSKS } = require('./businesses');
     const pr = bizzes ? bizzes.pricing() : null;
-    res.json({ features: FEATURES.map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })),
-      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits })),
+    res.json({ features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })), max_kiosks: MAX_KIOSKS,
+      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits, kiosks: p.kiosks || 0 })),
       pricing: pr });
   });
   // Plan prices shown on the website (owner only).
