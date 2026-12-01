@@ -349,8 +349,8 @@ function createApp(db, opts = {}) {
     const pl = plan(); const { FEATURE_KEYS } = require('./businesses');
     out.features = Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureOn(k)]));
     out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
-    const { FEATURES, PLAN_PRESETS } = require('./businesses');
-    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (PLAN_PRESETS.find((x) => x.features.includes(key)) || {}).name || '' }));
+    const { FEATURES, freshPlans } = require('./businesses');
+    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, from: (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
     out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
     // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
     const sup = ownerSupport(); out.support_on = !!sup; out.support_invite = sup ? sup.config().invite || '' : '';
@@ -2215,7 +2215,9 @@ function createApp(db, opts = {}) {
     res.setHeader('Set-Cookie', `kiosk=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${5 * 365 * 86400}${secure}`);
     res.set('Referrer-Policy', 'no-referrer').redirect('../kiosk');
   });
-  app.get('/kiosk', (req, res, next) => { res.set('Referrer-Policy', 'no-referrer').set('X-Robots-Tag', 'noindex'); page('kiosk.html')(req, res, next); });
+  // The map server refuses tiles from pages that hide which site is asking, so share the site's
+  // address only (the kiosk page's own address holds nothing secret; the setup link never stays in it).
+  app.get('/kiosk', (req, res, next) => { res.set('Referrer-Policy', 'strict-origin').set('X-Robots-Tag', 'noindex'); page('kiosk.html')(req, res, next); });
   app.get('/kiosk/photo/:id', (req, res) => {
     if (!kioskOf(req) && !(req.user && canAct(req.user, 'admin'))) return res.status(404).end();
     const p = q('SELECT data FROM kiosk_photos WHERE id = ?').get(Number(req.params.id));
@@ -2231,7 +2233,7 @@ function createApp(db, opts = {}) {
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
-      business: { name: s.dealer_name || '', place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
+      business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
       vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (s.dealer_name || '') : '' })),
     });
@@ -3765,7 +3767,7 @@ function createApp(db, opts = {}) {
     const { FEATURES, LIMITS, PLAN_PRESETS } = require('./businesses');
     const pr = bizzes ? bizzes.pricing() : null;
     res.json({ features: FEATURES.map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })),
-      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits })),
+      presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits })),
       pricing: pr });
   });
   // Plan prices shown on the website (owner only).

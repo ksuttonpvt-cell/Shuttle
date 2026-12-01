@@ -1,5 +1,24 @@
 [
   {
+    "version": "3.27.0",
+    "date": "2026-12-01",
+    "title": "Shape your own plans",
+    "changes": [
+      "Server → Plans & prices: rename each plan, change the words the website shows, choose which features it includes, set its most vans and drivers, and switch the free trial on or off for Starter and Dealer.",
+      "Businesses on a plan get your changes right away; ones on Custom keep their own. “Back to how it came” resets a plan (its price stays).",
+      "The website's pricing section follows: new names, words and feature lists show up as soon as you save."
+    ]
+  },
+  {
+    "version": "3.26.1",
+    "date": "2026-12-01",
+    "title": "Kiosk map fix",
+    "changes": [
+      "Kiosk: the map shows again. The map service refuses pictures to pages that hide which website is asking, so the kiosk now shares just your web address with it (as the watch-only map does).",
+      "Kiosk: the header uses your brand name when the business name is empty, instead of a question mark."
+    ]
+  },
+  {
     "version": "3.26.0",
     "date": "2026-12-01",
     "title": "Lobby kiosk",

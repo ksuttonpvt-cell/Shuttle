@@ -38,8 +38,21 @@
         var card = cards.querySelector('[data-plan="' + p.key + '"]'); if (!card) return;
         var price = card.querySelector('[data-price]');
         price.innerHTML = !d.show ? 'Ask us' : (Number(p.price) ? money(p.price) + '<small>/mo</small>' : '$0');
+        var ch = p.changed || {};
+        if (ch.name) card.querySelector('h3').textContent = p.name;
+        if (ch.blurb) { var f = card.querySelector('.for'); if (f) f.textContent = p.blurb; }
+        // The owner changed what this plan includes: list it from what's really in it.
+        if (ch.features) {
+          var ul = card.querySelector('ul'); var labels = {}; (d.features || []).forEach(function (x) { labels[x.key] = x.label; });
+          var items = ['<li data-limits></li>', '<li>Dispatch board and driver page</li>', '<li>Customer tracking links</li>'];
+          p.features.forEach(function (k) { if (labels[k]) items.push('<li></li>'); });
+          ul.innerHTML = items.join('');
+          var lis = ul.querySelectorAll('li'); var i = 3;
+          p.features.forEach(function (k) { if (labels[k]) lis[i++].textContent = labels[k]; });
+          if (p.key === 'group') { var e = document.createElement('li'); e.setAttribute('data-extra', ''); ul.appendChild(e); }
+        }
         var l = card.querySelector('[data-limits]'); var v = p.limits.max_vans; var dr = p.limits.max_drivers;
-        if (l) l.textContent = (v ? v + ' van' + (v === 1 ? '' : 's') : 'Unlimited vans') + ' · ' + (dr ? dr + ' drivers' : 'unlimited drivers');
+        if (l) l.textContent = (v ? v + ' van' + (v === 1 ? '' : 's') : 'Unlimited vans') + ' · ' + (dr ? dr + ' driver' + (dr === 1 ? '' : 's') : 'unlimited drivers');
       });
       var days = Number(d.trial_days) || 0; var tiers = d.trial_tiers || [];
       cards.querySelectorAll('[data-plan]').forEach(function (card) {
