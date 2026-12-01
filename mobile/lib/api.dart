@@ -167,6 +167,9 @@ class Api {
   Future<List<DriverInfo>> drivers() async =>
       ((await get('/api/drivers'))['drivers'] as List).map((d) => DriverInfo.fromJson(d as Map<String, dynamic>)).toList();
 
+  /// Team tab: who's on shift, what they're doing, and the base's line.
+  Future<Team> team() async => Team.fromJson(await get('/api/driver/team'));
+
   /// The full website at this business, as this signed-in person (for the in-app manager site).
   String pageUrl(String path) => '${session!.base}$path';
   Future<void> setStatus(Ride r, String status) => patch('/api/rides/${r.id}', {'status': status});

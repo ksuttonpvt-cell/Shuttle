@@ -6,6 +6,7 @@ import '../models.dart';
 import '../steps.dart';
 import 'desk.dart';
 import 'ride.dart';
+import 'team.dart';
 import 'theme.dart';
 import 'update.dart';
 
@@ -45,11 +46,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (me == null) return _CantReach(driver: d);
     final mineCount = d.rides.mine(me.id).length;
     final waitingCount = d.rides.waiting().length;
-    // Drivers (and managers, who can drive): Today and Rides. Managers and advisors: the Desk.
+    // Drivers (and managers, who can drive): Today, Rides and Team. Managers and advisors: the Desk.
     final tabs = <(Widget, NavigationDestination)>[
       if (me.canDrive) (TodayTab(driver: d), const NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Today')),
       if (me.canDrive)
         (RidesTab(driver: d), NavigationDestination(icon: Badge(isLabelVisible: mineCount > 0, label: Text('$mineCount'), child: const Icon(Icons.list_alt_outlined)), selectedIcon: const Icon(Icons.list_alt), label: 'Rides')),
+      if (me.canDrive)
+        (TeamTab(driver: d), const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Team')),
       if (me.canDesk)
         (DeskTab(driver: d), NavigationDestination(icon: Badge(isLabelVisible: waitingCount > 0, label: Text('$waitingCount'), child: const Icon(Icons.dashboard_outlined)), selectedIcon: const Icon(Icons.dashboard), label: 'Desk')),
       (MeTab(driver: d), const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Me')),

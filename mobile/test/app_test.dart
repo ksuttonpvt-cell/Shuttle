@@ -10,6 +10,7 @@ import 'package:turas_driver/main.dart';
 import 'package:turas_driver/models.dart';
 import 'package:turas_driver/steps.dart';
 import 'package:turas_driver/ui/book.dart';
+import 'package:turas_driver/ui/team.dart';
 
 import 'fake_server.dart';
 
@@ -42,6 +43,7 @@ class LiveClient extends http.BaseClient {
 }
 
 void main() {
+  teamMapOn = false; // no web view in tests
   group('steps', () {
     final s = Settings.fromJson({'dealer_name': 'Pine Valley', 'place': 'dealership', 'dealer_lat': '40', 'dealer_lng': '-105', 'arrive_wait_min': '5'});
     Map<String, dynamic> base(String status, {int? driver = 7, String type = 'pickup', String? arrived}) =>
@@ -289,7 +291,7 @@ void main() {
     testWidgets('a manager signs in: can drive, and has the Desk', (tester) async {
       final (f, d) = await signedIn(tester, 'admin');
       expect(find.text('This app is for drivers'), findsNothing);
-      for (final tab in ['Today', 'Rides', 'Desk', 'Me']) {
+      for (final tab in ['Today', 'Rides', 'Team', 'Desk', 'Me']) {
         expect(find.text(tab), findsWidgets, reason: tab);
       }
       expect(find.text('Start your shift'), findsOneWidget, reason: 'managers can drive too');
@@ -315,9 +317,26 @@ void main() {
       d.dispose();
     });
 
+    testWidgets('Team: the other drivers on shift and the base, each with a call button', (tester) async {
+      final (f, d) = await signedIn(tester, 'driver');
+      await tester.tap(find.text('Team'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(f.calls, contains('GET /pinevalley/api/driver/team'));
+      expect(find.text('Sam Wheels · Shuttle 2'), findsOneWidget);
+      expect(find.textContaining('On the way to a pick up'), findsOneWidget);
+      expect(find.text('Dana Driver · Shuttle 1'), findsNothing, reason: 'not yourself');
+      expect(find.text('The dealership’s line'), findsOneWidget);
+      expect(find.byTooltip('Call Sam'), findsOneWidget);
+      expect(find.byTooltip('Call Pine Valley Auto'), findsOneWidget);
+      expect(find.text('2 on shift'), findsOneWidget);
+      d.dispose();
+    });
+
     testWidgets('a service advisor gets the Desk, not the driving screens', (tester) async {
       final (_, d) = await signedIn(tester, 'advisor');
       expect(find.text('Today'), findsNothing);
+      expect(find.text('Team'), findsNothing);
       expect(find.text('Desk'), findsWidgets);
       expect(find.text('Full advisor desk'), findsOneWidget);
       expect(find.text('Start your shift'), findsNothing);
@@ -332,7 +351,7 @@ void main() {
     final f = FakeShuttle(role: 'admin')..signedIn = true;
     final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
     final d = Driver(api: Api(client: f.client), store: store);
-    await tester.pumpWidget(TurasDriverApp(driver: d, startTab: 2));
+    await tester.pumpWidget(TurasDriverApp(driver: d, startTab: 3));
     await tester.runAsync(d.start);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Book a ride'));
