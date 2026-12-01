@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manager</title>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
@@ -18,12 +18,12 @@
     <div class="stats" id="stats"></div>
     <!-- Rides | drivers | map (stacks on phones) -->
     <div class="desk3">
-      <div class="card"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
+      <div class="card" id="dashRidesCard"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
       <div class="desk3-col">
-        <div class="card"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
+        <div class="card" id="dashBoardCard"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
         <div class="card"><div class="card-head"><h2>All drivers</h2></div><div id="driverTable"></div></div>
       </div>
-      <div class="card desk3-map" data-feature="livemap"><div class="card-head"><h2>Live map</h2><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
+      <div class="card desk3-map" id="dashMapCard" data-feature="livemap"><div class="card-head"><h2>Live map</h2><button type="button" class="btn-sm mm-toggle" id="dashMapMode">Map mode</button><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
     </div>
   </section>
 
@@ -780,13 +780,13 @@
   const me = await App.requireUser('admin');
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
-  const ROLE = { admin: 'Manager', advisor: 'Advisor', bdc: 'BDC', driver: 'Driver' };
+  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
   const roleOf = (u) => (u.role === 'advisor' && u.team === 'bdc' ? 'bdc' : u.role); // BDC = an advisor on the BDC team
   // Some people have several roles (an advisor who also drives, BDC who drives…).
   const rolesOfU = (u) => (u.roles && u.roles.length ? u.roles : [roleOf(u)]);
   const roleNames = (u) => rolesOfU(u).map((r) => ROLE[r]).join(' + ');
-  const ROLE_HELP = { advisor: 'Service advisor', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', admin: 'Manager (full access)' };
-  const PAGE_NAME_OF = { advisor: 'Advisor desk', bdc: 'BDC page', driver: 'Driver page', admin: 'Manager page' };
+  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', admin: 'Manager (full access)' };
+  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
     const boxes = ['advisor', 'bdc', 'driver', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
@@ -892,6 +892,10 @@
   App.live({ rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
   let openRides = []; let drivers = [];
   const dashBoard = App.driversBoard($('#dashBoard'));
+  // Map mode: the map fills the window; open rides and drivers float over it.
+  if (featureOn('livemap')) App.mapMode({ key: 'overview', button: $('#dashMapMode'), mapCard: $('#dashMapCard'), getMap: () => map,
+    before: () => { if (location.hash && location.hash !== '#dash') location.hash = 'dash'; },
+    panels: [{ el: $('#dashRidesCard'), id: 'rides', title: 'Up next', side: 'left' }, { el: $('#dashBoardCard'), id: 'drivers', title: 'Drivers', side: 'right' }] });
   async function loadDash() {
     dashBoard.refresh().catch(() => {});
     const [r, d, today] = await Promise.all([api('/api/rides?scope=open'), api('/api/drivers'), api('/api/rides?scope=today')]);
@@ -1249,7 +1253,7 @@
   const STAFF = {
     login: { icon: '🔐', title: 'Staff sign-in', who: 'Everyone on the team signs in here.' },
     driver: { icon: '🚐', title: 'Driver app', who: 'For drivers. Add it to the phone’s home screen for ride alerts.' },
-    advisor: { icon: '🧾', title: 'Advisor desk', who: 'For service advisors booking rides.' },
+    advisor: { icon: '🧾', title: 'Front desk', who: 'For service advisors and front desk staff booking rides.' },
   };
   const linkPill = (url) => `<div class="link-pill"><span title="${esc(url)}">${esc(shortUrl(url))}</span><button type="button" class="btn-ghost btn-sm" data-copy="${esc(url)}">Copy</button></div>`;
   async function loadLinks() {
@@ -1590,7 +1594,7 @@
 
   // ---------- page speed on real devices ----------
   const secs = (v) => (v == null ? '—' : v >= 10000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
-  const PAGE_NAME = { '/': 'Home', '/admin': 'Manager', '/advisor': 'Advisor', '/driver': 'Driver', '/login': 'Sign in', '/request': 'Customer request', '/t': 'Customer tracking', '/reset': 'Password reset' };
+  const PAGE_NAME = { '/': 'Home', '/admin': 'Manager', '/advisor': 'Front desk', '/driver': 'Driver', '/login': 'Sign in', '/request': 'Customer request', '/t': 'Customer tracking', '/reset': 'Password reset' };
   async function loadPerf() {
     const d = await api(`/api/server/perf?days=${$('#perfDays').value}`);
     if (!d.count) { $('#perfOut').innerHTML = 'No page loads measured yet. They appear here as people open the site (after this update reaches the phones).'; return; }
@@ -1970,7 +1974,7 @@
   // Remove all staff except super admins (with a preview and a typed confirmation).
   $('#wipeBtn').onclick = async () => {
     let d; try { d = await api('/api/server/staff-wipe'); } catch (err) { return alert(err.message); }
-    const ROLE_NAME = { admin: 'Manager', advisor: 'Advisor', bdc: 'BDC', driver: 'Driver' };
+    const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver' };
     const m = App.modal(`<h2>Remove all staff?</h2>
       ${d.remove.length || d.requests ? `<p>These <b>${d.remove.length}</b> account${d.remove.length === 1 ? '' : 's'} will be removed${d.requests ? `, plus <b>${d.requests}</b> account request${d.requests === 1 ? '' : 's'} waiting for approval` : ''}:</p>
       <div class="wipe-list">${d.remove.map((u) => `<div>${esc(u.name)} <span class="small muted">${esc(u.roles.map((r) => ROLE_NAME[r] || r).join(' + '))}</span></div>`).join('') || '<div class="muted">No accounts</div>'}</div>

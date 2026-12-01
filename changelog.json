@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.24.0",
+    "date": "2026-12-01",
+    "title": "The dispatch look, Front desk, and Map mode",
+    "changes": [
+      "New look for staff pages: a darker dispatch-console style (light is still one tap away under your name), and on a computer the side menu is now a slim bar across the top. Phones keep the same top and bottom bars.",
+      "The Advisor desk is now the Front desk, everywhere it shows (pages, menus, people, ride cards and reports).",
+      "Vans are little vans: each driver has one color, used for their van on every map, their route line and their row on the drivers board.",
+      "Map mode on Overview and Customer calls (computers only): the live map fills the window and the rides, drivers and needs-attention lists float over it. Drag a panel by its handle (or with the arrow keys), fold it out of the way, or reset them. Your layout and whether map mode was on are remembered on that computer."
+    ]
+  },
+  {
     "version": "3.23.0",
     "date": "2026-11-29",
     "title": "Linux servers, and signed updates for businesses on their own server",

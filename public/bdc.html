@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Customer calls</title>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
@@ -15,7 +15,7 @@
   <section id="attention" class="bdc-attn" aria-live="polite" hidden></section>
   <!-- Find & rides | drivers | map (stacks on phones) -->
   <div class="desk3">
-    <div class="desk3-col">
+    <div class="desk3-col" id="bdcCalls">
       <!-- A customer on the phone: find their ride first. -->
       <section class="card bdc-find">
         <label for="find" class="bdc-find-label">Find a customer</label>
@@ -36,12 +36,12 @@
         <div id="list"></div>
       </section>
     </div>
-    <section class="card">
+    <section class="card" id="bdcBoardCard">
       <div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div>
       <div id="board"><div class="empty small">Loading…</div></div>
     </section>
     <details class="card desk3-map" id="vansCard" open data-feature="livemap">
-      <summary><b>Where are the vans?</b> <span class="small muted">live map</span></summary>
+      <summary><b>Where are the vans?</b> <span class="small muted">live map</span> <button type="button" class="btn-sm mm-toggle" id="bdcMapMode">Map mode</button></summary>
       <div id="map" class="map" style="margin-top:.6rem"></div>
     </details>
   </div>
@@ -174,6 +174,12 @@
     App.dealerMarker(map, App.settings, { fitArea: true }); App.liveDrivers(map);
   };
   $('#vansCard').addEventListener('toggle', (e) => { if (e.target.open) openMap(); });
+  // Map mode: the map fills the window; the call tools, needs-attention and drivers float over it.
+  if (App.featureOn('livemap')) App.mapMode({ key: 'bdc', button: $('#bdcMapMode'), mapCard: $('#vansCard'), getMap: () => map,
+    before: () => { $('#vansCard').open = true; openMap(); },
+    panels: [{ el: $('#bdcCalls'), id: 'calls', title: 'Customer on the phone', side: 'left' }, { el: $('#bdcBoardCard'), id: 'drivers', title: 'Drivers', side: 'right' },
+      { el: $('#attention'), id: 'attention', title: 'Needs attention', side: 'right', top: 420 }] });
+  $('#bdcMapMode').addEventListener('click', (e) => e.preventDefault()); // inside <summary>: don't fold the card
   // On a phone the map starts folded (search comes first); on a computer it's open beside the list.
   if (matchMedia('(max-width: 900px)').matches) $('#vansCard').open = false; else openMap();
 

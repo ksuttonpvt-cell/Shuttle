@@ -3126,7 +3126,7 @@ function createApp(db, opts = {}) {
       }));
     if (req.query.format === 'csv') {
       const cols = [['day', 'Day'], ['scheduled', 'Time'], ['type', 'Type'], ['status', 'Status'], ['urgent', 'Urgent'], ['customer', 'Customer'], ['city', 'City'], ['passengers', 'People'],
-        ['driver', 'Driver'], ['vehicle', 'Vehicle'], ['advisor', 'Advisor'], ['booked_by', 'Booked by'], ['booked', 'Booked at'], ['on_the_way', 'On the way'], ['arrived', 'Driver arrived'],
+        ['driver', 'Driver'], ['vehicle', 'Vehicle'], ['advisor', 'Front desk'], ['booked_by', 'Booked by'], ['booked', 'Booked at'], ['on_the_way', 'On the way'], ['arrived', 'Driver arrived'],
         ['on_board', 'On board'], ['done', 'Done'], ['notice_min', 'Notice (min)'], ['to_pickup_min', 'Drive to pick up (min)'], ['waited_at_pickup_min', 'Wait at pick up (min)'],
         ['ride_min', 'Ride (min)'], ['late_min', 'Late (min)'], ['est_miles', 'Ride miles (est.)'], ['customer_reply', 'Customer answer'], ['cancel_reason', 'Cancel reason']];
       const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -3926,7 +3926,7 @@ function createApp(db, opts = {}) {
     if (!message || message.length < 3) return bad(res, 'Type a message first.');
     if (limits.count(`support|${req.user.id}`, 3600000) >= 6) return bad(res, 'That’s a lot of messages in an hour. Try again a bit later.', 429);
     limits.hit(`support|${req.user.id}`, 3600000);
-    const ROLE_WORD = { admin: 'Manager', advisor: req.user.team === 'bdc' ? 'BDC' : 'Advisor', driver: 'Driver' };
+    const ROLE_WORD = { admin: 'Manager', advisor: req.user.team === 'bdc' ? 'BDC' : 'Front desk', driver: 'Driver' };
     box.add({ slug: opts.business || '', business: getSettings().dealer_name || opts.business || 'This shuttle', from_name: req.user.name, from_role: ROLE_WORD[req.user.role] || req.user.role,
       from_email: req.user.email, kind, message, page: str(req.body.page, 200) });
     res.status(201).json({ ok: true });
@@ -3994,7 +3994,7 @@ function createApp(db, opts = {}) {
       { key: 'request', label: 'Customer: request a shuttle ride', url: `${base}/${getSettings().request_path || 'request'}` },
       { key: 'login', label: 'Staff sign-in', url: `${base}/login` },
       { key: 'driver', label: 'Driver app', url: `${base}/driver` },
-      { key: 'advisor', label: 'Advisor desk', url: `${base}/advisor` },
+      { key: 'advisor', label: 'Front desk', url: `${base}/advisor` },
     ] });
   });
 

@@ -26,7 +26,7 @@ const HANDOFF_SECONDS = 60;
 // (Settings → Features). Core dispatch (rides, drivers, vans, the driver page) is never optional.
 // [key, label, what it is]
 const FEATURES = [
-  ['advisor', 'Advisor desk', 'A page for service advisors (or front desk staff) to book rides and follow their customers'],
+  ['advisor', 'Front desk', 'A page for service advisors or front desk staff to book rides and follow their customers'],
   ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the shuttle is, book for an advisor'],
   ['request', 'Customers book their own rides', 'The ride request page, its link and QR code'],
   ['texting', 'Texts and calls through the business number', 'Twilio, SignalWire or Telnyx: texts, bridged calls, replies on the ride'],
