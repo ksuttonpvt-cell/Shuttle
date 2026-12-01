@@ -70,6 +70,8 @@
         document.querySelectorAll('[data-kiosk-price]').forEach(function (el) { el.textContent = d.show ? money(d.kiosk_price) + '/mo' : 'A monthly add-on'; });
       }
       each('[data-van-price-big]', d.extra_van);
+      if (d.parts_price != null) document.querySelectorAll('[data-parts-price-big]').forEach(function (el) { el.innerHTML = d.show ? money(d.parts_price) + '<small>/mo</small>' : 'Ask us'; });
+      if (d.bundle_off != null) document.querySelectorAll('[data-bundle-off]').forEach(function (el) { el.textContent = d.bundle_off + '%'; });
       var x = cards.querySelector('[data-extra]'); if (x) x.textContent = d.show ? 'Extra vans ' + money(d.extra_van) + '/mo each' : 'Room for more vans';
       if (!d.show) document.getElementById('planFine').textContent = 'Book a demo and we\u2019ll share prices for your shuttle. Every plan: turn off what you don\u2019t need.';
     }).catch(function () { /* the website on its own (no shuttle PC): keep the prices above */ });

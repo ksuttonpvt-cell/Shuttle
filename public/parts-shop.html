@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your parts</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  /* A shop's own page: its parts on the way, and 30 days of deliveries with their photos. */
+  body { background: var(--bg); }
+  .ps { max-width: 560px; margin: 0 auto; padding: 1rem max(16px, 4vw) 3rem; }
+  .ps-head { display: flex; align-items: center; gap: .8rem; padding: .4rem 0 1rem; }
+  .ps-logo { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 1.3rem; background: var(--k, #6d28d9); flex: none; }
+  .ps-head b { font-size: 1.1rem; display: block; }
+  .ps h1 { font-size: 1.7rem; margin: .2rem 0 .2rem; letter-spacing: -.02em; }
+  .ps .card { margin-top: .8rem; }
+  .ps-big { font-size: 1.35rem; font-weight: 800; color: var(--k, #6d28d9); margin: .1rem 0; }
+  .ps-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: .7rem; }
+  .ps-steps i { height: 6px; border-radius: 9px; background: var(--line); }
+  .ps-steps i.on { background: var(--k, #6d28d9); }
+  .ps-lbl { display: grid; grid-template-columns: repeat(4, 1fr); font-size: .72rem; color: var(--muted); margin-top: .25rem; }
+  .ps-lbl span:last-child { text-align: right; }
+  .ps-row { display: flex; justify-content: space-between; gap: .6rem; padding: .55rem 0; border-top: 1px solid var(--line); align-items: center; }
+  .ps-row:first-of-type { border-top: 0; }
+  .ps-row img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+  .ps-foot { margin-top: 1.4rem; font-size: .8rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main class="ps">
+  <div class="ps-head"><div class="ps-logo" id="logo">P</div><div><b id="biz">Parts</b><span class="small muted">Parts deliveries</span></div></div>
+  <div id="body"><p class="muted">Loading…</p></div>
+  <div class="ps-foot">Runs on Turas Lúbtha</div>
+</main>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = App;
+  const token = location.pathname.split('/p/')[1].split('/')[0];
+  const STEP = { requested: 0, pulling: 1, packed: 1, loaded: 2, out: 3 };
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('x') ? 'es' : 's'}`;
+  const when = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  function headline(t) {
+    if (t.status === 'requested') return 'Asked for · the counter will confirm';
+    if (t.will_call) return 'Ready to pick up at the counter';
+    if (t.status === 'out') return t.stops_before === 0 ? `On the way to you${t.driver ? ` with ${esc(t.driver)}` : ''}` : t.stops_before ? `${plural(t.stops_before, 'stop')} before you` : 'Out for delivery';
+    if (t.status === 'loaded') return 'On the van, leaving soon';
+    if (t.status === 'packed') return 'Packed';
+    return 'Being pulled';
+  }
+  async function load() {
+    let d;
+    try { d = await api(`/api/parts/shop/${encodeURIComponent(token)}`); }
+    catch (err) { $('#body').innerHTML = `<div class="card"><p>${esc(err.message)}</p></div>`; return; }
+    document.documentElement.style.setProperty('--k', d.business.brand);
+    $('#logo').textContent = (d.business.name || 'P').trim().charAt(0).toUpperCase(); $('#biz').textContent = d.business.name;
+    document.title = `${d.shop.name} · ${d.business.name} parts`;
+    const now = d.now.map((t) => `<section class="card">
+      <div class="small muted">${t.invoice ? `Invoice ${esc(t.invoice)} · ` : ''}${plural(t.boxes, 'box')}${t.hot ? ' · hot shot' : ''}</div>
+      <div class="ps-big">${headline(t)}</div>
+      ${t.note ? `<div class="small">${esc(t.note)}</div>` : ''}
+      ${t.cores ? `<div class="small"><b>Have ready:</b> ${plural(t.cores, 'core')} to send back</div>` : ''}
+      ${t.will_call ? '' : `<div class="ps-steps">${[0, 1, 2, 3].map((i) => `<i class="${(STEP[t.status] ?? 0) >= i ? 'on' : ''}"></i>`).join('')}</div><div class="ps-lbl"><span>Asked</span><span>Packed</span><span>On the van</span><span>On the way</span></div>`}
+    </section>`).join('');
+    const hist = d.history.map((h) => `<div class="ps-row"><div><b>${h.invoice ? `Invoice ${esc(h.invoice)}` : plural(h.boxes, 'box')}</b><div class="small muted">${h.status === 'picked_up' ? 'Picked up' : 'Delivered'} ${esc(when(h.at))}${h.received_by ? ` · ${esc(h.received_by)}` : ''}</div></div>
+      ${h.photo ? `<a href="${esc(h.photo)}" target="_blank" rel="noopener"><img src="${esc(h.photo)}" alt="Photo of the delivery" loading="lazy"></a>` : ''}</div>`).join('');
+    $('#body').innerHTML = `<h1>Hi ${esc(d.shop.name)}</h1>
+      ${d.now.length ? now : '<div class="card"><p style="margin:0">Nothing on the way right now.</p></div>'}
+      ${d.can_request ? `<section class="card"><h2 style="font-size:1.1rem;margin:0 0 .4rem">Need something delivered?</h2>
+        <form id="req" class="p-form"><input name="note" maxlength="200" required placeholder="Part, invoice or PO number" aria-label="What you need"><div class="msg"></div><button>Ask for a delivery</button></form></section>` : ''}
+      ${d.business.phone ? `<p class="small" style="margin-top:.8rem">Questions? Call the parts counter: <a href="${App.telLink(d.business.phone)}">${esc(d.business.phone)}</a></p>` : ''}
+      <section class="card"><h2 style="font-size:1.1rem;margin:0 0 .3rem">Last 30 days</h2>${hist || '<p class="small muted" style="margin:0">No deliveries yet.</p>'}</section>`;
+    const f = $('#req');
+    if (f) f.onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api(`/api/parts/shop/${encodeURIComponent(token)}/request`, { body: { note: f.elements.note.value } }); await load(); }
+      catch (err) { App.flash(f.querySelector('.msg'), err.message, false); }
+    };
+  }
+  await load();
+  setInterval(() => { if (!document.hidden && !document.activeElement?.closest?.('#req')) load(); }, 30000);
+})();
+</script>
+</body>
+</html>

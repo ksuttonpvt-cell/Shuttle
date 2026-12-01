@@ -167,6 +167,13 @@ class Api {
   Future<List<DriverInfo>> drivers() async =>
       ((await get('/api/drivers'))['drivers'] as List).map((d) => DriverInfo.fromJson(d as Map<String, dynamic>)).toList();
 
+  /// Parts runs: stops out with me, a run today, and parts asking for a hand.
+  Future<({int stops, int runs, int asks})> partsSummary() async {
+    final j = await get('/api/parts/driver/summary');
+    int n(Object? v) => v is num ? v.toInt() : 0;
+    return (stops: n(j['stops']), runs: n(j['runs']), asks: n(j['asks']));
+  }
+
   /// Team tab: who's on shift, what they're doing, and the base's line.
   Future<Team> team() async => Team.fromJson(await get('/api/driver/team'));
 

@@ -90,7 +90,7 @@ test('customers book on the kiosk: the ride carries the kiosk name; stars are sa
 test('managers preview it; photos only for the kiosk and managers; switched off means nothing', async () => {
   const pv = await admin('/api/kiosk/state');
   assert.equal(pv.status, 200); assert.equal(pv.data.preview, true);
-  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]).toString('base64');
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]), Buffer.alloc(200000, 7), Buffer.from([0xff, 0xd9])]).toString('base64'); // a real photo: bigger than 100 KB
   const ph = await admin('/api/kiosk/admin/photos', { body: { data: `data:image/jpeg;base64,${jpeg}` } });
   assert.equal(ph.status, 201);
   assert.equal((await tablet(`/kiosk/photo/${ph.data.id}`)).status, 200);

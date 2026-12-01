@@ -9,6 +9,7 @@ app never serves this folder. Changing these pages can't affect anyone's shuttle
 | File | What it is |
 |---|---|
 | `index.html` | The home page (every section) |
+| `live.html` | The live demo: a made-up morning running itself, seen from the manager, front desk, BDC, driver, customer and kiosk. Self-contained (no shuttle needed) |
 | `signin.html` | The shared sign-in (also served at app.turaslubtha.com): email + password → your own business |
 | `privacy.html`, `terms.html` | Drafts, to be reviewed before launch |
 | `404.html` | "Page not found" |

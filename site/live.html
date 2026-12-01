@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live demo · Turas Lúbtha</title>
+<meta name="description" content="Watch a shuttle morning run itself: the front desk, the BDC, the driver's phone, the customer's text and the lobby kiosk, all live. Book a ride yourself and follow it.">
+<meta name="theme-color" content="#0b0f17">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the product itself, running, the way a visitor would see it on the website
+   IDEA one busy morning at a made-up dealership, seen from every seat: manager, front desk, BDC, driver, customer, lobby kiosk
+   PICTURE the live town map with vans driving to numbered stops; each seat's own screen around it
+   COLOUR the app's night console: #0b0f17 ground, #141a24 panels, brand purple #7c3aed, van colours, pickup blue, drop-off amber
+   TYPE Inter throughout, like the app
+   LAYOUT laptop: controls, seat tabs, then that seat's screen; phone: the same, stacked, with tabs that scroll */
+:root{color-scheme:dark;--bg:#0b0f17;--panel:#141a24;--card:#1a212d;--line:#283141;--ink:#eef2f7;--mut:#94a0b0;--brand:#7c3aed;--brand2:#a78bfa;--blue:#60a5fa;--amber:#f59e0b;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:18px 28px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--brand);display:grid;place-items:center;font-weight:800;font-size:20px;flex:none}
+.brand b{display:block;font-size:17px;letter-spacing:-.01em}
+.brand span{font-size:13px;color:var(--mut)}
+.live{display:inline-flex;align-items:center;gap:6px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:0 1 auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;flex:none;font:600 14px Inter,sans-serif;min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn:hover{border-color:#3b475b}
+.btn:focus-visible,.tabs button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid rgba(124,58,237,.5);outline-offset:2px}
+.btn.main{background:var(--brand);border-color:var(--brand)}
+.btn.sm{min-height:34px;padding:0 12px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{font:600 13px Inter,sans-serif;min-height:40px;padding:0 12px;border:0;background:var(--card);color:var(--mut);cursor:pointer}
+.seg button[aria-pressed=true]{background:#2a2346;color:var(--ink)}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;padding:0 6px}
+.tabs{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px 0 14px;padding-bottom:4px;scrollbar-width:none}
+.tabs button{scroll-snap-align:start;flex:none;display:inline-flex;align-items:center;gap:8px;font:600 14px Inter,sans-serif;min-height:44px;padding:0 15px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
+.tabs button svg{width:18px;height:18px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.intro{color:var(--mut);margin:-4px 0 14px;font-size:14px;max-width:70ch}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.stat b{font-size:22px;display:block;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mut)}
+.g2{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px}
+.g2b{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start}
+.g3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:14px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel+.panel{margin-top:14px}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.ph h2{font-size:15px;margin:0}
+.ph span{font-size:12px;color:var(--mut)}
+.meter{background:#2b2210;border:1px solid #4a3a14;border-radius:10px;padding:9px 11px;margin-bottom:8px}
+.meter b{font-size:14px}
+.bar{height:6px;border-radius:9px;background:#3a3222;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--amber);border-radius:9px;transition:width .6s}
+.q{display:grid;gap:2px}
+.row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit;text-align:left;width:100%}
+button.row{cursor:pointer}
+button.row:hover{background:#18202c}
+.row.on{background:#221a3d;box-shadow:inset 3px 0 0 var(--brand)}
+.row.new{animation:flash 1.6s}
+@keyframes flash{from{background:rgba(124,58,237,.35)}to{background:transparent}}
+.rank{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:#252d3a;color:var(--mut)}
+.row b{font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.when{text-align:right;font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.when small{font-weight:400}
+.tags{grid-column:2/4;display:flex;gap:4px;flex-wrap:wrap}
+.pill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;white-space:nowrap}
+.s-requested{background:#2a2f38;color:#c9d2dd}.s-assigned{background:#1e2a4a;color:#93c5fd}.s-en_route{background:#3b2a0b;color:#fcd34d}.s-arrived{background:#123a3a;color:#5eead4}.s-onboard{background:#2a1f4d;color:#c4b5fd}.s-completed{background:#123622;color:#86efac}.s-late{background:#4a1d1d;color:#fca5a5}
+.src{background:#1c2330;color:var(--mut)}
+.you{background:var(--brand);color:#fff}
+.mapbox{position:relative;background:#101722;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:1000/640}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;flex-wrap:wrap;background:rgba(11,15,23,.82);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.phone{background:#1d232c;border-radius:34px;padding:9px;max-width:320px;margin:0 auto;width:100%}
+.scr{background:#0e1116;border-radius:26px;overflow:hidden;min-height:400px;display:flex;flex-direction:column}
+.scr.light{background:#f6f7fb;color:#10141b}
+.st{display:flex;justify-content:space-between;padding:12px 18px 6px;font-size:12px;font-weight:700}
+.sb{padding:4px 12px 14px;display:grid;gap:9px;flex:1;align-content:start}
+.sc{background:#161b22;border:1px solid #262e3a;border-radius:16px;padding:12px}
+.light .sc{background:#fff;border-color:#e3e7ec}
+.k{font-size:12px;color:var(--mut)}
+.light .k{color:#5d6876}
+.big{font-size:21px;font-weight:800;letter-spacing:-.02em;margin:2px 0}
+.bigbtn{border-radius:14px;min-height:50px;display:grid;place-items:center;font-weight:800;background:var(--brand);font-size:16px;transition:transform .2s}
+.bigbtn.tap{transform:scale(.96);background:#6d28d9}
+.next{font-size:12px;color:var(--mut);text-align:center}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.three span{border:1px solid #333d4a;border-radius:10px;min-height:38px;display:grid;place-items:center;font-size:13px;font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
+.steps i{height:6px;border-radius:9px;background:#e3e7ec}
+.steps i.on{background:var(--brand)}
+.slbl{display:grid;grid-template-columns:repeat(4,1fr);font-size:11px;color:#5d6876;margin-top:3px;text-align:center}
+.slbl span:first-child{text-align:left}.slbl span:last-child{text-align:right}
+.navb{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #232b36;margin-top:auto}
+.navb button{background:none;border:0;color:#8b95a3;font:600 11px Inter,sans-serif;padding:10px 0 12px;cursor:pointer}
+.navb button[aria-selected=true]{color:#c4b5fd}
+.feed{display:grid}
+.ev{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:13px}
+.ev:first-child{border-top:0}
+.ev time{color:var(--mut);font-variant-numeric:tabular-nums}
+.ev.fresh{animation:flash 1.6s}
+.who{font-weight:700}
+.detail .big{font-size:24px}
+.facts{display:grid;gap:6px;margin:10px 0;font-size:14px}
+.facts span{color:var(--mut)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.toast{margin-top:8px;font-size:13px;color:#86efac;min-height:20px}
+.form{display:grid;gap:8px;margin-top:10px}
+.form label{font-size:13px;color:var(--mut)}
+input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);border:1px solid #333d4a;border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+.search{font-size:17px;min-height:52px}
+.answer{background:#161b22;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.answer .big{font-size:19px}
+.attn{display:flex;gap:6px;flex-wrap:wrap}
+.attn span{font-size:12px;font-weight:600;padding:6px 10px;border-radius:99px;background:#3b2a0b;color:#fcd34d}
+.drv{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.drv:first-child{border-top:0}
+.drv small{display:block;color:var(--mut);font-size:12px}
+.callb{width:38px;height:38px;border-radius:12px;background:var(--brand);display:grid;place-items:center}
+.sms{display:grid;gap:8px;padding:6px 12px 16px}
+.bub{background:#e9ebf0;border-radius:16px 16px 16px 4px;padding:10px 12px;font-size:13px;max-width:92%}
+.bub a{color:#5b21b6;font-weight:600}
+.tablet{background:#1d232c;border-radius:30px;padding:14px;max-width:560px;margin:0 auto}
+.kio{background:#f4f1ea;color:#1c1917;border-radius:18px;min-height:600px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.kio-top{display:flex;align-items:center;gap:10px;padding:16px 18px;background:rgba(255,255,255,.75)}
+.kio-top .logo{width:38px;height:38px;font-size:18px;color:#fff}
+.kio-body{padding:18px;display:grid;gap:12px;flex:1;align-content:start}
+.kio h3{font:800 34px/1.05 Georgia,'Times New Roman',serif;margin:6px 0 0;letter-spacing:-.02em}
+.kio-wait{display:inline-flex;gap:8px;align-items:center;background:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:15px}
+.kbtn{display:block;width:100%;text-align:left;border:0;border-radius:18px;padding:18px 20px;font:800 22px Inter,sans-serif;cursor:pointer;background:var(--brand);color:#fff}
+.kbtn small{display:block;font-weight:500;font-size:15px;opacity:.9;margin-top:2px}
+.kbtn.alt{background:#fff;color:#1c1917;border:2px solid #e7e2d6}
+.kbanner{background:#4c1d95;color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px}
+.kio .slide{margin-top:auto;background:var(--brand);color:#fff;border-radius:16px;padding:16px 18px}
+.kio .slide small{opacity:.85;font-weight:700;font-size:12px}
+.kio .slide b{display:block;font:800 22px Georgia,serif}
+.kdone{text-align:center;padding:40px 18px}
+.kdone .big{font-size:30px}
+.note{font-size:12px;color:var(--mut);margin-top:14px;text-align:center}
+.side h3{font-size:16px;margin:0 0 6px}
+.side p,.side li{color:var(--mut);font-size:14px}
+.side ul{padding-left:18px;margin:6px 0}
+@media(max-width:1060px){.g2,.g2b{grid-template-columns:1fr}.g3{grid-template-columns:1fr 1fr}.g3 .feedp{grid-column:1/-1}}
+@media(max-width:640px){.mapbox{aspect-ratio:1/1}.scr{min-height:0}.stats{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}.g3 .feedp{grid-column:auto}.legend{font-size:11px;gap:6px}.kio{min-height:520px}.kio h3{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.live i,.row.new,.ev.fresh{animation:none}}
+
+/* The website's bar above the demo: back to the site, and book a real one. */
+.sitebar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px max(4vw,16px);background:#070a11;border-bottom:1px solid var(--line);font-size:14px}
+.sitebar a{color:var(--ink);text-decoration:none}
+.sitebar .home{display:flex;align-items:center;gap:8px;font-weight:800}
+.sitebar .home img{width:28px;height:28px}
+.sitebar .home b{color:#39ff88}
+.sitebar .cta{display:flex;gap:8px;align-items:center}
+.sitebar .cta a.btn{min-height:36px}
+</style>
+</head>
+<body>
+<div class="sitebar"><a class="home" href="./"><img src="img/logo-dark.svg" alt="" width="28" height="28"><span>Turas <b>Lúbtha</b></span></a>
+  <div class="cta"><a href="./#pricing">Pricing</a><a class="btn main" href="demo.html">Book a real demo</a></div></div>
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div class="brand"><div class="logo">P</div><div><b>Pine Valley Auto</b><span>Turas Lúbtha · <span class="live"><i></i>Live demo</span></span></div></div>
+    <div class="controls">
+      <span class="clock" id="clock">9:12 AM</span>
+      <button class="btn" id="play" aria-pressed="false">Pause</button>
+      <div class="seg" role="group" aria-label="Speed"><button data-sp="1" aria-pressed="true">1×</button><button data-sp="3" aria-pressed="false">3×</button><button data-sp="8" aria-pressed="false">8×</button></div>
+      <button class="btn main" id="book">Book a ride</button>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Whose screen">
+    <button role="tab" id="tab-manager" data-view="manager" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Manager</button>
+    <button role="tab" id="tab-front" data-view="front" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Front desk</button>
+    <button role="tab" id="tab-bdc" data-view="bdc" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>BDC</button>
+    <button role="tab" id="tab-driver" data-view="driver" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16V8a2 2 0 0 1 2-2h10l4 4v6"/><path d="M3 16h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/></svg>Driver</button>
+    <button role="tab" id="tab-customer" data-view="customer" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Customer</button>
+    <button role="tab" id="tab-kiosk" data-view="kiosk" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg>Lobby kiosk</button>
+  </div>
+  <p class="intro" id="intro"></p>
+
+  <!-- the one live map: it moves into whichever screen is showing -->
+  <div id="mapHome" hidden><div class="mapbox" id="mapbox"><svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A map of the town with the shuttle vans driving to numbered stops"><g id="town"></g><g id="routes"></g><g id="pins"></g><g id="vans"></g></svg>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Pick up</span><span><i style="background:var(--amber)"></i>Drop off</span><span><i style="background:var(--brand)"></i>Base</span></div></div></div>
+
+  <!-- Manager: everything at once -->
+  <section data-v="manager">
+    <div class="stats" id="stats"></div>
+    <div class="g2">
+      <div class="panel"><div class="ph"><h2>Shuttle queue</h2><span>sorts itself</span></div><div class="meter" data-meter></div><div class="q" id="mQueue" aria-live="polite"></div></div>
+      <div data-mapslot></div>
+    </div>
+    <div class="g3">
+      <div><div class="ph"><h2>Sam's phone</h2><span>Van 1</span></div><div class="phone"><div class="scr" data-driverscreen></div></div></div>
+      <div><div class="ph"><h2 data-custtitle>A customer's phone</h2><span>tracking link</span></div><div class="phone"><div class="scr light" data-custscreen></div></div></div>
+      <section class="panel feedp"><div class="ph"><h2>What just happened</h2><span>booked from everywhere</span></div><div class="feed" data-feed></div></section>
+    </div>
+  </section>
+
+  <!-- Front desk: the queue, the picked ride, a new ride -->
+  <section data-v="front" hidden>
+    <div class="g2b">
+      <div class="panel"><div class="ph"><h2>Shuttle queue</h2><button class="btn sm main" id="newRideBtn">New ride</button></div>
+        <div class="meter" data-meter></div>
+        <form class="form" id="newRide" hidden>
+          <label for="nrName">Customer</label><input id="nrName" value="Morgan Diaz" maxlength="40">
+          <label for="nrType">Pick up or drop off</label><select id="nrType"><option value="dropoff">Drop off: take them somewhere</option><option value="pickup">Pick up: bring them back</option></select>
+          <label for="nrWhere">Where</label><select id="nrWhere"></select>
+          <div style="display:flex;gap:8px"><button class="btn main">Book it</button><button type="button" class="btn" id="nrCancel">Cancel</button></div>
+        </form>
+        <div class="q" id="fQueue"></div></div>
+      <div>
+        <div class="panel detail" id="fDetail"></div>
+        <div class="panel"><div class="ph"><h2>Where are the vans?</h2><span>live</span></div><div data-mapslot></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BDC: a customer on the phone -->
+  <section data-v="bdc" hidden>
+    <div class="g2b">
+      <div>
+        <div class="panel"><label for="find" class="ph" style="display:block"><h2>Find a customer</h2></label>
+          <input id="find" class="search" type="search" autocomplete="off" placeholder="Name, like Ana or Riley">
+          <div id="bAnswer"></div></div>
+        <div class="panel"><div class="ph"><h2>Needs attention</h2><span>no driver yet, or running late</span></div><div class="attn" id="bAttn"></div></div>
+        <div class="panel"><div class="ph"><h2>Drivers on shift</h2><span>tap to call</span></div><div id="bDrivers"></div></div>
+      </div>
+      <div class="panel"><div class="ph"><h2>Where are the vans?</h2><span>tell callers exactly</span></div><div data-mapslot></div><div class="meter" data-meter style="margin:10px 0 0"></div></div>
+    </div>
+  </section>
+
+  <!-- Driver: the phone app -->
+  <section data-v="driver" hidden>
+    <div class="g2b">
+      <div class="phone" style="max-width:360px"><div class="scr" id="dPhone" style="min-height:640px"></div></div>
+      <div class="side panel">
+        <h3>The driver's day, one card at a time</h3>
+        <p>Sam only ever sees the next stop and one big button. Tap through the tabs on the phone.</p>
+        <ul><li><b>Today:</b> the next stop with Navigate, Call and Text.</li><li><b>Rides:</b> Sam's run in order, and rides waiting for a driver.</li><li><b>Team:</b> every van on the map, and a call button for each driver.</li></ul>
+        <div class="feed" data-feed style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Customer: the text, then the tracking link -->
+  <section data-v="customer" hidden>
+    <div class="g2b">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px">
+        <div><div class="ph"><h2>The text</h2><span>from the dealership's number</span></div><div class="phone"><div class="scr light" id="cSms"></div></div></div>
+        <div><div class="ph"><h2 data-custtitle>The tracking link</h2><span>no app to download</span></div><div class="phone"><div class="scr light" data-custscreen></div></div></div>
+      </div>
+      <div class="side panel"><h3>What the customer sees</h3><p>A text with a link. The van on the way, minutes away, the driver and the plate. “Your shuttle is here” when it pulls up.</p>
+        <p>Press <b>Book a ride</b> at the top to follow your own ride here.</p><div data-mapslot style="margin-top:10px"></div></div>
+    </div>
+  </section>
+
+  <!-- Kiosk: the lobby tablet -->
+  <section data-v="kiosk" hidden>
+    <div class="g2b">
+      <div class="tablet"><div class="kio" id="kio"></div></div>
+      <div class="side panel"><h3>Customers book it themselves</h3><p>A tablet in the lobby. Tap where you're going, type a name, done. The ride lands in everyone's queue with “Kiosk” on it.</p>
+        <p>Try it: tap the tablet.</p><div data-mapslot style="margin-top:10px"></div></div>
+    </div>
+  </section>
+
+  <p class="note">Everything here is simulated: a made-up business, drivers, customers and town. Times run faster than real life.</p>
+</div></div>
+
+<script>
+{
+  // ---------- the town: a grid of streets, the base in the middle ----------
+  const XS = [70, 190, 310, 430, 550, 670, 790, 910], YS = [70, 180, 290, 400, 510, 600];
+  const ROW_ST = ['Pine St', 'Walnut St', 'Arapahoe Ave', 'Canyon Blvd', 'Birch Ln', 'Mesa Rd'];
+  const COL_ST = ['1st St', 'Oak Ave', 'Elm Ct', 'Broadway', 'Aspen Way', '28th St', 'Cedar Dr', 'Valmont Rd'];
+  const BASE = { c: 3, r: 2 };
+  const pt = (n) => ({ x: XS[n.c], y: YS[n.r] });
+  const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const NAMES = ['Kai Near', 'Ana Ruiz', 'Lee Park', 'Pat Quinn', 'Jo Martin', 'Rae Collins', 'Sky Patel', 'Morgan Lee', 'Drew Kim', 'Avery Cole', 'Jordan Fox', 'Riley Hart', 'Casey Ng', 'Quinn Ortiz', 'Taylor Brooks', 'Robin Shaw', 'Jamie Lin', 'Alex Reyes', 'Dana Wells', 'Noah Bell'];
+  const SOURCES = [['Front desk', 4], ['Kiosk', 2], ['BDC call', 2], ['Customer link', 2]];
+  const source = () => { const t = SOURCES.reduce((s, x) => s + x[1], 0); let r = rnd() * t; for (const [n, w] of SOURCES) { if ((r -= w) < 0) return n; } return 'Front desk'; };
+  const addrOf = (n) => `${(n.c + 1) * 100 + 10 + n.r * 4} ${ROW_ST[n.r]}`;
+  const PLACES = [['Downtown · Pearl St', { c: 1, r: 0 }], ['University', { c: 6, r: 4 }], ['Park & Ride', { c: 7, r: 1 }]];
+
+  function drawTown() {
+    const out = [];
+    for (let c = 0; c < XS.length - 1; c++) for (let r = 0; r < YS.length - 1; r++) {
+      const park = (c === 5 && r === 0) || (c === 1 && r === 3);
+      out.push(`<rect x="${XS[c] + 9}" y="${YS[r] + 9}" width="${XS[c + 1] - XS[c] - 18}" height="${YS[r + 1] - YS[r] - 18}" rx="8" fill="${park ? '#13301f' : '#161e2b'}"/>`);
+      if (!park) for (let i = 0; i < 3; i++) out.push(`<rect x="${XS[c] + 20 + i * 32}" y="${YS[r] + 22}" width="22" height="${16 + ((c * 7 + r * 3 + i) % 4) * 8}" rx="3" fill="#1d2636"/>`);
+    }
+    const river = '<path d="M-10 560 C 120 520, 200 640, 330 600 S 520 520, 640 640" fill="none" stroke="#123049" stroke-width="26" stroke-linecap="round"/>';
+    const roads = [...XS.map((x) => `<line x1="${x}" y1="${YS[0] - 30}" x2="${x}" y2="${YS[5] + 30}" stroke="#2a3446" stroke-width="10" stroke-linecap="round"/>`),
+      ...YS.map((y) => `<line x1="${XS[0] - 40}" y1="${y}" x2="${XS[7] + 40}" y2="${y}" stroke="#2a3446" stroke-width="10" stroke-linecap="round"/>`)];
+    const labels = [...ROW_ST.map((n, r) => `<text x="${XS[7] + 20}" y="${YS[r] - 9}" text-anchor="end" font-size="12" fill="#6b7789">${n}</text>`),
+      ...COL_ST.map((n, c) => `<text x="${XS[c] + 7}" y="${YS[0] - 32}" font-size="12" fill="#6b7789">${n}</text>`)];
+    const b = pt(BASE);
+    const base = `<circle cx="${b.x}" cy="${b.y}" r="60" fill="rgba(124,58,237,.08)" stroke="rgba(124,58,237,.35)" stroke-dasharray="5 6"/>
+      <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">P</text>
+      <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">Pine Valley Auto</text>`;
+    $('#town').innerHTML = river + out.join('') + roads.join('') + labels.join('') + base;
+  }
+
+  // ---------- the simulation ----------
+  const SPEED = 150; // map units per minute of shuttle time (about a block a minute)
+  const vans = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b']].map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0 }));
+  let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
+  let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
+  const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`; };
+  const say = (html) => { feed.unshift({ at: t, html, id: Math.random() }); feed = feed.slice(0, 9); };
+  const randomNode = () => { let n; do { n = { c: Math.floor(rnd() * XS.length), r: Math.floor(rnd() * YS.length) }; } while (Math.abs(n.c - BASE.c) + Math.abs(n.r - BASE.r) < 2); return n; };
+
+  function book({ you = false, name, type, node, src } = {}) {
+    type = type || (you || rnd() < .55 ? 'pickup' : 'dropoff');
+    const n = node || randomNode();
+    const r = { id: nextId++, name: name || (you ? 'Jordan (you)' : pick(NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
+    rides.push(r); flashIds.add(r.id);
+    say(`<span class="who">${esc(r.src)}</span> · ${esc(r.name)} booked a ${r.type === 'pickup' ? 'pick up from' : 'drop off to'} ${esc(r.addr)}`);
+    if (r.you) tracked = r.id;
+    return r;
+  }
+  const pathTo = (v, n) => { const p = pt(n); return [{ x: p.x, y: v.y }, p]; };
+  const at = (v, n) => { const p = pt(n); return Math.abs(v.x - p.x) < 1 && Math.abs(v.y - p.y) < 1; };
+  const remaining = (v) => { let d = 0; let x = v.x; let y = v.y; for (const p of v.path) { d += Math.abs(p.x - x) + Math.abs(p.y - y); x = p.x; y = p.y; } return d; };
+  const minsAway = (r) => { const v = vans.find((x) => x.id === r.van); if (!v) return null; return Math.max(1, Math.round(remaining(v) / SPEED) + (v.jobs[0] === r ? 0 : 5)); };
+
+  function dispatch() {
+    for (const r of rides.filter((x) => x.status === 'requested').sort((a, b) => a.due - b.due)) {
+      const free = vans.filter((v) => v.jobs.length < 2); if (!free.length) return;
+      const p = pt(r.node);
+      free.sort((a, b) => (a.jobs.length - b.jobs.length) || ((Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y))));
+      const v = free[0]; v.jobs.push(r); r.van = v.id; r.status = 'assigned'; flashIds.add(r.id);
+      if (rnd() < .5 || r.you) say(`<span class="who">${esc(v.first)}</span> was given ${esc(r.name)} (${r.type === 'pickup' ? 'pick up' : 'drop off'})`);
+    }
+  }
+  const tap = (v) => { if (v.id === 1) tapAt = performance.now(); };
+  function stepVan(v, dt) {
+    if (v.wait > 0) { v.wait -= dt; return; }
+    if (v.path.length) {
+      let move = SPEED * dt;
+      while (move > 0 && v.path.length) {
+        const p = v.path[0]; const dx = p.x - v.x; const dy = p.y - v.y; const d = Math.abs(dx) + Math.abs(dy);
+        if (d <= move) { v.x = p.x; v.y = p.y; v.path.shift(); move -= d; } else { if (dx !== 0) v.x += Math.sign(dx) * Math.min(move, Math.abs(dx)); else v.y += Math.sign(dy) * move; move = 0; }
+      }
+      return;
+    }
+    const r = v.jobs[0];
+    if (!r) { if (!at(v, BASE)) v.path = pathTo(v, BASE); return; }
+    if (r.type === 'pickup') {
+      if (r.status === 'assigned') { r.status = 'en_route'; v.path = pathTo(v, r.node); tap(v); say(`<span class="who">${esc(v.first)}</span> is on the way to ${esc(r.name)}`); return; }
+      if (r.status === 'en_route') { r.status = 'arrived'; v.wait = 1.2; tap(v); say(`<span class="who">${esc(v.first)}</span>: “I'm here” at ${esc(r.addr)} · ${esc(r.name)} got a text`); return; }
+      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, BASE); tap(v); waits = [...waits.slice(-11), Math.max(2, Math.round(t - r.booked))]; return; }
+      if (r.status === 'onboard') { atDealer++; return finish(v, r); }
+    } else {
+      if (r.status === 'assigned') { if (!at(v, BASE)) { v.path = pathTo(v, BASE); return; } r.status = 'arrived'; v.wait = .8; return; }
+      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, r.node); tap(v); atDealer = Math.max(0, atDealer - 1); say(`${esc(r.name)} is riding with <span class="who">${esc(v.first)}</span> to ${esc(r.addr)}`); return; }
+      if (r.status === 'onboard') return finish(v, r);
+    }
+  }
+  function finish(v, r) {
+    r.status = 'completed'; r.doneAt = t; v.jobs.shift(); doneToday++; tap(v);
+    past.unshift(r); past = past.slice(0, 30);
+    say(`<span class="who">${esc(v.first)}</span> finished ${esc(r.name)}'s ${r.type === 'pickup' ? 'pick up' : 'drop off'}`);
+  }
+  let nextBooking = 0;
+  function tick(dt) {
+    t += dt;
+    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed').length < 9) { book(); nextBooking = t + 1.5 + rnd() * 3; }
+    dispatch();
+    for (const v of vans) stepVan(v, dt);
+    rides = rides.filter((r) => r.status !== 'completed' || t - r.doneAt < (r.id === tracked ? 3 : 0.01));
+  }
+
+  // ---------- shared pieces ----------
+  const order = () => rides.filter((r) => r.status !== 'completed').sort((a, b) => {
+    const w = (r) => (r.status === 'onboard' ? 0 : r.status === 'en_route' || r.status === 'arrived' ? 1 : 2);
+    return (w(a) - w(b)) || (a.due - b.due);
+  });
+  const LABEL = { requested: 'Waiting', assigned: 'Assigned', en_route: 'On the way', arrived: 'Here', onboard: 'On board', completed: 'Done' };
+  const vanOf = (r) => vans.find((x) => x.id === r.van);
+  const vanSvg = (c) => `<path d="M-15 6V-3c0-2.2 1.8-4 4-4h14l7 6h1c1.1 0 2 .9 2 2v5z" fill="${c}" stroke="rgba(0,0,0,.4)"/><rect x="-11" y="-4" width="10" height="5" rx="1" fill="#0b0f17"/><rect x="1" y="-4" width="5" height="5" rx="1" fill="#0b0f17"/><circle cx="-8" cy="7" r="3" fill="#0b0f17" stroke="${c}" stroke-width="1.5"/><circle cx="7" cy="7" r="3" fill="#0b0f17" stroke="${c}" stroke-width="1.5"/>`;
+  const vanIcon = (c, w = 30) => `<svg width="${w}" height="${Math.round(w * .66)}" viewBox="-17 -9 36 20" aria-hidden="true">${vanSvg(c)}</svg>`;
+  function drawMap() {
+    const list = order();
+    $('#pins').innerHTML = list.map((r, i) => {
+      const p = pt(r.node); const c = r.type === 'pickup' ? '#60a5fa' : '#f59e0b';
+      return `<g transform="translate(${p.x} ${p.y - 22})"><path d="M0 18 C-4 10 -13 6 -13 -3 a13 13 0 0 1 26 0 C13 6 4 10 0 18z" fill="${c}" stroke="#0b0f17" stroke-width="2"/><text y="2" text-anchor="middle" font-size="12" font-weight="800" fill="#0b0f17">${i + 1}</text>${r.you ? '<text y="-18" text-anchor="middle" font-size="11" font-weight="800" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">You</text>' : ''}</g>`;
+    }).join('');
+    $('#routes').innerHTML = vans.filter((v) => v.path.length).map((v) => `<polyline points="${[{ x: v.x, y: v.y }, ...v.path].map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${v.color}" stroke-width="4" stroke-opacity=".55" stroke-dasharray="8 7" stroke-linecap="round"/>`).join('');
+    $('#vans').innerHTML = vans.map((v) => {
+      const p = v.path[0]; const flip = p && p.x < v.x - .5 ? -1 : 1;
+      return `<g transform="translate(${v.x} ${v.y})"><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#eef2f7" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(v.first)}</text></g>`;
+    }).join('');
+  }
+  const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === 3 ? 6 : 0) + 3)); };
+  function meters() {
+    const est = estimate(); const busy = est > 20 ? 'Shuttle is busy' : est > 10 ? 'Shuttle is steady' : 'Shuttle is quiet';
+    const html = `<b>${busy}: about ${est} min</b><div class="k">A pick up booked now would start in about ${est} minutes.</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
+    $$('[data-meter]').forEach((m) => { m.innerHTML = html; });
+  }
+  const late = (r) => r.status === 'requested' && r.due < t;
+  function queueRows(list, { clickable = false, selected = null } = {}) {
+    return list.map((r, i) => {
+      const v = vanOf(r); const mins = Math.round(r.due - t); const tag = clickable ? 'button' : 'div';
+      return `<${tag} class="row${flashIds.has(r.id) ? ' new' : ''}${selected === r.id ? ' on' : ''}" ${clickable ? `data-ride="${r.id}"` : ''}><span class="rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div>
+        <div class="when">${clock(r.due)}<small>${mins > 0 ? `in ${mins} min` : mins === 0 ? 'now' : `${-mins} min late`}</small></div>
+        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(r.src)}</span></div></${tag}>`;
+    }).join('') || '<p class="k">All caught up.</p>';
+  }
+  function feeds() { const html = feed.map((e, i) => `<div class="ev${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM)/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
+
+  // ---------- the driver's phone ----------
+  const BTN = { assigned: "Start · I'm on my way", en_route: "I'm here", arrived: 'Customer is on board', onboard: 'Ride complete' };
+  let dTab = 'today';
+  function driverScreen(withNav) {
+    const v = vans[0]; const r = v.jobs[0];
+    const head = `<div class="st"><span>${clock(t)}</span><span>PINE VALLEY AUTO</span></div>`;
+    const nav = withNav ? `<div class="navb" role="tablist">${[['today', 'Today'], ['rides', 'Rides'], ['team', 'Team'], ['me', 'Me']].map(([k, l]) => `<button role="tab" data-dtab="${k}" aria-selected="${dTab === k}">${l}</button>`).join('')}</div>` : '';
+    if (withNav && dTab === 'rides') {
+      const mine = v.jobs; const waiting = order().filter((x) => x.status === 'requested');
+      return `${head}<div class="sb"><div class="k" style="font-weight:700">YOUR RUN (${mine.length})</div>${mine.map((x, i) => `<div class="sc"><b>${i + 1}. ${esc(x.name)}</b><div class="k">${x.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">Nothing yet.</div>'}
+        <div class="k" style="font-weight:700;margin-top:6px">WAITING FOR A DRIVER (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">None right now.</div>'}</div>${nav}`;
+    }
+    if (withNav && dTab === 'team') {
+      return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${o.jobs.length ? (o.jobs[0].status === 'onboard' ? 'With a customer' : 'On the way to a ' + (o.jobs[0].type === 'pickup' ? 'pick up' : 'drop off')) : 'Free'}</small></div><span class="callb" aria-label="Call">${phoneIco}</span></div>`).join('')}<div class="k">Please only call when you're parked.</div></div>${nav}`;
+    }
+    if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">On shift since 7:02 AM · Van 1 · white Ford Transit · PVA-101</div></div><div class="sc"><b>${doneToday - 24} rides today</b><div class="k">Sharing your location · battery 82%</div></div><div class="bigbtn" style="background:#2a3446">End shift</div></div>${nav}`;
+    if (!r) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">All caught up</div><div class="k">Back at the base. New rides pop up here with a beep.</div></div></div>${nav}`;
+    const after = v.jobs[1]; const tapped = performance.now() - tapAt < 450;
+    const mins = Math.max(1, Math.round(remaining(v) / SPEED));
+    return `${head}<div class="sb">
+      <div class="k" style="font-weight:700;padding:0 4px">NEXT STOP</div>
+      <div class="sc"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${r.type === 'pickup' ? 's-assigned' : 's-en_route'}">${r.type === 'pickup' ? 'Pick up' : 'Drop off'}</span><span class="pill s-${r.status}">${LABEL[r.status]}</span></div>
+        <div class="big">${esc(r.name)}</div>
+        <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → the dealership` : `The dealership → ${esc(r.addr)}`}${v.path.length ? ` · ${mins} min away` : ''}</div>
+        <div class="three" style="margin-top:10px"><span>Navigate</span><span>Call</span><span>Text</span></div></div>
+      <div class="bigbtn${tapped ? ' tap' : ''}">${BTN[r.status] || 'Ride complete'}</div>
+      ${after ? `<div class="next">After that: ${esc(after.name)} · ${after.type === 'pickup' ? 'pick up' : 'drop off'}</div>` : '<div class="next">Nothing else lined up</div>'}</div>${nav}`;
+  }
+  const phoneIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
+
+  // ---------- the customer's phone ----------
+  function trackedRide() {
+    let r = rides.find((x) => x.id === tracked);
+    if (!r || (r.status === 'completed' && t - r.doneAt > 3)) { r = order().find((x) => x.type === 'pickup' && x.van); tracked = r ? r.id : null; }
+    return r;
+  }
+  function customerScreen() {
+    const r = trackedRide();
+    const head = `<div class="st"><span>${clock(t)}</span><span>Pine Valley Auto</span></div>`;
+    if (!r) return `${head}<div class="sb"><div class="sc"><div class="big" style="color:#5b21b6">Waiting for the next ride…</div></div></div>`;
+    const v = vanOf(r);
+    const step = { requested: 1, assigned: 1, en_route: 2, arrived: 3, onboard: 4, completed: 4 }[r.status];
+    const mins = minsAway(r);
+    const big = r.status === 'requested' ? 'Booked! Finding your driver' : r.status === 'assigned' ? `${esc(v.first)} is next to come for you` : r.status === 'en_route' ? `Arriving in about ${mins} min`
+      : r.status === 'arrived' ? 'Your shuttle is here' : r.status === 'onboard' ? 'On your way' : 'Thanks for riding!';
+    return `${head}<div class="sb">
+      <div class="sc"><div class="k">Hi ${esc(r.name.split(' ')[0])}, ${r.type === 'pickup' ? 'your pick up' : 'your ride'}</div>
+        <div class="big" style="color:#5b21b6">${big}</div>
+        ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · white ${esc(v.name)} · plate PVA-10${v.id}</div>` : ''}
+        <div class="steps">${[1, 2, 3, 4].map((i) => `<i class="${step >= i ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="slbl"><span>Booked</span><span>On the way</span><span>Here</span><span>Riding</span></div></div>
+      <div class="sc"><div class="k">${r.type === 'pickup' ? 'Pick up at' : 'Going to'}</div><b>${esc(r.addr)}</b></div>
+      <div class="three" style="grid-template-columns:1fr 1fr"><span style="border-color:#d5dbe2">I'm running late</span><span style="border-color:#d5dbe2">Call us</span></div></div>`;
+  }
+  function smsScreen() {
+    const r = trackedRide(); const head = `<div class="st"><span>${clock(t)}</span><span>Messages</span></div>`;
+    if (!r) return `${head}<div class="sms"><div class="k">No texts yet.</div></div>`;
+    const v = vanOf(r); const code = (r.id * 7919).toString(36).toUpperCase().slice(-4);
+    const msgs = [`Pine Valley Auto: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>pva.link/t/${code}</a>`];
+    if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(`${esc(v.first)} is on the way in ${esc(v.name)} (plate PVA-10${v.id}).`);
+    if (['arrived', 'onboard', 'completed'].includes(r.status)) msgs.push(`Your shuttle is here! ${esc(v.first)} can wait about 5 minutes.`);
+    if (r.status === 'completed') msgs.push('Thanks for riding with Pine Valley Auto.');
+    return `${head}<div class="k" style="text-align:center">(303) 555-0100</div><div class="sms">${msgs.map((m) => `<div class="bub">${m}</div>`).join('')}</div>`;
+  }
+
+  // ---------- front desk ----------
+  let selected = null;
+  $('#nrWhere').innerHTML = [...PLACES.map(([n, node]) => `<option value="${node.c},${node.r}">${esc(n)}</option>`), ...[[2, 1], [5, 3], [0, 4], [7, 5]].map(([c, r]) => `<option value="${c},${r}">${esc(addrOf({ c, r }))}</option>`)].join('');
+  $('#newRideBtn').onclick = () => { $('#newRide').hidden = !$('#newRide').hidden; };
+  $('#nrCancel').onclick = () => { $('#newRide').hidden = true; };
+  $('#newRide').onsubmit = (e) => {
+    e.preventDefault();
+    const [c, r] = $('#nrWhere').value.split(',').map(Number);
+    const ride = book({ name: ($('#nrName').value.trim() || 'Morgan Diaz') + ' (you)', type: $('#nrType').value, node: { c, r }, src: 'Front desk' });
+    selected = ride.id; $('#newRide').hidden = true; dispatch(); render(true);
+  };
+  function frontDetail() {
+    const list = order(); let r = rides.find((x) => x.id === selected) || list[0];
+    if (r) selected = r.id;
+    if (!r) return '<div class="k">Pick a ride to see it here.</div>';
+    const v = vanOf(r); const i = list.indexOf(r);
+    const m = minsAway(r);
+    return `<div class="k">#${i + 1} in line · ${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc({ 'Front desk': 'booked at the front desk', Kiosk: 'booked on the lobby kiosk', 'BDC call': 'booked by the BDC on a call', 'Customer link': 'the customer booked it from their link' }[r.src] || '')}</div>
+      <div class="big">${esc(r.name)} <span class="pill s-${r.status}" style="vertical-align:4px">${LABEL[r.status]}</span></div>
+      <div class="facts"><div><span>When</span> ${clock(r.due)}</div><div><span>Where</span> ${esc(r.addr)}</div><div><span>Phone</span> (303) 555-0${100 + (r.id * 37) % 800}</div>
+      <div><span>Driver</span> ${v ? `${esc(v.driver)} in ${esc(v.name)}${m && ['assigned', 'en_route'].includes(r.status) ? ` · about ${m} min away` : ''}` : 'Waiting for a driver'}</div></div>
+      <div class="acts"><button class="btn sm main" data-act="link">Send link / QR</button><button class="btn sm" data-act="edit">Edit</button><button class="btn sm" data-act="cancel">Cancel ride</button></div>
+      <div class="toast" id="fToast" role="status"></div>
+      <div class="k" style="margin-top:10px">At the dealership now: <b>${atDealer}</b> customers waiting for their ride home</div>`;
+  }
+  $('#fQueue').addEventListener('click', (e) => { const b = e.target.closest('[data-ride]'); if (b) { selected = Number(b.dataset.ride); render(true); } });
+  $('#fDetail').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const r = rides.find((x) => x.id === selected); if (!r) return;
+    if (b.dataset.act === 'link') { $('#fToast').textContent = `Texted ${r.name.split(' ')[0]} the tracking link (demo).`; return; }
+    if (b.dataset.act === 'cancel') { const v = vanOf(r); if (v) v.jobs = v.jobs.filter((x) => x !== r); rides = rides.filter((x) => x !== r); say(`<span class="who">Front desk</span> cancelled ${esc(r.name)}'s ride`); selected = null; render(true); return; }
+    $('#fToast').textContent = 'In the real app this opens the ride to change the time, address or notes.';
+  });
+
+  // ---------- BDC ----------
+  let query = '';
+  $('#find').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); render(true); });
+  function bdcAnswer() {
+    const all = [...order(), ...past];
+    const hits = query ? all.filter((r) => r.name.toLowerCase().includes(query)).slice(0, 3) : [];
+    if (!query) { const r = order().find((x) => x.van && x.status !== 'onboard'); return r ? `<p class="k" style="margin:8px 0 0">Try “${esc(r.name.split(' ')[0])}”.</p>` : ''; }
+    if (!hits.length) return '<div class="answer"><b>No ride for that name.</b><div class="k">Book them one from here.</div></div>';
+    return hits.map((r) => {
+      const v = vanOf(r); const m = minsAway(r);
+      const what = r.status === 'completed' ? `Done at ${clock(r.doneAt)}` : r.status === 'requested' ? `Booked for ${clock(r.due)}. No driver yet: about ${estimate()} min.` : r.status === 'assigned' ? `${esc(v.first)} has it next, about ${m} min away.`
+        : r.status === 'en_route' ? `${esc(v.first)} is about ${m} min from ${esc(r.addr)}.` : r.status === 'arrived' ? `${esc(v.first)} is there now.` : `Riding with ${esc(v.first)} now.`;
+      return `<div class="answer"><div class="k">${esc(r.name)} · ${r.type === 'pickup' ? 'pick up' : 'drop off'} · ${esc(r.addr)}</div><div class="big">${what}</div><div class="acts"><button class="btn sm main" data-text="${r.id}">Text them the link</button><span class="pill s-${r.status}">${LABEL[r.status]}</span></div></div>`;
+    }).join('');
+  }
+  $('#bAnswer').addEventListener('click', (e) => { const b = e.target.closest('[data-text]'); if (b) { b.textContent = 'Sent (demo)'; b.disabled = true; } });
+
+  // ---------- kiosk ----------
+  let kStep = 'start'; let kRide = null; let kTimer = null; let kPlace = null; let kType = 'dropoff';
+  function kiosk() {
+    const top = `<div class="kio-top"><div class="logo">P</div><div><b>Pine Valley Auto</b><div style="font-size:13px;color:#57534e">Free shuttle for our customers</div></div></div>`;
+    if (kStep === 'start') return `${top}<div class="kio-body"><div class="kbanner">Holiday hours: closed Thursday</div><div style="color:#57534e;font-weight:600">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+      <h3>Need a ride?<br>We'll take you there.</h3><span class="kio-wait">${vanIcon('#7c3aed', 26)} Shuttle leaves in about ${estimate()} min</span>
+      <button class="kbtn" data-k="drop">Take me somewhere<small>Home or work while you wait</small></button><button class="kbtn alt" data-k="pick">Pick me up later<small>When your car is ready</small></button>
+      <div class="slide"><small>ASK US ABOUT</small><b>Free coffee and Wi-Fi in the lounge</b></div></div>`;
+    if (kStep === 'where') return `${top}<div class="kio-body"><h3>Where to?</h3>${PLACES.map(([n], i) => `<button class="kbtn alt" data-place="${i}">${esc(n)}</button>`).join('')}<button class="kbtn alt" data-place="any">Somewhere else<small>Type the address</small></button><button class="btn" data-k="back">Back</button></div>`;
+    if (kStep === 'who') return `${top}<div class="kio-body"><h3>Who's riding?</h3><input id="kName" value="Jordan" aria-label="Your name" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="(303) 555-0177" aria-label="Mobile number" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">Book my ride</button><button class="btn" data-k="back">Back</button></div>`;
+    const r = rides.find((x) => x.id === kRide);
+    return `${top}<div class="kio-body kdone"><div class="big">You're booked!</div><p style="font-size:17px">${r ? `${r.type === 'pickup' ? 'Pick up' : 'Drop off'} to ${esc(r.addr)} · ${clock(r.due)}` : ''}</p><p style="color:#57534e">We texted you a link to follow the van. Have a seat, we'll call your name.</p><p style="color:#57534e">How was your visit? ★★★★★</p></div>`;
+  }
+  $('#kio').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k],[data-place]'); if (!b) return;
+    if (b.dataset.k === 'drop') { kType = 'dropoff'; kStep = 'where'; }
+    else if (b.dataset.k === 'pick') { kType = 'pickup'; kPlace = randomNode(); kStep = 'who'; }
+    else if (b.dataset.k === 'back') kStep = 'start';
+    else if (b.dataset.place !== undefined) { kPlace = b.dataset.place === 'any' ? randomNode() : PLACES[Number(b.dataset.place)][1]; kStep = 'who'; }
+    else if (b.dataset.k === 'book') {
+      const name = ($('#kName') && $('#kName').value.trim()) || 'Jordan';
+      kRide = book({ name: `${name} (you)`, type: kType, node: kPlace, src: 'Kiosk' }).id; dispatch(); kStep = 'done';
+      clearTimeout(kTimer); kTimer = setTimeout(() => { kStep = 'start'; $('#kio').innerHTML = kiosk(); }, 9000);
+    }
+    $('#kio').innerHTML = kiosk();
+  });
+
+  // ---------- views ----------
+  const INTRO = {
+    manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now.',
+    front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride.',
+    bdc: 'A customer calls: “Where’s my shuttle?” Type their name and the answer is right there, with the van on the map.',
+    driver: 'The driver app on Sam’s phone. It moves on its own as Sam drives.',
+    customer: 'The customer gets a text with a link. No app to download.',
+    kiosk: 'The lobby kiosk. Customers book their own ride, and it shows up on every screen.',
+  };
+  let view = 'manager';
+  function placeMap() {
+    const slot = $(`section[data-v="${view}"] [data-mapslot]`) || (view === 'driver' && dTab === 'team' ? $('#dPhone [data-mapslot]') : null);
+    const box = $('#mapbox');
+    const target = view === 'driver' ? (dTab === 'team' ? $('#dPhone [data-mapslot]') : $('#mapHome')) : (slot || $('#mapHome'));
+    if (box.parentElement !== target) target.appendChild(box);
+  }
+  function show(v) {
+    view = v;
+    $$('.tabs [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
+    $$('section[data-v]').forEach((s) => { s.hidden = s.dataset.v !== v; });
+    $('#intro').textContent = INTRO[v];
+    if (v === 'kiosk') $('#kio').innerHTML = kiosk();
+    render(true);
+    try { history.replaceState(null, '', `#${v}`); } catch { /* the address can't change here */ }
+  }
+  $$('.tabs [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+  $('.tabs').addEventListener('keydown', (e) => {
+    const tabs = $$('.tabs [data-view]'); const i = tabs.findIndex((b) => b.dataset.view === view);
+    const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
+    if (n >= 0 && n < tabs.length) { show(tabs[n].dataset.view); tabs[n].focus(); tabs[n].scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  });
+  $('#dPhone').addEventListener('click', (e) => { const b = e.target.closest('[data-dtab]'); if (b) { dTab = b.dataset.dtab; render(true); } });
+
+  function render() {
+    // The driver's phone is redrawn below: take the map out of it first so it isn't thrown away.
+    if ($('#mapbox').closest('#dPhone')) $('#mapHome').appendChild($('#mapbox'));
+    $('#clock').textContent = clock(t);
+    meters();
+    const list = order();
+    if (view === 'manager') {
+      const out = vans.filter((v) => v.jobs.length || v.path.length).length; const avg = Math.round(waits.reduce((a, b) => a + b, 0) / waits.length);
+      $('#stats').innerHTML = [[doneToday, 'rides done today'], [list.length, 'open right now'], [`${out} of 3`, 'vans out'], [`${avg} min`, 'average wait']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+      $('#mQueue').innerHTML = queueRows(list);
+      $('[data-v="manager"] [data-driverscreen]').innerHTML = driverScreen(false);
+    }
+    if (view === 'front') {
+      if (document.activeElement && document.activeElement.closest('#fDetail')) { /* keep the buttons steady while pressed */ } else $('#fDetail').innerHTML = frontDetail();
+      $('#fQueue').innerHTML = queueRows(list, { clickable: true, selected });
+    }
+    if (view === 'bdc') {
+      if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
+      const attn = list.filter((r) => r.status === 'requested' || late(r));
+      $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? `${Math.round(t - r.due)} min late` : `no driver yet · ${clock(r.due)}`}</span>`).join('') || '<span style="background:#123622;color:#86efac">Nothing right now</span>';
+      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}` : 'Free at the dealership'}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
+    }
+    if (view === 'driver') $('#dPhone').innerHTML = driverScreen(true);
+    if (view === 'customer') $('#cSms').innerHTML = smsScreen();
+    if (view === 'kiosk' && kStep === 'start') { const w = $('#kio .kio-wait'); if (w) w.innerHTML = `${vanIcon('#7c3aed', 26)} Shuttle leaves in about ${estimate()} min`; }
+    $$('[data-custscreen]').forEach((c) => { if (!c.closest('[hidden]')) c.innerHTML = customerScreen(); });
+    const r = trackedRide();
+    $$('[data-custtitle]').forEach((h) => { h.textContent = r && r.you ? 'Your phone (you booked this)' : h.closest('[data-v="customer"]') ? 'The tracking link' : 'A customer’s phone'; });
+    feeds();
+    flashIds.clear();
+    placeMap();
+  }
+
+  // ---------- running it ----------
+  let speed = 1; let playing = true; let last = performance.now(); let acc = 0;
+  const RATE = 0.55; // shuttle minutes per real second at 1×
+  function frame(now) {
+    const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+    if (playing) {
+      let dt = dtReal * RATE * speed;
+      while (dt > 0) { const s = Math.min(dt, 0.05); tick(s); dt -= s; }
+      drawMap();
+      acc += dtReal; if (acc > 0.3) { acc = 0; render(); }
+    }
+    requestAnimationFrame(frame);
+  }
+  drawTown();
+  for (let i = 0; i < 6; i++) book();
+  for (let i = 0; i < 1100; i++) tick(0.05);
+  feed = feed.slice(0, 7);
+  const start = (location.hash || '').slice(1);
+  show(INTRO[start] ? start : 'manager');
+  drawMap();
+  requestAnimationFrame(frame);
+
+  $('#play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; e.target.setAttribute('aria-pressed', String(!playing)); last = performance.now(); };
+  $$('[data-sp]').forEach((b) => b.onclick = () => { speed = Number(b.dataset.sp); $$('[data-sp]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+  $('#book').onclick = () => {
+    book({ you: true }); dispatch(); drawMap();
+    if (view === 'front' || view === 'kiosk' || view === 'bdc') show('customer'); else render(true);
+    if (!playing) $('#play').click();
+  };
+}
+</script>
+</body>
+</html>

@@ -37,6 +37,7 @@ const FEATURES = [
   ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads'],
   ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff'],
   ['kiosk', 'Lobby kiosk', 'A tablet where customers book their own ride'],
+  ['parts', 'Parts runs', 'The parts counter: deliveries to shops on timed runs, photo proof, and a link for each shop'],
   ['branding', 'Your own logo, icon and banner', 'Colors can always be changed'],
   ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem'],
 ];
@@ -44,7 +45,10 @@ const LIMITS = [['max_drivers', 'Most drivers'], ['max_vans', 'Most vans']];
 const FEATURE_KEYS = FEATURES.map(([k]) => k);
 // Add-ons: not part of any plan's feature list. Paid for one at a time (each lobby kiosk is a monthly
 // add-on); a plan can include some. A business's plan says how many it has (plan.kiosks).
-const ADDONS = ['kiosk'];
+const ADDONS = ['kiosk', 'parts'];
+// Parts runs: off, an add-on next to the shuttle, or the Shuttle + Parts bundle (which adds
+// "Ask a shuttle driver": parts can ask a shuttle driver to carry a part).
+const PARTS_MODES = ['off', 'addon', 'bundle'];
 const MAX_KIOSKS = 20;
 const kioskCount = (v, d = 0) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_KIOSKS) : d; };
 
@@ -59,7 +63,7 @@ const PLAN_PRESETS = [
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
     features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
-    features: FEATURE_KEYS.filter((k) => !ADDONS.includes(k)), limits: { max_vans: 15, max_drivers: 0 }, kiosks: 1 },
+    features: FEATURE_KEYS.filter((k) => !ADDONS.includes(k)), limits: { max_vans: 15, max_drivers: 0 }, kiosks: 1, parts: 'bundle' },
 ];
 // The plans as shipped. The owner can rename them and change what each includes (Server page);
 // those edits are kept in the directory and laid over these (see applyPlanEdits).
@@ -85,6 +89,7 @@ function cleanPlanEdit(key, e = {}) {
     for (const [k] of LIMITS) { const n = Math.floor(Number(e.limits[k])); out.limits[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0; }
   }
   if (e.kiosks !== undefined) out.kiosks = kioskCount(e.kiosks, d.kiosks);
+  if (PARTS_MODES.includes(e.parts)) out.parts = e.parts;
   if (TRIAL_CAN.includes(key) && e.trial !== undefined) out.trial = !!e.trial;
   return out;
 }
@@ -96,6 +101,7 @@ function applyPlanEdits(edits = {}) {
     p.features = e.features ? [...e.features] : [...d.features];
     p.limits = { ...d.limits, ...(e.limits || {}) };
     p.kiosks = e.kiosks ?? d.kiosks;
+    p.parts = e.parts || d.parts || 'off';
   }
   TRIAL_TIERS.length = 0;
   for (const k of TRIAL_CAN) if (!(edits[k] && edits[k].trial === false)) TRIAL_TIERS.push(k);
@@ -105,7 +111,7 @@ const isDate = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 function planFromPreset(key) {
   const p = presetOf(key); if (!p) return null;
   const features = {}; for (const k of FEATURE_KEYS) features[k] = p.features.includes(k);
-  return cleanPlan({ tier: p.key, features, limits: p.limits, kiosks: p.kiosks || 0 });
+  return cleanPlan({ tier: p.key, features, limits: p.limits, kiosks: p.kiosks || 0, parts: p.parts || 'off' });
 }
 function cleanPlan(p = {}) {
   const features = {};
@@ -116,7 +122,9 @@ function cleanPlan(p = {}) {
   // Kiosks: how many this business has. Plans saved before kiosks were an add-on kept theirs (1).
   const kiosks = p.kiosks === undefined ? (features.kiosk ? 1 : 0) : kioskCount(p.kiosks);
   features.kiosk = kiosks > 0;
-  const out = { tier, features, limits, kiosks };
+  const parts = PARTS_MODES.includes(p.parts) ? p.parts : 'off';
+  features.parts = parts !== 'off';
+  const out = { tier, features, limits, kiosks, parts };
   // A free trial: the plan above until trial_ends, then Free. trial_ended/trial_was remember a finished one.
   if (isDate(p.trial_ends) && tier !== 'group') out.trial_ends = new Date(p.trial_ends).toISOString();
   if (isDate(p.trial_ended)) { out.trial_ended = new Date(p.trial_ended).toISOString(); out.trial_was = presetOf(p.trial_was) ? p.trial_was : 'custom'; }
@@ -456,33 +464,36 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     const money = (v, d) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 99999 ? Math.round(n * 100) / 100 : d; };
     const prices = {}; for (const p of PLAN_PRESETS) prices[p.key] = money(saved.prices && saved.prices[p.key], p.price);
     const td = Math.floor(Number(saved.trial_days));
-    const plans = PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, features: [...p.features], limits: { ...p.limits }, kiosks: p.kiosks, price: prices[p.key], trial: TRIAL_TIERS.includes(p.key), trial_can: TRIAL_CAN.includes(p.key), changed: changedOf(p) }));
-    return { prices, extra_van: money(saved.extra_van, 12), kiosk_price: money(saved.kiosk_price, 19), show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: [...TRIAL_TIERS], plans };
+    const plans = PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, features: [...p.features], limits: { ...p.limits }, kiosks: p.kiosks, parts: p.parts || 'off', price: prices[p.key], trial: TRIAL_TIERS.includes(p.key), trial_can: TRIAL_CAN.includes(p.key), changed: changedOf(p) }));
+    const pct = Math.floor(Number(saved.bundle_off));
+    return { prices, extra_van: money(saved.extra_van, 12), kiosk_price: money(saved.kiosk_price, 19), parts_price: money(saved.parts_price, 49),
+      bundle_off: Number.isFinite(pct) && pct >= 0 && pct <= 90 ? pct : 15, show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: [...TRIAL_TIERS], plans };
   }
   // b.plans: { starter: { name, blurb, features: [...], limits: {...}, trial }, ... } (any part; reset: true goes back
   // to how it shipped). Businesses on a plan whose features or limits changed get the change too (not Custom ones).
   function setPricing(b = {}) {
     const saved = savedPricing(); const now = pricing();
     const edits = { ...(saved.plans || {}) };
-    const before = Object.fromEntries(PLAN_PRESETS.map((p) => [p.key, JSON.stringify([p.features, p.limits, p.kiosks])]));
+    const before = Object.fromEntries(PLAN_PRESETS.map((p) => [p.key, JSON.stringify([p.features, p.limits, p.kiosks, p.parts])]));
     const kiosksBefore = Object.fromEntries(PLAN_PRESETS.map((p) => [p.key, p.kiosks || 0]));
     for (const [key, e] of Object.entries(b.plans && typeof b.plans === 'object' ? b.plans : {})) {
       if (e && e.reset) { delete edits[key]; continue; }
       const c = cleanPlanEdit(key, e); if (c) edits[key] = { ...(edits[key] || {}), ...c };
     }
-    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, kiosk_price: b.kiosk_price ?? now.kiosk_price, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days, plans: edits };
+    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, kiosk_price: b.kiosk_price ?? now.kiosk_price, parts_price: b.parts_price ?? now.parts_price, bundle_off: b.bundle_off ?? now.bundle_off, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days, plans: edits };
     setMeta('pricing', JSON.stringify(next));
     const out = pricing();
     let moved = 0;
     for (const p of PLAN_PRESETS) {
-      if (JSON.stringify([p.features, p.limits, p.kiosks]) === before[p.key]) continue;
+      if (JSON.stringify([p.features, p.limits, p.kiosks, p.parts]) === before[p.key]) continue;
       for (const r of dir.prepare('SELECT slug, plan FROM plans').all()) {
         let cur; try { cur = JSON.parse(r.plan); } catch { continue; }
         if (!cur || cur.tier !== p.key) continue;
         const features = {}; for (const k of FEATURE_KEYS) features[k] = p.features.includes(k);
         // Kiosks they bought on top of the plan stay theirs.
         const c = cleanPlan(cur); const extra = Math.max(0, c.kiosks - kiosksBefore[p.key]);
-        savePlan(r.slug, { ...c, features, limits: { ...p.limits }, kiosks: kioskCount((p.kiosks || 0) + extra) }); moved++;
+        const parts = p.parts && p.parts !== 'off' ? p.parts : c.parts; // parts they added stay theirs
+        savePlan(r.slug, { ...c, features, limits: { ...p.limits }, kiosks: kioskCount((p.kiosks || 0) + extra), parts }); moved++;
       }
     }
     if (moved) log(`Plans changed: ${moved} business${moved === 1 ? '' : 'es'} updated to match.`);
@@ -547,4 +558,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
