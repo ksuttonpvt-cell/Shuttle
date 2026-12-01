@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.26.1",
+    "date": "2026-12-01",
+    "title": "Kiosk map fix",
+    "changes": [
+      "Kiosk: the map shows again. The map service refuses pictures to pages that hide which website is asking, so the kiosk now shares just your web address with it (as the watch-only map does).",
+      "Kiosk: the header uses your brand name when the business name is empty, instead of a question mark."
+    ]
+  },
+  {
     "version": "3.26.0",
     "date": "2026-12-01",
     "title": "Lobby kiosk",

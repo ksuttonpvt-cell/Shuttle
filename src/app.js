@@ -2215,7 +2215,9 @@ function createApp(db, opts = {}) {
     res.setHeader('Set-Cookie', `kiosk=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${5 * 365 * 86400}${secure}`);
     res.set('Referrer-Policy', 'no-referrer').redirect('../kiosk');
   });
-  app.get('/kiosk', (req, res, next) => { res.set('Referrer-Policy', 'no-referrer').set('X-Robots-Tag', 'noindex'); page('kiosk.html')(req, res, next); });
+  // The map server refuses tiles from pages that hide which site is asking, so share the site's
+  // address only (the kiosk page's own address holds nothing secret; the setup link never stays in it).
+  app.get('/kiosk', (req, res, next) => { res.set('Referrer-Policy', 'strict-origin').set('X-Robots-Tag', 'noindex'); page('kiosk.html')(req, res, next); });
   app.get('/kiosk/photo/:id', (req, res) => {
     if (!kioskOf(req) && !(req.user && canAct(req.user, 'admin'))) return res.status(404).end();
     const p = q('SELECT data FROM kiosk_photos WHERE id = ?').get(Number(req.params.id));
@@ -2231,7 +2233,7 @@ function createApp(db, opts = {}) {
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
-      business: { name: s.dealer_name || '', place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
+      business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
       vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (s.dealer_name || '') : '' })),
     });

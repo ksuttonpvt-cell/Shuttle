@@ -59,6 +59,8 @@ test('a manager sets the kiosk up and a tablet joins with the one-time link', as
   assert.equal(setup.status, 302);
   assert.ok(tablet.cookies().kiosk, 'the tablet keeps a kiosk cookie');
   assert.ok(!tablet.cookies().sid, 'but no staff sign-in');
+  const page = await fetch(`${base}/kiosk`, { headers: { Cookie: `kiosk=${tablet.cookies().kiosk}` } });
+  assert.equal(page.headers.get('referrer-policy'), 'strict-origin', 'map tiles need to know which site is asking');
   const st = (await tablet('/api/kiosk/state')).data;
   assert.equal(st.kiosk.name, 'Service lobby');
   assert.equal(st.config.greeting, 'Hello!\nNeed a lift?');
