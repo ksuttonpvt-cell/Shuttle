@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.30.1",
+    "date": "2026-12-01",
+    "title": "Live demo on the website",
+    "changes": [
+      "Website: a Live demo page (live.html). A made-up morning runs itself, seen from every seat: Manager, Front desk, BDC, the driver's phone, the customer's texts and tracking link, and the lobby kiosk.",
+      "Visitors can pause it, speed it up, book a ride and follow it, search as the BDC, or book on the kiosk.",
+      "Linked from the top of the home page (See it live), the menu, the kiosk section and the footer."
+    ]
+  },
+
+  {
     "version": "3.30.0",
     "date": "2026-12-01",
     "title": "Parts runs",
