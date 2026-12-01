@@ -72,7 +72,9 @@ test('customer info on finished rides is deleted at midnight (when set to clear 
   assert.equal((await fetch(`${base}/api/public/track/${open.track_token}`)).status, 200);
   // Text log emptied; reports still count the rides.
   assert.equal((await admin('/api/sms')).data.log.length, 0);
-  const rep = (await admin('/api/reports?from=2026-11-01&to=2026-11-30')).data;
+  // The rides were finished today, so ask for the days around today (not a fixed month).
+  const day = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  const rep = (await admin(`/api/reports?from=${day(-3)}&to=${day(2)}`)).data;
   assert.equal(JSON.stringify(rep).includes('Pat Done'), false);
   assert.ok(JSON.stringify(rep).includes('Customer no-show'));
 
