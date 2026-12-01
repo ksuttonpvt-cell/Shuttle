@@ -839,6 +839,11 @@ body.drawer-open { overflow: hidden; }
    Manager: sections in the side menu; Settings as short pages by topic
    ========================================================================== */
 .mgr .page-head { margin-bottom: 1rem; }
+.srv-pane { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.srv-pane > .srv-body { grid-column: 2; align-content: start; }
+.srv-body > .grid.cols-2 { display: contents; }
+.srv-body .card, .srv-body .stats { grid-column: 1 / -1; }
+.sub-nav a .nav-count { margin-left: .45rem; font-size: .72rem; padding: .05rem .4rem; }
 .settings-pane { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .settings-pane > .card, .settings-pane > [data-pane="comms"] { grid-column: 2; max-width: 760px; }
 .sub-nav { grid-row: 1 / span 3; position: sticky; top: 1rem; display: flex; flex-direction: column; gap: .15rem; }
@@ -849,6 +854,8 @@ body.drawer-open { overflow: hidden; }
 .set-body > form > [data-sub] + [data-sub] { margin-top: 0; }
 @media (max-width: 899px) {
   .settings-pane { grid-template-columns: minmax(0, 1fr); }
+  .srv-pane { grid-template-columns: minmax(0, 1fr); }
+  .srv-pane > .srv-body { grid-column: 1; }
   .settings-pane > .card, .settings-pane > [data-pane="comms"] { grid-column: 1; }
   .sub-nav { grid-row: auto; position: static; flex-direction: row; overflow-x: auto; gap: .3rem; padding-bottom: .2rem; scrollbar-width: none; }
   .sub-nav a { white-space: nowrap; background: var(--subtle); border-radius: 99px; padding: .45rem .85rem; }

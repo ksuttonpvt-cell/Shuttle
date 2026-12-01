@@ -625,15 +625,17 @@
   </section>
 
   <!-- Server -->
-  <section data-pane="server" class="grid hidden">
-    <div class="stats" id="srvStats"></div>
+  <section data-pane="server" class="hidden srv-pane">
+    <nav class="sub-nav" id="srvNav" aria-label="Server"></nav>
+    <div class="grid srv-body" id="srvBody">
+    <div data-srv="glance" class="stats" id="srvStats"></div>
     <div class="grid cols-2">
-      <div class="card" style="grid-column:1/-1" id="demoCard" hidden>
+      <div data-srv="inbox" class="card" style="grid-column:1/-1" id="demoCard" hidden>
         <div class="card-head"><h2>Demo requests <span class="badge b-warn" id="demoNew" hidden></span></h2><span class="small muted">From “Book a demo” on the website</span></div>
         <div id="demoMsg"></div>
         <div id="demoList"></div>
       </div>
-      <div class="card" style="grid-column:1/-1" id="licCard" hidden>
+      <div data-srv="licenses" class="card" style="grid-column:1/-1" id="licCard" hidden>
         <div class="card-head"><h2>Own-server licenses</h2><span class="small muted">Businesses that run Turas Lúbtha on their own server</span></div>
         <p class="small muted" style="margin-top:0">Each license gets signed updates from this server (no access to your code). Switch one off and that server stops getting updates. Releases are made from the version running here, each time it updates.</p>
         <div class="small" id="relState"></div>
@@ -646,7 +648,7 @@
         <div id="licNew"></div>
         <div class="table-wrap" id="licList"></div>
       </div>
-      <div class="card" style="grid-column:1/-1" id="supCard" hidden>
+      <div data-srv="inbox" class="card" style="grid-column:1/-1" id="supCard" hidden>
         <div class="card-head"><h2>Messages from businesses <span class="badge b-warn" id="supNew" hidden></span></h2><span class="small muted">Help → “Turas Lúbtha (the app)”, from anyone at any business</span></div>
         <details class="sup-setup" id="supSetup"><summary>Where they reach you: Discord and email</summary>
           <form id="supForm">
@@ -667,7 +669,7 @@
         </details>
         <div id="supList"></div>
       </div>
-      <div class="card" style="grid-column:1/-1" id="priceCard" hidden>
+      <div data-srv="plans" class="card" style="grid-column:1/-1" id="priceCard" hidden>
         <div class="card-head"><h2>Plans &amp; prices</h2><span class="small muted">Shown on the website's pricing section</span></div>
         <p class="small muted" style="margin-top:0">Name each plan, set its price, and choose what it includes. Businesses on a plan get your changes right away (ones on Custom keep their own). When a free trial ends, the business moves to Free and keeps everything it set up.</p>
         <form id="priceForm">
@@ -677,7 +679,7 @@
           <div class="actions"><button>Save plans &amp; prices</button><span class="small" id="priceMsg" role="status"></span></div>
         </form>
       </div>
-      <div class="card" style="grid-column:1/-1" id="bizCard" hidden>
+      <div data-srv="businesses" class="card" style="grid-column:1/-1" id="bizCard" hidden>
         <div class="card-head"><h2>Businesses on this PC</h2><span class="small muted" id="bizSignin"></span></div>
         <p class="small muted" style="margin-top:0">Each business you add gets its own separate space: its own staff, rides, customers, settings and backups. Nothing is shared with this shuttle or any other business. Its people sign in at the shared sign-in page and land in their own business.</p>
         <div class="home-name" id="homeName">
@@ -715,12 +717,12 @@
         <div id="bizMade"></div>
         <div class="table-wrap" id="bizList"></div>
       </div>
-      <div class="card">
+      <div data-srv="glance" class="card">
         <div class="card-head"><h2>Health checks</h2><button class="btn-ghost btn-sm" id="srvRecheck">Check again</button></div>
         <ul class="checks" id="srvChecks"><li class="muted small">Checking…</li></ul>
         <div class="small muted" id="srvMachine" style="margin-top:.6rem"></div>
       </div>
-      <div class="card" style="grid-column:1/-1">
+      <div data-srv="speed" class="card" style="grid-column:1/-1">
         <div class="card-head"><h2>Traffic, last hour</h2><span class="small muted" id="srvTrafficSum"></span></div>
         <div class="traffic-bar">
           <div class="mini-seg" role="group" aria-label="Show">
@@ -734,7 +736,7 @@
         <div id="srvByBiz"></div>
         <div class="small muted" style="margin-top:.4rem"><span class="err-pip"></span> Minute with server errors · Instant-update connections aren't counted (they stay open).</div>
       </div>
-      <div class="card">
+      <div data-srv="speed" class="card">
         <div class="card-head"><h2>Cores, memory &amp; bandwidth</h2></div>
         <div id="resNow" class="small muted">Loading…</div>
         <form id="resForm">
@@ -751,7 +753,7 @@
         </form>
         <div id="resMsg"></div>
       </div>
-      <div class="card" style="grid-column:1/-1">
+      <div data-srv="speed" class="card" style="grid-column:1/-1">
         <div class="card-head"><h2>Page speed on real devices</h2>
           <select id="perfDays" aria-label="How far back" style="width:auto"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option></select></div>
         <div id="perfOut" class="small muted">Loading…</div>
@@ -765,7 +767,7 @@
             <li>Only times are kept (for 14 days), with the page and kind of device. No names, tracking links or IP addresses.</li>
           </ul></details>
       </div>
-      <div class="card">
+      <div data-srv="speed" class="card">
         <div class="card-head"><h2>Connection speed</h2><button class="btn-blue btn-sm" id="srvSpeed">Test speed</button></div>
         <div id="srvSpeedOut" class="small muted">Times how long this device takes to reach the shuttle server and back, through Cloudflare.</div>
         <div class="small" id="srvLiveNote" style="margin-top:.6rem"></div>
@@ -778,7 +780,7 @@
             <li>A heavy game server on the same PC can slow it down at busy times; the site itself needs very little.</li>
           </ul></details>
       </div>
-      <div class="card">
+      <div data-srv="updates" class="card">
         <h2>Updates &amp; restart</h2>
         <div id="verInfo" class="small muted">Loading…</div>
         <div id="verMsg"></div>
@@ -786,7 +788,7 @@
           <button type="button" class="btn-dark" id="srvRestart">Restart the site</button></div>
         <details style="margin-top:.6rem"><summary class="small">Recent changes installed</summary><ol class="small" id="srvHistory" style="padding-left:1.2rem"></ol></details>
       </div>
-      <div class="card">
+      <div data-srv="backups" class="card">
         <div class="card-head"><h2>Backups</h2><button class="btn-blue btn-sm" id="srvBackupNow">Back up now</button></div>
         <div id="srvRestorePending"></div>
         <form id="srvBackupForm" class="linkbox" style="align-items:end;gap:.5rem;margin-bottom:.4rem">
@@ -797,12 +799,12 @@
         <div id="srvBackupMsg"></div>
         <div class="table-wrap" id="srvBackups"></div>
       </div>
-      <div class="card" id="appCard" hidden>
+      <div data-srv="updates" class="card" id="appCard" hidden>
         <div class="card-head"><h2>Driver app updates</h2><button type="button" class="btn-ghost btn-sm" id="appKeyBtn">Make upload key</button></div>
         <div id="appStatus" class="small"></div>
         <div id="appMsg"></div>
       </div>
-      <div class="card" id="offCard" hidden>
+      <div data-srv="backups" class="card" id="offCard" hidden>
         <div class="card-head"><h2>Backup copies</h2><button type="button" class="btn-blue btn-sm" id="offRun" hidden>Send copies now</button></div>
         <p class="small muted" style="margin:-.3rem 0 .6rem">After the nightly backup, a copy of every database (this shuttle, the businesses list and each business) goes to each place below, so a dead PC or disk doesn't lose anything. Add more than one: for example a USB drive <i>and</i> a cloud.</p>
         <div id="offMsg"></div>
@@ -814,16 +816,16 @@
         </details>
       </div>
     </div>
-    <div class="card danger-card">
+    <div data-srv="danger" class="card danger-card">
       <div class="card-head"><h2>Remove all staff</h2><button type="button" class="btn-sm btn-dark" id="wipeBtn">Remove all staff…</button></div>
       <p class="small muted" style="margin:-.4rem 0 0">Removes every account except super admins: they're signed out everywhere and can't sign in again, and their emails can be used for new accounts. Their names stay on past rides, shifts and reports. Account requests waiting for approval are deleted. A backup is made first.</p>
     </div>
-    <div class="card">
+    <div data-srv="logs" class="card">
       <div class="card-head"><h2>Daily reports</h2><button type="button" class="btn-ghost btn-sm" id="drBuild">Build today's so far</button></div>
       <p class="small muted" style="margin-top:-.4rem">Saved every night at midnight for the day before: the shuttle's day (rides, people, on time, drive and wait times, shifts, GPS gaps) and the server's (requests, errors, response times, slowest requests, page speed on devices, the most common errors). No customer names, numbers or addresses. <span id="drEmail"></span></p>
       <div class="table-wrap" id="drList"></div>
     </div>
-    <div class="card">
+    <div data-srv="logs" class="card">
       <div class="card-head"><h2>Server log</h2>
         <label class="check small" style="margin:0"><input type="checkbox" id="srvLive" checked> Live</label></div>
       <div class="log-tools">
@@ -834,6 +836,7 @@
       </div>
       <div class="logview" id="srvLog" role="log" aria-live="polite"></div>
       <div class="small muted" id="srvLogFiles" style="margin-top:.5rem"></div>
+    </div>
     </div>
   </section>
 
@@ -885,6 +888,31 @@
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
+  // The Server page (owner only), in sections like Settings (#server/plans).
+  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
+    ['updates', 'Updates'], ['backups', 'Backups'], ['speed', 'Speed & traffic'], ['logs', 'Reports & log'], ['danger', 'Danger zone']];
+  $('#srvNav').innerHTML = SERVER.map(([id, label]) => `<a href="#server/${id}" data-srv-sub="${id}">${esc(label)}<span class="badge b-warn nav-count" hidden></span></a>`).join('');
+  let srvSub = 'glance';
+  // A section shows in the menu only when something in it is there (no businesses: no Businesses);
+  // Messages & demos shows how many are new.
+  function srvNavSync() {
+    for (const [id] of SERVER) {
+      const a = $(`[data-srv-sub="${id}"]`); const cards = $$(`#srvBody [data-srv="${id}"]`);
+      a.hidden = !cards.some((c) => !c.hidden);
+    }
+    const n = ['#supNew', '#demoNew'].reduce((t, sel) => { const b = $(sel); return t + (b && !b.hidden ? (parseInt(b.textContent, 10) || 0) : 0); }, 0);
+    const c = $('[data-srv-sub="inbox"] .nav-count'); c.hidden = !n; c.textContent = n || '';
+    if ($(`[data-srv-sub="${srvSub}"]`).hidden && !$('[data-pane="server"]').classList.contains('hidden')) location.hash = '#server/glance';
+  }
+  let srvSyncing = 0;
+  new MutationObserver(() => { cancelAnimationFrame(srvSyncing); srvSyncing = requestAnimationFrame(srvNavSync); })
+    .observe($('#srvBody'), { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true });
+  function showServerSub(want) {
+    srvSub = SERVER.some(([id]) => id === want) ? want : 'glance';
+    $$('#srvBody [data-srv]').forEach((el) => el.classList.toggle('view-off', el.dataset.srv !== srvSub));
+    $$('[data-srv-sub]').forEach((a) => { const on = a.dataset.srvSub === srvSub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    srvNavSync();
+  }
   const TITLES = { dash: 'Overview', history: 'Rides', reports: 'Reports', users: 'People', vehicles: 'Vehicles', links: 'QR codes & links', settings: 'Settings', server: 'Server' };
   function show(tab) {
     $('#paneTitle').textContent = TITLES[tab] || '';
@@ -901,6 +929,7 @@
       if (sub === 'plan') loadYourPlan();
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
+    if (tab === 'server') showServerSub(want);
     loaders[tab]?.();
   }
 

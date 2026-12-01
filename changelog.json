@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.28.0",
+    "date": "2026-12-01",
+    "title": "Server page in sections",
+    "changes": [
+      "The Server page has a side menu like Settings: At a glance, Businesses, Plans & prices, Messages & demos, Own-server licenses, Updates, Backups, Speed & traffic, Reports & log, and Danger zone.",
+      "Messages & demos shows how many are new. Sections with nothing in them stay out of the menu.",
+      "On a phone the menu is a row of tabs you can swipe."
+    ]
+  },
+  {
     "version": "3.27.0",
     "date": "2026-12-01",
     "title": "Shape your own plans",
