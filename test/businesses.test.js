@@ -349,6 +349,12 @@ test('plans, prices and each business switching off what it doesn’t use', asyn
   s = (await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings;
   assert.deepEqual([s.plan_info.name, s.plan_info.limits.max_vans, s.plan_features.bdc, s.plan_features.advisor], ['Pro Store', 9, true, false]);
   assert.ok(s.plan_info.trial_days_left > 0, 'their trial keeps running');
+  // Kiosks are priced on their own; a plan can include some, and kiosks a business added stay with it.
+  await call(HOME, '/api/server/businesses/harbor/plan', { cookie: boss, body: { tier: 'dealer', features: s.plan_features, limits: { max_vans: 9 }, kiosks: 2 } });
+  const kp = await call(HOME, '/api/server/pricing', { cookie: boss, method: 'PUT', body: { kiosk_price: 25, plans: { dealer: { kiosks: 1 } } } });
+  assert.equal(kp.data.pricing.kiosk_price, 25);
+  assert.equal((await call(SITE, '/api/frontdoor/pricing')).data.kiosk_price, 25);
+  assert.equal((await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.plan_info.kiosks, 3, '1 included + 2 they added');
   // Trial off for Dealer: new Dealer businesses start without one.
   await call(HOME, '/api/server/pricing', { cookie: boss, method: 'PUT', body: { plans: { dealer: { trial: false } } } });
   assert.deepEqual((await call(SITE, '/api/frontdoor/pricing')).data.trial_tiers, ['starter']);

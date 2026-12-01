@@ -367,7 +367,7 @@
         <div class="kio-form" id="kioForm">
           <fieldset class="opt-group"><legend>Tablets</legend>
             <div id="kioTablets"></div>
-            <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-sm" id="kioAdd">Set up a tablet</button></div>
+            <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-sm" id="kioAdd">Set up a tablet</button><span class="small muted" id="kioCount"></span></div>
             <div id="kioSetup"></div>
           </fieldset>
           <fieldset class="opt-group"><legend>Look</legend>
@@ -381,7 +381,7 @@
               <div><label for="kioCorners">Button corners</label><select id="kioCorners"><option value="round">Round</option><option value="soft">Soft</option><option value="square">Square</option></select></div>
             </div>
             <label class="check"><input type="checkbox" id="kioHere"> Show “You are here” on the map</label>
-            <label class="check"><input type="checkbox" id="kioVanNames"> Show your name on the vans</label>
+            <label class="check"><input type="checkbox" id="kioVanNames"> Label each van (Van 1, Van 2…)</label>
             <p class="small muted" style="margin:.2rem 0 0">Colors and logo come from Settings → Branding. The map only ever shows your vans and your place.</p>
           </fieldset>
           <fieldset class="opt-group"><legend>What customers can do</legend>
@@ -625,15 +625,17 @@
   </section>
 
   <!-- Server -->
-  <section data-pane="server" class="grid hidden">
-    <div class="stats" id="srvStats"></div>
+  <section data-pane="server" class="hidden srv-pane">
+    <nav class="sub-nav" id="srvNav" aria-label="Server"></nav>
+    <div class="grid srv-body" id="srvBody">
+    <div data-srv="glance" class="stats" id="srvStats"></div>
     <div class="grid cols-2">
-      <div class="card" style="grid-column:1/-1" id="demoCard" hidden>
+      <div data-srv="inbox" class="card" style="grid-column:1/-1" id="demoCard" hidden>
         <div class="card-head"><h2>Demo requests <span class="badge b-warn" id="demoNew" hidden></span></h2><span class="small muted">From “Book a demo” on the website</span></div>
         <div id="demoMsg"></div>
         <div id="demoList"></div>
       </div>
-      <div class="card" style="grid-column:1/-1" id="licCard" hidden>
+      <div data-srv="licenses" class="card" style="grid-column:1/-1" id="licCard" hidden>
         <div class="card-head"><h2>Own-server licenses</h2><span class="small muted">Businesses that run Turas Lúbtha on their own server</span></div>
         <p class="small muted" style="margin-top:0">Each license gets signed updates from this server (no access to your code). Switch one off and that server stops getting updates. Releases are made from the version running here, each time it updates.</p>
         <div class="small" id="relState"></div>
@@ -646,7 +648,7 @@
         <div id="licNew"></div>
         <div class="table-wrap" id="licList"></div>
       </div>
-      <div class="card" style="grid-column:1/-1" id="supCard" hidden>
+      <div data-srv="inbox" class="card" style="grid-column:1/-1" id="supCard" hidden>
         <div class="card-head"><h2>Messages from businesses <span class="badge b-warn" id="supNew" hidden></span></h2><span class="small muted">Help → “Turas Lúbtha (the app)”, from anyone at any business</span></div>
         <details class="sup-setup" id="supSetup"><summary>Where they reach you: Discord and email</summary>
           <form id="supForm">
@@ -667,7 +669,7 @@
         </details>
         <div id="supList"></div>
       </div>
-      <div class="card" style="grid-column:1/-1" id="priceCard" hidden>
+      <div data-srv="plans" class="card" style="grid-column:1/-1" id="priceCard" hidden>
         <div class="card-head"><h2>Plans &amp; prices</h2><span class="small muted">Shown on the website's pricing section</span></div>
         <p class="small muted" style="margin-top:0">Name each plan, set its price, and choose what it includes. Businesses on a plan get your changes right away (ones on Custom keep their own). When a free trial ends, the business moves to Free and keeps everything it set up.</p>
         <form id="priceForm">
@@ -677,7 +679,7 @@
           <div class="actions"><button>Save plans &amp; prices</button><span class="small" id="priceMsg" role="status"></span></div>
         </form>
       </div>
-      <div class="card" style="grid-column:1/-1" id="bizCard" hidden>
+      <div data-srv="businesses" class="card" style="grid-column:1/-1" id="bizCard" hidden>
         <div class="card-head"><h2>Businesses on this PC</h2><span class="small muted" id="bizSignin"></span></div>
         <p class="small muted" style="margin-top:0">Each business you add gets its own separate space: its own staff, rides, customers, settings and backups. Nothing is shared with this shuttle or any other business. Its people sign in at the shared sign-in page and land in their own business.</p>
         <div class="home-name" id="homeName">
@@ -715,12 +717,12 @@
         <div id="bizMade"></div>
         <div class="table-wrap" id="bizList"></div>
       </div>
-      <div class="card">
+      <div data-srv="glance" class="card">
         <div class="card-head"><h2>Health checks</h2><button class="btn-ghost btn-sm" id="srvRecheck">Check again</button></div>
         <ul class="checks" id="srvChecks"><li class="muted small">Checking…</li></ul>
         <div class="small muted" id="srvMachine" style="margin-top:.6rem"></div>
       </div>
-      <div class="card" style="grid-column:1/-1">
+      <div data-srv="speed" class="card" style="grid-column:1/-1">
         <div class="card-head"><h2>Traffic, last hour</h2><span class="small muted" id="srvTrafficSum"></span></div>
         <div class="traffic-bar">
           <div class="mini-seg" role="group" aria-label="Show">
@@ -734,7 +736,7 @@
         <div id="srvByBiz"></div>
         <div class="small muted" style="margin-top:.4rem"><span class="err-pip"></span> Minute with server errors · Instant-update connections aren't counted (they stay open).</div>
       </div>
-      <div class="card">
+      <div data-srv="speed" class="card">
         <div class="card-head"><h2>Cores, memory &amp; bandwidth</h2></div>
         <div id="resNow" class="small muted">Loading…</div>
         <form id="resForm">
@@ -751,7 +753,7 @@
         </form>
         <div id="resMsg"></div>
       </div>
-      <div class="card" style="grid-column:1/-1">
+      <div data-srv="speed" class="card" style="grid-column:1/-1">
         <div class="card-head"><h2>Page speed on real devices</h2>
           <select id="perfDays" aria-label="How far back" style="width:auto"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option></select></div>
         <div id="perfOut" class="small muted">Loading…</div>
@@ -765,7 +767,7 @@
             <li>Only times are kept (for 14 days), with the page and kind of device. No names, tracking links or IP addresses.</li>
           </ul></details>
       </div>
-      <div class="card">
+      <div data-srv="speed" class="card">
         <div class="card-head"><h2>Connection speed</h2><button class="btn-blue btn-sm" id="srvSpeed">Test speed</button></div>
         <div id="srvSpeedOut" class="small muted">Times how long this device takes to reach the shuttle server and back, through Cloudflare.</div>
         <div class="small" id="srvLiveNote" style="margin-top:.6rem"></div>
@@ -778,7 +780,7 @@
             <li>A heavy game server on the same PC can slow it down at busy times; the site itself needs very little.</li>
           </ul></details>
       </div>
-      <div class="card">
+      <div data-srv="updates" class="card">
         <h2>Updates &amp; restart</h2>
         <div id="verInfo" class="small muted">Loading…</div>
         <div id="verMsg"></div>
@@ -786,7 +788,7 @@
           <button type="button" class="btn-dark" id="srvRestart">Restart the site</button></div>
         <details style="margin-top:.6rem"><summary class="small">Recent changes installed</summary><ol class="small" id="srvHistory" style="padding-left:1.2rem"></ol></details>
       </div>
-      <div class="card">
+      <div data-srv="backups" class="card">
         <div class="card-head"><h2>Backups</h2><button class="btn-blue btn-sm" id="srvBackupNow">Back up now</button></div>
         <div id="srvRestorePending"></div>
         <form id="srvBackupForm" class="linkbox" style="align-items:end;gap:.5rem;margin-bottom:.4rem">
@@ -797,12 +799,12 @@
         <div id="srvBackupMsg"></div>
         <div class="table-wrap" id="srvBackups"></div>
       </div>
-      <div class="card" id="appCard" hidden>
+      <div data-srv="updates" class="card" id="appCard" hidden>
         <div class="card-head"><h2>Driver app updates</h2><button type="button" class="btn-ghost btn-sm" id="appKeyBtn">Make upload key</button></div>
         <div id="appStatus" class="small"></div>
         <div id="appMsg"></div>
       </div>
-      <div class="card" id="offCard" hidden>
+      <div data-srv="backups" class="card" id="offCard" hidden>
         <div class="card-head"><h2>Backup copies</h2><button type="button" class="btn-blue btn-sm" id="offRun" hidden>Send copies now</button></div>
         <p class="small muted" style="margin:-.3rem 0 .6rem">After the nightly backup, a copy of every database (this shuttle, the businesses list and each business) goes to each place below, so a dead PC or disk doesn't lose anything. Add more than one: for example a USB drive <i>and</i> a cloud.</p>
         <div id="offMsg"></div>
@@ -814,16 +816,16 @@
         </details>
       </div>
     </div>
-    <div class="card danger-card">
+    <div data-srv="danger" class="card danger-card">
       <div class="card-head"><h2>Remove all staff</h2><button type="button" class="btn-sm btn-dark" id="wipeBtn">Remove all staff…</button></div>
       <p class="small muted" style="margin:-.4rem 0 0">Removes every account except super admins: they're signed out everywhere and can't sign in again, and their emails can be used for new accounts. Their names stay on past rides, shifts and reports. Account requests waiting for approval are deleted. A backup is made first.</p>
     </div>
-    <div class="card">
+    <div data-srv="logs" class="card">
       <div class="card-head"><h2>Daily reports</h2><button type="button" class="btn-ghost btn-sm" id="drBuild">Build today's so far</button></div>
       <p class="small muted" style="margin-top:-.4rem">Saved every night at midnight for the day before: the shuttle's day (rides, people, on time, drive and wait times, shifts, GPS gaps) and the server's (requests, errors, response times, slowest requests, page speed on devices, the most common errors). No customer names, numbers or addresses. <span id="drEmail"></span></p>
       <div class="table-wrap" id="drList"></div>
     </div>
-    <div class="card">
+    <div data-srv="logs" class="card">
       <div class="card-head"><h2>Server log</h2>
         <label class="check small" style="margin:0"><input type="checkbox" id="srvLive" checked> Live</label></div>
       <div class="log-tools">
@@ -834,6 +836,7 @@
       </div>
       <div class="logview" id="srvLog" role="log" aria-live="polite"></div>
       <div class="small muted" id="srvLogFiles" style="margin-top:.5rem"></div>
+    </div>
     </div>
   </section>
 
@@ -885,6 +888,31 @@
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
+  // The Server page (owner only), in sections like Settings (#server/plans).
+  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
+    ['updates', 'Updates'], ['backups', 'Backups'], ['speed', 'Speed & traffic'], ['logs', 'Reports & log'], ['danger', 'Danger zone']];
+  $('#srvNav').innerHTML = SERVER.map(([id, label]) => `<a href="#server/${id}" data-srv-sub="${id}">${esc(label)}<span class="badge b-warn nav-count" hidden></span></a>`).join('');
+  let srvSub = 'glance';
+  // A section shows in the menu only when something in it is there (no businesses: no Businesses);
+  // Messages & demos shows how many are new.
+  function srvNavSync() {
+    for (const [id] of SERVER) {
+      const a = $(`[data-srv-sub="${id}"]`); const cards = $$(`#srvBody [data-srv="${id}"]`);
+      a.hidden = !cards.some((c) => !c.hidden);
+    }
+    const n = ['#supNew', '#demoNew'].reduce((t, sel) => { const b = $(sel); return t + (b && !b.hidden ? (parseInt(b.textContent, 10) || 0) : 0); }, 0);
+    const c = $('[data-srv-sub="inbox"] .nav-count'); c.hidden = !n; c.textContent = n || '';
+    if ($(`[data-srv-sub="${srvSub}"]`).hidden && !$('[data-pane="server"]').classList.contains('hidden')) location.hash = '#server/glance';
+  }
+  let srvSyncing = 0;
+  new MutationObserver(() => { cancelAnimationFrame(srvSyncing); srvSyncing = requestAnimationFrame(srvNavSync); })
+    .observe($('#srvBody'), { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true });
+  function showServerSub(want) {
+    srvSub = SERVER.some(([id]) => id === want) ? want : 'glance';
+    $$('#srvBody [data-srv]').forEach((el) => el.classList.toggle('view-off', el.dataset.srv !== srvSub));
+    $$('[data-srv-sub]').forEach((a) => { const on = a.dataset.srvSub === srvSub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    srvNavSync();
+  }
   const TITLES = { dash: 'Overview', history: 'Rides', reports: 'Reports', users: 'People', vehicles: 'Vehicles', links: 'QR codes & links', settings: 'Settings', server: 'Server' };
   function show(tab) {
     $('#paneTitle').textContent = TITLES[tab] || '';
@@ -901,6 +929,7 @@
       if (sub === 'plan') loadYourPlan();
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
+    if (tab === 'server') showServerSub(want);
     loaders[tab]?.();
   }
 
@@ -915,6 +944,10 @@
     $('#kioBanner').value = kio.banner.text; $('#kioBFrom').value = kio.banner.from; $('#kioBUntil').value = kio.banner.until;
     $('#kioTy').value = kio.thank_you.kind; $('#kioCLine').value = kio.thank_you.line; $('#kioCCode').value = kio.thank_you.code;
     drawKioPlaces(); drawKioSlides(); drawKioTablets(d.kiosks);
+    // Kiosks are an add-on: as many tablets as the plan has.
+    const on = d.kiosks.filter((k) => k.active).length;
+    $('#kioAdd').disabled = d.hosted && on >= d.limit;
+    $('#kioCount').innerHTML = d.hosted ? `${on} of ${d.limit} kiosk${d.limit === 1 ? '' : 's'} in use${on >= d.limit ? ' · <a href="#settings/plan">Add another</a>' : ''}` : '';
     $('#kioFrame').src = App.url('/kiosk?preview=1');
   }
   const kioAgo = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
@@ -1007,7 +1040,7 @@
     };
     const allowed = App.settings.plan_features || {};
     const list = App.settings.feature_list || [];
-    const on = list.filter((f) => allowed[f.key] !== false); const off = list.filter((f) => allowed[f.key] === false);
+    const on = list.filter((f) => !f.addon && allowed[f.key] !== false); const off = list.filter((f) => !f.addon && allowed[f.key] === false);
     $('#planBody').innerHTML = `
       <div class="plan-now"><span class="small muted">You're on</span><div class="plan-name">${esc(p.name)}</div>
         ${p.trial_days_left != null ? `<div class="alert alert-warn" style="margin:.5rem 0 0"><b>Free trial: ${p.trial_days_left} day${p.trial_days_left === 1 ? '' : 's'} left</b> (ends ${esc(day(p.trial_ends))}). After that you move to Free: 1 van, the basics. Nothing you've set up is deleted. To keep ${esc(p.name)}, contact Turas Lúbtha.</div>` : ''}
@@ -1015,11 +1048,25 @@
       <h3 style="margin-top:1.1rem">In use</h3>
       ${meter('Vans', p.used.vans, p.limits.max_vans)}${meter('Drivers', p.used.drivers, p.limits.max_drivers)}
       <p class="small muted" style="margin:.3rem 0 0">Loaner cars and managers who drive don't count.</p>
+      <h3 style="margin-top:1.1rem">Add-ons</h3>
+      <div class="addon-row"><div><b>Lobby kiosks</b> <span class="small muted">A tablet in your lobby where customers book their own ride.</span>
+        <div class="small">${p.kiosks ? `${p.used.kiosks} of ${p.kiosks} in use` : 'None yet'}</div></div>
+        ${App.settings.support_on ? `<button type="button" class="btn-ghost btn-sm" id="askKiosk">${p.kiosks ? 'Ask for another' : 'Ask for a kiosk'}</button>` : ''}</div>
+      <div class="small" id="askKioskMsg" role="status"></div>
       <h3 style="margin-top:1.1rem">Included</h3>
       <ul class="plan-feats">${on.map((f) => `<li>${esc(f.label)}</li>`).join('')}</ul>
       ${off.length ? `<h3 style="margin-top:1rem">Not in your plan</h3><ul class="plan-feats plan-feats-off">${off.map((f) => `<li>${esc(f.label)}${f.from ? ` <span class="small muted">· ${esc(f.from)} and up</span>` : ''}</li>`).join('')}</ul>` : ''}
       <p class="small muted" style="margin-top:1rem">You can switch off anything you don't use under <a href="#settings/features">Features</a>. To change plans, contact Turas Lúbtha (<a href="https://turaslubtha.com/#pricing" target="_blank" rel="noopener">plans and prices</a>).</p>`;
   }
+
+  document.addEventListener('click', async (e) => {
+    if (!e.target.closest('#askKiosk')) return;
+    const p = App.settings.plan_info; const b = e.target.closest('#askKiosk'); b.disabled = true;
+    try {
+      await api('/api/support', { body: { kind: 'help', page: 'Settings → Your plan', message: `Please add ${p.kiosks ? 'another lobby kiosk' : 'a lobby kiosk'} to our plan (we have ${p.kiosks || 0} now).` } });
+      App.flash($('#askKioskMsg'), 'Sent. Turas Lúbtha will be in touch, and the kiosk shows up under Settings → Kiosk once it’s added.', true);
+    } catch (err) { App.flash($('#askKioskMsg'), err.message, false); b.disabled = false; }
+  });
 
   // ---------- Settings → Features: switch off what this shuttle doesn't use ----------
   function loadFeatures() {
@@ -1030,7 +1077,7 @@
       return `<label class="feat-row${inPlan ? '' : ' feat-locked'}">
         <span class="switch"><input type="checkbox" data-feat="${f.key}" ${inPlan && !off.has(f.key) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
         <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}</span>
-        ${inPlan ? '' : `<span class="small feat-plan">Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}</span>`}</span></label>`;
+        ${inPlan ? '' : `<span class="small feat-plan">${f.addon ? 'Add-on · ask for it under <a href="#settings/plan">Your plan</a>' : `Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}`}</span>`}</span></label>`;
     }).join('');
   }
   $('#featSave').onclick = async () => {
@@ -2199,7 +2246,8 @@
     const tier = (planOptions.presets || []).find((x) => x.key === p.tier);
     const left = p.trial_ends ? Math.max(0, Math.ceil((Date.parse(p.trial_ends) - Date.now()) / 86400000)) : null;
     const trial = left != null ? `<span class="badge b-warn">Trial · ${left} day${left === 1 ? '' : 's'} left</span> ` : p.trial_ended ? '<span class="badge">Trial ended</span> ' : '';
-    return `<div class="small muted" style="margin-top:.35rem;text-align:right">${trial}${tier ? `<b>${esc(tier.name)}</b> plan · ` : ''}${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}</div>`;
+    const kio = p.kiosks ? ` · ${p.kiosks} kiosk${p.kiosks === 1 ? '' : 's'}` : '';
+    return `<div class="small muted" style="margin-top:.35rem;text-align:right">${trial}${tier ? `<b>${esc(tier.name)}</b> plan · ` : ''}${off.length ? `Off: ${esc(off.join(', '))}` : 'All features'}${lim.length ? ` · ${esc(lim.join(', '))}` : ''}${kio}</div>`;
   }
   // Free trials: Starter and Dealer only (Group is set up with you). New: the usual length.
   const trialOk = (tier) => ((planOptions.pricing && planOptions.pricing.trial_tiers) || ['starter', 'dealer']).includes(tier);
@@ -2218,13 +2266,14 @@
       const p = (planOptions.presets || []).find((x) => x.key === e.target.value); if (!p) return;
       for (const x of planOptions.features) { const c = box.querySelector(`[name="f_${x.key}"]`); if (c) c.checked = p.features.includes(x.key); }
       for (const x of planOptions.limits) { const i = box.querySelector(`[name="l_${x.key}"]`); if (i) i.value = p.limits[x.key] || ''; }
+      const k = box.querySelector('[name=kiosks]'); if (k) k.value = p.kiosks || 0;
       syncTrial(box, true);
     } else if (/^[fl]_/.test(e.target.name || '')) box.querySelector('[name=tier]').value = 'custom';
   });
   function planFields(p) {
     // A new business starts on Starter.
     const start = !p && (planOptions.presets || []).find((x) => x.key === 'starter');
-    if (start) p = { tier: 'starter', features: Object.fromEntries(planOptions.features.map((x) => [x.key, start.features.includes(x.key)])), limits: start.limits };
+    if (start) p = { tier: 'starter', features: Object.fromEntries(planOptions.features.map((x) => [x.key, start.features.includes(x.key)])), limits: start.limits, kiosks: start.kiosks || 0 };
     const f = (p && p.features) || {}; const l = (p && p.limits) || {};
     const tier = (p && p.tier) || 'custom';
     const isNew = !p || start;
@@ -2235,14 +2284,16 @@
       <div class="small muted">${isNew ? 'They get this plan free for these days, then move to Free. 0 = no trial.' : left ? `Trial ends ${new Date(p.trial_ends).toLocaleDateString()}. Change the days to extend or shorten it; 0 ends it now (they keep this plan).` : 'No trial running. Enter days to start one.'}</div></div>`;
     return `<div data-plan-box><label>Plan</label><select name="tier">${(planOptions.presets || []).map((x) => `<option value="${x.key}" ${x.key === tier ? 'selected' : ''}>${esc(x.name)} · ${money(x.price)}</option>`).join('')}<option value="custom" ${tier === 'custom' ? 'selected' : ''}>Custom</option></select>${trialBox}
       <fieldset class="opt-group"><legend>Features</legend>${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${f[x.key] !== false ? 'checked' : ''}> <span><b>${esc(x.label)}</b> <span class="small muted">${esc(x.note)}</span></span></label>`).join('')}</fieldset>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}</div></div>`;
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.6rem;margin-top:.4rem">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input type="number" min="0" max="9999" name="l_${x.key}" value="${l[x.key] || ''}" placeholder="No limit" inputmode="numeric"></div>`).join('')}
+        <div><label>Lobby kiosks (add-on)</label><input type="number" min="0" max="${planOptions.max_kiosks || 20}" name="kiosks" value="${(p && p.kiosks) || 0}" inputmode="numeric">
+          <div class="small muted">${planOptions.pricing ? `${money(planOptions.pricing.kiosk_price)} each` : ''}</div></div></div></div>`;
   }
   function readPlan(root) {
     const features = {}; const limits = {};
     for (const x of planOptions.features) features[x.key] = !!root.querySelector(`[name="f_${x.key}"]`)?.checked;
     for (const x of planOptions.limits) limits[x.key] = Number(root.querySelector(`[name="l_${x.key}"]`)?.value) || 0;
     const t = root.querySelector('[name=trial_days]');
-    const out = { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits };
+    const out = { tier: root.querySelector('[name=tier]')?.value || 'custom', features, limits, kiosks: Number(root.querySelector('[name=kiosks]')?.value) || 0 };
     // Only send trial days when they were changed (or for a new business), so saving features doesn't restart a trial.
     if (t && (t.closest('[data-trial]').dataset.isNew === '1' || t.value !== t.defaultValue)) out.trial_days = Number(t.value) || 0;
     return out;
@@ -2287,6 +2338,7 @@
     if (planOptions && planOptions.pricing && !$('#priceForm').dataset.ready) {
       const pr = planOptions.pricing; $('#priceForm').dataset.ready = '1';
       $('#priceFields').innerHTML = `<div><label for="pr_extra">Each extra van ($/month)</label><input id="pr_extra" name="extra_van" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.extra_van}"></div>`
+        + `<div><label for="pr_kiosk">Each lobby kiosk ($/month)</label><input id="pr_kiosk" name="kiosk_price" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${pr.kiosk_price}"></div>`
         + `<div><label for="pr_trial">Free trial length (days)</label><input id="pr_trial" name="trial_days" type="number" min="0" max="90" step="1" inputmode="numeric" value="${pr.trial_days}"></div>`;
       drawPlanEdit(pr.plans);
       $('#priceForm').elements.show.checked = pr.show;
@@ -2398,6 +2450,7 @@
         <div><label>$/month</label><input name="price" type="number" min="0" max="99999" step="1" inputmode="decimal" value="${p.price}"></div></div>
       <label>Says on the website</label><input name="blurb" maxlength="160" value="${esc(p.blurb || '')}">
       <div class="pe-row">${planOptions.limits.map((x) => `<div><label>${esc(x.label)}</label><input name="l_${x.key}" type="number" min="0" max="9999" inputmode="numeric" placeholder="No limit" value="${p.limits[x.key] || ''}"></div>`).join('')}</div>
+      <div class="pe-row"><div><label>Kiosks included</label><input name="kiosks" type="number" min="0" max="${planOptions.max_kiosks || 20}" inputmode="numeric" value="${p.kiosks || 0}"></div><div class="small muted" style="align-self:end;padding-bottom:.5rem">More are add-ons</div></div>
       ${p.trial_can ? `<label class="check"><input type="checkbox" name="trial" ${p.trial ? 'checked' : ''}> New businesses get the free trial</label>` : ''}
       <details><summary>Includes ${p.features.length} of ${planOptions.features.length} features</summary>
         ${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${p.features.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</details>
@@ -2411,7 +2464,7 @@
   const savePricing = async (body, note) => {
     const { pricing } = await api('/api/server/pricing', { method: 'PUT', body });
     planOptions.pricing = pricing;
-    planOptions.presets = pricing.plans.map((x) => ({ key: x.key, name: x.name, blurb: x.blurb, price: x.price, features: x.features, limits: x.limits }));
+    planOptions.presets = pricing.plans.map((x) => ({ key: x.key, name: x.name, blurb: x.blurb, price: x.price, features: x.features, limits: x.limits, kiosks: x.kiosks }));
     drawPlanEdit(pricing.plans);
     const n = pricing.businesses_updated;
     App.flash($('#priceMsg'), `${note}${n ? ` ${n} business${n === 1 ? '' : 'es'} on those plans updated.` : ''}`, true);
@@ -2431,11 +2484,11 @@
       prices[key] = Number(v('price').value) || 0;
       plans[key] = { name: v('name').value, blurb: v('blurb').value,
         features: planOptions.features.filter((x) => v(`f_${x.key}`).checked).map((x) => x.key),
-        limits: Object.fromEntries(planOptions.limits.map((x) => [x.key, Number(v(`l_${x.key}`).value) || 0])) };
+        limits: Object.fromEntries(planOptions.limits.map((x) => [x.key, Number(v(`l_${x.key}`).value) || 0])), kiosks: Number(v('kiosks').value) || 0 };
       if (v('trial')) plans[key].trial = v('trial').checked;
     }
     try {
-      await savePricing({ prices, plans, extra_van: Number(f.elements.extra_van.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked }, 'Saved. The website shows it now.');
+      await savePricing({ prices, plans, extra_van: Number(f.elements.extra_van.value) || 0, kiosk_price: Number(f.elements.kiosk_price.value) || 0, trial_days: Number(f.elements.trial_days.value) || 0, show: f.elements.show.checked }, 'Saved. The website shows it now.');
     } catch (err) { App.flash($('#priceMsg'), err.message, false); }
   };
 

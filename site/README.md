@@ -14,7 +14,7 @@ app never serves this folder. Changing these pages can't affect anyone's shuttle
 | `404.html` | "Page not found" |
 | `css/site.css` | All the styles (purple, teal, neon green), light and dark |
 | `js/site.js` | Light/dark switch (remembered per device), sections sliding in |
-| `img/shots/` | Real app screenshots (desk, driver, tracking), light and dark. Sample data only: made-up business and riders |
+| `img/shots/` | Real app screenshots (front desk, phone desk, map mode, driver, team, tracking, kiosk), light and dark. Sample data only: made-up business (Pine Valley Auto) and riders |
 | `img/logo.svg`, `img/logo-dark.svg`, `img/icon.svg` | Logo #2 and the app/tab icon |
 
 ## Look at it on your computer
