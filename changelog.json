@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.35.1",
+    "date": "2026-12-02",
+    "title": "Fewer false alarms in Shuttle Control",
+    "changes": [
+      "Shuttle Control no longer lists everyday Cloudflare messages as serious problems. A visitor's connection ending (a tab closed, a phone screen asleep) is now everyday activity, and so is the website not answering while it restarts for an update. If the website stops answering at any other time, it shows as a warning."
+    ]
+  },
+  {
     "version": "3.35.0",
     "date": "2026-12-02",
     "title": "Kiosk: shuttle board, check in, tablet health",
