@@ -73,3 +73,20 @@ test('the website can be previewed at /website/ on the shuttle address', async (
   r = await get('/website/nope', 'shuttle.test'); assert.equal(r.status, 404);
   r = await get('/login', 'shuttle.test'); assert.equal(r.status, 200, 'the shuttle still works');
 });
+
+test('each page links its style and script files with a fingerprint, so a cache can never mix old and new', async () => {
+  const crypto = require('node:crypto'); const fs = require('node:fs'); const path = require('node:path');
+  const fp = (f) => crypto.createHash('sha1').update(fs.readFileSync(path.join(__dirname, '..', 'site', f))).digest('hex').slice(0, 8);
+  for (const p of ['/', '/demo', '/index.html']) {
+    const html = await (await get(p, 'turaslubtha.com')).text();
+    assert.ok(html.includes(`href="css/site.css?v=${fp('css/site.css')}"`), p);
+  }
+  const home = await (await get('/', 'turaslubtha.com')).text();
+  assert.ok(home.includes(`src="js/site.js?v=${fp('js/site.js')}"`));
+  // The fingerprinted address still serves the file.
+  const css = await get(`/css/site.css?v=${fp('css/site.css')}`, 'turaslubtha.com');
+  assert.equal(css.status, 200);
+  // The preview under /website/ too.
+  assert.match(await (await get('/website/', 'localhost')).text(), /css\/site\.css\?v=[a-f0-9]{8}/);
+  assert.equal((await get('/..%2Fpackage.json', 'turaslubtha.com')).status, 404);
+});
