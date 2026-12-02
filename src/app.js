@@ -3853,6 +3853,17 @@ function createApp(db, opts = {}) {
     if (!bizzes || !bizzes.billing) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
     try { res.json(await bizzes.billing.test()); } catch (e) { bad(res, e.message); }
   });
+  // Bill a business (e.g. a dealer group) by emailed invoice, net terms, instead of a card.
+  app.post('/api/server/businesses/:slug/invoice', requireRole('admin'), async (req, res) => {
+    if (!req.user.owner) return bad(res, 'Only the owner can change how a business pays.', 403);
+    if (!bizzes || !bizzes.billing) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    const slug = String(req.params.slug); if (!bizzes.row(slug)) return bad(res, 'Business not found.', 404);
+    try {
+      const r = await bizzes.billing.billByInvoice(slug, req.body || {}); if (r.error) return bad(res, r.error);
+      console.log(new Date().toLocaleString(), `[billing] ${slug} set to pay by invoice by ${req.user.email}.`);
+      res.json({ ...r, business: bizOut(req, bizzes.details(slug)) });
+    } catch (e) { bad(res, e.message); }
+  });
   app.post('/api/server/billing/quote', requireRole('admin'), (req, res) => {
     if (!bizzes || !bizzes.billing) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
     res.json({ quote: bizzes.billing.quote((req.body || {}).choice) });

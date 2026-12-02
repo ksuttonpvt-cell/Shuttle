@@ -7,9 +7,11 @@
       "Website pricing is now a calculator: pick vans, drivers and the features you want and see the price, line by line, monthly or yearly (2 months free). Quick starts for a small shop, a busy dealership, a big group, or just the basics.",
       "Businesses can sign up and pay on the website. Paid plans go through Stripe's secure checkout (with the free trial first); their shuttle is made automatically and the welcome page gives them their setup link. The free basics need no card.",
       "Settings → Billing for each business: what they pay, line by line; change vans, drivers or features any time (the bill adjusts itself); update their card and see invoices on Stripe's page.",
-      "If a subscription ends (cancelled, or a card keeps failing), the business moves to the free basics. Nothing it set up is deleted.",
+      "Cancelling (dropping to the free basics) waits for the end of the paid month: the business keeps what it paid for until then, and can change its mind. If a card keeps failing, the business moves to the free basics. Nothing it set up is deleted.",
       "Server → Payments: connect Stripe (secret key, webhook) with step-by-step help and a Test button. Keys are never shown again after saving.",
-      "Server → Plans & prices: set every build-your-plan price (each van, each driver, free ones, each feature, kiosks, parts, the multi-feature discount, yearly). Businesses list shows what each one pays and its payment status."
+      "Server → Plans & prices: set every build-your-plan price (each van, each driver, free ones, each feature, kiosks, parts, the multi-feature discount, yearly). Businesses list shows what each one pays and its payment status.",
+      "Dealer groups can pay by invoice instead of a card: Server → Businesses → Bill by invoice. Stripe emails a monthly invoice (net 30 by default) they can pay by bank transfer or card.",
+      "Built to Stripe's recommended setup: a pinned API version, flexible billing, safe retries (no double charges), tax-ready product codes, and payment updates read correctly from Stripe's newer invoice format."
     ]
   },
 

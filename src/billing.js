@@ -16,7 +16,16 @@ const crypto = require('node:crypto');
 const { cleanPrices, cleanChoice, quote, planFromChoice, choiceFromPlan, PAID } = require('./pricing');
 
 const API = 'https://api.stripe.com/v1';
+// Pinned so Stripe's answers keep the same shape when the account's default version moves on.
+const STRIPE_VERSION = '2026-11-18.endive';
+// Stripe Tax's code for software sold to businesses (used for its free tax-threshold monitoring).
+const TAX_CODE = 'txcd_10103001';
 const ID = /^[A-Za-z0-9_]{6,255}$/;
+// Which subscription an invoice is for (newer API versions keep it under parent).
+const subOfInvoice = (inv) => {
+  const s = (inv.parent && inv.parent.subscription_details && inv.parent.subscription_details.subscription) || inv.subscription;
+  return s && typeof s === 'object' ? s.id : s;
+};
 
 // Stripe's form encoding: { a: { b: 1 }, c: [x] } → a[b]=1&c[0]=x
 function form(obj, prefix = '', out = []) {
@@ -56,8 +65,13 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       choice       TEXT,                    -- JSON: what they're paying for
       email        TEXT,
       trial_end    TEXT,
+      ends_at      TEXT,                    -- set: cancelled, still paid up until then
+      collect      TEXT,                    -- card (default) | invoice (sent an invoice, net terms)
       updated_at   TEXT NOT NULL
     );`);
+  for (const [col, type] of [['ends_at', 'TEXT'], ['collect', 'TEXT']]) {
+    if (!dir.prepare('PRAGMA table_info(billing)').all().some((c) => c.name === col)) dir.exec(`ALTER TABLE billing ADD COLUMN ${col} ${type}`);
+  }
   const now = () => new Date(clock()).toISOString();
 
   // ---------- the owner's Stripe keys ----------
@@ -65,13 +79,13 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
   const hint = (k) => (k ? `${k.slice(0, 8)}…${k.slice(-4)}` : '');
   function config() {
     const c = cfg();
-    return { configured: !!c.secret, live: /^sk_live_/.test(c.secret || ''), secret_hint: hint(c.secret), webhook_set: !!c.webhook, webhook_hint: hint(c.webhook), currency: c.currency || 'usd' };
+    return { configured: !!c.secret, live: /^(sk|rk|rkcs)_live_/.test(c.secret || ''), secret_hint: hint(c.secret), webhook_set: !!c.webhook, webhook_hint: hint(c.webhook), currency: c.currency || 'usd' };
   }
   function setConfig({ secret, webhook } = {}) {
     const c = cfg();
     if (secret !== undefined) {
       const k = String(secret || '').trim();
-      if (k && !/^(sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/.test(k)) return { error: 'That doesn’t look like a Stripe secret key (it starts with sk_live_ or sk_test_).' };
+      if (k && !/^(sk|rk|rkcs)_(test|live)_[A-Za-z0-9]{10,}$/.test(k)) return { error: 'That doesn’t look like a Stripe secret key (it starts with sk_live_ or sk_test_).' };
       c.secret = k || undefined;
     }
     if (webhook !== undefined) {
@@ -82,10 +96,13 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     businesses.setMeta('stripe', JSON.stringify(c));
     return { config: config() };
   }
-  async function stripe(method, path, params) {
+  // POSTs carry an idempotency key, so a retried request can't make a second charge or subscription.
+  async function stripe(method, path, params, idem) {
     const key = cfg().secret; if (!key) throw new Error('Online payments aren’t set up yet.');
     const res = await doFetch(`${API}${path}`, {
-      method, headers: { Authorization: `Bearer ${key}`, ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+      method, headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': STRIPE_VERSION,
+        ...(method === 'POST' ? { 'Idempotency-Key': idem || crypto.randomUUID() } : {}),
+        ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
       body: params ? form(params) : undefined,
     });
     const j = await res.json().catch(() => ({}));
@@ -93,7 +110,8 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return j;
   }
   // The Server page's "Test": can Stripe be reached with this key?
-  async function test() { const b = await stripe('GET', '/balance'); return { ok: true, live: !!b.livemode }; }
+  // (A list call, which every kind of key may make, unlike /balance.)
+  async function test() { await stripe('GET', '/customers?limit=1'); return { ok: true, live: config().live }; }
 
   const prices = () => cleanPrices(businesses.pricing().alc);
   const trialDays = () => businesses.pricing().trial_days;
@@ -114,11 +132,11 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
   function saveBilling(slug, b) {
     const old = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug) || {};
     const r = { ...old, ...b, slug, updated_at: now() };
-    dir.prepare(`INSERT INTO billing (slug, customer, subscription, item, product, status, interval, amount, choice, email, trial_end, updated_at)
-                 VALUES (@slug, @customer, @subscription, @item, @product, @status, @interval, @amount, @choice, @email, @trial_end, @updated_at)
+    dir.prepare(`INSERT INTO billing (slug, customer, subscription, item, product, status, interval, amount, choice, email, trial_end, ends_at, collect, updated_at)
+                 VALUES (@slug, @customer, @subscription, @item, @product, @status, @interval, @amount, @choice, @email, @trial_end, @ends_at, @collect, @updated_at)
                  ON CONFLICT(slug) DO UPDATE SET customer=@customer, subscription=@subscription, item=@item, product=@product, status=@status,
-                 interval=@interval, amount=@amount, choice=@choice, email=@email, trial_end=@trial_end, updated_at=@updated_at`)
-      .run({ customer: null, subscription: null, item: null, product: null, status: null, interval: null, amount: null, choice: null, email: null, trial_end: null, ...r });
+                 interval=@interval, amount=@amount, choice=@choice, email=@email, trial_end=@trial_end, ends_at=@ends_at, collect=@collect, updated_at=@updated_at`)
+      .run({ customer: null, subscription: null, item: null, product: null, status: null, interval: null, amount: null, choice: null, email: null, trial_end: null, ends_at: null, collect: null, ...r });
   }
 
   // A new business (or an existing one moving to a paid plan) after checkout, or straight away for
@@ -184,9 +202,9 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       cancel_url: returnUrl || `${origin}/#pricing`,
       metadata: { signup: id },
       line_items: [{ quantity: 1, price_data: { currency: cfg().currency || 'usd', unit_amount: amount, recurring: { interval: iv },
-        product_data: { name: `Turas Lúbtha shuttle${slug ? '' : `: ${nm}`}`.slice(0, 120), description: describe(q) } } }],
-      subscription_data: { metadata: { signup: id }, ...(days ? { trial_period_days: days } : {}) },
-    });
+        product_data: { name: `Turas Lúbtha shuttle${slug ? '' : `: ${nm}`}`.slice(0, 120), description: describe(q), tax_code: TAX_CODE } } }],
+      subscription_data: { metadata: { signup: id }, billing_mode: { type: 'flexible' }, ...(days ? { trial_period_days: days } : {}) },
+    }, `checkout-${id}`);
     dir.prepare('UPDATE signups SET session = ? WHERE id = ?').run(session.id, id);
     return { url: session.url, signup: id };
   }
@@ -228,8 +246,12 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
   // Ended for good: back to the free basics (everything they set up stays).
   function toFree(slug, why) {
     const { planFromPreset } = require('./businesses');
-    businesses.setPlan(slug, planFromPreset('free'));
-    saveBilling(slug, { status: 'canceled', subscription: null, item: null, amount: 0 });
+    const b = dir.prepare('SELECT choice FROM billing WHERE slug = ?').get(slug) || {};
+    let choice = null; try { choice = b.choice ? JSON.parse(b.choice) : null; } catch { choice = null; }
+    // They chose a $0 plan themselves (it waited for the paid month to end): use it.
+    if (choice && quote(choice, prices()).month <= 0) businesses.setPlan(slug, planFromChoice(quote(choice, prices()).choice, allKeys, prices()));
+    else businesses.setPlan(slug, planFromPreset('free'));
+    saveBilling(slug, { status: 'canceled', subscription: null, item: null, amount: 0, ends_at: null });
     log(`${slug}: subscription ended (${why}); now on the free basics.`);
   }
   async function webhook(raw, header) {
@@ -243,14 +265,14 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       const slug = slugBySub(o.id);
       if (slug) {
         if (o.status === 'canceled' || o.status === 'incomplete_expired') toFree(slug, o.status);
-        else saveBilling(slug, { status: o.status, trial_end: o.trial_end ? new Date(o.trial_end * 1000).toISOString() : null });
+        else saveBilling(slug, { status: o.status, trial_end: o.trial_end ? new Date(o.trial_end * 1000).toISOString() : null, ends_at: o.cancel_at ? new Date(o.cancel_at * 1000).toISOString() : null });
       }
     } else if (ev.type === 'customer.subscription.deleted') {
       const slug = slugBySub(o.id); if (slug) toFree(slug, 'cancelled');
     } else if (ev.type === 'invoice.payment_failed') {
-      const slug = slugBySub(o.subscription); if (slug) { saveBilling(slug, { status: 'past_due' }); log(`${slug}: a payment failed; Stripe will try again.`); }
+      const slug = slugBySub(subOfInvoice(o)); if (slug) { saveBilling(slug, { status: 'past_due' }); log(`${slug}: a payment failed; Stripe will try again.`); }
     } else if (ev.type === 'invoice.paid') {
-      const slug = slugBySub(o.subscription); if (slug) saveBilling(slug, { status: 'active' });
+      const slug = slugBySub(subOfInvoice(o)); if (slug) saveBilling(slug, { status: 'active' });
     }
     return { status: 200, ok: true };
   }
@@ -264,7 +286,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     const q = quote(choice, P);
     return {
       payments_on: !!cfg().secret, subscribed: !!(b && b.subscription), status: b ? b.status : null, interval: (b && b.interval) || 'month',
-      trial_end: b && b.trial_end, email: b && b.email, choice: q.choice, quote: q,
+      trial_end: b && b.trial_end, ends_at: b && b.ends_at, collect: (b && b.collect) || 'card', email: b && b.email, choice: q.choice, quote: q,
       prices: P, paid: PAID.map(([key, name, about]) => ({ key, name, about, price: P.features[key] })), trial_days: trialDays(),
     };
   }
@@ -275,21 +297,31 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug);
     if (b && b.subscription) {
       if (q.month <= 0) {
-        await stripe('DELETE', `/subscriptions/${b.subscription}`);
-        businesses.setPlan(slug, planFromChoice(q.choice, allKeys, P));
-        saveBilling(slug, { status: 'free', subscription: null, item: null, amount: 0, choice: JSON.stringify(q.choice) });
-        return { ok: true, quote: q };
+        // Stripe's advice: cancel at the end of the paid period. They keep what they paid for
+        // until then; the webhook moves them to this plan when it ends.
+        const sub = await stripe('POST', `/subscriptions/${b.subscription}`, { cancel_at_period_end: 'true' });
+        if (sub.status === 'trialing' || !sub.cancel_at) {
+          // Still in the free trial (nothing paid): stop now.
+          await stripe('DELETE', `/subscriptions/${b.subscription}`);
+          businesses.setPlan(slug, planFromChoice(q.choice, allKeys, P));
+          saveBilling(slug, { status: 'free', subscription: null, item: null, amount: 0, ends_at: null, choice: JSON.stringify(q.choice) });
+          return { ok: true, quote: q };
+        }
+        const ends = new Date(sub.cancel_at * 1000).toISOString();
+        saveBilling(slug, { ends_at: ends, choice: JSON.stringify(q.choice) });
+        log(`${slug}: cancelled; paid features stay until ${ends.slice(0, 10)}.`);
+        return { ok: true, quote: q, ends_at: ends };
       }
       const amount = cents((b.interval === 'year' ? q.year : q.month));
       await stripe('POST', `/subscriptions/${b.subscription}`, {
-        proration_behavior: 'create_prorations',
+        proration_behavior: 'create_prorations', cancel_at_period_end: 'false',
         items: [{ id: b.item, price_data: { currency: cfg().currency || 'usd', product: b.product, unit_amount: amount, recurring: { interval: b.interval || 'month' } } }],
       });
       // The item gets a new price: keep its id for next time.
       const sub = await stripe('GET', `/subscriptions/${b.subscription}`);
       const item = sub.items && sub.items.data && sub.items.data[0];
       businesses.setPlan(slug, planFromChoice(q.choice, allKeys, P));
-      saveBilling(slug, { item: item ? item.id : b.item, amount: q.month, choice: JSON.stringify(q.choice) });
+      saveBilling(slug, { item: item ? item.id : b.item, amount: q.month, ends_at: null, choice: JSON.stringify(q.choice) });
       log(`${slug}: plan changed to $${q.month}/mo.`);
       return { ok: true, quote: q };
     }
@@ -310,9 +342,38 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return { url: s.url };
   }
   // For the owner's Businesses list.
-  const statusOf = (slug) => { const b = dir.prepare('SELECT status, amount, interval, trial_end FROM billing WHERE slug = ?').get(slug); return b || null; };
+  const statusOf = (slug) => { const b = dir.prepare('SELECT status, amount, interval, trial_end, ends_at, collect FROM billing WHERE slug = ?').get(slug); return b || null; };
 
-  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, fulfil, quote: (c) => quote(c, prices()), prices };
+  // Dealer groups that pay by invoice (bank transfer or card, net terms) instead of a card on
+  // file: the owner starts it from Server → Businesses. Stripe emails an invoice every month
+  // (or year) for what the business has; Settings → Billing changes keep working.
+  async function billByInvoice(slug, { email, days = 30, interval = 'month' } = {}) {
+    const d = businesses.details(slug); if (!d) return { error: 'There’s no business with that name.' };
+    const em = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(em)) return { error: 'Enter the email the invoices go to.' };
+    const due = Math.max(1, Math.min(90, Math.round(Number(days) || 30)));
+    const iv = interval === 'year' ? 'year' : 'month';
+    const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug);
+    if (b && b.subscription) return { error: 'This business already has a subscription. Cancel it first (or change it in Settings → Billing).' };
+    // What the owner has set under Features & limits is what gets invoiced.
+    const P = prices(); const q = quote(choiceFromPlan(businesses.getPlan(slug)), P);
+    if (q.month <= 0) return { error: 'This business is on the free basics: there’s nothing to invoice.' };
+    const tag = crypto.randomBytes(6).toString('hex');
+    const customer = (b && b.customer) || (await stripe('POST', '/customers', { name: d.name, email: em, metadata: { business: slug } }, `cus-${slug}-${tag}`)).id;
+    const product = await stripe('POST', '/products', { name: `Turas Lúbtha shuttle: ${d.name}`.slice(0, 120), description: describe(q), tax_code: TAX_CODE, metadata: { business: slug } }, `prod-${slug}-${tag}`);
+    const sub = await stripe('POST', '/subscriptions', {
+      customer, collection_method: 'send_invoice', days_until_due: due, billing_mode: { type: 'flexible' },
+      items: [{ price_data: { currency: cfg().currency || 'usd', product: product.id, unit_amount: cents(iv === 'year' ? q.year : q.month), recurring: { interval: iv } } }],
+      metadata: { business: slug },
+    }, `sub-${slug}-${tag}`);
+    const item = sub.items && sub.items.data && sub.items.data[0];
+    saveBilling(slug, { customer, subscription: sub.id, item: item && item.id, product: product.id, status: sub.status, interval: iv, amount: q.month,
+      choice: JSON.stringify(q.choice), email: em, collect: 'invoice', ends_at: null });
+    log(`${slug}: billed by invoice to ${em} (net ${due}, $${q.month}/mo).`);
+    return { ok: true, subscription: sub.id, status: sub.status, amount: q.month, days: due };
+  }
+
+  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, quote: (c) => quote(c, prices()), prices };
 }
 
-module.exports = { createBilling, form };
+module.exports = { createBilling, form, subOfInvoice, STRIPE_VERSION };

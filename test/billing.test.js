@@ -23,13 +23,20 @@ const WHSEC = 'whsec_testsecret1234567890';
 
 // A pretend Stripe: remembers what it was asked and answers like Stripe does.
 const stripeCalls = [];
-let subStatus = 'trialing';
+let subStatus = 'trialing'; let cancelAt = null;
 async function fakeStripe(url, o = {}) {
   const u = new URL(url); const body = Object.fromEntries(new URLSearchParams(o.body || ''));
-  stripeCalls.push({ method: o.method, path: u.pathname, body, auth: o.headers && o.headers.Authorization });
+  stripeCalls.push({ method: o.method, path: u.pathname, body, auth: o.headers && o.headers.Authorization, version: o.headers && o.headers['Stripe-Version'], idem: o.headers && o.headers['Idempotency-Key'] });
   const ok = (j) => ({ ok: true, status: 200, json: async () => j });
-  const sub = () => ({ id: 'sub_1', status: subStatus, trial_end: 1900000000, items: { data: [{ id: 'si_2', price: { product: 'prod_1' } }] } });
-  if (u.pathname === '/v1/balance') return ok({ livemode: false });
+  const sub = () => ({ id: 'sub_1', status: subStatus, trial_end: 1900000000, cancel_at: cancelAt, items: { data: [{ id: 'si_2', price: { product: 'prod_1' } }] } });
+  if (u.pathname === '/v1/subscriptions/sub_1' && o.method === 'POST') {
+    if (body.cancel_at_period_end === 'true') cancelAt = 1950000000; else if (body.cancel_at_period_end === 'false') cancelAt = null;
+    return ok(sub());
+  }
+  if (u.pathname === '/v1/customers' && o.method === 'GET') return ok({ object: 'list', data: [] });
+  if (u.pathname === '/v1/customers' && o.method === 'POST') return ok({ id: 'cus_inv' });
+  if (u.pathname === '/v1/products' && o.method === 'POST') return ok({ id: 'prod_inv' });
+  if (u.pathname === '/v1/subscriptions' && o.method === 'POST') return ok({ id: 'sub_inv', status: 'active', items: { data: [{ id: 'si_inv' }] } });
   if (u.pathname === '/v1/checkout/sessions' && o.method === 'POST') return ok({ id: `cs_test_${stripeCalls.length}`, url: `https://checkout.stripe.test/${stripeCalls.length}` });
   if (u.pathname.startsWith('/v1/checkout/sessions/')) {
     const made = stripeCalls.find((c) => c.path === '/v1/checkout/sessions' && c.method === 'POST' && `cs_test_${stripeCalls.indexOf(c) + 1}` === u.pathname.split('/').pop());
@@ -111,6 +118,11 @@ test('a paid plan goes through Stripe checkout; the business is made with what i
   assert.equal(made.body['subscription_data[trial_period_days]'], '14');
   assert.equal(made.body.customer_email, 'pat@pine.test');
   assert.equal(made.auth, 'Bearer sk_test_abcdefghijklmnop');
+  // Stripe's plan: a pinned API version, flexible billing, a tax code, and no double sign-ups on a retry.
+  assert.equal(made.version, require('../src/billing').STRIPE_VERSION);
+  assert.equal(made.body['subscription_data[billing_mode][type]'], 'flexible');
+  assert.equal(made.body['line_items[0][price_data][product_data][tax_code]'], 'txcd_10103001');
+  assert.equal(made.idem, `checkout-${made.body['metadata[signup]']}`);
   const sid = `cs_test_${stripeCalls.indexOf(made) + 1}`;
   // Stripe tells us it's paid. A forged message is turned away.
   const ev = { type: 'checkout.session.completed', data: { object: { id: sid, customer: 'cus_1', subscription: 'sub_1', metadata: { signup: made.body['metadata[signup]'] } } } };
@@ -155,11 +167,60 @@ test('the business changes its plan; Stripe’s price changes with it', async ()
   assert.equal((await call(SITE, `/${paidSlug}/api/billing`, { cookie: dee })).status, 403);
 });
 
+test('payments that fail and then succeed (invoices in the newer shape)', async () => {
+  const inv = (type) => signed({ type, data: { object: { id: 'in_1', parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_1' } } } } });
+  let ev = inv('invoice.payment_failed');
+  assert.equal((await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers })).status, 200);
+  assert.equal(site.businesses.billing.statusOf(paidSlug).status, 'past_due');
+  ev = inv('invoice.paid');
+  assert.equal((await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers })).status, 200);
+  assert.equal(site.businesses.billing.statusOf(paidSlug).status, 'active');
+  // The older shape still works too.
+  ev = signed({ type: 'invoice.payment_failed', data: { object: { subscription: 'sub_1' } } });
+  await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+  assert.equal(site.businesses.billing.statusOf(paidSlug).status, 'past_due');
+  ev = inv('invoice.paid'); await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+});
+
+test('dropping to free waits for the paid month to end; changing back un-cancels', async () => {
+  subStatus = 'active';
+  const pat = (await call(SITE, `/${paidSlug}/api/login`, { body: { email: 'pat@pine.test', password: 'pine-pass-123' } })).cookie;
+  const ch = await call(SITE, `/${paidSlug}/api/billing/change`, { cookie: pat, body: { choice: QUICK[3] } });
+  assert.equal(ch.status, 200, JSON.stringify(ch.data)); assert.ok(ch.data.ends_at);
+  assert.ok(!stripeCalls.some((c) => c.method === 'DELETE'), 'not cancelled on the spot');
+  assert.equal(site.businesses.getPlan(paidSlug).limits.max_vans, 6, 'keeps what it paid for until then');
+  assert.ok((await call(SITE, `/${paidSlug}/api/billing`, { cookie: pat })).data.ends_at);
+  const back = await call(SITE, `/${paidSlug}/api/billing/change`, { cookie: pat, body: { choice: QUICK[1] } });
+  assert.equal(back.status, 200);
+  assert.equal(stripeCalls.filter((c) => c.path === '/v1/subscriptions/sub_1' && c.method === 'POST').pop().body.cancel_at_period_end, 'false');
+  assert.equal(site.businesses.billing.statusOf(paidSlug).ends_at, null);
+  // And down to free again: this time the month runs out (below).
+  await call(SITE, `/${paidSlug}/api/billing/change`, { cookie: pat, body: { choice: QUICK[3] } });
+});
+
+test('the owner bills a dealer group by invoice (net 30)', async () => {
+  // Tiny Tire (free) grows into a group: the owner sets its plan, then bills it by invoice.
+  const plan = { ...site.businesses.getPlan('tinytire'), limits: { max_vans: 5, max_drivers: 12 } };
+  site.businesses.setPlan('tinytire', plan);
+  assert.equal((await call(HOME, '/api/server/businesses/tinytire/invoice', { cookie: boss, body: { email: 'nope' } })).status, 400);
+  const r = await call(HOME, '/api/server/businesses/tinytire/invoice', { cookie: boss, body: { email: 'ap@tire.test', days: 45 } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sub = stripeCalls.filter((c) => c.path === '/v1/subscriptions' && c.method === 'POST').pop();
+  assert.equal(sub.body.collection_method, 'send_invoice'); assert.equal(sub.body.days_until_due, '45'); assert.equal(sub.body.customer, 'cus_inv');
+  assert.equal(sub.body['items[0][price_data][product]'], 'prod_inv');
+  assert.equal(Number(sub.body['items[0][price_data][unit_amount]']), Math.round(r.data.amount * 100));
+  assert.ok(r.data.amount > 0);
+  const row = (await call(HOME, '/api/server/businesses', { cookie: boss })).data.businesses.find((b) => b.slug === 'tinytire');
+  assert.deepEqual([row.billing.status, row.billing.collect], ['active', 'invoice']);
+  assert.equal((await call(HOME, '/api/server/businesses/tinytire/invoice', { cookie: boss, body: { email: 'ap@tire.test' } })).status, 400, 'only once');
+});
+
 test('a subscription that ends moves the business to the free basics', async () => {
   const ev = signed({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_1', status: 'canceled' } } });
   assert.equal((await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers })).status, 200);
   const plan = site.businesses.getPlan(paidSlug);
-  assert.deepEqual([plan.tier, plan.limits.max_vans, plan.features.bdc], ['free', 1, false]);
+  assert.deepEqual([plan.limits.max_vans, plan.limits.max_drivers, plan.features.bdc, plan.features.advisor], [1, 2, false, false]);
+  assert.equal(site.businesses.billing.statusOf(paidSlug).status, 'canceled');
   const old = signed({ type: 'invoice.paid', data: { object: { subscription: 'sub_1' } } }, WHSEC, Math.floor(Date.now() / 1000) - 3600);
   assert.equal((await call(SITE, '/api/stripe/webhook', { raw: old.raw, headers: old.headers })).status, 400, 'an old message is turned away');
   // The PC's own shuttle has no billing page.

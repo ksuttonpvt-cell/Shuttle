@@ -1166,8 +1166,9 @@
     const trial = bill.status === 'trialing' && bill.trial_end ? ` until ${new Date(bill.trial_end).toLocaleDateString([], { month: 'long', day: 'numeric' })}` : '';
     $('#billBody').innerHTML = `
       <div class="bill-now"><div><span class="small muted">You pay</span><div class="bill-total">${usd(bill.quote.month)}<small>/month</small></div>
-        <div class="small ${['past_due', 'unpaid'].includes(bill.status) ? 'danger-text' : 'muted'}">${esc(STATUS[bill.status] || (bill.subscribed ? '' : bill.quote.month ? 'Billed by Turas Lúbtha' : 'Free'))}${esc(trial)}${bill.interval === 'year' ? ' · billed yearly' : ''}</div></div>
-        ${bill.subscribed ? '<button type="button" class="btn-ghost" id="billPortal">Card &amp; invoices</button>' : ''}</div>
+        <div class="small ${['past_due', 'unpaid'].includes(bill.status) ? 'danger-text' : 'muted'}">${esc(STATUS[bill.status] || (bill.subscribed ? '' : bill.quote.month ? 'Billed by Turas Lúbtha' : 'Free'))}${esc(trial)}${bill.interval === 'year' ? ' · billed yearly' : ''}${bill.collect === 'invoice' ? ' · paid by invoice' : ''}</div>
+        ${bill.ends_at ? `<div class="small muted">Cancelled: your paid features stay until ${esc(new Date(bill.ends_at).toLocaleDateString([], { month: 'long', day: 'numeric' }))}, then you’re on this plan. Change your mind any time below.</div>` : ''}</div>
+        ${bill.subscribed ? `<button type="button" class="btn-ghost" id="billPortal">${bill.collect === 'invoice' ? 'Invoices' : 'Card &amp; invoices'}</button>` : ''}</div>
       <h3 style="margin-top:1.2rem">Change your plan</h3>
       <div class="bill-grid">
         <div class="bill-qty"><label>Vans</label><div class="bill-step"><button type="button" data-bq="vans" data-d="-1" aria-label="One van fewer">−</button><output id="bqVans"></output><button type="button" data-bq="vans" data-d="1" aria-label="One van more">+</button></div><small>${bill.prices.free_vans} free, then ${usd(bill.prices.van)} each</small></div>
@@ -1207,7 +1208,7 @@
       try {
         const r = await api('/api/billing/change', { body: { choice: billChoice } });
         if (r.checkout) { location.href = r.checkout; return; }
-        App.flash($('#billMsg'), 'Saved. Reloading so every menu matches…', true); setTimeout(() => location.reload(), 900);
+        App.flash($('#billMsg'), r.ends_at ? `Cancelled. Your paid features stay until ${new Date(r.ends_at).toLocaleDateString()}. Reloading…` : 'Saved. Reloading so every menu matches…', true); setTimeout(() => location.reload(), 900);
       } catch (err) { b.disabled = false; App.flash($('#billMsg'), err.message, false); }
     }
   });
@@ -2426,11 +2427,15 @@
   const copyBtn = (text, label = 'Copy') => `<button type="button" class="btn-ghost btn-sm" data-copy="${esc(text)}">${label}</button>`;
   // What a business pays, and how its Stripe subscription is doing.
   const PAY = { trialing: ['Free trial', 'b-warn'], active: ['Paying', 'b-ok'], past_due: ['Payment failed', 'b-urgent'], unpaid: ['Unpaid', 'b-urgent'], canceled: ['Cancelled', ''], free: ['Free', ''] };
-  function payLine(bl) {
+  function payLine(bl, slug) {
     if (!bl) return '';
     const [label, cls] = PAY[bl.status] || (bl.price ? ['Not on Stripe', ''] : ['Free', '']);
     const trial = bl.status === 'trialing' && bl.trial_end ? ` until ${new Date(bl.trial_end).toLocaleDateString()}` : '';
-    return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span> ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}` : ''}</div>`;
+    const ends = bl.ends_at ? ` <span class="badge">Ends ${new Date(bl.ends_at).toLocaleDateString()}</span>` : '';
+    const inv = bl.collect === 'invoice' ? ' · by invoice' : '';
+    const onStripe = ['trialing', 'active', 'past_due', 'unpaid'].includes(bl.status);
+    const btn = !onStripe && bl.price && slug ? ` <button type="button" class="btn-ghost btn-sm" data-biz-invoice="${esc(slug)}" data-price="${esc(bl.price)}">Bill by invoice</button>` : '';
+    return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span>${ends} ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}${inv}` : ''}${btn}</div>`;
   }
   function bizRow(b) {
     const status = b.paused ? '<span class="badge">Paused</span>'
@@ -2439,7 +2444,7 @@
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}</td>
-      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing)}</td></tr>`;
+      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
   // ---------- features & limits (the owner's plan for each business) ----------
@@ -2589,6 +2594,22 @@
   });
   $('#homeSlug').addEventListener('input', (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); });
   $('#bizCard').addEventListener('click', async (e) => {
+    const iv = e.target.closest('[data-biz-invoice]');
+    if (iv) {
+      const slug = iv.dataset.bizInvoice;
+      const m = App.modal(`<h2>Bill by invoice</h2>
+        <p>For dealer groups that pay by bank transfer instead of a card. Stripe emails an invoice for <b>$${esc(iv.dataset.price)}/mo</b> (what's set under Features &amp; limits) every month; they pay it online by bank transfer or card.</p>
+        <form><label>Send invoices to (their accounts payable email)</label><input name="email" type="email" required autocomplete="off">
+        <label>Days to pay</label><input name="days" type="number" min="1" max="90" value="30">
+        <div class="msg"></div><div class="actions"><button class="btn-blue">Start billing</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+      const f = m.querySelector('form'); f.elements.email.focus();
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); const go = f.querySelector('.btn-blue'); go.disabled = true;
+        try { await api(`/api/server/businesses/${encodeURIComponent(slug)}/invoice`, { body: { email: f.elements.email.value, days: f.elements.days.value } }); m.close(); await loadBiz(); App.flash($('#bizMsg'), 'Done. Stripe sends the first invoice within the hour.', true); }
+        catch (err) { App.flash(f.querySelector('.msg'), err.message); go.disabled = false; }
+      };
+      return;
+    }
     const del = e.target.closest('[data-biz-delete]');
     if (del) {
       const slug = del.dataset.bizDelete; const name = del.dataset.name;
