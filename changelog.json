@@ -1,5 +1,12 @@
 [
   {
+    "version": "3.30.2",
+    "date": "2026-12-02",
+    "title": "Server page links",
+    "changes": ["Server page: a link straight to a section (like Server → Businesses) stays there, instead of jumping back to At a glance while the page loads."]
+  },
+
+  {
     "version": "3.30.1",
     "date": "2026-12-01",
     "title": "Live demo on the website",

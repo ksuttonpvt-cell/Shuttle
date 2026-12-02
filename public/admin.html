@@ -942,7 +942,7 @@
     }
     const n = ['#supNew', '#demoNew'].reduce((t, sel) => { const b = $(sel); return t + (b && !b.hidden ? (parseInt(b.textContent, 10) || 0) : 0); }, 0);
     const c = $('[data-srv-sub="inbox"] .nav-count'); c.hidden = !n; c.textContent = n || '';
-    if ($(`[data-srv-sub="${srvSub}"]`).hidden && !$('[data-pane="server"]').classList.contains('hidden')) location.hash = '#server/glance';
+    // (No jumping away from an empty section: its cards fill in once the Server page has loaded.)
   }
   let srvSyncing = 0;
   new MutationObserver(() => { cancelAnimationFrame(srvSyncing); srvSyncing = requestAnimationFrame(srvNavSync); })
