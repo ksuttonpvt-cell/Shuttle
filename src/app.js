@@ -1209,6 +1209,7 @@ function createApp(db, opts = {}) {
     if (v.use !== 'loaner' && v.status !== 'retired') { const full = vanLimitHit(1); if (full) return bad(res, full); }
     const r = q(`INSERT INTO vehicles (${VEHICLE_FIELDS.join(',')}) VALUES (${VEHICLE_FIELDS.map(() => '?').join(',')})`)
       .run(...VEHICLE_FIELDS.map((f) => v[f] ?? null));
+    q('UPDATE vehicles SET mileage_at = ? WHERE id = ?').run(now(), r.lastInsertRowid);
     res.status(201).json({ vehicle: q('SELECT * FROM vehicles WHERE id = ?').get(r.lastInsertRowid) });
   });
 
@@ -1219,6 +1220,7 @@ function createApp(db, opts = {}) {
     if (error) return bad(res, error);
     q(`UPDATE vehicles SET ${VEHICLE_FIELDS.map((f) => `${f}=?`).join(',')} WHERE id = ?`)
       .run(...VEHICLE_FIELDS.map((f) => v[f] ?? null), existing.id);
+    if ((v.mileage ?? null) !== (existing.mileage ?? null)) q('UPDATE vehicles SET mileage_at = ? WHERE id = ?').run(now(), existing.id); // GPS miles count from here
     res.json({ vehicle: q('SELECT * FROM vehicles WHERE id = ?').get(existing.id) });
   });
 
@@ -1257,6 +1259,7 @@ function createApp(db, opts = {}) {
         else if (p.action === 'update') {
           const keys = Object.keys(p.changes);
           q(`UPDATE vehicles SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => p.changes[k]), p.old.id);
+          if ('mileage' in p.changes) q('UPDATE vehicles SET mileage_at = ? WHERE id = ?').run(now(), p.old.id);
         }
       }
       db.exec('COMMIT');
@@ -2613,6 +2616,11 @@ function createApp(db, opts = {}) {
     q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName, baseUrl, live, push, quietly, atomic, randomToken,
     IS_DRIVER, sms, mailer, toE164, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
   });
+  // ---------- the manager side: feedback, daily summary, schedule, vehicle care (src/manager.js) ----------
+  const managerKit = require('./manager').mountManager(app, {
+    q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer, jobsHere, resting, atomic,
+    trackedRide, limits, clientIp, IS_DRIVER, RIDE_SELECT, buildDailyReport, live,
+  });
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
   app.get('/api/billing', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json(opts.billing.info()); });
@@ -2767,6 +2775,7 @@ function createApp(db, opts = {}) {
       arrive_wait_min: Number(s.arrive_wait_min) || 5,
       customer_reply: ride.arrived_at ? ride.customer_reply : null,
       can_change: s.customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status),
+      ...managerKit.rateState(ride),
       dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
     });
   });

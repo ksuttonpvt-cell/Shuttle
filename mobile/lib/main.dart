@@ -30,7 +30,7 @@ void main() {
 
 void _demo() {
   final screen = Uri.base.queryParameters['screen'] ?? 'today';
-  final f = FakeShuttle(onDuty: screen != 'shift', role: Uri.base.queryParameters['role'] ?? 'driver', parts: ['parts', 'today', 'summary'].contains(screen))..signedIn = screen != 'signin';
+  final f = FakeShuttle(onDuty: screen != 'shift', checklistOn: true, role: Uri.base.queryParameters['role'] ?? 'driver', parts: ['parts', 'today', 'summary'].contains(screen))..signedIn = screen != 'signin';
   if (screen == 'offer') {
     f.offer = {'id': 5, 'ride_id': 13, 'customer_name': 'Sam Ortiz', 'type': 'pickup', 'address': '410 Baseline Rd', 'passengers': 2, 'seconds_left': 42,
       'scheduled_at': DateTime.now().add(const Duration(minutes: 20)).toUtc().toIso8601String()};

@@ -168,6 +168,58 @@ class Vehicle {
       );
 }
 
+/// The pre-shift checklist the manager set (Vehicles → Pre-shift checklist).
+class Checklist {
+  Checklist({required this.on, required this.items, required this.doneToday});
+  final bool on;
+  final List<String> items;
+  final bool doneToday;
+  factory Checklist.fromJson(Map<String, dynamic> j) => Checklist(
+        on: j['on'] == true,
+        items: (j['items'] as List? ?? const []).map((x) => x.toString()).toList(),
+        doneToday: j['done_today'] == true,
+      );
+}
+
+/// A shift on the manager's schedule.
+class PlannedShift {
+  PlannedShift({required this.day, required this.start, required this.end, this.vehicleId, this.vehicleName, this.note});
+  final String day; // YYYY-MM-DD (the business's day)
+  final String start; // HH:MM
+  final String end;
+  final int? vehicleId;
+  final String? vehicleName;
+  final String? note;
+  factory PlannedShift.fromJson(Map<String, dynamic> j) => PlannedShift(
+        day: _s(j['day']) ?? '',
+        start: _s(j['start']) ?? '',
+        end: _s(j['end']) ?? '',
+        vehicleId: _i(j['vehicle_id']),
+        vehicleName: _s(j['vehicle_name']),
+        note: (_s(j['note']) ?? '').isEmpty ? null : _s(j['note']),
+      );
+  /// "8:30am–5pm"
+  String get hours => '${_hm(start)}–${_hm(end)}';
+  static String _hm(String t) {
+    final p = t.split(':');
+    if (p.length != 2) return t;
+    final h = int.tryParse(p[0]) ?? 0;
+    final m = int.tryParse(p[1]) ?? 0;
+    return '${h % 12 == 0 ? 12 : h % 12}${m == 0 ? '' : ':${m.toString().padLeft(2, '0')}'}${h < 12 ? 'am' : 'pm'}';
+  }
+}
+
+class MySchedule {
+  MySchedule({required this.today, required this.shifts});
+  final String today;
+  final List<PlannedShift> shifts;
+  PlannedShift? get todays => shifts.where((s) => s.day == today).firstOrNull;
+  factory MySchedule.fromJson(Map<String, dynamic> j) => MySchedule(
+        today: _s(j['today']) ?? '',
+        shifts: (j['shifts'] as List? ?? const []).map((x) => PlannedShift.fromJson(x as Map<String, dynamic>)).toList(),
+      );
+}
+
 class Offer {
   Offer({required this.id, required this.rideId, required this.customerName, required this.type, required this.address,
       this.scheduledAt, this.passengers = 1, this.urgent = false, required this.secondsLeft, required this.receivedAt});

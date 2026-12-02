@@ -59,6 +59,7 @@
 
   <!-- Me: shift, photo, phone alerts -->
   <section class="card" id="shift" data-views="me"></section>
+  <section class="card hidden" id="myShifts" data-views="me"></section>
   <section class="card" id="pushCard" data-views="me"></section>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
@@ -74,6 +75,48 @@
   if (!['all', 'pickup', 'dropoff'].includes(typeFilter)) typeFilter = 'all';
 
   // ---------- shift / vehicle / location ----------
+  // My shifts (the manager's schedule): today's shows on the start card; the next two weeks on Me.
+  let plan = { today: null, shifts: [] };
+  const hm12 = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`; };
+  async function loadPlan() {
+    try { plan = await api('/api/driver/schedule'); } catch { return; }
+    const box = $('#myShifts');
+    box.classList.toggle('hidden', !plan.shifts.length);
+    box.innerHTML = `<h2>My shifts</h2><div class="my-shifts">${plan.shifts.map((s) => `<div class="${s.day === plan.today ? 'today' : ''}">
+      <span><b>${s.day === plan.today ? 'Today' : new Date(`${s.day}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}</b>${s.note ? ` <span class="small muted">· ${esc(s.note)}</span>` : ''}</span>
+      <span>${hm12(s.start)}–${hm12(s.end)}${s.vehicle_name ? ` · ${esc(s.vehicle_name)}` : ''}</span></div>`).join('')}</div>`;
+  }
+  // The pre-shift checklist: once a day per van, before the shift starts.
+  async function preShiftCheck(vehicleId) {
+    let c; try { c = await api(`/api/driver/checklist?vehicle_id=${vehicleId}`); } catch { return true; }
+    if (!c.on || c.done_today) return true;
+    const v = vehicles.find((x) => x.id === vehicleId);
+    return new Promise((resolve) => {
+      const m = App.modal(`<h2>Check ${esc(v ? v.name : 'the van')}</h2><p class="small muted" style="margin-top:0">Before you head out. Anything marked “Problem” goes to the managers.</p>
+        <div class="check-list">${c.items.map((it, i) => `<div class="check-item"><span>${esc(it)}</span><div class="chips" role="radiogroup" aria-label="${esc(it)}">
+          <button type="button" data-i="${i}" data-ok="1" class="active" aria-pressed="true">OK</button><button type="button" data-i="${i}" data-ok="0" aria-pressed="false">Problem</button></div></div>`).join('')}</div>
+        <label>Odometer <span class="muted">(optional)</span></label><input type="number" inputmode="numeric" min="0" data-odo placeholder="${v && v.mileage ? Number(v.mileage).toLocaleString() : 'Miles'}">
+        <label>Note <span class="muted">(optional)</span></label><input data-note maxlength="500" placeholder="e.g. Low tire on the back left">
+        <div class="msg"></div><div class="actions"><button data-go class="btn-lg">Looks good, start shift</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      const ok = c.items.map(() => true);
+      m.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => {
+        const i = Number(b.dataset.i); ok[i] = b.dataset.ok === '1';
+        m.querySelectorAll(`[data-i="${i}"]`).forEach((x) => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
+        $('[data-go]', m).textContent = ok.every(Boolean) ? 'Looks good, start shift' : 'Send and start shift';
+      }; });
+      let done = false;
+      m.addEventListener('close', () => { if (!done) resolve(false); });
+      $('[data-go]', m).onclick = async () => {
+        $('[data-go]', m).disabled = true;
+        try {
+          const odo = $('[data-odo]', m).value;
+          await api('/api/driver/checklist', { body: { vehicle_id: vehicleId, items: c.items.map((item, i) => ({ item, ok: ok[i] })), note: $('[data-note]', m).value, ...(odo ? { odometer: Number(odo) } : {}) } });
+          done = true; m.close(); resolve(true);
+        } catch (err) { App.flash($('.msg', m), err.message); $('[data-go]', m).disabled = false; }
+      };
+    });
+  }
+
   async function drawShift() {
     ({ vehicles } = await api('/api/vehicles'));
     const usable = vehicles.filter((v) => v.status === 'available' && v.use !== 'loaner'); // shuttles only, not loaners
@@ -83,6 +126,7 @@
     $('#startCard').innerHTML = me.on_duty ? '' : `
       <h2>Start your shift</h2>
       <p class="muted small" style="margin:0 0 .4rem">Pick the van you're driving. New rides come to you once you're on shift.</p>
+      ${(() => { const t = plan.shifts.find((s) => s.day === plan.today); return t ? `<div class="alert alert-ok" style="margin:.2rem 0 .4rem">📅 Your shift today: <b>${hm12(t.start)}–${hm12(t.end)}</b>${t.vehicle_name ? ` in <b>${esc(t.vehicle_name)}</b>` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</div>` : ''; })()}
       <label for="vehSel">Vehicle</label>
       <select id="vehSel"><option value="">Choose…</option>
       ${usable.map((v) => `<option value="${v.id}" ${v.driver_id && v.driver_id !== me.id ? 'disabled' : ''}>${esc(v.name)} — ${esc([v.color, v.make_model].filter(Boolean).join(' '))} (${v.seats} seats)${v.driver_name && v.driver_id !== me.id ? ' · in use by ' + esc(v.driver_name) : ''}</option>`).join('')}
@@ -125,7 +169,10 @@
       $('#startShift').onclick = async () => {
         alerts.unlock(); // a tap lets the phone play the alert sound later
         try {
-          ({ user: me } = await api('/api/driver/shift', { body: { on_duty: true, vehicle_id: Number($('#vehSel').value) } }));
+          const vid = Number($('#vehSel').value);
+          if (!vid) return App.flash($('#shiftMsg'), 'Pick the vehicle you are driving.');
+          if (!(await preShiftCheck(vid))) return;
+          ({ user: me } = await api('/api/driver/shift', { body: { on_duty: true, vehicle_id: vid } }));
           applyGps(); drawShift(); refresh();
         } catch (err) { App.flash($('#shiftMsg'), err.message); }
       };
@@ -827,7 +874,11 @@
   }
   partsBanner();
   App.poll(() => partsBanner(), 20000, { background: true });
+  await loadPlan();
   await drawShift();
+  // The planned van is picked already.
+  { const t = plan.shifts.find((s) => s.day === plan.today); const sel = $('#vehSel'); if (t && t.vehicle_id && sel && !sel.value && sel.querySelector(`option[value="${t.vehicle_id}"]:not([disabled])`)) sel.value = String(t.vehicle_id); }
+  App.poll(() => loadPlan(), 300000, { background: true });
   applyGps(); // on whenever the page is open
   // Keep checking while the app is in the background so alerts still arrive (phones may slow this down).
   App.poll(refresh, 15000, { background: true });

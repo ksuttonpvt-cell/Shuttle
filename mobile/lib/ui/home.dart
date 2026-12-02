@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import '../driver.dart';
 import '../models.dart';
 import '../steps.dart';
+import 'checklist.dart';
 import 'desk.dart';
 import 'ride.dart';
 import 'parts.dart';
@@ -185,6 +186,7 @@ class _StartShiftCardState extends State<StartShiftCard> {
   List<Vehicle>? _vans;
   int? _pick;
   String? _error;
+  PlannedShift? _today; // my shift today on the manager's schedule
 
   @override
   void initState() {
@@ -196,15 +198,29 @@ class _StartShiftCardState extends State<StartShiftCard> {
     try {
       final all = await widget.driver.api.vehicles();
       final vans = all.where((v) => v.usable).toList();
+      PlannedShift? today;
+      try {
+        today = (await widget.driver.api.mySchedule()).todays;
+      } catch (_) {/* an older shuttle: no schedule */}
       if (!mounted) return;
       setState(() {
         _vans = vans;
+        _today = today;
         final free = vans.where((v) => v.driverId == null || v.driverId == widget.driver.me?.id);
-        _pick = widget.driver.me?.vehicleId ?? (free.length == 1 ? free.first.id : null);
+        final planned = free.where((v) => v.id == today?.vehicleId);
+        _pick = widget.driver.me?.vehicleId ?? (planned.isNotEmpty ? planned.first.id : free.length == 1 ? free.first.id : null);
       });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     }
+  }
+
+  // The pre-shift checklist first (when the manager turned it on), then on shift.
+  Future<void> _start() async {
+    final d = widget.driver;
+    final van = _vans!.firstWhere((v) => v.id == _pick);
+    if (!await preShiftCheck(context, d, van)) return;
+    if (mounted) await tell(context, d.startShift(van.id));
   }
 
   @override
@@ -219,6 +235,18 @@ class _StartShiftCardState extends State<StartShiftCard> {
           Text('Start your shift', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           const Text("Pick the van you're driving. New rides come to you once you're on shift."),
+          if (_today != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: teal.withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                const Icon(Icons.event_available_rounded, color: teal),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Your shift today: ${_today!.hours}${_today!.vehicleName != null ? ' in ${_today!.vehicleName}' : ''}${_today!.note != null ? ' · ${_today!.note}' : ''}', style: const TextStyle(fontWeight: FontWeight.w600))),
+              ]),
+            ),
+          ],
           const SizedBox(height: 16),
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (vans == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())),
@@ -240,7 +268,7 @@ class _StartShiftCardState extends State<StartShiftCard> {
             ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: d.busy || _pick == null ? null : () => tell(context, d.startShift(_pick!)),
+            onPressed: d.busy || _pick == null ? null : _start,
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text('Start shift'),
           ),
@@ -380,6 +408,7 @@ class MeTab extends StatelessWidget {
           ]),
         ),
       ),
+      MyShiftsCard(driver: d),
       const SizedBox(height: 12),
       Card(
         child: Column(children: [

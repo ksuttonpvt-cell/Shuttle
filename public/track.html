@@ -13,6 +13,7 @@
 <main class="wrap grid cust-wrap">
   <div class="card here-card hidden" id="here" aria-live="assertive"></div>
   <div class="card cust-card" id="status" aria-live="polite"><div class="empty">Loading your ride…</div></div>
+  <div class="card rate-card hidden" id="rate"></div>
   <div class="cust-actions" id="actions"></div>
   <div class="cust-change-row hidden" id="change"></div>
   <div class="small muted cust-foot" id="foot"></div>
@@ -113,6 +114,7 @@
     }
     $('#status').innerHTML = body;
     drawHere(data);
+    drawRate(data);
 
     // One-tap buttons.
     const buttons = [];
@@ -171,6 +173,42 @@
         fitted = { withCar: !!loc };
       }
     }
+  }
+
+  // After the ride: "How was your ride?" 1–5 stars and a comment (drawn once, so typing survives
+  // the page updating itself).
+  function drawRate(data) {
+    const box = $('#rate');
+    const key = data.rating ? `done|${data.rating.stars}` : data.can_rate ? 'ask' : '';
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.classList.toggle('hidden', !key);
+    if (!key) { box.innerHTML = ''; return; }
+    const driver = data.ride.driver_name ? esc(data.ride.driver_name) : 'your driver';
+    if (data.rating) {
+      box.innerHTML = `<h2>Thanks for the feedback!</h2><div class="rate-stars rate-done" aria-label="${data.rating.stars} of 5 stars">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= data.rating.stars ? 'on' : ''}">★</span>`).join('')}</div>
+        ${data.rating.stars <= 2 ? `<p class="small muted">We're sorry it wasn't better. A manager will see this${data.dealer.phone ? `, or call us at ${esc(data.dealer.phone)}` : ''}.</p>` : ''}`;
+      return;
+    }
+    let stars = 0;
+    box.innerHTML = `<h2>How was your ride with ${driver}?</h2>
+      <div class="rate-stars" role="radiogroup" aria-label="Rate your ride">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n === 1 ? '' : 's'}" data-star="${n}">★</button>`).join('')}</div>
+      <div class="rate-more hidden"><label for="rateNote" class="small">Anything to add? <span class="muted">(optional)</span></label>
+        <textarea id="rateNote" maxlength="600" rows="3" placeholder="What went well, or what we could do better"></textarea>
+        <button type="button" class="btn-lg" id="rateSend">Send</button></div>
+      <div id="rateMsg"></div>`;
+    const paint = (n) => box.querySelectorAll('[data-star]').forEach((b) => { const on = Number(b.dataset.star) <= n; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(Number(b.dataset.star) === stars)); });
+    box.querySelectorAll('[data-star]').forEach((b) => {
+      b.onclick = () => { stars = Number(b.dataset.star); paint(stars); $('.rate-more', box).classList.remove('hidden'); };
+      b.onmouseenter = () => paint(Number(b.dataset.star)); b.onmouseleave = () => paint(stars);
+    });
+    $('#rateSend').onclick = async () => {
+      $('#rateSend').disabled = true;
+      try {
+        await api(`/api/public/track/${encodeURIComponent(token)}/rate`, { body: { stars, comment: $('#rateNote').value } });
+        await load();
+      } catch (err) { App.flash($('#rateMsg'), err.message); $('#rateSend').disabled = false; }
+    };
   }
 
   // "Your shuttle is here": the driver tapped I'm here. A timer shows how long they can wait.

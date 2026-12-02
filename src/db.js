@@ -315,6 +315,43 @@ function openDb(file) {
   addColumn('parts_shops', 'email', 'TEXT');   // where shop notices go (and/or the phone, by text)
   addColumn('parts_shops', 'notify', "TEXT NOT NULL DEFAULT ''"); // '' none | text | email | both
   addColumn('parts_tickets', 'out_at', 'TEXT'); // when it left with a driver (for delivery times)
+  // Vehicle care: the odometer typed in (and when), service every X miles, last service.
+  addColumn('vehicles', 'mileage_at', 'TEXT');
+  addColumn('vehicles', 'service_every', 'INTEGER');
+  addColumn('vehicles', 'serviced_miles', 'REAL');
+  addColumn('vehicles', 'serviced_at', 'TEXT');
+  addColumn('vehicles', 'care_warned', 'INTEGER'); // the "due at" miles managers were told about
+  db.exec(`CREATE TABLE IF NOT EXISTS ride_ratings ( -- customers' stars after a ride (tracking link)
+      ride_id    INTEGER PRIMARY KEY REFERENCES rides(id) ON DELETE CASCADE,
+      driver_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      stars      INTEGER NOT NULL,
+      comment    TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ride_ratings_at ON ride_ratings(created_at);
+    CREATE TABLE IF NOT EXISTS driver_plan (   -- the weekly shift schedule
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      driver_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day        TEXT NOT NULL,             -- YYYY-MM-DD (local)
+      start      TEXT NOT NULL,             -- HH:MM
+      end        TEXT NOT NULL,             -- HH:MM (earlier than start: past midnight)
+      vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
+      note       TEXT,
+      updated_at TEXT NOT NULL,
+      UNIQUE (driver_id, day)
+    );
+    CREATE INDEX IF NOT EXISTS driver_plan_day ON driver_plan(day);
+    CREATE TABLE IF NOT EXISTS vehicle_checks ( -- pre-shift checklists
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+      driver_id  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      at         TEXT NOT NULL,
+      items      TEXT NOT NULL,             -- [{item, ok}]
+      problems   INTEGER NOT NULL DEFAULT 0,
+      note       TEXT,
+      odometer   INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS vehicle_checks_at ON vehicle_checks(vehicle_id, at);`);
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,0 +1,396 @@
+// The manager side:
+//
+//  - Customer feedback: after a ride, the customer's tracking link asks for 1–5 stars and a
+//    comment. Managers see ratings by driver (Reports) and get a push when a score is low.
+//  - Daily email summary: an evening (today) or morning (yesterday) email to managers with rides,
+//    late and no-shows, the busiest hour, driver hours, ratings and anything that needs a look.
+//  - Driver scheduling: a weekly shift plan. Drivers see their shifts; the desk sees who's on
+//    today and who's coming on next.
+//  - Vehicle care: each van's miles (its odometer plus GPS miles from shifts since), service every
+//    X miles, and a pre-shift checklist drivers tick before they start (problems tell managers).
+//
+// Mounted by app.js with what it needs (ctx).
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
+const DEFAULT_CHECKLIST = ['Tires look OK', 'Lights and signals work', 'Clean inside', 'Fuel or charge is OK', 'No new damage'];
+const SOON_MI = 500; // "service soon" this many miles before it's due
+const r1 = (n) => Math.round(n * 10) / 10;
+
+function mountManager(app, ctx) {
+  const { q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer,
+    jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, RIDE_SELECT, buildDailyReport, live } = ctx;
+  const managers = () => q("SELECT id, name, email FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all();
+  const tellManagers = (msg) => quietly(push.notifyUsers(managers().map((u) => u.id), msg));
+  const first = (name) => String(name || '').split(' ')[0];
+  const isoDay = (d) => DAY.test(String(d || '')) ? String(d) : null;
+  const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+  // Local hour and minute right now ("HH:MM") in the business's time zone.
+  const localHM = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  const prettyDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+  const fmtHM = (hm) => { if (!hm) return ''; const [h, m] = hm.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`; };
+  const hmMin = (hm) => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  const planMin = (p) => { let d = hmMin(p.end) - hmMin(p.start); if (d <= 0) d += 1440; return d; }; // past midnight
+  const dayBounds = (day) => [localMidnight(day, tz()).toISOString(), localMidnight(nextDay(day), tz()).toISOString()];
+
+  // =====================================================================================
+  // Customer feedback
+  // =====================================================================================
+  const feedbackOn = () => getSettings().feedback_on !== '0';
+  const alertAt = () => { const n = Number(getSettings().feedback_alert); return n >= 1 && n <= 4 ? n : 2; };
+  // For the tracking page: the rating already left, or whether it can be left now (finished
+  // rides, for a week).
+  ctx.rateState = (ride) => {
+    const r = q('SELECT stars, comment FROM ride_ratings WHERE ride_id = ?').get(ride.id);
+    if (r) return { rating: r, can_rate: false };
+    const fresh = ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000;
+    return { rating: null, can_rate: feedbackOn() && ride.status === 'completed' && !!fresh };
+  };
+  app.post('/api/public/track/:token/rate', (req, res) => {
+    const key = `rate|${clientIp(req)}`;
+    if (limits.count(key, 3600000) >= 20) return bad(res, 'Too many tries. Please try again later.', 429);
+    limits.hit(key, 3600000);
+    const ride = trackedRide(req, res); if (!ride) return;
+    const st = ctx.rateState(ride);
+    if (st.rating) return bad(res, 'Thanks, we already have your rating.', 409);
+    if (!st.can_rate) return bad(res, 'This ride can’t be rated.', 409);
+    const stars = Math.floor(Number((req.body || {}).stars));
+    if (!(stars >= 1 && stars <= 5)) return bad(res, 'Pick 1 to 5 stars.');
+    const comment = str((req.body || {}).comment, 600) || null;
+    q('INSERT INTO ride_ratings (ride_id, driver_id, stars, comment, created_at) VALUES (?, ?, ?, ?, ?)').run(ride.id, ride.driver_id || null, stars, comment, now());
+    if (stars <= alertAt()) {
+      tellManagers({ title: `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)} from ${first(ride.customer_name)}${ride.driver_name ? ` (driver ${first(ride.driver_name)})` : ''}`,
+        body: comment ? comment.slice(0, 140) : 'No comment left. Tap to see the ride.', tag: `rating-${ride.id}`, url: '/admin#reports' });
+    }
+    res.status(201).json({ rating: { stars, comment } });
+  });
+
+  function feedback(from, to) {
+    const [lo] = dayBounds(from); const [, hi] = dayBounds(to);
+    const rows = q(`SELECT rr.*, r.customer_name, r.type, r.scheduled_at, u.name AS driver_name FROM ride_ratings rr
+                    JOIN rides r ON r.id = rr.ride_id LEFT JOIN users u ON u.id = rr.driver_id
+                    WHERE rr.created_at >= ? AND rr.created_at < ? ORDER BY rr.created_at DESC`).all(lo, hi);
+    const avg = (xs) => (xs.length ? r1(xs.reduce((n, r) => n + r.stars, 0) / xs.length) : null);
+    const drivers = new Map();
+    for (const r of rows) {
+      const k = r.driver_name || 'No driver';
+      const d = drivers.get(k) || { name: k, count: 0, list: [] }; d.count++; d.list.push(r); drivers.set(k, d);
+    }
+    return {
+      from, to, count: rows.length, avg: avg(rows), alert_at: alertAt(), on: feedbackOn(),
+      stars: [1, 2, 3, 4, 5].map((s) => rows.filter((r) => r.stars === s).length),
+      drivers: [...drivers.values()].map((d) => ({ name: d.name, count: d.count, avg: avg(d.list), low: d.list.filter((r) => r.stars <= alertAt()).length }))
+        .sort((a, b) => b.count - a.count),
+      recent: rows.slice(0, 40).map((r) => ({ ride_id: r.ride_id, stars: r.stars, comment: r.comment, customer: first(r.customer_name), driver: r.driver_name, type: r.type, at: r.created_at })),
+    };
+  }
+  app.get('/api/reports/feedback', requireRole('admin'), (req, res) => {
+    const to = isoDay(req.query.to) || localDate(now());
+    let from = isoDay(req.query.from) || addDays(to, -29); if (from > to) from = to;
+    res.json(feedback(from, to));
+  });
+  app.put('/api/reports/feedback/settings', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    if (b.on !== undefined) setSetting('feedback_on', b.on ? '1' : '0');
+    if (b.alert_at !== undefined) { const n = Math.floor(Number(b.alert_at)); if (!(n >= 1 && n <= 4)) return bad(res, 'Alert at 1 to 4 stars.'); setSetting('feedback_alert', String(n)); }
+    res.json({ on: feedbackOn(), alert_at: alertAt() });
+  });
+
+  // =====================================================================================
+  // Vehicle care: miles, service due, pre-shift checklist
+  // =====================================================================================
+  const stamp = (t) => (t ? (t.includes('T') ? t : `${t.replace(' ', 'T')}.000Z`) : null);
+  // Odometer as last typed in, plus the GPS miles driven on shifts since.
+  function milesNow(v) {
+    const since = stamp(v.mileage_at || v.created_at);
+    const gps = q('SELECT COALESCE(SUM(miles), 0) AS m FROM shifts WHERE vehicle_id = ? AND started_at >= ?').get(v.id, since).m;
+    return v.mileage == null && !gps ? null : Math.round((v.mileage || 0) + gps);
+  }
+  function care(v) {
+    const miles = milesNow(v); const every = v.service_every > 0 ? v.service_every : 5000;
+    let due = null; let state = 'unknown';
+    if (miles != null) {
+      // Never marked serviced: due at the next multiple of X above the odometer as typed in.
+      due = v.serviced_miles != null ? Math.round(v.serviced_miles + every) : Math.ceil(((v.mileage || 0) + 1) / every) * every;
+      state = miles >= due ? 'due' : due - miles <= Math.min(SOON_MI, every / 4) ? 'soon' : 'ok';
+    }
+    const last = q(`SELECT c.*, u.name AS driver_name FROM vehicle_checks c LEFT JOIN users u ON u.id = c.driver_id
+                    WHERE c.vehicle_id = ? ORDER BY c.at DESC LIMIT 1`).get(v.id);
+    return { id: v.id, name: v.name, make_model: v.make_model, status: v.status, miles, service_every: every, next_due: due, miles_left: due == null ? null : due - miles, state,
+      serviced_at: v.serviced_at, serviced_miles: v.serviced_miles,
+      last_check: last ? { at: last.at, driver: last.driver_name, problems: last.problems, note: last.note, items: JSON.parse(last.items || '[]').filter((i) => !i.ok).map((i) => i.item) } : null };
+  }
+  const shuttles = () => q("SELECT * FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') = 'shuttle' ORDER BY name").all();
+  app.get('/api/vehicles/care', requireRole('admin'), (req, res) => {
+    const checks = q(`SELECT c.id, c.vehicle_id, c.at, c.problems, c.note, c.items, c.odometer, u.name AS driver_name, v.name AS vehicle_name FROM vehicle_checks c
+                      LEFT JOIN users u ON u.id = c.driver_id LEFT JOIN vehicles v ON v.id = c.vehicle_id ORDER BY c.at DESC LIMIT 30`).all()
+      .map((c) => ({ ...c, items: JSON.parse(c.items || '[]') }));
+    res.json({ vehicles: shuttles().map(care), checks, checklist: checklist(), checklist_on: checklistOn() });
+  });
+  // Serviced: resets the count from today's miles (or the odometer the manager typed).
+  app.post('/api/vehicles/:id/serviced', requireRole('admin'), (req, res) => {
+    const v = q('SELECT * FROM vehicles WHERE id = ?').get(Number(req.params.id)); if (!v) return bad(res, 'Vehicle not found.', 404);
+    const odo = num((req.body || {}).miles);
+    if (odo != null && (odo < 0 || odo > 2000000)) return bad(res, 'That mileage doesn’t look right.');
+    if (odo != null) q('UPDATE vehicles SET mileage = ?, mileage_at = ? WHERE id = ?').run(Math.round(odo), now(), v.id);
+    const miles = odo != null ? Math.round(odo) : milesNow(v);
+    q('UPDATE vehicles SET serviced_miles = ?, serviced_at = ?, care_warned = NULL WHERE id = ?').run(miles, now(), v.id);
+    res.json({ vehicle: care(q('SELECT * FROM vehicles WHERE id = ?').get(v.id)) });
+  });
+  app.patch('/api/vehicles/:id/care', requireRole('admin'), (req, res) => {
+    const v = q('SELECT * FROM vehicles WHERE id = ?').get(Number(req.params.id)); if (!v) return bad(res, 'Vehicle not found.', 404);
+    const every = Math.round(Number((req.body || {}).service_every));
+    if (!(every >= 500 && every <= 50000)) return bad(res, 'Service every 500 to 50,000 miles.');
+    q('UPDATE vehicles SET service_every = ?, care_warned = NULL WHERE id = ?').run(every, v.id);
+    res.json({ vehicle: care(q('SELECT * FROM vehicles WHERE id = ?').get(v.id)) });
+  });
+  // Tell managers once when a van becomes due.
+  function checkCare() {
+    const out = [];
+    for (const v of shuttles()) {
+      const c = care(v);
+      if (c.state !== 'due' || v.care_warned === c.next_due) continue;
+      q('UPDATE vehicles SET care_warned = ? WHERE id = ?').run(c.next_due, v.id);
+      tellManagers({ title: `🔧 ${v.name} is due for service`, body: `${c.miles.toLocaleString()} miles (due at ${c.next_due.toLocaleString()}).`, tag: `care-${v.id}`, url: '/admin#vehicles' });
+      out.push(v.id);
+    }
+    return out;
+  }
+  app.locals.checkCare = checkCare;
+
+  // The pre-shift checklist.
+  function checklist() {
+    try { const l = JSON.parse(getSettings().checklist || 'null'); if (Array.isArray(l)) return l.filter((x) => typeof x === 'string' && x.trim()).slice(0, 15); } catch { /* the default */ }
+    return DEFAULT_CHECKLIST;
+  }
+  const checklistOn = () => getSettings().checklist_on !== '0' && checklist().length > 0;
+  app.put('/api/checklist', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    if (b.items !== undefined) {
+      if (!Array.isArray(b.items)) return bad(res, 'List the checks, one per line.');
+      const items = [...new Set(b.items.map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean))];
+      if (items.length > 15) return bad(res, 'Keep it to 15 checks or fewer.');
+      setSetting('checklist', JSON.stringify(items));
+    }
+    if (b.on !== undefined) setSetting('checklist_on', b.on ? '1' : '0');
+    res.json({ items: checklist(), on: checklistOn() });
+  });
+  // For drivers: the checks, and whether they already did them today for this van.
+  app.get('/api/driver/checklist', requireRole('driver'), (req, res) => {
+    const vid = num(req.query.vehicle_id);
+    const [lo] = dayBounds(localDate(now()));
+    const done = vid ? !!q('SELECT 1 FROM vehicle_checks WHERE vehicle_id = ? AND driver_id = ? AND at >= ?').get(vid, req.user.id, lo) : false;
+    res.json({ on: checklistOn(), items: checklist(), done_today: done });
+  });
+  app.post('/api/driver/checklist', requireRole('driver'), (req, res) => {
+    const b = req.body || {};
+    const v = q('SELECT * FROM vehicles WHERE id = ?').get(num(b.vehicle_id)); if (!v) return bad(res, 'Pick the vehicle you are driving.');
+    const list = checklist();
+    const given = new Map((Array.isArray(b.items) ? b.items : []).map((i) => [String(i && i.item), !!(i && i.ok)]));
+    const items = list.map((item) => ({ item, ok: given.has(item) ? given.get(item) : false }));
+    const note = str(b.note, 500) || null;
+    const odo = num(b.odometer);
+    if (odo != null && (odo < 0 || odo > 2000000)) return bad(res, 'That odometer reading doesn’t look right.');
+    const problems = items.filter((i) => !i.ok).length;
+    q('INSERT INTO vehicle_checks (vehicle_id, driver_id, at, items, problems, note, odometer) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(v.id, req.user.id, now(), JSON.stringify(items), problems, note, odo != null ? Math.round(odo) : null);
+    if (odo != null) q('UPDATE vehicles SET mileage = ?, mileage_at = ? WHERE id = ?').run(Math.round(odo), now(), v.id);
+    if (problems || note) {
+      const bad_ = items.filter((i) => !i.ok).map((i) => i.item);
+      tellManagers({ title: `${problems ? '⚠️' : '📝'} ${v.name}: ${problems ? `${problems} problem${problems === 1 ? '' : 's'}` : 'a note'} from ${first(req.user.name)}`,
+        body: [bad_.join(', '), note].filter(Boolean).join(' · ').slice(0, 160), tag: `check-${v.id}`, url: '/admin#vehicles' });
+    }
+    res.status(201).json({ ok: true, problems });
+  });
+
+  // =====================================================================================
+  // Driver scheduling
+  // =====================================================================================
+  const monday = (day) => { const dow = new Date(`${day}T12:00:00Z`).getUTCDay(); return addDays(day, -((dow + 6) % 7)); };
+  const drivers = () => q(`SELECT u.id, u.name, u.phone, u.on_duty FROM users u WHERE u.active = 1 AND ${IS_DRIVER('u')} ORDER BY u.name`).all();
+  const planRows = (lo, hi) => q(`SELECT p.*, v.name AS vehicle_name FROM driver_plan p LEFT JOIN vehicles v ON v.id = p.vehicle_id
+                                  WHERE p.day >= ? AND p.day < ? ORDER BY p.day, p.start`).all(lo, hi);
+  const outPlan = (p) => ({ id: p.id, driver_id: p.driver_id, day: p.day, start: p.start, end: p.end, vehicle_id: p.vehicle_id, vehicle_name: p.vehicle_name || null, note: p.note || '', minutes: planMin(p) });
+  function week(day) {
+    const w = monday(day); const end = addDays(w, 7);
+    const ds = drivers(); const rows = planRows(w, end).map(outPlan);
+    const hours = Object.fromEntries(ds.map((d) => [d.id, r1(rows.filter((p) => p.driver_id === d.id).reduce((n, p) => n + p.minutes, 0) / 60)]));
+    return { week: w, days: [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(w, i)), today: localDate(now()),
+      drivers: ds.map((d) => ({ id: d.id, name: d.name, hours: hours[d.id] })), shifts: rows,
+      vehicles: shuttles().map((v) => ({ id: v.id, name: v.name })) };
+  }
+  app.get('/api/schedule', requireRole('admin'), (req, res) => res.json(week(isoDay(req.query.week) || localDate(now()))));
+  // Save a week: the whole plan for that week (what isn't sent is removed). Drivers whose shifts
+  // changed get a push.
+  app.put('/api/schedule', requireRole('admin'), atomic((req, res) => {
+    const b = req.body || {};
+    const w = monday(isoDay(b.week) || localDate(now())); const end = addDays(w, 7);
+    if (!Array.isArray(b.shifts) || b.shifts.length > 500) return bad(res, 'Send the week’s shifts.');
+    const ids = new Set(drivers().map((d) => d.id)); const vans = new Set(shuttles().map((v) => v.id));
+    const clean = [];
+    for (const s of b.shifts) {
+      const day = isoDay(s && s.day); const did = Number(s && s.driver_id);
+      if (!day || day < w || day >= end) return bad(res, 'A shift is outside this week.');
+      if (!ids.has(did)) return bad(res, 'A shift is for someone who isn’t a driver.');
+      if (!HM.test(s.start || '') || !HM.test(s.end || '')) return bad(res, 'Give each shift a start and end time.');
+      if (s.start === s.end) return bad(res, 'A shift can’t start and end at the same time.');
+      const vid = s.vehicle_id ? Number(s.vehicle_id) : null;
+      if (vid && !vans.has(vid)) return bad(res, 'That vehicle isn’t a shuttle.');
+      if (clean.some((c) => c.driver_id === did && c.day === day)) return bad(res, 'One shift per driver per day.');
+      clean.push({ driver_id: did, day, start: s.start, end: s.end, vehicle_id: vid, note: str(s.note, 120) || null });
+    }
+    const sig = (p) => `${p.driver_id}|${p.day}|${p.start}|${p.end}|${p.vehicle_id || ''}|${p.note || ''}`;
+    const before = new Set(planRows(w, end).map(sig)); const after = new Set(clean.map(sig));
+    const touched = new Set([...before].filter((x) => !after.has(x)).concat([...after].filter((x) => !before.has(x))).map((x) => Number(x.split('|')[0])));
+    q('DELETE FROM driver_plan WHERE day >= ? AND day < ?').run(w, end);
+    const ins = q('INSERT INTO driver_plan (driver_id, day, start, end, vehicle_id, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const p of clean) ins.run(p.driver_id, p.day, p.start, p.end, p.vehicle_id, p.note, now());
+    if (touched.size && b.notify !== false && addDays(w, 6) >= localDate(now())) {
+      quietly(push.notifyUsers([...touched], { title: '📅 Your shifts changed', body: `Week of ${new Date(`${w}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}. Tap to see them.`, tag: `plan-${w}`, url: '/driver#me' }));
+    }
+    live.soon('rides', 300);
+    res.json({ ...week(w), notified: b.notify !== false ? touched.size : 0 });
+  }));
+  // Copy last week (or any week) onto another week. Shifts already on that week are kept.
+  app.post('/api/schedule/copy', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    const to = monday(isoDay(b.to) || localDate(now())); const from = monday(isoDay(b.from) || addDays(to, -7));
+    if (from === to) return bad(res, 'Pick a different week to copy.');
+    const have = new Set(planRows(to, addDays(to, 7)).map((p) => `${p.driver_id}|${p.day}`));
+    const ids = new Set(drivers().map((d) => d.id));
+    let n = 0;
+    const ins = q('INSERT INTO driver_plan (driver_id, day, start, end, vehicle_id, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const p of planRows(from, addDays(from, 7))) {
+      const day = addDays(to, Math.round((Date.parse(`${p.day}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000));
+      if (!ids.has(p.driver_id) || have.has(`${p.driver_id}|${day}`)) continue;
+      ins.run(p.driver_id, day, p.start, p.end, p.vehicle_id, p.note, now()); n++;
+    }
+    res.json({ ...week(to), copied: n });
+  });
+  // A driver's own shifts: today and the next two weeks.
+  app.get('/api/driver/schedule', requireRole('driver'), (req, res) => {
+    const today = localDate(now());
+    const rows = q(`SELECT p.*, v.name AS vehicle_name FROM driver_plan p LEFT JOIN vehicles v ON v.id = p.vehicle_id
+                    WHERE p.driver_id = ? AND p.day >= ? AND p.day < ? ORDER BY p.day`).all(req.user.id, today, addDays(today, 15));
+    res.json({ today, shifts: rows.map(outPlan) });
+  });
+  // The desk: who's scheduled today, who's on, who's late, and who's coming on next.
+  function today() {
+    const day = localDate(now()); const nowHM = localHM();
+    const [lo] = dayBounds(day);
+    const rows = q(`SELECT p.*, v.name AS vehicle_name, u.name, u.phone, u.on_duty FROM driver_plan p JOIN users u ON u.id = p.driver_id
+                    LEFT JOIN vehicles v ON v.id = p.vehicle_id WHERE p.day = ? AND u.active = 1 ORDER BY p.start`).all(day);
+    const list = rows.map((p) => {
+      const started = !!q('SELECT 1 FROM shifts WHERE driver_id = ? AND started_at >= ?').get(p.driver_id, lo);
+      const overnight = p.end <= p.start;
+      const over = !overnight && nowHM >= p.end;
+      const late = !p.on_duty && !started && !over && hmMin(nowHM) - hmMin(p.start) >= 10;
+      const state = p.on_duty ? 'on' : over || (started && nowHM >= p.start) ? 'done' : late ? 'late' : nowHM < p.start ? 'later' : 'due';
+      return { ...outPlan(p), name: p.name, phone: p.phone, on_duty: !!p.on_duty, state, starts: fmtHM(p.start), ends: fmtHM(p.end) };
+    });
+    const next = list.find((p) => p.state === 'later') || null;
+    return { day, now: nowHM, shifts: list, next: next ? { name: next.name, start: next.start, starts: next.starts } : null };
+  }
+  app.get('/api/schedule/today', requireRole('advisor'), (req, res) => res.json(today()));
+  app.locals.scheduleToday = today;
+
+  // =====================================================================================
+  // Daily email summary
+  // =====================================================================================
+  const summaryMode = () => (['evening', 'morning'].includes(getSettings().summary_email) ? getSettings().summary_email : 'off');
+  const summaryTo = () => {
+    const typed = String(getSettings().summary_to || '').split(/[\s,;]+/).filter((a) => EMAIL.test(a));
+    return typed.length ? typed : managers().map((u) => u.email).filter((a) => EMAIL.test(a));
+  };
+  const SEND_AT = { evening: '19:00', morning: '07:00' };
+  function buildSummary(day) {
+    const d = buildDailyReport(day).shuttle;
+    const [lo, hi] = dayBounds(day);
+    const name = getSettings().dealer_name || 'Shuttle';
+    const rides = q(`${RIDE_SELECT} WHERE r.scheduled_at >= ? AND r.scheduled_at < ?`).all(lo, hi);
+    // Busiest hour by rides scheduled.
+    const byHour = new Map();
+    for (const r of rides.filter((x) => x.status !== 'cancelled')) { const h = localHM(new Date(r.scheduled_at)).slice(0, 2); byHour.set(h, (byHour.get(h) || 0) + 1); }
+    const busiest = [...byHour.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    const late = rides.filter((r) => r.status === 'completed' && r.onboard_at && (Date.parse(r.onboard_at) - Date.parse(r.scheduled_at)) / 60000 > 10);
+    const noShows = rides.filter((r) => r.status === 'cancelled' && /no-show/i.test(r.cancel_reason || ''));
+    const fb = feedback(day, day);
+    const care_ = shuttles().map(care);
+    const checks = q(`SELECT c.*, v.name AS vehicle_name, u.name AS driver_name FROM vehicle_checks c JOIN vehicles v ON v.id = c.vehicle_id
+                      LEFT JOIN users u ON u.id = c.driver_id WHERE c.at >= ? AND c.at < ? AND (c.problems > 0 OR c.note IS NOT NULL)`).all(lo, hi);
+    const planned = q('SELECT p.*, u.name FROM driver_plan p JOIN users u ON u.id = p.driver_id WHERE p.day = ?').all(day);
+    const isToday = day === localDate(now()); const nowHM = localHM();
+    const missed = planned.filter((p) => !(isToday && nowHM < p.start) && !q('SELECT 1 FROM shifts WHERE driver_id = ? AND started_at >= ? AND started_at < ?').get(p.driver_id, lo, hi));
+    const h = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+    const look = [
+      ...fb.recent.filter((r) => r.stars <= alertAt()).map((r) => `${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} from ${r.customer}${r.driver ? ` (driver ${first(r.driver)})` : ''}${r.comment ? `: "${r.comment}"` : ''}`),
+      ...noShows.map((r) => `No-show: ${r.customer_name} at ${fmtHM(localHM(new Date(r.scheduled_at)))}${r.driver_name ? ` (${first(r.driver_name)})` : ''}`),
+      ...missed.map((p) => `${p.name} was scheduled ${fmtHM(p.start)}–${fmtHM(p.end)} but didn’t start a shift`),
+      ...checks.map((c) => `${c.vehicle_name} checklist (${first(c.driver_name)}): ${[JSON.parse(c.items).filter((i) => !i.ok).map((i) => i.item).join(', '), c.note].filter(Boolean).join(' · ')}`),
+      ...care_.filter((c) => c.state === 'due').map((c) => `${c.name} is due for service (${c.miles.toLocaleString()} mi)`),
+      ...care_.filter((c) => c.state === 'soon').map((c) => `${c.name} needs service soon (${c.miles_left.toLocaleString()} mi left)`),
+      ...(d.still_open ? [`${d.still_open} ride${d.still_open === 1 ? ' is' : 's are'} still open`] : []),
+    ];
+    const lines = [
+      `${name} · ${prettyDay(day)}`, '',
+      `RIDES: ${d.completed} done of ${d.rides} (${d.pickups} pick ups, ${d.dropoffs} drop offs) · ${d.people} people`,
+      `On time: ${d.on_time_pct == null ? '—' : `${d.on_time_pct}%`} · late (10+ min): ${late.length} · no-shows: ${d.no_shows} · cancelled: ${d.cancelled - d.no_shows}`,
+      `Busiest hour: ${busiest ? `${fmtHM(`${busiest[0]}:00`)} (${busiest[1]} ride${busiest[1] === 1 ? '' : 's'})` : '—'}`,
+      `Ratings: ${fb.count ? `${fb.avg} ★ average from ${fb.count} customer${fb.count === 1 ? '' : 's'}` : 'none today'}`,
+      '', 'DRIVERS',
+      ...(d.drivers.length ? d.drivers.map((x) => `  ${x.name}: ${x.rides} ride${x.rides === 1 ? '' : 's'}${x.shift_min != null ? `, ${h(x.shift_min)} on shift` : ''}${x.miles != null ? `, ${x.miles} mi` : ''}`) : ['  Nobody drove.']),
+      '', 'NEEDS A LOOK',
+      ...(look.length ? look.map((l) => `  • ${l}`) : ['  Nothing. A good day.']),
+    ];
+    return { day, subject: `${name} shuttle · ${prettyDay(day)}: ${d.completed} rides${look.length ? ` · ${look.length} to look at` : ''}`, text: lines.join('\n'), needs_look: look.length };
+  }
+  app.locals.buildSummary = buildSummary;
+  const coveredDay = (mode, at = new Date()) => (mode === 'morning' ? addDays(localDate(at.toISOString()), -1) : localDate(at.toISOString()));
+  // Every 10 minutes: once the time has come, send the day's summary (once).
+  function summaryTick(at = new Date()) {
+    const mode = summaryMode(); if (mode === 'off' || !mailer.configured) return null;
+    if (localHM(at) < SEND_AT[mode]) return null;
+    const day = coveredDay(mode, at);
+    if (getSettings().summary_sent_day === day) return null;
+    setSetting('summary_sent_day', day);
+    const s = buildSummary(day); const to = summaryTo();
+    for (const addr of to) mailer.send({ to: addr, subject: s.subject, text: s.text }).catch((e) => console.error(new Date().toLocaleString(), `[summary] Emailing ${addr} failed: ${e.message}`));
+    return { ...s, to };
+  }
+  app.locals.summaryTick = summaryTick;
+  app.get('/api/summary', requireRole('admin'), (req, res) => {
+    const mode = summaryMode();
+    const day = isoDay(req.query.day) || coveredDay(mode === 'off' ? 'evening' : mode);
+    res.json({ mode, to: getSettings().summary_to || '', sends_to: summaryTo(), email_ready: !!mailer.configured, last_sent: getSettings().summary_sent_day || null, preview: buildSummary(day) });
+  });
+  app.put('/api/summary', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    if (b.mode !== undefined) { if (!['off', 'evening', 'morning'].includes(b.mode)) return bad(res, 'Pick off, evening or morning.'); setSetting('summary_email', b.mode); }
+    if (b.to !== undefined) {
+      const list = String(b.to || '').split(/[\s,;]+/).filter(Boolean);
+      const wrong = list.find((a) => !EMAIL.test(a)); if (wrong) return bad(res, `“${wrong.slice(0, 60)}” isn’t an email address.`);
+      setSetting('summary_to', list.join(', '));
+    }
+    // Turning it on doesn't send today's (or yesterday's) right away if that time has passed.
+    if (b.mode && b.mode !== 'off' && localHM() >= SEND_AT[b.mode]) setSetting('summary_sent_day', coveredDay(b.mode));
+    res.json({ mode: summaryMode(), to: getSettings().summary_to || '', sends_to: summaryTo() });
+  });
+  app.post('/api/summary/test', requireRole('admin'), async (req, res) => {
+    if (!mailer.configured) return bad(res, 'Set up the email account first (Settings → Phone & email).');
+    const mode = summaryMode(); const s = buildSummary(isoDay((req.body || {}).day) || coveredDay(mode === 'off' ? 'evening' : mode));
+    try { await mailer.send({ to: req.user.email, subject: `[Test] ${s.subject}`, text: s.text }, { timeoutMs: 15000 }); }
+    catch (e) { return bad(res, `Sending failed: ${e.message}`, 502); }
+    res.json({ ok: true, to: req.user.email });
+  });
+
+  if (jobsHere) {
+    setInterval(() => {
+      if (resting()) return;
+      try { summaryTick(); } catch (e) { console.error('Daily summary failed:', e.message); }
+      try { checkCare(); } catch (e) { console.error('Vehicle care check failed:', e.message); }
+    }, 600000).unref();
+  }
+  return { care, milesNow, rateState: ctx.rateState };
+}
+
+module.exports = { mountManager, DEFAULT_CHECKLIST };
