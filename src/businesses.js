@@ -467,7 +467,8 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     const plans = PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, features: [...p.features], limits: { ...p.limits }, kiosks: p.kiosks, parts: p.parts || 'off', price: prices[p.key], trial: TRIAL_TIERS.includes(p.key), trial_can: TRIAL_CAN.includes(p.key), changed: changedOf(p) }));
     const pct = Math.floor(Number(saved.bundle_off));
     return { prices, extra_van: money(saved.extra_van, 12), kiosk_price: money(saved.kiosk_price, 19), parts_price: money(saved.parts_price, 49),
-      bundle_off: Number.isFinite(pct) && pct >= 0 && pct <= 90 ? pct : 15, show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: [...TRIAL_TIERS], plans };
+      bundle_off: Number.isFinite(pct) && pct >= 0 && pct <= 90 ? pct : 15, show: saved.show !== false, trial_days: Number.isFinite(td) && td >= 0 && td <= 90 ? td : 14, trial_tiers: [...TRIAL_TIERS], plans,
+      alc: require('./pricing').cleanPrices(saved.alc) }; // build-your-plan prices (vans, drivers, features)
   }
   // b.plans: { starter: { name, blurb, features: [...], limits: {...}, trial }, ... } (any part; reset: true goes back
   // to how it shipped). Businesses on a plan whose features or limits changed get the change too (not Custom ones).
@@ -480,7 +481,8 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       if (e && e.reset) { delete edits[key]; continue; }
       const c = cleanPlanEdit(key, e); if (c) edits[key] = { ...(edits[key] || {}), ...c };
     }
-    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, kiosk_price: b.kiosk_price ?? now.kiosk_price, parts_price: b.parts_price ?? now.parts_price, bundle_off: b.bundle_off ?? now.bundle_off, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days, plans: edits };
+    const next = { prices: { ...now.prices, ...(b.prices || {}) }, extra_van: b.extra_van ?? now.extra_van, kiosk_price: b.kiosk_price ?? now.kiosk_price, parts_price: b.parts_price ?? now.parts_price, bundle_off: b.bundle_off ?? now.bundle_off, show: b.show === undefined ? now.show : !!b.show, trial_days: b.trial_days ?? now.trial_days, plans: edits,
+      alc: b.alc && typeof b.alc === 'object' ? require('./pricing').cleanPrices({ ...now.alc, ...b.alc, features: { ...now.alc.features, ...(b.alc.features || {}) } }) : now.alc };
     setMeta('pricing', JSON.stringify(next));
     const out = pricing();
     let moved = 0;
@@ -532,7 +534,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   }
 
   return {
-    dirFile, fileOf, list, getMeta, setMeta, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    db: dir, dirFile, fileOf, list, getMeta, setMeta, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each

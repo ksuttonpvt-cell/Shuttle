@@ -45,6 +45,16 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
   const app = express();
   app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
+  // Stripe tells us about payments here. Its signature is checked on the exact bytes it sent,
+  // so this route reads the raw body (before the JSON reader below).
+  app.post('/api/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {
+    const billing = businesses.billing;
+    if (!billing) return res.status(404).json({ error: 'Not found.' });
+    try {
+      const r = await billing.webhook(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '', req.get('stripe-signature'));
+      res.status(r.status).json(r.ok ? { received: true } : { error: r.error });
+    } catch (e) { console.error('Stripe webhook:', e.message); res.status(500).json({ error: 'Try again.' }); }
+  });
   app.use(express.json({ limit: '10kb' }));
 
   // Wrong passwords: 10 per 15 minutes for one email from one address, 30 for one email overall.
@@ -129,7 +139,39 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
       show: pr.show, extra_van: pr.extra_van, kiosk_price: pr.kiosk_price, parts_price: pr.parts_price, bundle_off: pr.bundle_off, trial_days: pr.trial_days, trial_tiers: pr.trial_tiers,
       features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label]) => ({ key, label })),
       plans: pr.plans.map((p) => ({ key: p.key, name: p.name, price: p.price, blurb: p.blurb, limits: p.limits, features: p.features, kiosks: p.kiosks, changed: p.changed })),
+      // Build your plan: the prices, the paid features, the quick starts, and whether paying online works yet.
+      alc: pr.alc, paid: require('./pricing').PAID.map(([key, name, about]) => ({ key, name, about, price: pr.alc.features[key] })),
+      quick: require('./pricing').QUICK, payments_on: !!(businesses.billing && businesses.billing.config().configured),
     });
+  });
+
+  // ---------- sign up and pay (src/billing.js) ----------
+  // Start: a free plan is made now; a paid one goes to Stripe's checkout (its address comes back).
+  const signups = new Map();
+  app.post('/api/frontdoor/checkout', async (req, res) => {
+    const billing = businesses.billing; if (!billing) return res.status(404).json({ error: 'Not found.' });
+    const ip = clientIp(req); const recent = (signups.get(ip) || []).filter((t) => t > Date.now() - 3600000);
+    if (recent.length >= 8) return res.status(429).json({ error: 'That’s a lot of sign-ups. Try again later, or book a demo.' });
+    if (String((req.body || {}).website || '')) return res.json({ ok: true }); // a robot filled the hidden field
+    signups.set(ip, [...recent, Date.now()]); if (signups.size > 20000) signups.clear();
+    try {
+      const b = req.body || {};
+      const r = await billing.checkout({ name: b.name, email: b.email, choice: b.choice, interval: b.interval, origin: siteBase(req) });
+      if (r.error) return res.status(r.no_payments ? 409 : 400).json(r);
+      res.json(r);
+    } catch (e) { console.error('Checkout:', e.message); res.status(502).json({ error: 'Payment couldn’t start just now. Please try again in a minute.' }); }
+  });
+  // The welcome page: the business is made (if Stripe hasn't told us yet) and its setup link shown.
+  app.get('/api/frontdoor/welcome', async (req, res) => {
+    const billing = businesses.billing; if (!billing) return res.status(404).json({ error: 'Not found.' });
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const r = await billing.welcome({ session: req.query.s, signup: req.query.w });
+      if (r.error) return res.status(404).json(r);
+      if (r.waiting) return res.json(r);
+      const url = baseFor(req, r.slug);
+      res.json({ ...r, url, setup_url: r.setup_code ? `${url}/setup?code=${encodeURIComponent(r.setup_code)}` : null, setup_code: undefined });
+    } catch (e) { console.error('Welcome:', e.message); res.status(502).json({ error: 'We couldn’t check with Stripe just now. Refresh in a minute.' }); }
   });
 
   // "Book a demo" on the website. Saved on this PC for the super admins (Server → Demo requests).
@@ -219,6 +261,8 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
     delete req.tlBase;
     // The shared sign-in's form works from any address (the website's Sign in page, its preview).
     if (url.startsWith('/api/frontdoor/')) return frontDoor(req, res);
+    // Stripe's payment messages (any address the owner gave Stripe).
+    if (url === '/api/stripe/webhook' || url.startsWith('/api/stripe/webhook?')) return frontDoor(req, res);
     // Driver app updates (any address): what's newest, the download, and GitHub's upload.
     if (appReleases && appReleases.handles(req)) return appReleases.handle(req, res);
     if (releases && releases.handles(req)) return releases.handle(req, res);
@@ -259,7 +303,7 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
 
 // Everything the PC serves, wired together: the home shuttle, every hosted business (each with
 // its own database and private messages) and the shared sign-in. server.js and the tests use this.
-function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {}, clock, releasesRoot } = {}) {
+function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {}, clock, releasesRoot, stripeFetch } = {}) {
   const { createBusinesses, scopedBus, checkName } = require('./businesses');
   const businesses = createBusinesses({
     dataDir, openDb, log, ...(clock ? { clock } : {}),
@@ -271,8 +315,17 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest
       gone: () => !businesses.row(slug), // deleted: its timers stop
       redeemHandoff: (t) => businesses.redeemHandoff(slug, t),
+      // Settings → Billing: this business's own subscription (src/billing.js).
+      billing: {
+        info: () => businesses.billing.info(slug),
+        change: (choice, o) => businesses.billing.change(slug, choice, o),
+        portal: (returnUrl) => businesses.billing.portal(slug, returnUrl),
+        quote: (choice) => businesses.billing.quote(choice),
+      },
     }),
   });
+  const { FEATURE_KEYS } = require('./businesses');
+  businesses.billing = require('./billing').createBilling({ businesses, log, allKeys: FEATURE_KEYS, ...(stripeFetch ? { fetch: stripeFetch } : {}), ...(clock ? { clock } : {}) });
   // This PC's own shuttle always has a Turas Lúbtha name (shuttle.turaslubtha.com unless one
   // was picked on Server → Businesses), so it can be reached there with no other address set up.
   if (!businesses.getMeta('home_slug') && homeName) {

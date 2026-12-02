@@ -1,0 +1,379 @@
+// Payments: businesses sign up and pay through Stripe; their space is made for them.
+//
+//  - Sign up (website): a business builds its plan (pricing.js), gives its name and email, and pays
+//    on Stripe's own checkout page (card details never reach this PC). A free plan needs no card.
+//  - When Stripe says the checkout is done (a signed webhook, or the welcome page asking), the
+//    business is created on what it picked, and the welcome page shows its setup link.
+//  - Monthly or yearly, Stripe bills them (after the free trial). A business changes its plan in
+//    Settings → Billing: the subscription changes with it (prorated); its card and invoices are on
+//    Stripe's billing page.
+//  - A subscription that ends (cancelled, or a card that kept failing) moves the business to the
+//    free basics. Nothing it set up is deleted.
+//
+// Stripe is reached with plain HTTPS (fetch); keys live in the directory database on this PC and
+// are never shown again after they're saved.
+const crypto = require('node:crypto');
+const { cleanPrices, cleanChoice, quote, planFromChoice, choiceFromPlan, PAID } = require('./pricing');
+
+const API = 'https://api.stripe.com/v1';
+// Pinned so Stripe's answers keep the same shape when the account's default version moves on.
+const STRIPE_VERSION = '2026-11-18.endive';
+// Stripe Tax's code for software sold to businesses (used for its free tax-threshold monitoring).
+const TAX_CODE = 'txcd_10103001';
+const ID = /^[A-Za-z0-9_]{6,255}$/;
+// Which subscription an invoice is for (newer API versions keep it under parent).
+const subOfInvoice = (inv) => {
+  const s = (inv.parent && inv.parent.subscription_details && inv.parent.subscription_details.subscription) || inv.subscription;
+  return s && typeof s === 'object' ? s.id : s;
+};
+
+// Stripe's form encoding: { a: { b: 1 }, c: [x] } → a[b]=1&c[0]=x
+function form(obj, prefix = '', out = []) {
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue;
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (typeof v === 'object') form(v, key, out);
+    else out.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(v))}`);
+  }
+  return out.join('&');
+}
+
+function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = () => {}, clock = () => Date.now(), allKeys }) {
+  const dir = businesses.db;
+  dir.exec(`
+    CREATE TABLE IF NOT EXISTS signups (    -- a business on its way through checkout
+      id          TEXT PRIMARY KEY,         -- random; also in Stripe's metadata
+      created_at  TEXT NOT NULL,
+      name        TEXT NOT NULL,
+      email       TEXT NOT NULL,
+      choice      TEXT NOT NULL,            -- JSON (pricing.js)
+      interval    TEXT NOT NULL,            -- month | year
+      slug        TEXT,                     -- set: an existing business changing to a paid plan
+      session     TEXT,                     -- Stripe checkout session
+      status      TEXT NOT NULL DEFAULT 'pending', -- pending | working | done
+      done_slug   TEXT
+    );
+    CREATE TABLE IF NOT EXISTS billing (    -- each business's Stripe subscription
+      slug         TEXT PRIMARY KEY,
+      customer     TEXT,
+      subscription TEXT,
+      item         TEXT,
+      product      TEXT,
+      status       TEXT,                    -- trialing | active | past_due | unpaid | canceled | free
+      interval     TEXT,
+      amount       REAL,                    -- dollars a month
+      choice       TEXT,                    -- JSON: what they're paying for
+      email        TEXT,
+      trial_end    TEXT,
+      ends_at      TEXT,                    -- set: cancelled, still paid up until then
+      collect      TEXT,                    -- card (default) | invoice (sent an invoice, net terms)
+      updated_at   TEXT NOT NULL
+    );`);
+  for (const [col, type] of [['ends_at', 'TEXT'], ['collect', 'TEXT']]) {
+    if (!dir.prepare('PRAGMA table_info(billing)').all().some((c) => c.name === col)) dir.exec(`ALTER TABLE billing ADD COLUMN ${col} ${type}`);
+  }
+  const now = () => new Date(clock()).toISOString();
+
+  // ---------- the owner's Stripe keys ----------
+  const cfg = () => { try { return JSON.parse(businesses.getMeta('stripe') || '{}') || {}; } catch { return {}; } };
+  const hint = (k) => (k ? `${k.slice(0, 8)}…${k.slice(-4)}` : '');
+  function config() {
+    const c = cfg();
+    return { configured: !!c.secret, live: /^(sk|rk|rkcs)_live_/.test(c.secret || ''), secret_hint: hint(c.secret), webhook_set: !!c.webhook, webhook_hint: hint(c.webhook), currency: c.currency || 'usd' };
+  }
+  function setConfig({ secret, webhook } = {}) {
+    const c = cfg();
+    if (secret !== undefined) {
+      const k = String(secret || '').trim();
+      if (k && !/^(sk|rk|rkcs)_(test|live)_[A-Za-z0-9]{10,}$/.test(k)) return { error: 'That doesn’t look like a Stripe secret key (it starts with sk_live_ or sk_test_).' };
+      c.secret = k || undefined;
+    }
+    if (webhook !== undefined) {
+      const k = String(webhook || '').trim();
+      if (k && !/^whsec_[A-Za-z0-9]{10,}$/.test(k)) return { error: 'That doesn’t look like a Stripe webhook signing secret (it starts with whsec_).' };
+      c.webhook = k || undefined;
+    }
+    businesses.setMeta('stripe', JSON.stringify(c));
+    return { config: config() };
+  }
+  // POSTs carry an idempotency key, so a retried request can't make a second charge or subscription.
+  async function stripe(method, path, params, idem) {
+    const key = cfg().secret; if (!key) throw new Error('Online payments aren’t set up yet.');
+    const res = await doFetch(`${API}${path}`, {
+      method, headers: { Authorization: `Bearer ${key}`, 'Stripe-Version': STRIPE_VERSION,
+        ...(method === 'POST' ? { 'Idempotency-Key': idem || crypto.randomUUID() } : {}),
+        ...(params ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+      body: params ? form(params) : undefined,
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error((j.error && j.error.message) || `Stripe said ${res.status}.`);
+    return j;
+  }
+  // The Server page's "Test": can Stripe be reached with this key?
+  // (A list call, which every kind of key may make, unlike /balance.)
+  async function test() { await stripe('GET', '/customers?limit=1'); return { ok: true, live: config().live }; }
+
+  const prices = () => cleanPrices(businesses.pricing().alc);
+  const trialDays = () => businesses.pricing().trial_days;
+  const cents = (dollars) => Math.round(dollars * 100);
+  const describe = (q) => q.lines.filter((l) => l.amount).map((l) => l.label).join(' · ').slice(0, 480) || 'The basics';
+
+  // ---------- sign up ----------
+  const pickSlug = (name) => {
+    const { suggestName, checkName } = require('./businesses');
+    const base = (suggestName(name) || 'shuttle').slice(0, 26).replace(/-+$/, '') || 'shuttle';
+    for (let i = 0; i < 50; i++) {
+      const s = i ? `${base}${i + 1}` : base;
+      if (!checkName(s).error && !businesses.row(s) && businesses.getMeta('home_slug') !== s) return s;
+    }
+    return `${base}${crypto.randomInt(1000, 9999)}`;
+  };
+  const getSignup = (id) => (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) ? dir.prepare('SELECT * FROM signups WHERE id = ?').get(id) : null);
+  function saveBilling(slug, b) {
+    const old = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug) || {};
+    const r = { ...old, ...b, slug, updated_at: now() };
+    dir.prepare(`INSERT INTO billing (slug, customer, subscription, item, product, status, interval, amount, choice, email, trial_end, ends_at, collect, updated_at)
+                 VALUES (@slug, @customer, @subscription, @item, @product, @status, @interval, @amount, @choice, @email, @trial_end, @ends_at, @collect, @updated_at)
+                 ON CONFLICT(slug) DO UPDATE SET customer=@customer, subscription=@subscription, item=@item, product=@product, status=@status,
+                 interval=@interval, amount=@amount, choice=@choice, email=@email, trial_end=@trial_end, ends_at=@ends_at, collect=@collect, updated_at=@updated_at`)
+      .run({ customer: null, subscription: null, item: null, product: null, status: null, interval: null, amount: null, choice: null, email: null, trial_end: null, ends_at: null, collect: null, ...r });
+  }
+
+  // A new business (or an existing one moving to a paid plan) after checkout, or straight away for
+  // a free plan. Done once, however many times Stripe or the welcome page asks.
+  async function fulfil(signup, session = null) {
+    if (signup.status === 'done') return { slug: signup.done_slug };
+    // Only one of the webhook and the welcome page makes it: the other waits for it to finish.
+    if (!dir.prepare("UPDATE signups SET status = 'working' WHERE id = ? AND status = 'pending'").run(signup.id).changes) {
+      for (let i = 0; i < 40; i++) {
+        const s = getSignup(signup.id);
+        if (s && s.status === 'done') return { slug: s.done_slug };
+        if (s && s.status === 'pending') return fulfil(s, session); // the other one gave up
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      throw new Error('Still setting up. Refresh in a moment.');
+    }
+    try { return await make(signup, session); } catch (e) { dir.prepare("UPDATE signups SET status = 'pending' WHERE id = ? AND status = 'working'").run(signup.id); throw e; }
+  }
+  async function make(signup, session) {
+    const choice = cleanChoice(JSON.parse(signup.choice), prices());
+    const plan = { ...planFromChoice(choice, allKeys, prices()) };
+    let slug = signup.slug;
+    if (!slug) {
+      slug = pickSlug(signup.name);
+      const made = businesses.create({ slug, name: signup.name, by: session ? 'Stripe checkout' : 'Website sign-up (free)', plan });
+      if (made.error) throw new Error(made.error);
+    } else businesses.setPlan(slug, plan);
+    const q = quote(choice, prices());
+    const b = { email: signup.email, choice: JSON.stringify(choice), amount: q.month, interval: signup.interval, status: 'free' };
+    if (session && session.subscription) {
+      const sub = typeof session.subscription === 'object' ? session.subscription : await stripe('GET', `/subscriptions/${session.subscription}`);
+      const item = sub.items && sub.items.data && sub.items.data[0];
+      Object.assign(b, { customer: typeof session.customer === 'object' ? session.customer.id : session.customer, subscription: sub.id, item: item && item.id,
+        product: item && item.price && (typeof item.price.product === 'object' ? item.price.product.id : item.price.product), status: sub.status,
+        trial_end: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null });
+    }
+    saveBilling(slug, b);
+    dir.prepare("UPDATE signups SET status = 'done', done_slug = ? WHERE id = ?").run(slug, signup.id);
+    log(`${slug}: ${signup.slug ? 'moved to a paid plan' : 'signed up'} (${q.month ? `$${q.month}/mo` : 'free'}).`);
+    return { slug, created: !signup.slug };
+  }
+
+  // Start a sign-up: free plans are made now; paid ones go to Stripe checkout.
+  async function checkout({ name, email, choice, interval, origin, slug = null, returnUrl = null }) {
+    const nm = String(name || '').trim().slice(0, 120); const em = String(email || '').trim().toLowerCase().slice(0, 200);
+    if (!slug && !nm) return { error: 'Enter your business name.' };
+    if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(em)) return { error: 'Enter a valid email address.' };
+    const iv = interval === 'year' ? 'year' : 'month';
+    const q = quote(choice, prices());
+    const id = crypto.randomBytes(16).toString('hex');
+    dir.prepare('INSERT INTO signups (id, created_at, name, email, choice, interval, slug) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, now(), nm || slug, em, JSON.stringify(q.choice), iv, slug);
+    if (q.month <= 0) {
+      if (slug) return { error: 'Pick at least one paid feature, or more vans or drivers.' };
+      const r = await fulfil(getSignup(id));
+      return { free: true, signup: id, slug: r.slug, welcome: `${origin}/welcome.html?w=${id}` };
+    }
+    if (!cfg().secret) return { error: 'Online payment isn’t switched on yet. Book a demo and we’ll set you up.', no_payments: true };
+    const amount = cents(iv === 'year' ? q.year : q.month);
+    const days = slug ? 0 : trialDays();
+    const session = await stripe('POST', '/checkout/sessions', {
+      mode: 'subscription', customer_email: em, client_reference_id: id, allow_promotion_codes: 'true',
+      success_url: returnUrl ? `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}paid=1` : `${origin}/welcome.html?s={CHECKOUT_SESSION_ID}`,
+      cancel_url: returnUrl || `${origin}/#pricing`,
+      metadata: { signup: id },
+      line_items: [{ quantity: 1, price_data: { currency: cfg().currency || 'usd', unit_amount: amount, recurring: { interval: iv },
+        product_data: { name: `Turas Lúbtha shuttle${slug ? '' : `: ${nm}`}`.slice(0, 120), description: describe(q), tax_code: TAX_CODE } } }],
+      subscription_data: { metadata: { signup: id }, billing_mode: { type: 'flexible' }, ...(days ? { trial_period_days: days } : {}) },
+    }, `checkout-${id}`);
+    dir.prepare('UPDATE signups SET session = ? WHERE id = ?').run(session.id, id);
+    return { url: session.url, signup: id };
+  }
+
+  // The welcome page: by Stripe session (after paying) or by sign-up (free). Makes the business if
+  // the webhook hasn't yet, and says where to set it up.
+  async function welcome({ session: sid, signup: wid }) {
+    let su = null;
+    if (sid) {
+      if (!ID.test(String(sid))) return { error: 'That link isn’t right.' };
+      su = dir.prepare('SELECT * FROM signups WHERE session = ?').get(String(sid));
+      if (!su) return { error: 'We couldn’t find that sign-up.' };
+      if (su.status !== 'done') {
+        const s = await stripe('GET', `/checkout/sessions/${encodeURIComponent(sid)}?expand[]=subscription`);
+        if (s.status !== 'complete') return { waiting: true };
+        await fulfil(su, s);
+        su = getSignup(su.id);
+      }
+    } else {
+      su = getSignup(String(wid || ''));
+      if (!su || su.status !== 'done' || su.session) return { error: 'We couldn’t find that sign-up.' };
+    }
+    const slug = su.done_slug; const d = businesses.details(slug);
+    if (!d) return { error: 'That business isn’t here any more.' };
+    const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug) || {};
+    return { slug, name: d.name, setup_done: d.setup_done, setup_code: d.setup_done ? null : d.setup_code, trial_end: b.trial_end || null, amount: b.amount || 0, interval: b.interval || 'month' };
+  }
+
+  // ---------- Stripe's webhook ----------
+  function verify(raw, header) {
+    const secret = cfg().webhook; if (!secret) return false;
+    const parts = Object.fromEntries(String(header || '').split(',').map((x) => x.split('=')).filter((x) => x.length === 2).map(([k, v]) => [k.trim(), v.trim()]));
+    const t = Number(parts.t); if (!t || Math.abs(clock() / 1000 - t) > 300) return false;
+    const want = crypto.createHmac('sha256', secret).update(`${t}.${raw}`).digest('hex');
+    const sigs = String(header).split(',').filter((x) => x.trim().startsWith('v1=')).map((x) => x.trim().slice(3));
+    return sigs.some((s) => s.length === want.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(want)));
+  }
+  const slugBySub = (id) => (dir.prepare('SELECT slug FROM billing WHERE subscription = ?').get(String(id)) || {}).slug;
+  // Ended for good: back to the free basics (everything they set up stays).
+  function toFree(slug, why) {
+    const { planFromPreset } = require('./businesses');
+    const b = dir.prepare('SELECT choice FROM billing WHERE slug = ?').get(slug) || {};
+    let choice = null; try { choice = b.choice ? JSON.parse(b.choice) : null; } catch { choice = null; }
+    // They chose a $0 plan themselves (it waited for the paid month to end): use it.
+    if (choice && quote(choice, prices()).month <= 0) businesses.setPlan(slug, planFromChoice(quote(choice, prices()).choice, allKeys, prices()));
+    else businesses.setPlan(slug, planFromPreset('free'));
+    saveBilling(slug, { status: 'canceled', subscription: null, item: null, amount: 0, ends_at: null });
+    log(`${slug}: subscription ended (${why}); now on the free basics.`);
+  }
+  async function webhook(raw, header) {
+    if (!verify(raw, header)) return { status: 400, error: 'Bad signature.' };
+    let ev; try { ev = JSON.parse(raw); } catch { return { status: 400, error: 'Bad body.' }; }
+    const o = (ev.data && ev.data.object) || {};
+    if (ev.type === 'checkout.session.completed') {
+      const su = getSignup(o.metadata && o.metadata.signup);
+      if (su) await fulfil(su, o);
+    } else if (ev.type === 'customer.subscription.updated' || ev.type === 'customer.subscription.created') {
+      const slug = slugBySub(o.id);
+      if (slug) {
+        if (o.status === 'canceled' || o.status === 'incomplete_expired') toFree(slug, o.status);
+        else saveBilling(slug, { status: o.status, trial_end: o.trial_end ? new Date(o.trial_end * 1000).toISOString() : null, ends_at: o.cancel_at ? new Date(o.cancel_at * 1000).toISOString() : null });
+      }
+    } else if (ev.type === 'customer.subscription.deleted') {
+      const slug = slugBySub(o.id); if (slug) toFree(slug, 'cancelled');
+    } else if (ev.type === 'invoice.payment_failed') {
+      const slug = slugBySub(subOfInvoice(o)); if (slug) { saveBilling(slug, { status: 'past_due' }); log(`${slug}: a payment failed; Stripe will try again.`); }
+    } else if (ev.type === 'invoice.paid') {
+      const slug = slugBySub(subOfInvoice(o)); if (slug) saveBilling(slug, { status: 'active' });
+    }
+    return { status: 200, ok: true };
+  }
+
+  // ---------- a business's own billing (Settings → Billing) ----------
+  function info(slug) {
+    const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug) || null;
+    const P = prices();
+    let choice; try { choice = b && b.choice ? JSON.parse(b.choice) : null; } catch { choice = null; }
+    if (!choice) choice = choiceFromPlan(businesses.getPlan(slug));
+    const q = quote(choice, P);
+    return {
+      payments_on: !!cfg().secret, subscribed: !!(b && b.subscription), status: b ? b.status : null, interval: (b && b.interval) || 'month',
+      trial_end: b && b.trial_end, ends_at: b && b.ends_at, collect: (b && b.collect) || 'card', email: b && b.email, choice: q.choice, quote: q,
+      prices: P, paid: PAID.map(([key, name, about]) => ({ key, name, about, price: P.features[key] })), trial_days: trialDays(),
+    };
+  }
+  // The business picks new vans, drivers or features. With a subscription, Stripe's price changes
+  // too (prorated). Without one, a paid plan needs checkout first (returns its address).
+  async function change(slug, choice, { origin, returnUrl, email } = {}) {
+    const P = prices(); const q = quote(choice, P);
+    const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug);
+    if (b && b.subscription) {
+      if (q.month <= 0) {
+        // Stripe's advice: cancel at the end of the paid period. They keep what they paid for
+        // until then; the webhook moves them to this plan when it ends.
+        const sub = await stripe('POST', `/subscriptions/${b.subscription}`, { cancel_at_period_end: 'true' });
+        if (sub.status === 'trialing' || !sub.cancel_at) {
+          // Still in the free trial (nothing paid): stop now.
+          await stripe('DELETE', `/subscriptions/${b.subscription}`);
+          businesses.setPlan(slug, planFromChoice(q.choice, allKeys, P));
+          saveBilling(slug, { status: 'free', subscription: null, item: null, amount: 0, ends_at: null, choice: JSON.stringify(q.choice) });
+          return { ok: true, quote: q };
+        }
+        const ends = new Date(sub.cancel_at * 1000).toISOString();
+        saveBilling(slug, { ends_at: ends, choice: JSON.stringify(q.choice) });
+        log(`${slug}: cancelled; paid features stay until ${ends.slice(0, 10)}.`);
+        return { ok: true, quote: q, ends_at: ends };
+      }
+      const amount = cents((b.interval === 'year' ? q.year : q.month));
+      await stripe('POST', `/subscriptions/${b.subscription}`, {
+        proration_behavior: 'create_prorations', cancel_at_period_end: 'false',
+        items: [{ id: b.item, price_data: { currency: cfg().currency || 'usd', product: b.product, unit_amount: amount, recurring: { interval: b.interval || 'month' } } }],
+      });
+      // The item gets a new price: keep its id for next time.
+      const sub = await stripe('GET', `/subscriptions/${b.subscription}`);
+      const item = sub.items && sub.items.data && sub.items.data[0];
+      businesses.setPlan(slug, planFromChoice(q.choice, allKeys, P));
+      saveBilling(slug, { item: item ? item.id : b.item, amount: q.month, ends_at: null, choice: JSON.stringify(q.choice) });
+      log(`${slug}: plan changed to $${q.month}/mo.`);
+      return { ok: true, quote: q };
+    }
+    if (q.month <= 0) {
+      businesses.setPlan(slug, planFromChoice(q.choice, allKeys, P));
+      saveBilling(slug, { status: 'free', amount: 0, choice: JSON.stringify(q.choice) });
+      return { ok: true, quote: q };
+    }
+    const r = await checkout({ name: slug, email: email || (b && b.email), choice: q.choice, interval: 'month', origin, slug, returnUrl });
+    if (r.no_payments) return { error: 'Paying online isn’t switched on yet. Send Turas Lúbtha a message (Help) and we’ll change your plan for you.' };
+    return r.error ? r : { checkout: r.url, quote: q };
+  }
+  // Stripe's page for their card and invoices (and cancelling).
+  async function portal(slug, returnUrl) {
+    const b = dir.prepare('SELECT customer FROM billing WHERE slug = ?').get(slug);
+    if (!b || !b.customer) return { error: 'There’s no card on file yet.' };
+    const s = await stripe('POST', '/billing_portal/sessions', { customer: b.customer, return_url: returnUrl });
+    return { url: s.url };
+  }
+  // For the owner's Businesses list.
+  const statusOf = (slug) => { const b = dir.prepare('SELECT status, amount, interval, trial_end, ends_at, collect FROM billing WHERE slug = ?').get(slug); return b || null; };
+
+  // Dealer groups that pay by invoice (bank transfer or card, net terms) instead of a card on
+  // file: the owner starts it from Server → Businesses. Stripe emails an invoice every month
+  // (or year) for what the business has; Settings → Billing changes keep working.
+  async function billByInvoice(slug, { email, days = 30, interval = 'month' } = {}) {
+    const d = businesses.details(slug); if (!d) return { error: 'There’s no business with that name.' };
+    const em = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(em)) return { error: 'Enter the email the invoices go to.' };
+    const due = Math.max(1, Math.min(90, Math.round(Number(days) || 30)));
+    const iv = interval === 'year' ? 'year' : 'month';
+    const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug);
+    if (b && b.subscription) return { error: 'This business already has a subscription. Cancel it first (or change it in Settings → Billing).' };
+    // What the owner has set under Features & limits is what gets invoiced.
+    const P = prices(); const q = quote(choiceFromPlan(businesses.getPlan(slug)), P);
+    if (q.month <= 0) return { error: 'This business is on the free basics: there’s nothing to invoice.' };
+    const tag = crypto.randomBytes(6).toString('hex');
+    const customer = (b && b.customer) || (await stripe('POST', '/customers', { name: d.name, email: em, metadata: { business: slug } }, `cus-${slug}-${tag}`)).id;
+    const product = await stripe('POST', '/products', { name: `Turas Lúbtha shuttle: ${d.name}`.slice(0, 120), description: describe(q), tax_code: TAX_CODE, metadata: { business: slug } }, `prod-${slug}-${tag}`);
+    const sub = await stripe('POST', '/subscriptions', {
+      customer, collection_method: 'send_invoice', days_until_due: due, billing_mode: { type: 'flexible' },
+      items: [{ price_data: { currency: cfg().currency || 'usd', product: product.id, unit_amount: cents(iv === 'year' ? q.year : q.month), recurring: { interval: iv } } }],
+      metadata: { business: slug },
+    }, `sub-${slug}-${tag}`);
+    const item = sub.items && sub.items.data && sub.items.data[0];
+    saveBilling(slug, { customer, subscription: sub.id, item: item && item.id, product: product.id, status: sub.status, interval: iv, amount: q.month,
+      choice: JSON.stringify(q.choice), email: em, collect: 'invoice', ends_at: null });
+    log(`${slug}: billed by invoice to ${em} (net ${due}, $${q.month}/mo).`);
+    return { ok: true, subscription: sub.id, status: sub.status, amount: q.month, days: due };
+  }
+
+  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, quote: (c) => quote(c, prices()), prices };
+}
+
+module.exports = { createBilling, form, subOfInvoice, STRIPE_VERSION };
