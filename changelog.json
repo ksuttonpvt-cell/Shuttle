@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.31.1",
+    "date": "2026-12-02",
+    "title": "Website always loads fresh",
+    "changes": [
+      "Website pages now link their style and script files with a fingerprint that changes with every update, so a browser or Cloudflare cache can never show the new pricing calculator unstyled or half-working."
+    ]
+  },
+  {
     "version": "3.31.0",
     "date": "2026-12-02",
     "title": "Pay for what you use, and pay online",

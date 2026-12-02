@@ -136,7 +136,9 @@ function createApp(db, opts = {}) {
   // answer when nothing did), so an update never shows a new page with an old style file.
   // Pictures can be kept for 10 minutes.
   const freshSite = (res, file) => { if (/\.(html|css|js)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache'); };
-  const website = express.static(siteDir, { maxAge: '10m', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
+  const siteFiles = express.static(siteDir, { maxAge: '10m', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
+  const sitePage = require('./sitepages').siteHtml(siteDir);
+  const website = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
   app.use((req, res, next) => {
     const host = String(req.get('host') || '').toLowerCase().replace(/:\d+$/, '');
     if (!websiteHosts.has(host) || req.tlBase) return next(); // a business under turaslubtha.com/<name> is not the website

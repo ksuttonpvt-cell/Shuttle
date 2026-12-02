@@ -199,8 +199,10 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
   });
 
   // app.turaslubtha.com shows the website's Sign in page (and its styles and pictures).
-  const site = express.static(siteDir, { maxAge: '10m', extensions: ['html'], index: false,
+  const siteFiles = express.static(siteDir, { maxAge: '10m', extensions: ['html'], index: false,
     setHeaders: (res, file) => { if (/\.(html|css|js)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache'); } }); // never an old style file with a new page
+  const sitePage = require('./sitepages').siteHtml(siteDir);
+  const site = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
   // Its links to the rest of the website ("./#pricing") go to the website itself.
   const fs = require('node:fs');
   const signinPage = (req, res) => {
@@ -211,7 +213,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     fs.readFile(path.join(siteDir, 'signin.html'), 'utf8', (err, html) => {
       if (err) return res.status(500).end();
       res.setHeader('Cache-Control', 'no-cache');
-      res.type('html').send(html.replace(/href="\.\/(#[^"]*)?"/g, (m, hash) => `href="${web}${hash || ''}"`).replace(/href="(privacy|terms|index)\.html"/g, (m, f) => `href="${web}${f}"`));
+      res.type('html').send(sitePage.stamp(html).replace(/href="\.\/(#[^"]*)?"/g, (m, hash) => `href="${web}${hash || ''}"`).replace(/href="(privacy|terms|index)\.html"/g, (m, f) => `href="${web}${f}"`));
     });
   };
   app.get(['/', '/signin', '/signin.html'], signinPage);
