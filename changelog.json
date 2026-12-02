@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.32.0",
+    "date": "2026-12-02",
+    "title": "A cleaner Shuttle Control",
+    "changes": [
+      "Shuttle Control on the PC is redesigned with a side menu: Overview, Problems, Activity, Cloudflare, Passwords and Power. The website and Cloudflare status are always shown at the top.",
+      "Problems shows only errors (Serious) and warnings, with the same message repeating shown once with how many times. A red count in the menu shows new ones; Mark all seen clears it.",
+      "Activity shows the everyday messages (starts, updates, Shuttle Control's notes), with Updates and Shuttle Control filters and search.",
+      "Power puts every way to stop in one place, gentlest first: Restart, Start, Stop, a new Force stop for when the website is stuck and won't stop, and Turn everything off."
+    ]
+  },
+  {
     "version": "3.31.2",
     "date": "2026-12-02",
     "title": "Locked out? Reset from the PC",

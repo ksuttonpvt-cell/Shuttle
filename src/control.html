@@ -6,107 +6,232 @@
 <title>Shuttle Control</title>
 <style>
   :root {
-    --bg: #f3f4f6; --card: #fff; --ink: #15171a; --muted: #5f6672; --line: #e2e4e8;
-    --green: #0f8a3c; --green-bg: #e3f5ea; --red: #c8102e; --red-bg: #fde8eb; --amber: #b26a00; --amber-bg: #fff1e0;
+    --bg: #f3f4f6; --side: #fff; --card: #fff; --ink: #15171a; --muted: #5f6672; --line: #e2e4e8; --hover: #f0f1f4;
+    --green: #0f8a3c; --green-bg: #e3f5ea; --red: #c8102e; --red-bg: #fde8eb; --amber: #b26a00; --amber-bg: #fff1e0; --blue: #1d5fd1; --blue-bg: #e7efff;
     --btn: #15171a; --btn-ink: #fff; --ghost: #fff;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0e1013; --card: #171a1f; --ink: #e9ebef; --muted: #9aa1ad; --line: #2a2f37;
-      --green: #4fd283; --green-bg: #15301f; --red: #ff6b6b; --red-bg: #3a1519; --amber: #ffb454; --amber-bg: #3a2a12;
+    :root { --bg: #0e1013; --side: #13161a; --card: #171a1f; --ink: #e9ebef; --muted: #9aa1ad; --line: #2a2f37; --hover: #1f232a;
+      --green: #4fd283; --green-bg: #15301f; --red: #ff6b6b; --red-bg: #3a1519; --amber: #ffb454; --amber-bg: #3a2a12; --blue: #8fb4ff; --blue-bg: #172340;
       --btn: #e9ebef; --btn-ink: #15171a; --ghost: #1f232a; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
-  header { background: #111; color: #fff; padding: .7rem 1rem; display: flex; align-items: center; gap: .7rem; }
-  header b { font-size: 1.05rem; } header span { color: #b8bec8; font-size: .85rem; }
-  main { padding: 1rem; display: grid; gap: 1rem; max-width: 1100px; margin: 0 auto; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; display: grid; grid-template-columns: 220px 1fr; grid-template-rows: auto 1fr; }
+  header { grid-column: 1 / -1; background: #111; color: #fff; padding: .6rem 1rem; display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+  header b { font-size: 1.05rem; } header .sub { color: #b8bec8; font-size: .82rem; }
+  .pill { display: inline-flex; align-items: center; gap: .45rem; border-radius: 999px; padding: .2rem .7rem; font-size: .82rem; font-weight: 600; background: #23272e; color: #e9ebef; }
+  .pill .dot { width: 9px; height: 9px; border-radius: 50%; background: #9aa1ad; }
+  .pill.ok .dot { background: #4fd283; } .pill.bad .dot { background: #ff6b6b; } .pill.busy .dot { background: #ffb454; }
+  header .right { margin-left: auto; display: flex; gap: .5rem; align-items: center; }
+  nav { background: var(--side); border-right: 1px solid var(--line); padding: .8rem .6rem; display: flex; flex-direction: column; gap: .15rem; overflow: auto; }
+  nav button { all: unset; display: flex; align-items: center; gap: .6rem; padding: .55rem .7rem; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--ink); }
+  nav button:hover { background: var(--hover); }
+  nav button.on { background: var(--btn); color: var(--btn-ink); }
+  nav button:focus-visible { outline: 2px solid var(--blue); }
+  nav .ico { width: 1.3rem; text-align: center; }
+  nav .count { margin-left: auto; font-size: .75rem; border-radius: 999px; padding: 0 .45rem; min-width: 1.4rem; text-align: center; }
+  nav .count.err { background: var(--red); color: #fff; } nav .count.warn { background: var(--amber); color: #111; }
+  nav .sep { border-top: 1px solid var(--line); margin: .5rem .3rem; }
+  main { padding: 1rem 1.2rem 2rem; overflow: auto; min-width: 0; }
+  section.view { display: none; max-width: 1100px; margin: 0 auto; gap: 1rem; }
+  section.view.on { display: grid; grid-template-columns: minmax(0, 1fr); }
+  h1.title { margin: 0 0 .1rem; font-size: 1.35rem; } p.lead { margin: 0 0 .3rem; color: var(--muted); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
-  .status { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+  .card h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
   .big { display: flex; align-items: center; gap: .7rem; }
   .light { width: 18px; height: 18px; border-radius: 50%; background: var(--muted); flex: none; }
   .ok .light { background: var(--green); box-shadow: 0 0 0 5px var(--green-bg); }
   .bad .light { background: var(--red); box-shadow: 0 0 0 5px var(--red-bg); }
   .busy .light { background: var(--amber); box-shadow: 0 0 0 5px var(--amber-bg); }
-  .big h1 { margin: 0; font-size: 1.4rem; }
+  .big h3 { margin: 0; font-size: 1.2rem; }
   .muted { color: var(--muted); } .small { font-size: .85rem; }
+  .status { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   button, .btn { font: inherit; font-weight: 600; border-radius: 8px; padding: .55rem .95rem; border: 1px solid var(--line); background: var(--ghost); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: .35rem; min-height: 40px; }
+  button:hover, .btn:hover { border-color: var(--muted); }
   button.primary { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
   button.go { background: var(--green); color: #fff; border-color: var(--green); }
   button.stop { color: var(--red); }
+  button.danger { background: var(--red); color: #fff; border-color: var(--red); }
   button:disabled { opacity: .45; cursor: default; }
+  .quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .6rem; }
+  .quick .btn, .quick button { justify-content: flex-start; min-height: 52px; }
   .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .75rem; margin-top: .9rem; }
   .facts div { border-top: 1px solid var(--line); padding-top: .5rem; }
   .facts b { display: block; font-size: 1.05rem; }
-  .tools { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
-  .chips button { min-height: 32px; padding: .3rem .7rem; font-size: .85rem; }
-  .chips button.on { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
-  input[type=password], select { font: inherit; padding: .5rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--ghost); color: var(--ink); }
+  .power { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
+  .power .card { display: flex; flex-direction: column; gap: .5rem; }
+  .power .card p { margin: 0; flex: 1; }
+  .power .card.warn { border-color: var(--amber); } .power .card.serious { border-color: var(--red); }
+  input[type=password], input[type=search], select { font: inherit; padding: .5rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--ghost); color: var(--ink); }
   input[type=password] { width: 100%; }
   ol.steps { margin: .4rem 0 .8rem; padding-left: 1.2rem; } ol.steps li { margin: .2rem 0; }
   details summary { cursor: pointer; font-weight: 600; margin-top: .6rem; }
-  input[type=search] { font: inherit; padding: .45rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--ghost); color: var(--ink); min-width: 220px; }
-  .log { font: 12px/1.45 ui-monospace, Consolas, monospace; background: #0f1115; color: #d7dae0; border-radius: 8px; padding: .6rem .7rem; height: 52vh; min-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
-  .log time { color: #8a909c; } .log .lvl { font-weight: 700; }
-  .log .warn .lvl { color: #ffb454; } .log .error { color: #ff9b9b; } .log .error .lvl { color: #ff6b6b; } .log .control { color: #9cc4ff; }
+  .tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: .6rem; }
+  .tools .grow { flex: 1; }
+  .chips { display: flex; gap: .35rem; flex-wrap: wrap; }
+  .chips button { min-height: 32px; padding: .3rem .7rem; font-size: .85rem; }
+  .chips button.on { background: var(--btn); color: var(--btn-ink); border-color: var(--btn); }
+  /* Problems: one row per kind of message, newest first */
+  .probs { display: grid; gap: .5rem; }
+  .prob { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .7rem; align-items: start; border: 1px solid var(--line); border-left: 4px solid var(--amber); border-radius: 10px; padding: .6rem .8rem; background: var(--card); }
+  .prob.error { border-left-color: var(--red); }
+  .prob .tag { font-size: .72rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; border-radius: 6px; padding: .1rem .45rem; background: var(--amber-bg); color: var(--amber); }
+  .prob.error .tag { background: var(--red-bg); color: var(--red); }
+  .prob .txt { font: 12.5px/1.45 ui-monospace, Consolas, monospace; word-break: break-word; white-space: pre-wrap; max-height: 7.3em; overflow: hidden; }
+  .prob.open .txt { max-height: none; }
+  .prob .when { font-size: .8rem; color: var(--muted); white-space: nowrap; text-align: right; }
+  .prob .times { display: block; font-weight: 700; color: var(--ink); }
+  .prob.seen { opacity: .55; }
+  .empty { text-align: center; padding: 2rem 1rem; color: var(--muted); }
+  .empty b { display: block; font-size: 1.1rem; color: var(--green); margin-bottom: .2rem; }
+  .log { font: 12px/1.5 ui-monospace, Consolas, monospace; background: #0f1115; color: #d7dae0; border-radius: 8px; padding: .6rem .7rem; height: 62vh; min-height: 260px; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+  .log time { color: #8a909c; } .log .control { color: #9cc4ff; } .log .upd { color: #8fe3b0; }
   .msg { margin-top: .6rem; font-size: .9rem; }
-  h2 { margin: 0; font-size: 1.05rem; }
+  .mini { display: grid; gap: .35rem; }
+  .mini div { display: flex; gap: .5rem; font-size: .85rem; align-items: baseline; min-width: 0; }
+  .mini .small { white-space: nowrap; flex: none; }
+  .mini .tag { font-size: .68rem; font-weight: 800; text-transform: uppercase; border-radius: 5px; padding: 0 .35rem; background: var(--amber-bg); color: var(--amber); flex: none; }
+  .mini .tag.error { background: var(--red-bg); color: var(--red); }
+  .mini span.t { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: .8rem; }
+  .linklike { all: unset; color: var(--blue); cursor: pointer; font-weight: 600; font-size: .85rem; }
+  .offline { display: none; background: var(--red-bg); color: var(--red); border: 1px solid var(--red); border-radius: 10px; padding: .7rem 1rem; font-weight: 600; }
+  .lost .offline { display: block; }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; }
+    nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: .4rem; }
+    nav button { white-space: nowrap; } nav .sep { display: none; }
+    main { padding: .8rem 16px 2rem; }
+  }
 </style>
 </head>
 <body>
-<header><b>🚐 Shuttle Control</b><span>This PC only · keeps working even when the website is stopped</span></header>
+<header>
+  <b>🚐 Shuttle Control</b><span class="sub">This PC only</span>
+  <span class="pill" id="pSite"><span class="dot"></span><span>Website…</span></span>
+  <span class="pill" id="pCf"><span class="dot"></span><span>Cloudflare…</span></span>
+  <div class="right"><span class="sub" id="hVersion"></span></div>
+</header>
+<nav aria-label="Sections">
+  <button data-go="overview" class="on"><span class="ico">🏠</span>Overview</button>
+  <button data-go="problems"><span class="ico">🚨</span>Problems<span class="count" id="nProb" hidden></span></button>
+  <button data-go="activity"><span class="ico">📜</span>Activity</button>
+  <button data-go="cloudflare"><span class="ico">☁️</span>Cloudflare</button>
+  <button data-go="passwords"><span class="ico">🔑</span>Passwords</button>
+  <div class="sep"></div>
+  <button data-go="power"><span class="ico">⏻</span>Power</button>
+</nav>
 <main>
-  <section class="card">
-    <div class="status">
-      <div class="big" id="big"><span class="light"></span><div><h1 id="stateText">Checking…</h1><div class="small muted" id="stateNote"></div></div></div>
-      <div class="actions">
-        <button class="go" id="bStart">▶ Start</button>
-        <button class="primary" id="bRestart">⟳ Restart</button>
-        <button class="stop" id="bStop">■ Stop</button>
+  <div class="offline" id="offline" role="alert">Shuttle Control isn't answering. If start-shuttle.bat was closed, start it again; after an update it comes back by itself in a few seconds.</div>
+
+  <!-- ===== Overview ===== -->
+  <section class="view on" id="v-overview">
+    <div><h1 class="title">Overview</h1><p class="lead">How the shuttle website is doing on this PC.</p></div>
+    <div class="tiles">
+      <div class="card">
+        <div class="status">
+          <div class="big" id="big"><span class="light"></span><div><h3 id="stateText">Checking…</h3><div class="small muted" id="stateNote"></div></div></div>
+          <div class="actions"><button class="go" id="bStart">▶ Start</button><button class="primary" id="bRestart">⟳ Restart</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="status">
+          <div class="big" id="cfMini"><span class="light"></span><div><h3 id="cfMiniText">Cloudflare</h3><div class="small muted" id="cfMiniNote"></div></div></div>
+          <button data-go="cloudflare">Details</button>
+        </div>
       </div>
     </div>
-    <div class="facts" id="facts"></div>
-    <div class="actions" style="margin-top:.9rem">
-      <a class="btn" id="openSite" target="_blank" rel="noopener" href="http://localhost:{{SITE_PORT}}">🌐 Open the website</a>
-      <a class="btn" target="_blank" rel="noopener" href="http://localhost:{{SITE_PORT}}/admin#server">📊 Manager → Server page</a>
-      <button data-open="open-logs">📄 Log files folder</button>
-      <button data-open="open-backups">💾 Backups folder</button>
-      <button data-open="open-app">📁 App folder</button>
-      <button id="bQuit" class="stop" style="margin-left:auto">⏻ Turn off completely</button>
+    <div class="card">
+      <h2>Quick actions</h2>
+      <div class="quick">
+        <a class="btn" target="_blank" rel="noopener" href="http://localhost:{{SITE_PORT}}">🌐 Open the website</a>
+        <a class="btn" target="_blank" rel="noopener" href="http://localhost:{{SITE_PORT}}/admin#server">📊 Server page</a>
+        <button data-open="open-logs">📄 Log files</button>
+        <button data-open="open-backups">💾 Backups</button>
+        <button data-open="open-app">📁 App folder</button>
+        <button data-go="power">⏻ Stop or turn off…</button>
+      </div>
+      <div class="msg" id="msg" role="status"></div>
+      <div class="facts" id="facts"></div>
     </div>
-    <div class="msg" id="msg" role="status"></div>
+    <div class="card">
+      <div class="status" style="margin-bottom:.5rem"><h2 style="margin:0">Latest problems</h2><button class="linklike" data-go="problems">See all →</button></div>
+      <div id="latest" class="mini"></div>
+    </div>
   </section>
 
-  <section class="card" id="cf">
-    <div class="status">
-      <div class="big" id="cfBig"><span class="light"></span><div><h1 id="cfText" style="font-size:1.2rem">Cloudflare connection</h1><div class="small muted" id="cfNote"></div></div></div>
-      <div class="actions" id="cfButtons"></div>
+  <!-- ===== Problems ===== -->
+  <section class="view" id="v-problems">
+    <div><h1 class="title">Problems</h1><p class="lead">Errors and warnings only. The same message repeating shows once, with how many times. Everyday activity is under <button class="linklike" data-go="activity">Activity</button>.</p></div>
+    <div class="card">
+      <div class="tools">
+        <div class="chips" id="pLevels"><button data-pl="" class="on">All problems</button><button data-pl="error">Serious</button><button data-pl="warn">Warnings</button></div>
+        <span class="grow"></span>
+        <input type="search" id="pq" placeholder="Search problems…" aria-label="Search problems">
+        <button id="pSeen">✓ Mark all seen</button>
+      </div>
+      <div class="probs" id="probs"></div>
     </div>
-    <div class="facts" id="cfFacts"></div>
-    <div id="cfSetup"></div>
-    <div class="msg" id="cfMsg" role="status"></div>
   </section>
 
-  <section class="card" id="pw">
-    <h2>🔑 Reset a manager's password</h2>
-    <p class="small muted" style="margin:.3rem 0 .7rem">Locked out? Pick the account, type a new password, and sign in with it. Works only here on this PC, even while the website is stopped. They're signed out everywhere.</p>
-    <form id="pwForm" class="actions" autocomplete="off">
-      <select id="pwWho" aria-label="Account" style="min-width:260px"><option value="">Loading…</option></select>
-      <input type="password" id="pwNew" placeholder="New password (8+ characters)" autocomplete="new-password" style="width:auto;flex:1;min-width:200px">
-      <input type="password" id="pwAgain" placeholder="Type it again" autocomplete="new-password" style="width:auto;flex:1;min-width:160px">
-      <button class="primary">Set password</button>
-    </form>
-    <div class="msg" id="pwMsg" role="status"></div>
+  <!-- ===== Activity ===== -->
+  <section class="view" id="v-activity">
+    <div><h1 class="title">Activity</h1><p class="lead">Everyday messages: starts, updates, sign-ins, backups and Shuttle Control's own notes.</p></div>
+    <div class="card">
+      <div class="tools">
+        <div class="chips" id="aKinds"><button data-ak="" class="on">Everything</button><button data-ak="update">Updates</button><button data-ak="control">Shuttle Control</button></div>
+        <span class="grow"></span>
+        <input type="search" id="aq" placeholder="Search activity…" aria-label="Search activity">
+        <label class="small"><input type="checkbox" id="aFollow" checked> Follow new lines</label>
+      </div>
+      <div class="log" id="log" role="log" aria-live="polite"></div>
+      <div class="small muted" id="files" style="margin-top:.5rem"></div>
+    </div>
   </section>
 
-  <section class="card">
-    <div class="tools">
-      <h2>Live log</h2>
-      <div class="chips actions" id="levels"><button data-level="" class="on">All</button><button data-level="warn">Warnings &amp; errors</button><button data-level="error">Errors only</button></div>
-      <input type="search" id="q" placeholder="Search the log…">
+  <!-- ===== Cloudflare ===== -->
+  <section class="view" id="v-cloudflare">
+    <div><h1 class="title">Cloudflare</h1><p class="lead">The connection that lets people outside this PC reach the website.</p></div>
+    <div class="card" id="cf">
+      <div class="status">
+        <div class="big" id="cfBig"><span class="light"></span><div><h3 id="cfText">Cloudflare connection</h3><div class="small muted" id="cfNote"></div></div></div>
+        <div class="actions" id="cfButtons"></div>
+      </div>
+      <div class="facts" id="cfFacts"></div>
+      <div id="cfSetup"></div>
+      <div class="msg" id="cfMsg" role="status"></div>
     </div>
-    <div class="log" id="log" role="log" aria-live="polite"></div>
-    <div class="small muted" id="files" style="margin-top:.5rem"></div>
+  </section>
+
+  <!-- ===== Passwords ===== -->
+  <section class="view" id="v-passwords">
+    <div><h1 class="title">Passwords</h1><p class="lead">Locked out? Reset a manager's password right here. Works only on this PC, even while the website is stopped.</p></div>
+    <div class="card" id="pw">
+      <h2>🔑 Reset a manager's password</h2>
+      <p class="small muted" style="margin:0 0 .7rem">Pick the account, type a new password twice. They're signed out everywhere and any sign-in lock is lifted.</p>
+      <form id="pwForm" class="actions" autocomplete="off">
+        <select id="pwWho" aria-label="Account" style="min-width:260px"><option value="">Loading…</option></select>
+        <input type="password" id="pwNew" placeholder="New password (8+ characters)" autocomplete="new-password" style="width:auto;flex:1;min-width:200px">
+        <input type="password" id="pwAgain" placeholder="Type it again" autocomplete="new-password" style="width:auto;flex:1;min-width:160px">
+        <button class="primary">Set password</button>
+      </form>
+      <div class="msg" id="pwMsg" role="status"></div>
+    </div>
+  </section>
+
+  <!-- ===== Power ===== -->
+  <section class="view" id="v-power">
+    <div><h1 class="title">Power</h1><p class="lead">From gentlest to strongest. Nobody can use the website while it's stopped.</p></div>
+    <div class="power">
+      <div class="card"><h2>⟳ Restart the website</h2><p class="small muted">Stops it and starts it again (a few seconds). Fixes most hiccups. Cloudflare stays connected.</p><button class="primary" id="pRestart">Restart</button></div>
+      <div class="card"><h2>▶ Start the website</h2><p class="small muted">Runs it again after it was stopped.</p><button class="go" id="pStart">Start</button></div>
+      <div class="card warn"><h2>■ Stop the website</h2><p class="small muted">Shuts it down cleanly and keeps it off until you press Start. Shuttle Control and Cloudflare stay on.</p><button class="stop" id="pStop">Stop</button></div>
+      <div class="card serious"><h2>⚡ Force stop</h2><p class="small muted">For when it's stuck and won't stop: ends it (and all its copies) immediately. Anything mid-save may be lost. It stays off until you press Start.</p><button class="danger" id="pKill">Force stop</button></div>
+      <div class="card serious"><h2>⏻ Turn everything off</h2><p class="small muted">Stops the website, the Cloudflare connection and Shuttle Control. To run it all again, start <b>start-shuttle.bat</b>.</p><button class="danger" id="pQuit">Turn off everything</button></div>
+    </div>
+    <div class="msg" id="powMsg" role="status"></div>
   </section>
 </main>
 <script>
@@ -116,42 +241,67 @@
   const ago = (iso) => { const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000)); const d = Math.floor(s / 86400); const h = Math.floor((s % 86400) / 3600); const m = Math.floor((s % 3600) / 60);
     return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m` : `${s}s`; };
   const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+  const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* fine */ } } };
   async function post(action, body) {
     const r = await fetch(`/api/${action}`, { method: 'POST', headers: { 'X-Shuttle-Control': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'That did not work.');
+    return r.json().catch(() => ({}));
   }
+
+  // ---------- sections ----------
+  function go(name) {
+    if (!document.getElementById(`v-${name}`)) name = 'overview';
+    document.querySelectorAll('section.view').forEach((v) => v.classList.toggle('on', v.id === `v-${name}`));
+    document.querySelectorAll('nav [data-go]').forEach((b) => b.classList.toggle('on', b.dataset.go === name));
+    if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+    if (name === 'activity') { const box = $('#log'); box.scrollTop = box.scrollHeight; }
+    if (name === 'passwords') managers();
+    if (name === 'problems') drawProblems();
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { e.preventDefault(); go(b.dataset.go); } });
+  window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+
+  // ---------- status ----------
   const LABEL = {
     running: ['ok', 'Website is running'], starting: ['busy', 'Starting…'], stopping: ['busy', 'Stopping…'],
     stopped: ['bad', 'Website is stopped'], waiting: ['bad', 'Website crashed, restarting soon'],
   };
-  let lost = false;
+  const pill = (el, cls, text) => { el.className = `pill ${cls}`; el.lastElementChild.textContent = text; };
+  let lost = false; let site = 'stopped';
   async function status() {
     let s;
-    try { s = await (await fetch('/api/status', { cache: 'no-store' })).json(); lost = false; } catch {
-      lost = true;
-      $('#big').className = 'big bad'; $('#stateText').textContent = 'Shuttle Control is off';
-      $('#stateNote').textContent = 'start-shuttle.bat is not running. Start it to run the website and this window.';
-      for (const b of ['#bStart', '#bStop', '#bRestart', '#bQuit']) $(b).disabled = true;
-      return;
+    try { s = await (await fetch('/api/status', { cache: 'no-store' })).json(); lost = false; document.body.classList.remove('lost'); } catch {
+      lost = true; document.body.classList.add('lost');
+      pill($('#pSite'), 'bad', 'Shuttle Control is off'); return;
     }
+    site = s.state;
     let [cls, text] = LABEL[s.state] || ['busy', s.state];
     if (s.state === 'running' && !s.site_ok) { cls = 'busy'; text = 'Running, but not answering yet'; }
     $('#big').className = `big ${cls}`; $('#stateText').textContent = text;
     $('#stateNote').textContent = s.state === 'running' ? `for ${ago(s.since)} · ${s.site_url}` : `since ${when(s.since)}`;
-    $('#bStart').disabled = !['stopped', 'waiting'].includes(s.state);
-    $('#bStop').disabled = ['stopped', 'stopping'].includes(s.state);
-    $('#bRestart').disabled = ['stopping', 'starting'].includes(s.state);
-    $('#bQuit').disabled = false;
+    pill($('#pSite'), cls, text);
+    const stopped = ['stopped', 'waiting'].includes(s.state);
+    for (const id of ['#bStart', '#pStart']) $(id).disabled = !stopped;
+    for (const id of ['#bRestart', '#pRestart']) $(id).disabled = ['stopping', 'starting'].includes(s.state);
+    $('#pStop').disabled = ['stopped', 'stopping'].includes(s.state);
+    $('#pKill').disabled = s.state === 'stopped' || !s.pid;
     const v = s.version;
+    $('#hVersion').textContent = v ? `${v.app ? `v${v.app}` : v.hash}` : '';
     $('#facts').innerHTML = [
-      ['Version', v ? `${v.app ? `v${esc(v.app)}` : esc(v.hash)} <span class="small muted">· ${when(v.date)}</span>` : 'Unknown', v ? `${v.app ? `Build ${esc(v.hash)} · ` : ''}${esc(v.subject)}` : ''],
-      ['Restarts', s.restarts, s.last_exit ? `Last stop ${when(s.last_exit.at)} (${esc(s.last_exit.signal || 'code ' + s.last_exit.code)})` : 'None since Shuttle Control started'],
-      ['Problems in the last hour', `${s.log_counts.error} error${s.log_counts.error === 1 ? '' : 's'}`, `${s.log_counts.warn} warning${s.log_counts.warn === 1 ? '' : 's'}`],
-      ['Shuttle Control running for', ago(s.control_started), `Process ${s.pid || '—'}`],
+      ['Version', v ? `${v.app ? `v${esc(v.app)}` : esc(v.hash)}` : 'Unknown', v ? `Installed ${when(v.date)}` : ''],
+      ['Restarts', s.restarts, s.last_exit ? `Last stop ${when(s.last_exit.at)}` : 'None since Shuttle Control started'],
+      ['Problems (last hour)', `${s.log_counts.error} serious · ${s.log_counts.warn} warning${s.log_counts.warn === 1 ? '' : 's'}`, ''],
+      ['Shuttle Control', `on for ${ago(s.control_started)}`, `Process ${s.pid || '—'}`],
     ].map(([k, b, n]) => `<div><span class="small muted">${k}</span><b>${b}</b><span class="small muted">${n}</span></div>`).join('');
     cloudflare(s.tunnel);
-    $('#files').innerHTML = s.log_files.length ? `Log files are in ${esc(s.logs_dir)} (kept 14 days): ${s.log_files.map((f) => esc(f.day)).join(' · ')}` : '';
+    const t = s.tunnel;
+    const [ccls, ctext] = t.ready ? ['ok', 'Connected to Cloudflare'] : t.running || t.managed ? ['busy', 'Connecting to Cloudflare…'] : ['bad', 'Not connected to Cloudflare'];
+    pill($('#pCf'), ccls, ctext); $('#cfMini').className = `big ${ccls}`; $('#cfMiniText').textContent = ctext;
+    $('#cfMiniNote').textContent = t.ready ? `${t.connections} connection${t.connections === 1 ? '' : 's'}${t.locations.length ? ` · ${t.locations.join(', ')}` : ''}` : 'People outside this PC can’t reach the website.';
+    $('#files').innerHTML = s.log_files.length ? `Saved to ${esc(s.logs_dir)} (kept 14 days). <button class="linklike" data-open="open-logs">Open folder</button>` : '';
   }
+
   // ---------- Cloudflare connection ----------
   let cfDrawn = '';
   function cloudflare(t) {
@@ -212,42 +362,98 @@
     catch (err) { $('#cfMsg').textContent = `⚠️ ${err.message}`; }
   });
 
-  const act = (action, ask) => async () => {
+  // ---------- buttons ----------
+  const act = (action, ask, out = '#msg') => async () => {
     if (ask && !confirm(ask)) return;
-    $('#msg').textContent = '';
-    try { await post(action); setTimeout(status, 400); } catch (e) { $('#msg').textContent = `⚠️ ${e.message}`; }
+    $(out).textContent = '';
+    try { await post(action); setTimeout(status, 400); $(out).textContent = '✅ Done.'; setTimeout(() => { $(out).textContent = ''; }, 3000); } catch (e) { $(out).textContent = `⚠️ ${e.message}`; }
   };
-  $('#bStart').onclick = act('start');
-  $('#bRestart').onclick = act('restart');
-  $('#bStop').onclick = act('stop', 'Stop the shuttle website? Nobody (drivers, advisors, customers) can use it until you press Start.');
-  $('#bQuit').onclick = act('quit', 'Turn everything off? The website and this window stop. To run it again, start start-shuttle.bat.');
-  document.querySelectorAll('[data-open]').forEach((b) => { b.onclick = act(b.dataset.open); });
+  $('#bStart').onclick = act('start'); $('#bRestart').onclick = act('restart');
+  $('#pStart').onclick = act('start', null, '#powMsg'); $('#pRestart').onclick = act('restart', null, '#powMsg');
+  $('#pStop').onclick = act('stop', 'Stop the shuttle website? Nobody (drivers, advisors, customers) can use it until you press Start.', '#powMsg');
+  $('#pKill').onclick = act('force-stop', 'Force stop the website right now? Use this only if Stop isn\'t working. It stays off until you press Start.', '#powMsg');
+  $('#pQuit').onclick = act('quit', 'Turn everything off? The website, Cloudflare and this window stop. To run it again, start start-shuttle.bat.', '#powMsg');
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) act(b.dataset.open)(); });
 
-  let after = 0; let level = ''; let q = '';
-  async function logs(reset) {
+  // ---------- the log: problems and activity ----------
+  // Everything arrives once; problems (warn/error) and everyday activity are shown apart.
+  let after = 0; const probLines = []; const actLines = [];
+  let seenSeq = Number(store.get('sc.seen') || 0);
+  let pl = ''; let pq = ''; let ak = ''; let aq = '';
+  const isUpdate = (l) => /\[(updater|update|releases|rollback)\]|update/i.test(l.text);
+  // Make similar messages the same "kind": numbers, addresses and ids don't count.
+  const kindOf = (t) => t.replace(/^\[[^\]]*\]\s*/, '[x] ').replace(/https?:\/\/\S+/g, 'URL').replace(/\b\d[\d.:,-]*\b/g, '#').replace(/\b[0-9a-f]{8,}\b/gi, 'ID').slice(0, 180);
+  async function pull() {
     if (lost) return;
-    if (reset) { after = 0; $('#log').innerHTML = ''; }
-    const { lines } = await (await fetch(`/api/logs?after=${after}&level=${level}&q=${encodeURIComponent(q)}`, { cache: 'no-store' })).json();
-    const box = $('#log'); const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-    if (lines.length) {
-      after = lines[lines.length - 1].seq;
-      box.insertAdjacentHTML('beforeend', lines.map((l) => `<div class="${l.level} ${l.source === 'control' ? 'control' : ''}"><time>${new Date(l.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time> <span class="lvl">${l.level === 'info' ? '' : l.level.toUpperCase()}</span> ${esc(l.text)}</div>`).join(''));
-      while (box.children.length > 1500) box.firstElementChild.remove();
-      if (atBottom || reset) box.scrollTop = box.scrollHeight;
-    }
+    const { lines } = await (await fetch(`/api/logs?after=${after}&limit=1000`, { cache: 'no-store' })).json();
+    if (!lines.length) return;
+    after = lines[lines.length - 1].seq;
+    const newAct = [];
+    // Shuttle Control's own notes about buttons pressed (Stop, Force stop) are activity, not problems.
+    for (const l of lines) { if (l.level === 'info' || (l.source === 'control' && l.level === 'warn')) { actLines.push(l); newAct.push(l); } else probLines.push(l); }
+    while (actLines.length > 3000) actLines.shift();
+    while (probLines.length > 3000) probLines.shift();
+    if (newAct.length) addActivity(newAct);
+    if (lines.some((l) => l.level !== 'info')) { drawProblems(); }
+    badge();
   }
-  document.querySelectorAll('#levels [data-level]').forEach((b) => { b.onclick = () => {
-    level = b.dataset.level; document.querySelectorAll('#levels button').forEach((x) => x.classList.toggle('on', x === b)); logs(true).catch(() => {});
-  }; });
-  let t; $('#q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; logs(true).catch(() => {}); }, 300); };
+  // Activity
+  const actMatch = (l) => (!ak || (ak === 'update' ? isUpdate(l) : l.source === 'control')) && (!aq || l.text.toLowerCase().includes(aq));
+  const actRow = (l) => `<div class="${l.source === 'control' ? 'control' : ''} ${isUpdate(l) ? 'upd' : ''}"><time>${clock(l.at)}</time> ${esc(l.text)}</div>`;
+  function addActivity(ls) {
+    const box = $('#log'); const html = ls.filter(actMatch).map(actRow).join(''); if (!html) return;
+    box.insertAdjacentHTML('beforeend', html);
+    while (box.children.length > 1500) box.firstElementChild.remove();
+    if ($('#aFollow').checked) box.scrollTop = box.scrollHeight;
+  }
+  function redrawActivity() {
+    const ls = actLines.filter(actMatch).slice(-1500);
+    $('#log').innerHTML = ls.length ? ls.map(actRow).join('') : '<div style="color:#8a909c">Nothing here yet.</div>';
+    $('#log').scrollTop = $('#log').scrollHeight;
+  }
+  document.querySelectorAll('#aKinds [data-ak]').forEach((b) => { b.onclick = () => { ak = b.dataset.ak; document.querySelectorAll('#aKinds button').forEach((x) => x.classList.toggle('on', x === b)); redrawActivity(); }; });
+  let at; $('#aq').oninput = (e) => { clearTimeout(at); at = setTimeout(() => { aq = e.target.value.trim().toLowerCase(); redrawActivity(); }, 250); };
+  // Problems, grouped by kind, newest first
+  function groups(level = pl, words = pq) {
+    const map = new Map();
+    for (const l of probLines) {
+      if (level && l.level !== level) continue;
+      if (words && !l.text.toLowerCase().includes(words)) continue;
+      const k = `${l.level}|${kindOf(l.text)}`; const g = map.get(k);
+      if (g) { g.n++; g.last = l; } else map.set(k, { n: 1, first: l, last: l });
+    }
+    return [...map.values()].sort((a, b) => b.last.seq - a.last.seq);
+  }
+  function drawProblems() {
+    const gs = groups();
+    $('#probs').innerHTML = gs.length ? gs.slice(0, 200).map((g) => `<div class="prob ${g.last.level} ${g.last.seq <= seenSeq ? 'seen' : ''}" title="Click to show all of it">
+        <span class="tag">${g.last.level === 'error' ? 'Serious' : 'Warning'}</span>
+        <div class="txt">${esc(g.last.text)}</div>
+        <div class="when">${g.n > 1 ? `<span class="times">×${g.n}</span>` : ''}${clock(g.last.at)}${g.n > 1 ? `<br>first ${clock(g.first.at)}` : ''}</div></div>`).join('')
+      : `<div class="empty"><b>✓ No problems</b>${pl || pq ? 'Nothing matches.' : 'Nothing has gone wrong since Shuttle Control started.'}</div>`;
+    $('#latest').innerHTML = probLines.length ? groups('', '').slice(0, 4).map((g) => `<div><span class="tag ${g.last.level}">${g.last.level === 'error' ? 'Serious' : 'Warning'}</span><span class="small muted">${clock(g.last.at)}${g.n > 1 ? ` ×${g.n}` : ''}</span><span class="t">${esc(g.last.text)}</span></div>`).join('')
+      : '<div class="small muted">✓ No problems since Shuttle Control started.</div>';
+  }
+  $('#probs').addEventListener('click', (e) => { const p = e.target.closest('.prob'); if (p) p.classList.toggle('open'); });
+  document.querySelectorAll('#pLevels [data-pl]').forEach((b) => { b.onclick = () => { pl = b.dataset.pl; document.querySelectorAll('#pLevels button').forEach((x) => x.classList.toggle('on', x === b)); drawProblems(); }; });
+  let pt; $('#pq').oninput = (e) => { clearTimeout(pt); pt = setTimeout(() => { pq = e.target.value.trim().toLowerCase(); drawProblems(); }, 250); };
+  $('#pSeen').onclick = () => { seenSeq = after; store.set('sc.seen', String(seenSeq)); drawProblems(); badge(); };
+  function badge() {
+    const fresh = probLines.filter((l) => l.seq > seenSeq);
+    const el = $('#nProb'); el.hidden = !fresh.length;
+    el.textContent = fresh.length > 99 ? '99+' : String(fresh.length);
+    el.className = `count ${fresh.some((l) => l.level === 'error') ? 'err' : 'warn'}`;
+  }
 
   // ---------- reset a manager's password ----------
   async function managers() {
     try {
       const r = await fetch('/api/managers', { headers: { 'X-Shuttle-Control': '1' }, cache: 'no-store' }); const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Could not read the accounts.');
+      const keep = $('#pwWho').value;
       $('#pwWho').innerHTML = d.managers.length ? '<option value="">Pick an account…</option>' + d.managers.map((m) => `<option value="${m.id}">${esc(m.name)} · ${esc(m.email)}${m.owner ? ' (owner)' : m.top ? ' (top manager)' : ''}</option>`).join('')
         : '<option value="">No manager accounts yet</option>';
+      if (keep) $('#pwWho').value = keep;
     } catch (e) { $('#pwWho').innerHTML = '<option value="">Could not read the accounts</option>'; $('#pwMsg').textContent = `⚠️ ${e.message}`; }
   }
   $('#pwForm').onsubmit = async (e) => {
@@ -259,16 +465,15 @@
     const who = $('#pwWho').selectedOptions[0].textContent;
     if (!confirm(`Set a new password for ${who}?`)) return;
     try {
-      const r = await fetch('/api/reset-password', { method: 'POST', headers: { 'X-Shuttle-Control': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(id), password: pw }) });
-      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'That did not work.');
+      const d = await post('reset-password', { id: Number(id), password: pw });
       $('#pwNew').value = ''; $('#pwAgain').value = '';
-      $('#pwMsg').textContent = `✅ Done. ${d.name} can sign in now as ${d.email}. If the turaslubtha.com sign-in page still says "too many attempts", press Restart above.`;
+      $('#pwMsg').textContent = `✅ Done. ${d.name} can sign in now as ${d.email}. If the turaslubtha.com sign-in page still says "too many attempts", restart the website (Power).`;
     } catch (err) { $('#pwMsg').textContent = `⚠️ ${err.message}`; }
   };
-  managers();
 
-  status(); logs(true).catch(() => {});
-  setInterval(status, 2000); setInterval(() => logs().catch(() => {}), 1500);
+  go(location.hash.slice(1) || 'overview');
+  status(); pull().catch(() => {});
+  setInterval(status, 2000); setInterval(() => pull().catch(() => {}), 1500);
 })();
 </script>
 </body>
