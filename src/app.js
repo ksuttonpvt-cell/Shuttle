@@ -1818,6 +1818,9 @@ function createApp(db, opts = {}) {
     else if (scope === 'upcoming') { // booked for after today
       const end = localMidnight(nextDay(localDate(now())), tz());
       where.push(`r.status IN (${OPEN_STATUSES.map(() => '?').join(',')}) AND r.scheduled_at >= ?`); args.push(...OPEN_STATUSES, end.toISOString());
+    } else if (scope === 'day') { // one day's rides (the BDC call list), every status
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : nextDay(localDate(now()));
+      where.push('r.scheduled_at >= ? AND r.scheduled_at < ?'); args.push(localMidnight(day, tz()).toISOString(), localMidnight(nextDay(day), tz()).toISOString());
     } else if (scope === 'recent') { // finished in the last 3 days
       where.push("r.status IN ('completed','cancelled') AND COALESCE(r.completed_at, r.cancelled_at, r.updated_at) >= ?");
       args.push(new Date(Date.now() - 3 * 86400000).toISOString());
@@ -1950,6 +1953,67 @@ function createApp(db, opts = {}) {
       };
     });
     res.json({ customers });
+  });
+
+  // ---------- BDC: the call list and the call helper ----------
+  // Mark how the confirm call went: confirmed, left a message, no answer (or clear it).
+  app.post('/api/rides/:id/confirm', requireRole('advisor'), (req, res) => {
+    const ride = q('SELECT * FROM rides WHERE id = ?').get(Number(req.params.id)); if (!ride) return bad(res, 'Ride not found.', 404);
+    const state = String((req.body || {}).state || '');
+    if (!['confirmed', 'left_message', 'no_answer', 'clear'].includes(state)) return bad(res, 'Pick Confirmed, Left message or No answer.');
+    if (state === 'clear') q('UPDATE rides SET confirm = NULL, confirm_at = NULL, confirm_by = NULL, updated_at = ? WHERE id = ?').run(now(), ride.id);
+    else q('UPDATE rides SET confirm = ?, confirm_at = ?, confirm_by = ?, updated_at = ? WHERE id = ?').run(state, now(), req.user.id, now(), ride.id);
+    ridesChanged();
+    res.json({ ride: withLinks(req, q(`${RIDE_SELECT} WHERE r.id = ?`).get(ride.id)) });
+  });
+  // On the phone with a customer the driver is waiting for: "they're coming out" / "5 more minutes".
+  app.post('/api/rides/:id/reply', requireRole('advisor'), (req, res) => {
+    const ride = q('SELECT * FROM rides WHERE id = ?').get(Number(req.params.id)); if (!ride) return bad(res, 'Ride not found.', 404);
+    const reply = String((req.body || {}).reply || '');
+    if (!['coming', 'five_minutes'].includes(reply)) return bad(res, 'Pick coming or five minutes.');
+    if (!ride.arrived_at || !['assigned', 'en_route'].includes(ride.status)) return bad(res, 'The driver isn’t there yet.', 409);
+    q('UPDATE rides SET customer_reply = ?, customer_reply_at = ?, updated_at = ? WHERE id = ?').run(reply, now(), now(), ride.id);
+    if (ride.driver_id) quietly(push.notifyUsers([ride.driver_id], { title: `${ride.customer_name.split(' ')[0]}: ${reply === 'coming' ? 'coming out now' : 'needs 5 more minutes'}`, body: `Told the ${req.user.team === 'bdc' ? 'BDC' : 'desk'} on the phone`, tag: `reply-${ride.id}`, url: '/driver' }));
+    ridesChanged();
+    res.json({ ok: true });
+  });
+
+  // ---------- BDC numbers ----------
+  // Per BDC person and per day: rides booked, confirm calls made and confirmed, and how confirmed
+  // rides went (no-shows) next to unconfirmed ones.
+  app.get('/api/bdc/stats', requireRole('advisor'), (req, res) => {
+    const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    const to = isDay(req.query.to) ? req.query.to : localDate(now());
+    let from = isDay(req.query.from) ? req.query.from : localDate(new Date(Date.now() - 13 * 86400000).toISOString());
+    if (from > to) from = to;
+    const lo = localMidnight(from, tz()).toISOString(); const hi = localMidnight(nextDay(to), tz()).toISOString();
+    const people = q("SELECT id, name, team, role FROM users WHERE active = 1 AND (team = 'bdc' OR role = 'admin' OR role = 'advisor')").all();
+    const name = new Map(people.map((p) => [p.id, p.name]));
+    const booked = q('SELECT id, booked_by, advisor_id, created_at FROM rides WHERE created_at >= ? AND created_at < ? AND source = \'advisor\'').all(lo, hi);
+    const calls = q('SELECT id, confirm, confirm_by, confirm_at, status, cancel_reason, scheduled_at FROM rides WHERE confirm_at >= ? AND confirm_at < ?').all(lo, hi);
+    const ran = q("SELECT confirm, status, cancel_reason FROM rides WHERE scheduled_at >= ? AND scheduled_at < ? AND status IN ('completed','cancelled')").all(lo, hi);
+    const noShow = (r) => r.status === 'cancelled' && /no-show/i.test(r.cancel_reason || '');
+    const dayOf = (iso) => localDate(iso);
+    const byPerson = new Map(); const byDay = new Map();
+    const P = (id) => { if (!byPerson.has(id)) byPerson.set(id, { id, name: id ? (name.get(id) || 'Former staff') : 'Customer (texted YES)', booked: 0, calls: 0, confirmed: 0, left_message: 0, no_answer: 0 }); return byPerson.get(id); };
+    const D = (d) => { if (!byDay.has(d)) byDay.set(d, { day: d, booked: 0, calls: 0, confirmed: 0 }); return byDay.get(d); };
+    for (const r of booked) { const who = r.booked_by || r.advisor_id; P(who).booked++; D(dayOf(r.created_at)).booked++; }
+    for (const r of calls) { const p = P(r.confirm_by || 0); p.calls++; p[r.confirm]++; const d = D(dayOf(r.confirm_at)); d.calls++; if (r.confirm === 'confirmed') d.confirmed++; }
+    const conf = ran.filter((r) => r.confirm === 'confirmed'); const unconf = ran.filter((r) => r.confirm !== 'confirmed');
+    const people_ = [...byPerson.values()].filter((p) => p.booked || p.calls).sort((a, b) => (b.booked + b.calls) - (a.booked + a.calls));
+    const days = []; for (let d = from; d <= to; d = nextDay(d)) days.push(byDay.get(d) || { day: d, booked: 0, calls: 0, confirmed: 0 });
+    const out = {
+      from, to, people: people_, days,
+      totals: { booked: booked.length, calls: calls.length, confirmed: calls.filter((r) => r.confirm === 'confirmed').length,
+        confirmed_rides: conf.length, confirmed_no_shows: conf.filter(noShow).length, other_rides: unconf.length, other_no_shows: unconf.filter(noShow).length },
+    };
+    if (req.query.csv) {
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+      const rows = req.query.csv === 'days' ? [['Day', 'Rides booked', 'Confirm calls', 'Confirmed'], ...days.map((d) => [d.day, d.booked, d.calls, d.confirmed])]
+        : [['Person', 'Rides booked', 'Confirm calls', 'Confirmed', 'Left message', 'No answer'], ...people_.map((p) => [p.name, p.booked, p.calls, p.confirmed, p.left_message, p.no_answer])];
+      return res.type('text/csv').set('Content-Disposition', `attachment; filename="bdc-${req.query.csv === 'days' ? 'days' : 'people'}-${from}-to-${to}.csv"`).send(rows.map((r) => r.map(cell).join(',')).join('\r\n'));
+    }
+    res.json(out);
   });
 
   // ---------- quick texts and the text history on a ride ----------
@@ -3589,7 +3653,11 @@ function createApp(db, opts = {}) {
     if (ride) {
       const line = `[${fmtWhen(now())}] Customer texted: ${body}`;
       q('UPDATE rides SET notes = ?, updated_at = ? WHERE id = ?').run(ride.notes ? `${ride.notes}\n${line}` : line, now(), ride.id);
-      ridesChanged();
+      // "YES" to the BDC's confirm text: the ride is confirmed.
+      if (/^\s*(yes|y|yep|yeah|ok|okay|confirm(ed)?|s[ií])\b/i.test(body) && ride.confirm !== 'confirmed') {
+        q("UPDATE rides SET confirm = 'confirmed', confirm_at = ?, confirm_by = NULL WHERE id = ?").run(now(), ride.id);
+      }
+      ridesChanged(); live.soon('rides', 300);
       tellStaff(ride, `💬 ${ride.customer_name.split(' ')[0]} texted`, body.slice(0, 140));
     } else {
       const admins = q("SELECT id FROM users WHERE role = 'admin' AND active = 1").all().map((a) => a.id);
