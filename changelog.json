@@ -1,5 +1,19 @@
 [
   {
+    "version": "3.38.0",
+    "date": "2026-12-02",
+    "title": "Manager: schedule, vehicle care, customer ratings, daily email",
+    "changes": [
+      "Schedule (new page in the Manager menu): a week of driver shifts in a grid. Tap a day to add or change a shift (quick picks for the usual times, a van and a note, or the same shift every weekday), Copy last week, hours per driver and drivers on each day. Drivers get a notification when their shifts change.",
+      "Drivers see their shifts: today's shift on Start your shift (its van picked already) and My shifts for the next two weeks on Me, in the driver page and the app. The front desk's Today view shows who's scheduled, who's on shift, who's late and who comes on next.",
+      "Vehicle care (Vehicles): each van's miles (the mileage typed in plus GPS miles from shifts since), service every X miles with OK, Service soon and Service due, and Serviced to start the count again. Managers get a notification once when a van is due.",
+      "Pre-shift checklist: before starting a shift, drivers mark each check OK or Problem, with an optional odometer reading (it updates the van's miles) and a note. Problems and notes go to the managers and show under Vehicles. Managers set the checks, or turn it off.",
+      "Customer ratings: after the ride, the customer's tracking link asks How was your ride? with 1 to 5 stars and a comment. Reports shows the average, stars, ratings by driver and the latest comments. Low scores (2 stars or less, adjustable) send managers a notification.",
+      "Daily email summary (Reports): off, every evening at 7pm about today, or every morning at 7am about yesterday. Rides done, on time, late and no-shows, the busiest hour, ratings, each driver's rides, hours and miles, and a Needs a look list (low ratings, no-shows, missed shifts, checklist problems, service due, rides still open). Preview it, or send yourself a test.",
+      "Driver app 1.2.0: the pre-shift checklist, today's shift on Start your shift, and My shifts on Me."
+    ]
+  },
+  {
     "version": "3.37.0",
     "date": "2026-12-02",
     "title": "BDC: book ahead, call list, call helper, numbers",

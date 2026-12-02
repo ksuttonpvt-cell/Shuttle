@@ -9,7 +9,10 @@ import 'api.dart';
 import 'store.dart';
 
 class FakeShuttle {
-  FakeShuttle({this.onDuty = false, this.role = 'driver', this.parts = false});
+  FakeShuttle({this.onDuty = false, this.role = 'driver', this.parts = false, this.checklistOn = false});
+  /// The manager turned on the pre-shift checklist.
+  bool checklistOn;
+  final List<Map<String, dynamic>> checksSent = [];
   bool parts; // the business has parts runs (a parts stop is out with Dana)
   bool onDuty;
   String role; // driver | admin | advisor
@@ -104,6 +107,22 @@ class FakeShuttle {
       onDuty = b['on_duty'] == true;
       vehicleId = onDuty ? b['vehicle_id'] as int? : null;
       return json({'ok': true});
+    }
+    if (api == '/api/driver/checklist' && req.method == 'GET') {
+      return json({'on': checklistOn, 'items': ['Tires look OK', 'Lights and signals work', 'Clean inside', 'Fuel or charge is OK', 'No new damage'], 'done_today': checksSent.isNotEmpty});
+    }
+    if (api == '/api/driver/checklist') {
+      checksSent.add(body());
+      return json({'ok': true}, 201);
+    }
+    if (api == '/api/driver/schedule') {
+      String day(int n) => now.add(Duration(days: n)).toIso8601String().substring(0, 10);
+      return json({'today': day(0), 'shifts': [
+        {'day': day(0), 'start': '07:30', 'end': '16:00', 'vehicle_id': 1, 'vehicle_name': 'Shuttle 1', 'note': ''},
+        {'day': day(1), 'start': '07:30', 'end': '16:00', 'vehicle_id': 1, 'vehicle_name': 'Shuttle 1', 'note': ''},
+        {'day': day(2), 'start': '09:00', 'end': '17:30', 'vehicle_id': null, 'vehicle_name': null, 'note': 'Parts run at 10:30'},
+        {'day': day(4), 'start': '07:30', 'end': '16:00', 'vehicle_id': 1, 'vehicle_name': 'Shuttle 1', 'note': ''},
+      ]});
     }
     if (api == '/api/driver/location') {
       locations.add(body());

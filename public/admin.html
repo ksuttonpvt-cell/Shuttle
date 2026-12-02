@@ -80,8 +80,31 @@
       <p class="small muted" style="margin-bottom:0">Email, phone, password and access are under <b>Edit</b>.</p></div>
   </section>
 
+  <!-- Schedule: the week's driver shifts -->
+  <section data-pane="schedule" class="hidden">
+    <div class="card">
+      <div class="sched-head">
+        <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schPrev" aria-label="Previous week">◀</button>
+          <h2 id="schTitle" style="margin:0">This week</h2>
+          <button type="button" class="btn-ghost btn-sm" id="schNext" aria-label="Next week">▶</button>
+          <button type="button" class="btn-ghost btn-sm" id="schThis">This week</button></div>
+        <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schCopy">Copy last week</button></div>
+      </div>
+      <div class="sched-wrap" id="schGrid"><div class="empty">Loading…</div></div>
+      <div id="schMsg"></div>
+      <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. The front desk sees who's on today and who's late.</p>
+    </div>
+    <div class="card"><h2>Today</h2><div id="schToday"></div></div>
+  </section>
+
   <!-- Vehicles -->
   <section data-pane="vehicles" class="grid cols-2 hidden">
+    <div class="card" style="grid-column:1/-1">
+      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="chkEdit">Pre-shift checklist</button></div></div>
+      <div class="care-list" id="careList"><div class="empty">Loading…</div></div>
+      <div id="careChecks"></div>
+      <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service to start the count again.</p>
+    </div>
     <div class="card">
       <h2 id="vehTitle">Add a vehicle</h2>
       <form id="vehForm">
@@ -167,6 +190,23 @@
         <b>Time on rides</b> runs from “on my way” to “complete”.</p>
     </div>
     <div class="stats" id="repStats"></div>
+    <div class="grid cols-even">
+      <div class="card"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
+        <div id="fbBox"><div class="empty">Loading…</div></div></div>
+      <div class="card"><h2>Daily email summary</h2>
+        <div class="seg seg-3" role="radiogroup" aria-label="Daily email summary" id="sumMode">
+          <input type="radio" name="sum_mode" value="off" id="sumOff"><label for="sumOff">Off</label>
+          <input type="radio" name="sum_mode" value="evening" id="sumEve"><label for="sumEve">Evening</label>
+          <input type="radio" name="sum_mode" value="morning" id="sumMorn"><label for="sumMorn">Morning</label>
+        </div>
+        <p class="small muted" style="margin:.4rem 0 0"><b>Evening</b>: at 7pm, about today. <b>Morning</b>: at 7am, about yesterday. Rides, late and no-shows, the busiest hour, driver hours, ratings, and anything that needs a look.</p>
+        <label for="sumTo">Send to</label><input id="sumTo" placeholder="Every manager" autocomplete="off">
+        <p class="small muted" id="sumWho" style="margin:.3rem 0 .6rem"></p>
+        <div class="actions" style="margin-top:0"><button type="button" class="btn-ghost btn-sm" id="sumSave">Save</button><button type="button" class="btn-ghost btn-sm" id="sumTest">Send me a test</button></div>
+        <div id="sumMsg"></div>
+        <details><summary class="small">Preview</summary><div class="summary-preview" id="sumPreview"></div></details>
+      </div>
+    </div>
     <div class="card"><h2>By day</h2><div class="table-wrap" id="repDays"></div></div>
     <div class="card"><h2>Drivers: rides, miles and time</h2><div class="table-wrap" id="repDrivers"></div>
       <p class="small muted" style="margin-bottom:0"><b>Drive to pick up</b> runs from “on my way” to “I'm here” (or the customer getting in). <b>Wait at pick up</b> runs from “I'm here” to the customer getting in. <b>GPS gaps</b> count times the driver's phone stopped sharing its location for 2+ minutes during a shift.</p></div>
@@ -1014,7 +1054,7 @@
     $$('[data-srv-sub]').forEach((a) => { const on = a.dataset.srvSub === srvSub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     srvNavSync();
   }
-  const TITLES = { dash: 'Overview', history: 'Rides', reports: 'Reports', users: 'People', vehicles: 'Vehicles', links: 'QR codes & links', settings: 'Settings', server: 'Server' };
+  const TITLES = { dash: 'Overview', history: 'Rides', reports: 'Reports', users: 'People', schedule: 'Schedule', vehicles: 'Vehicles', links: 'QR codes & links', settings: 'Settings', server: 'Server' };
   function show(tab) {
     $('#paneTitle').textContent = TITLES[tab] || '';
     const want = location.hash.slice(1).split('/')[1] || '';
@@ -1654,7 +1694,7 @@
     };
     reader.readAsDataURL(file);
   };
-  loaders.vehicles = loadVehicles;
+  loaders.vehicles = () => { loadVehicles(); loadCare(); };
   vf.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(vf));
@@ -1861,6 +1901,7 @@
         <b>${h.pickups + h.dropoffs}</b></div>`).join('') + '<div class="chart-legend small"><span><i class="sw sw-up"></i>Pick ups</span><span><i class="sw sw-down"></i>Drop offs</span></div>'
       : '<div class="empty">No rides in this range.</div>';
     loadRideLog();
+    loadRatings();
     const topCity = Math.max(1, ...report.cities.map((c) => c.rides));
     $('#repCities').innerHTML = statTable(report.cities, (r) => r.name, 'City', cityCols,
       (r) => `<div class="mini-bar" aria-hidden="true"><i class="mb-up" style="width:${(r.pickups / topCity) * 100}%"></i><i class="mb-down" style="width:${(r.dropoffs / topCity) * 100}%"></i></div>`)
@@ -1872,7 +1913,168 @@
         <span>${esc(r.reason)}</span><div style="height:12px;border-radius:6px;background:var(--red);width:${(r.count / max) * 100}%"></div><b>${r.count}</b></div>`).join('')
       : '<div class="empty">No cancelled rides in this range. 🎉</div>';
   }
-  loaders.reports = loadReport;
+  loaders.reports = () => { loadReport(); loadSummary(); };
+
+  // ---------- Reports: customer ratings (from the tracking link after a ride) ----------
+  const starLine = (n) => `<span class="st" aria-label="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
+  let fb = null;
+  async function loadRatings() {
+    try { fb = await api(`/api/reports/feedback?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); }
+    catch (err) { $('#fbBox').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    if (!fb.count) { $('#fbBox').innerHTML = `<div class="empty">${fb.on ? 'No ratings in this range yet. Customers are asked on their tracking link after the ride.' : 'Ratings are off. Turn them on under Settings.'}</div>`; return; }
+    const top = Math.max(1, ...fb.stars);
+    $('#fbBox').innerHTML = `<div class="rt-top"><div class="rt-avg">${fb.avg}<small> ★ from ${fb.count}</small></div>
+        <div class="rt-bars">${[5, 4, 3, 2, 1].map((s) => `<div><span>${s}★</span><i style="width:${(fb.stars[s - 1] / top) * 100}%"></i><b>${fb.stars[s - 1]}</b></div>`).join('')}</div></div>
+      <div class="table-wrap" style="margin-top:.6rem"><table><tr><th>Driver</th><th>Ratings</th><th>Average</th><th>Low (${fb.alert_at}★ or less)</th></tr>
+        ${fb.drivers.map((d) => `<tr><td>${esc(d.name)}</td><td>${d.count}</td><td>${d.avg} ★</td><td>${d.low ? `<span class="badge s-cancelled">${d.low}</span>` : '0'}</td></tr>`).join('')}</table></div>
+      <div class="rt-list">${fb.recent.slice(0, 12).map((r) => `<div class="rt-item ${r.stars <= fb.alert_at ? 'low' : ''}">${starLine(r.stars)} <b>${esc(r.customer)}</b>
+        <span class="small muted">· ${esc(r.driver || 'no driver')} · ${App.fmtTime(r.at)}</span>${r.comment ? `<div>“${esc(r.comment)}”</div>` : ''}</div>`).join('')}</div>`;
+  }
+  $('#fbSet').onclick = () => {
+    const m = App.modal(`<h2>Customer ratings</h2>
+      <label class="check"><input type="checkbox" data-on ${!fb || fb.on ? 'checked' : ''}> Ask customers to rate their ride (on their tracking link, after the ride)</label>
+      <label>Tell managers when a ride gets</label>
+      <select data-at>${[1, 2, 3, 4].map((n) => `<option value="${n}" ${(fb ? fb.alert_at : 2) === n ? 'selected' : ''}>${n} star${n === 1 ? '' : 's'} or less</option>`).join('')}</select>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    $('[data-save]', m).onclick = async () => {
+      try { await api('/api/reports/feedback/settings', { method: 'PUT', body: { on: $('[data-on]', m).checked, alert_at: Number($('[data-at]', m).value) } }); m.close(); loadRatings(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  };
+
+  // ---------- Reports: the daily email summary ----------
+  async function loadSummary() {
+    let s; try { s = await api('/api/summary'); } catch (err) { App.flash($('#sumMsg'), err.message); return; }
+    const r = $(`#sumMode [value="${s.mode}"]`); if (r) r.checked = true;
+    $('#sumTo').value = s.to;
+    $('#sumWho').innerHTML = !s.email_ready ? '⚠️ Set up the email account first (Settings → Phone &amp; email).'
+      : `Goes to ${s.sends_to.map(esc).join(', ') || 'nobody yet'}${s.last_sent ? ` · last sent for ${esc(s.last_sent)}` : ''}.`;
+    $('#sumPreview').textContent = `Subject: ${s.preview.subject}\n\n${s.preview.text}`;
+  }
+  $('#sumSave').onclick = async () => {
+    const mode = ($('#sumMode input:checked') || {}).value || 'off';
+    try { await api('/api/summary', { method: 'PUT', body: { mode, to: $('#sumTo').value } }); App.flash($('#sumMsg'), mode === 'off' ? 'Saved. The summary is off.' : `Saved. It goes out every ${mode === 'evening' ? 'evening at 7pm' : 'morning at 7am'}.`, true); loadSummary(); }
+    catch (err) { App.flash($('#sumMsg'), err.message); }
+  };
+  $('#sumTest').onclick = async () => {
+    try { const r = await api('/api/summary/test', { body: {} }); App.flash($('#sumMsg'), `Sent to ${r.to}.`, true); }
+    catch (err) { App.flash($('#sumMsg'), err.message); }
+  };
+
+  // ---------- Schedule: the week's driver shifts ----------
+  let sch = null; let schWeek = null;
+  const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+  const dayShort = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'numeric', day: 'numeric' });
+  const hmS = (t) => { const [h, mm] = t.split(':').map(Number); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''}${h < 12 ? 'a' : 'p'}`; };
+  async function loadSchedule(week) {
+    try { sch = await api(`/api/schedule${week ? `?week=${week}` : ''}`); } catch (err) { $('#schGrid').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    schWeek = sch.week; paintSchedule(); loadToday();
+  }
+  function paintSchedule() {
+    const last = addDays(sch.week, 6);
+    $('#schTitle').textContent = sch.today >= sch.week && sch.today <= last ? 'This week' : `Week of ${new Date(`${sch.week}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', month: 'short', day: 'numeric' })}`;
+    if (!sch.drivers.length) { $('#schGrid').innerHTML = '<div class="empty">No drivers yet. Add them under People.</div>'; return; }
+    const cell = (d, day) => {
+      const s = sch.shifts.find((x) => x.driver_id === d.id && x.day === day);
+      return `<td><button type="button" class="sched-cell ${s ? 'has' : ''} ${day < sch.today ? 'past' : ''}" data-d="${d.id}" data-day="${day}" aria-label="${esc(d.name)}, ${dayShort(day)}${s ? `: ${hmS(s.start)} to ${hmS(s.end)}` : ': add a shift'}">
+        ${s ? `<b>${hmS(s.start)}–${hmS(s.end)}</b>${s.vehicle_name ? `<span>🚐 ${esc(s.vehicle_name)}</span>` : ''}${s.note ? `<span>${esc(s.note)}</span>` : ''}` : '+'}</button></td>`;
+    };
+    $('#schGrid').innerHTML = `<table class="sched"><tr><th></th>${sch.days.map((d) => `<th class="${d === sch.today ? 'today' : ''}">${dayShort(d)}</th>`).join('')}<th class="sched-total">Hours</th></tr>
+      ${sch.drivers.map((d) => `<tr><td class="who">${esc(d.name)}</td>${sch.days.map((day) => cell(d, day)).join('')}<td class="sched-total"><b>${d.hours}</b></td></tr>`).join('')}
+      <tr><td class="who small muted">Drivers on</td>${sch.days.map((day) => `<td class="sched-total" style="text-align:center">${sch.shifts.filter((s) => s.day === day).length}</td>`).join('')}<td></td></tr></table>`;
+    document.querySelectorAll('#schGrid [data-d]').forEach((b) => { b.onclick = () => editShift(Number(b.dataset.d), b.dataset.day); });
+  }
+  function editShift(driverId, day) {
+    const d = sch.drivers.find((x) => x.id === driverId); const s = sch.shifts.find((x) => x.driver_id === driverId && x.day === day);
+    // Quick picks: the shift times used most this week, or a few usual ones.
+    const used = {}; for (const x of sch.shifts) used[`${x.start}-${x.end}`] = (used[`${x.start}-${x.end}`] || 0) + 1;
+    const picks = [...new Set([...Object.entries(used).sort((a, b) => b[1] - a[1]).map(([k]) => k), '07:00-15:30', '09:00-17:30', '11:00-19:30'])].slice(0, 4);
+    const m = App.modal(`<h2>${esc(d.name)} · ${dayShort(day)}</h2>
+      <div class="chips" style="margin-bottom:.4rem">${picks.map((p) => `<button type="button" data-pick="${p}">${hmS(p.split('-')[0])}–${hmS(p.split('-')[1])}</button>`).join('')}</div>
+      <div class="row"><div><label>Start</label><input type="time" data-start value="${s ? s.start : '08:00'}" required></div><div><label>End</label><input type="time" data-end value="${s ? s.end : '16:30'}" required></div></div>
+      <label>Shuttle <span class="muted">(optional)</span></label><select data-van><option value="">Any</option>${sch.vehicles.map((v) => `<option value="${v.id}" ${s && s.vehicle_id === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+      <label>Note <span class="muted">(optional)</span></label><input data-note maxlength="120" value="${esc(s ? s.note : '')}" placeholder="e.g. Parts run at 10:30">
+      <label class="check"><input type="checkbox" data-week> Same shift every weekday this week</label>
+      <div class="msg"></div>
+      <div class="actions"><button data-save>Save</button>${s ? '<button type="button" class="btn-ghost btn-danger-text" data-remove>Remove shift</button>' : ''}<button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    m.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { const [a, z] = b.dataset.pick.split('-'); $('[data-start]', m).value = a; $('[data-end]', m).value = z; }; });
+    const save = async (shifts) => {
+      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+    const others = (days) => sch.shifts.filter((x) => !(x.driver_id === driverId && days.includes(x.day)));
+    $('[data-save]', m).onclick = () => {
+      const one = { driver_id: driverId, start: $('[data-start]', m).value, end: $('[data-end]', m).value, vehicle_id: Number($('[data-van]', m).value) || null, note: $('[data-note]', m).value };
+      const days = $('[data-week]', m).checked ? sch.days.slice(0, 5) : [day];
+      save([...others(days), ...days.map((x) => ({ ...one, day: x }))]);
+    };
+    if (s) $('[data-remove]', m).onclick = () => save(others([day]));
+  }
+  async function loadToday() {
+    let t; try { t = await api('/api/schedule/today'); } catch { return; }
+    const STATE = { on: ['on', 'On shift'], late: ['late', 'Late'], later: ['', 'Starts'], due: ['', 'Starting now'], done: ['', 'Done'] };
+    $('#schToday').innerHTML = t.shifts.length ? `<div class="on-today">${t.shifts.map((p) => `<span class="${STATE[p.state][0]}">${esc(p.name)} · ${STATE[p.state][1]} (${p.starts}–${p.ends})</span>`).join('')}</div>`
+      : '<div class="empty">Nobody is scheduled today.</div>';
+  }
+  $('#schPrev').onclick = () => loadSchedule(addDays(schWeek, -7));
+  $('#schNext').onclick = () => loadSchedule(addDays(schWeek, 7));
+  $('#schThis').onclick = () => loadSchedule();
+  $('#schCopy').onclick = async () => {
+    try { sch = await api('/api/schedule/copy', { body: { from: addDays(sch.week, -7), to: sch.week } }); paintSchedule(); App.flash($('#schMsg'), sch.copied ? `Copied ${sch.copied} shift${sch.copied === 1 ? '' : 's'} from last week.` : 'Nothing new to copy from last week.', true); }
+    catch (err) { App.flash($('#schMsg'), err.message); }
+  };
+  loaders.schedule = () => loadSchedule(schWeek);
+
+  // ---------- Vehicles: service due and the pre-shift checklist ----------
+  let careData = null;
+  async function loadCare() {
+    try { careData = await api('/api/vehicles/care'); } catch (err) { $('#careList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    const PILL = { ok: 'OK', soon: 'Service soon', due: 'Service due', unknown: 'Add mileage' };
+    $('#careList').innerHTML = careData.vehicles.length ? careData.vehicles.map((v) => {
+      const done = v.miles != null && v.next_due ? Math.min(100, Math.max(2, 100 - (v.miles_left / v.service_every) * 100)) : 0;
+      const chk = v.last_check;
+      return `<div class="care-row ${v.state}"><h3>${esc(v.name)} <span class="care-pill">${PILL[v.state]}</span></h3>
+        <div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" data-serviced="${v.id}">Serviced</button><button type="button" class="btn-ghost btn-sm" data-every="${v.id}">Every ${v.service_every.toLocaleString()} mi</button></div>
+        <div class="care-bar" aria-hidden="true"><i style="width:${done}%"></i></div>
+        <div class="care-meta">${v.miles != null ? `<b>${v.miles.toLocaleString()} mi</b> · next service at ${v.next_due.toLocaleString()} (${v.miles_left > 0 ? `${v.miles_left.toLocaleString()} to go` : `${(-v.miles_left).toLocaleString()} over`})` : 'No mileage yet. Add it with Edit.'}
+          ${v.serviced_at ? ` · last service ${new Date(v.serviced_at).toLocaleDateString()}` : ''}
+          ${chk ? ` · checked ${App.fmtTime(chk.at)} by ${esc(chk.driver || '—')}${chk.items.length || chk.note ? `: <b style="color:var(--red)">${esc([chk.items.join(', '), chk.note].filter(Boolean).join(' · '))}</b>` : ' ✓'}` : ''}</div></div>`;
+    }).join('') : '<div class="empty">No shuttles yet.</div>';
+    const probs = careData.checks.filter((c) => c.problems || c.note).slice(0, 8);
+    $('#careChecks').innerHTML = probs.length ? `<h3 style="margin:.8rem 0 .3rem;font-size:.95rem">Recent checklist notes</h3><div class="rt-list">${probs.map((c) => `<div class="rt-item ${c.problems ? 'low' : ''}"><b>${esc(c.vehicle_name || '')}</b>
+      <span class="small muted">· ${esc(c.driver_name || '')} · ${App.fmtTime(c.at)}</span><div>${esc([c.items.filter((i) => !i.ok).map((i) => i.item).join(', '), c.note].filter(Boolean).join(' · '))}</div></div>`).join('')}</div>` : '';
+    document.querySelectorAll('#careList [data-serviced]').forEach((b) => { b.onclick = () => {
+      const v = careData.vehicles.find((x) => x.id === Number(b.dataset.serviced));
+      const m = App.modal(`<h2>${esc(v.name)} was serviced</h2><label>Odometer now <span class="muted">(optional)</span></label><input type="number" min="0" data-miles placeholder="${v.miles != null ? v.miles : ''}">
+        <p class="small muted">Leave it empty to use ${v.miles != null ? `${v.miles.toLocaleString()} mi` : 'the current count'}. The next service is due ${v.service_every.toLocaleString()} miles later.</p>
+        <div class="msg"></div><div class="actions"><button data-save>Mark serviced</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        const miles = $('[data-miles]', m).value;
+        try { await api(`/api/vehicles/${v.id}/serviced`, { body: miles ? { miles: Number(miles) } : {} }); m.close(); loadCare(); loadVehicles(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+    document.querySelectorAll('#careList [data-every]').forEach((b) => { b.onclick = () => {
+      const v = careData.vehicles.find((x) => x.id === Number(b.dataset.every));
+      const m = App.modal(`<h2>${esc(v.name)}: service every</h2><input type="number" min="500" max="50000" step="500" data-n value="${v.service_every}"> <span class="muted">miles</span>
+        <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/vehicles/${v.id}/care`, { method: 'PATCH', body: { service_every: Number($('[data-n]', m).value) } }); m.close(); loadCare(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+  }
+  $('#chkEdit').onclick = () => {
+    const m = App.modal(`<h2>Pre-shift checklist</h2>
+      <label class="check"><input type="checkbox" data-on ${!careData || careData.checklist_on ? 'checked' : ''}> Drivers go through this before they start a shift</label>
+      <label>Checks, one per line</label><textarea data-items rows="7">${esc((careData ? careData.checklist : []).join('\n'))}</textarea>
+      <p class="small muted">Anything a driver marks as a problem (or a note they write) sends managers a notification and shows here.</p>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    $('[data-save]', m).onclick = async () => {
+      try { await api('/api/checklist', { method: 'PUT', body: { on: $('[data-on]', m).checked, items: $('[data-items]', m).value.split('\n') } }); m.close(); loadCare(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  };
   let rideLog = [];
   async function loadRideLog() {
     try { rideLog = (await api(`/api/reports/rides?from=${rf.elements.from.value}&to=${rf.elements.to.value}&type=${repChips.value}`)).rides; }
@@ -3337,7 +3539,7 @@
   if (!me.owner) $('#serverNote').hidden = true; // only the owner has the Server page
   App.pageNav('Manager', [
     { id: 'dash', label: 'Overview', icon: 'manager' }, { id: 'history', label: 'Rides', icon: 'list' },
-    ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' },
+    ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' }, { id: 'schedule', label: 'Schedule', icon: 'today' },
     { id: 'vehicles', label: 'Vehicles', icon: 'driver' }, ...(featureOn('qr') ? [{ id: 'links', label: 'QR codes & links', icon: 'qr' }] : []),
     { id: 'settings', label: 'Settings', icon: 'gear' },
     ...(me.owner ? [{ id: 'server', label: 'Server', icon: 'server' }] : []),

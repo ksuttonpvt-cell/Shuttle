@@ -210,6 +210,76 @@ void main() {
       d.dispose();
     });
 
+    testWidgets('start a shift: today’s planned shift shows, the checklist comes first (a problem goes along), My shifts on Me', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle(onDuty: false, checklistOn: true)..signedIn = true;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store);
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Your shift today: 7:30am–4pm in Shuttle 1'), findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Start shift'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Check Shuttle 1'), findsOneWidget);
+      expect(f.onDuty, false, reason: 'not on shift until the checklist is sent');
+      // Lights: a problem.
+      final lights = find.ancestor(of: find.text('Lights and signals work'), matching: find.byType(Row));
+      await tester.tap(find.descendant(of: lights, matching: find.text('Problem')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Note (optional)'), 'Left blinker out');
+      await tester.enterText(find.widgetWithText(TextField, 'Odometer (optional)'), '18,410');
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Send and start shift'));
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      });
+      await tester.pumpAndSettle();
+      expect(f.checksSent.single['vehicle_id'], 1);
+      expect((f.checksSent.single['items'] as List).firstWhere((i) => i['item'] == 'Lights and signals work')['ok'], false);
+      expect(f.checksSent.single['note'], 'Left blinker out');
+      expect(f.checksSent.single['odometer'], 18410);
+      expect(f.onDuty, true);
+      expect(f.vehicleId, 1);
+      // Me: my shifts.
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('My shifts'), findsOneWidget);
+      final card = find.ancestor(of: find.text('My shifts'), matching: find.byType(Card));
+      expect(find.descendant(of: card, matching: find.text('Today')), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.text('Tomorrow')), findsOneWidget);
+      expect(find.text('Parts run at 10:30'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('checklist off (or already done): Start shift goes straight on', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle(onDuty: false, checklistOn: true)..signedIn = true;
+      f.checksSent.add({'vehicle_id': 1}); // done earlier today
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store);
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Start shift'));
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      });
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Check Shuttle'), findsNothing);
+      expect(f.onDuty, true);
+      d.dispose();
+    });
+
     testWidgets('sign in, start a shift, and run a ride with the big button', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;

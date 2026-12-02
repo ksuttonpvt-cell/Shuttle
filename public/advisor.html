@@ -52,6 +52,7 @@
       <div><h3 class="glance-h">Hour by hour</h3><div class="timeline" id="timeline"></div></div>
       <div><h3 class="glance-h">Drivers</h3><div id="glanceDrivers"></div></div>
     </div>
+    <div id="onToday" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Scheduled today</h3><div class="on-today" id="onTodayList"></div><p class="small muted" id="onNext" style="margin:.4rem 0 0"></p></div>
   </section>
 
   <!-- Back at the dealership: book the ride home -->
@@ -340,6 +341,15 @@
   $('#shareRequest').onclick = () => App.share({ title: 'Request a shuttle ride', url: App.baseUrl + '/request',
     message: `Need a ride from ${App.settings.dealer_name}? Request the shuttle here: ${App.baseUrl}/request` });
   App.poll(refresh, 15000);
+  // The manager's schedule: who's on today, who's late, and who comes on next.
+  async function loadOnToday() {
+    let t; try { t = await api('/api/schedule/today'); } catch { return; }
+    $('#onToday').classList.toggle('hidden', !t.shifts.length);
+    const STATE = { on: ['on', 'on shift'], late: ['late', 'late · was due'], later: ['', 'starts'], due: ['', 'starting'], done: ['', 'done'] };
+    $('#onTodayList').innerHTML = t.shifts.map((p) => `<span class="${STATE[p.state][0]}">${esc(p.name.split(' ')[0])} · ${STATE[p.state][1]}${['later', 'late'].includes(p.state) ? ` ${p.starts}` : ` (${p.starts}–${p.ends})`}</span>`).join('');
+    $('#onNext').textContent = t.next ? `Next on: ${t.next.name} at ${t.next.starts}.` : '';
+  }
+  loadOnToday(); App.poll(loadOnToday, 60000);
 })();
 </script>
 </body>
