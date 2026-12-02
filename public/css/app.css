@@ -1283,3 +1283,4 @@ body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align:
 .glance-load { height: 8px; border-radius: 99px; background: var(--subtle); overflow: hidden; }
 .glance-load i { display: block; height: 100%; background: var(--brand, #6d28d9); border-radius: 99px; }
 
+.kio-days { display: flex; flex-wrap: wrap; gap: .2rem 1rem; margin-top: .3rem; }

@@ -168,3 +168,10 @@
 .k-places > p { grid-column: 1 / -1; margin: 0; }
 .k-place { align-items: flex-start; text-align: left; }
 .k-idle, .k-idle:hover, .k-idle:focus, .k-idle:active { background: transparent; box-shadow: none; outline: none; }
+
+/* ---------- pick me up later: times ---------- */
+.k-slot-day h2 { margin: 6px 0 10px; font: 700 22px var(--k-body); color: var(--k-muted); }
+.k-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.k-slot { min-height: 72px; border-radius: var(--k-r); border: 2px solid var(--k-line); background: var(--k-card); color: var(--k-ink); font: 700 24px var(--k-body); font-variant-numeric: tabular-nums; }
+.k-slot.on, .k-slot:active { border-color: var(--k-brand); background: color-mix(in srgb, var(--k-brand) 14%, var(--k-card)); }
+

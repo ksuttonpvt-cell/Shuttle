@@ -2233,7 +2233,10 @@ function createApp(db, opts = {}) {
     ask_phone: true, ask_people: false, spanish: true, places: [], idle_on: true, slide_seconds: 5, slides: [],
     banner: { text: '', from: '', until: '' }, thank_you: { kind: 'rate', line: '10% off your next service with code', code: '' },
     reset_after: 60, off_shift: 'book', board: true, checkin: true,
+    // "Pick me up later": the customer picks a time inside these hours.
+    pick_time: true, pick_open: '08:00', pick_close: '17:30', pick_days: [1, 2, 3, 4, 5, 6], pick_step: 30, pick_lead: 30,
   };
+  const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   const kDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
   const kText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').slice(0, max);
   const pickOf = (v, ok, d) => (ok.includes(v) ? v : d);
@@ -2255,6 +2258,11 @@ function createApp(db, opts = {}) {
       thank_you: { kind: pickOf(c.thank_you && c.thank_you.kind, ['rate', 'coupon', 'none'], d.thank_you.kind), line: kText(c.thank_you && c.thank_you.line, 80) || d.thank_you.line, code: kText(c.thank_you && c.thank_you.code, 24).trim() },
       reset_after: pickOf(Number(c.reset_after), [30, 60, 120], d.reset_after), off_shift: pickOf(c.off_shift, ['book', 'desk'], d.off_shift),
       board: b(c.board, d.board), checkin: b(c.checkin, d.checkin),
+      pick_time: b(c.pick_time, d.pick_time),
+      pick_open: HHMM.test(String(c.pick_open)) ? String(c.pick_open) : d.pick_open,
+      pick_close: HHMM.test(String(c.pick_close)) ? String(c.pick_close) : d.pick_close,
+      pick_days: (() => { const v = (Array.isArray(c.pick_days) ? c.pick_days : d.pick_days).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6); return v.length ? [...new Set(v)].sort() : d.pick_days; })(),
+      pick_step: pickOf(Number(c.pick_step), [15, 30, 60], d.pick_step), pick_lead: pickOf(Number(c.pick_lead), [15, 30, 60, 120], d.pick_lead),
     };
   }
   function kioskConfig() { let c = {}; try { c = JSON.parse(getSettings().kiosk_config || '{}') || {}; } catch { c = {}; } return cleanKiosk({ ...KIOSK_DEFAULTS, ...c }); }
@@ -2359,8 +2367,9 @@ function createApp(db, opts = {}) {
     const vans = q(`SELECT u.id, u.last_lat AS lat, u.last_lng AS lng, v.name AS van FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL`).all();
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview, board: c.board ? kioskBoard(c) : null,
+      pick_slots: c.pickup && c.pick_time ? pickSlots(c) : null,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
-      business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
+      business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius(), tz: tz() },
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
       vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (v.van || 'Shuttle') : '' })),
     });
@@ -2382,12 +2391,19 @@ function createApp(db, opts = {}) {
     if (c.ask_phone && !str(b.customer_phone)) return bad(res, 'Please add a mobile number so we can text you.');
     if (!str(b.customer_name)) return bad(res, 'Please add your name.');
     const people = Math.max(1, Math.min(8, Math.floor(Number(b.passengers) || 1)));
-    // A drop off leaves now. "Pick me up later" has no time yet: it's booked two hours ahead with a
-    // note, and the front desk confirms the time when the car is ready.
+    // A drop off leaves now. "Pick me up later": at the time the customer picked from the pick-up
+    // hours; without times switched on, two hours ahead, and the front desk confirms it.
     const later = type === 'pickup';
-    const notes = [later ? 'Pick up when their car is ready: please confirm the time with the customer.' : '', b.lang === 'es' ? 'Booked at the kiosk in Spanish.' : ''].filter(Boolean).join(' ') || null;
+    let pickAt = null;
+    if (later && c.pick_time) {
+      const want = Date.parse(b.pickup_at || '');
+      const ok = Number.isFinite(want) && pickSlots(c, Date.now() - 10 * 60000).some((d) => d.slots.some((s) => Date.parse(s) === want));
+      if (!ok) return bad(res, 'Please pick a pick-up time from the list.');
+      pickAt = new Date(want).toISOString();
+    }
+    const notes = [later && !pickAt ? 'Pick up when their car is ready: please confirm the time with the customer.' : '', later && pickAt ? 'Pick-up time chosen at the kiosk.' : '', b.lang === 'es' ? 'Booked at the kiosk in Spanish.' : ''].filter(Boolean).join(' ') || null;
     const { r, error } = cleanRide({ type, customer_name: b.customer_name, customer_phone: b.customer_phone, address: b.address, lat: b.lat, lng: b.lng,
-      passengers: people, priority: 'normal', notes, scheduled_at: new Date(Date.now() + (later ? 2 * 3600000 : 60000)).toISOString() }, {}, { forCustomer: true });
+      passengers: people, priority: 'normal', notes, scheduled_at: pickAt || new Date(Date.now() + (later ? 2 * 3600000 : 60000)).toISOString() }, {}, { forCustomer: true });
     if (error) return bad(res, error);
     if (serviceRadius() > 0 && (r.lat == null || r.lng == null)) return bad(res, 'Please pick the address from the list so we can check it’s in our shuttle area.');
     limits.hit(key, 3600000);
@@ -2395,8 +2411,37 @@ function createApp(db, opts = {}) {
     q('UPDATE rides SET kiosk_name = ? WHERE id = ?').run(k.name, ride.id);
     if (r.customer_phone) notifyCustomer(ride.id, 'booked', baseUrl(req));
     pushNewRide(ride.id);
-    res.status(201).json({ ride_id: ride.id, track_url: `${baseUrl(req)}/t/${ride.track_token}`, wait: estimateWait(null) });
+    res.status(201).json({ ride_id: ride.id, track_url: `${baseUrl(req)}/t/${ride.track_token}`, wait: estimateWait(null), pickup_at: pickAt });
   });
+  // ---------- "Pick me up later": times inside the pick-up hours ----------
+  // A time of day on a date, in the business's time zone, as a moment (so a tablet in another zone,
+  // or a server on UTC, still offers the right times).
+  function atLocal(day, hm) {
+    const [y, mo, d] = day.split('-').map(Number); const [h, mi] = hm.split(':').map(Number);
+    const guess = Date.UTC(y, mo - 1, d, h, mi);
+    const off = Date.parse(new Date(guess).toLocaleString('en-US', { timeZone: tz() })) - Date.parse(new Date(guess).toLocaleString('en-US', { timeZone: 'UTC' }));
+    return new Date(guess - off);
+  }
+  // The pick-up times offered: today's still to come (at least pick_lead minutes away), and the next
+  // open day's, so a customer late in the day can still pick tomorrow morning.
+  function pickSlots(c, now = Date.now()) {
+    const out = [];
+    for (let i = 0; i < 8 && out.length < 2; i++) {
+      const date = new Date(now + i * 86400000);
+      const day = date.toLocaleDateString('en-CA', { timeZone: tz() });
+      const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
+      if (!c.pick_days.includes(wd)) continue;
+      const [oh, om] = c.pick_open.split(':').map(Number); const [ch, cm] = c.pick_close.split(':').map(Number);
+      const slots = [];
+      for (let m = oh * 60 + om; m <= ch * 60 + cm; m += c.pick_step) {
+        const at = atLocal(day, `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+        if (at.getTime() >= now + c.pick_lead * 60000) slots.push(at.toISOString());
+      }
+      if (slots.length) out.push({ day, slots });
+    }
+    return out;
+  }
+
   // ---------- the ride board (on the welcome screen) ----------
   // Who's waiting in the lobby for a shuttle (rides leaving from here today), by first name and
   // initial only, with how their ride is doing. Never phone numbers, addresses or full names.
