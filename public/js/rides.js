@@ -148,7 +148,7 @@ const Rides = (() => {
           <div>
             ${r.rank ? `<span class="rank" title="Queue position">${r.rank}</span>` : ''}
             <span class="ride-name">${esc(r.customer_name)}</span>
-            ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}
+            ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}${App.lobbyBadge(r)}
           </div>
           <div>${typeBadge(r.type)} ${statusBadge(r.status)}</div>
         </div>
@@ -188,7 +188,7 @@ const Rides = (() => {
       <span class="q-rank">${r.rank || ''}</span>
       <span class="q-who"><b>${esc(r.customer_name)}</b><span>${App.TYPE_LABEL[r.type]} · ${esc(r.address || '')}</span></span>
       <span class="q-when${late ? ' late' : ''}">${fmtTime(r.scheduled_at)}<span>${open ? relTime(r.scheduled_at) : ''}</span></span>
-      <span class="q-tags">${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}${statusBadge(r.status)}${r.driver_name ? `<span class="q-driver">${esc(r.driver_name.split(' ')[0])}</span>` : ''}</span>
+      <span class="q-tags">${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}${App.lobbyBadge(r)}${statusBadge(r.status)}${r.driver_name ? `<span class="q-driver">${esc(r.driver_name.split(' ')[0])}</span>` : ''}</span>
     </button>`;
   }
 

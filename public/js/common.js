@@ -569,6 +569,8 @@ const App = (() => {
     return `in ${Math.round(m / 60)} hr`;
   }
   const statusBadge = (s) => `<span class="badge s-${s}">${STATUS_LABEL[s] || s}</span>`;
+  // Checked in at a lobby kiosk ("I'm here, ready"), until the ride is under way.
+  const lobbyBadge = (r) => (r && r.checked_in_at && ['requested', 'assigned', 'en_route'].includes(r.status) ? '<span class="badge b-ok" title="Checked in at the lobby kiosk">✓ In the lobby</span>' : '');
   const typeBadge = (t) => `<span class="badge b-${t}">${TYPE_LABEL[t] || t}</span>`;
   function toLocalInput(d) {
     const p = (n) => String(n).padStart(2, '0');
@@ -1150,7 +1152,7 @@ const App = (() => {
   return {
     featureOn, hideSwitchedOff, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, statusBadge, typeBadge, toLocalInput,
-    brandMark, applyBrand, place, Place, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
+    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
 })();

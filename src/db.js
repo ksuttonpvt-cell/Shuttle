@@ -202,6 +202,8 @@ function openDb(file) {
   addColumn('ride_offers', 'rotation', 'INTEGER NOT NULL DEFAULT 0'); // offered on the way back to the dealership
   // Lobby kiosks: tablets where customers book their own ride (Settings → Kiosk).
   addColumn('rides', 'kiosk_name', 'TEXT'); // booked on this kiosk (its name then)
+  addColumn('rides', 'checked_in_at', 'TEXT'); // the customer said "I'm here, ready" at a lobby kiosk
+  addColumn('rides', 'kiosk_checkin', 'TEXT'); // the kiosk they checked in at
   db.exec(`CREATE TABLE IF NOT EXISTS kiosks (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       name        TEXT NOT NULL,
@@ -222,6 +224,13 @@ function openDb(file) {
       stars       INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
       created_at  TEXT NOT NULL
     );`);
+  // Each kiosk tablet's health, from its own check-ins: battery, charging, screen on, and when
+  // managers were last warned about it (gone quiet, battery low).
+  addColumn('kiosks', 'battery', 'INTEGER');
+  addColumn('kiosks', 'charging', 'INTEGER');
+  addColumn('kiosks', 'screen', 'TEXT');        // on | off (the page is hidden or the screen slept)
+  addColumn('kiosks', 'quiet_alert_at', 'TEXT');
+  addColumn('kiosks', 'battery_alert_at', 'TEXT');
   // Parts runs: the parts counter's deliveries to shops (body shops, wholesale accounts, other stores).
   db.exec(`CREATE TABLE IF NOT EXISTS parts_shops (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

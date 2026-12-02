@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.35.0",
+    "date": "2026-12-02",
+    "title": "Kiosk: shuttle board, check in, tablet health",
+    "changes": [
+      "Lobby kiosk: the welcome screen shows a shuttle board beside your slides: when the next shuttle leaves, how many are on the road, and who's waiting in the lobby (first name and initial only, never phone numbers or addresses) with how their ride is doing: waiting, Van 2 is coming for you, on the way, your shuttle is here.",
+      "Lobby kiosk: I already booked. Customers who booked by phone or with the front desk type their mobile number, tap their ride, and check in. Their driver gets a notification (the front desk does if no driver has it yet), and the ride shows In the lobby on the front desk and driver screens.",
+      "Settings → Kiosk shows each tablet's health: online or offline, last seen, battery and charging, and whether its screen is off. Managers get one notification when a tablet goes quiet for 10 minutes or its battery drops to 20% unplugged.",
+      "Kiosk look: icons on the big choices, a friendlier start screen, and the board and slides side by side on sideways tablets.",
+      "New switches in Settings → Kiosk: Show the shuttle board, and I already booked."
+    ]
+  },
+  {
     "version": "3.34.0",
     "date": "2026-12-02",
     "title": "Driver app 1.1: parts, shift summary, bad signal",
