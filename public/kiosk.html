@@ -27,8 +27,14 @@
 
     <!-- Welcome screen: rotating slides; any touch starts booking -->
     <button type="button" class="k-screen k-idle" data-screen="idle" id="kIdle" hidden>
-      <div class="k-slide" id="kSlide"><span class="k-kicker" id="kSlideKicker"></span><span class="k-slide-text" id="kSlideText"></span></div>
-      <span class="k-dots" id="kDots" aria-hidden="true"></span>
+      <span class="k-idle-grid">
+        <span class="k-idle-main">
+          <span class="k-slide" id="kSlide"><span class="k-kicker" id="kSlideKicker"></span><span class="k-slide-text" id="kSlideText"></span></span>
+          <span class="k-dots" id="kDots" aria-hidden="true"></span>
+        </span>
+        <!-- The ride board: next shuttle, and who's waiting (first name and initial only) -->
+        <span class="k-board" id="kBoard" hidden></span>
+      </span>
       <span class="k-touch" data-t="touch"></span>
     </button>
 
@@ -38,9 +44,10 @@
       <div class="k-card k-hello"><span class="k-date" id="kDate"></span><h1 id="kGreeting"></h1></div>
       <div class="k-card k-wait" id="kWait" hidden></div>
       <div class="k-choices">
-        <button type="button" class="k-big k-primary" data-kind="dropoff" id="kDrop"><span class="k-big-t" data-t="dropT"></span><span class="k-big-s" data-t="dropS"></span></button>
-        <button type="button" class="k-big" data-kind="pickup" id="kPick"><span class="k-big-t" data-t="pickT"></span><span class="k-big-s" data-t="pickS"></span></button>
+        <button type="button" class="k-big k-primary" data-kind="dropoff" id="kDrop"><span class="k-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></span><span class="k-big-t" data-t="dropT"></span><span class="k-big-s" data-t="dropS"></span></button>
+        <button type="button" class="k-big" data-kind="pickup" id="kPick"><span class="k-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="k-big-t" data-t="pickT"></span><span class="k-big-s" data-t="pickS"></span></button>
       </div>
+      <button type="button" class="k-big k-check-in" id="kCheckIn"><span class="k-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span><span><span class="k-big-t" data-t="checkT"></span><span class="k-big-s" data-t="checkS"></span></span></button>
       <p class="k-desk" id="kDeskNote" hidden data-t="deskOnly"></p>
     </main>
 
@@ -66,6 +73,23 @@
       <div class="k-summary" id="kSummary"></div>
       <p class="k-msg" id="kWhoMsg" role="alert"></p>
       <div class="k-nav"><button type="button" class="k-btn" data-go="where" data-t="back"></button><button type="button" class="k-btn k-primary" id="kBook" data-t="book"></button></div>
+    </main>
+
+    <!-- Check in: "I already booked" -->
+    <main class="k-screen k-panel" data-screen="checkin" hidden>
+      <h1 data-t="checkTitle"></h1>
+      <label for="kCheckPhone" class="k-label" data-t="checkPhone"></label>
+      <input id="kCheckPhone" class="k-input" type="tel" inputmode="tel" autocomplete="off" maxlength="20">
+      <div class="k-places" id="kCheckList"></div>
+      <p class="k-msg" id="kCheckMsg" role="alert"></p>
+      <div class="k-nav"><button type="button" class="k-btn" data-go="start" data-t="back"></button><button type="button" class="k-btn k-primary" id="kFind" data-t="find"></button></div>
+    </main>
+
+    <main class="k-screen k-panel k-done" data-screen="checked" hidden>
+      <span class="k-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="60" height="60" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></span>
+      <h1 id="kCheckedTitle"></h1>
+      <p id="kCheckedText"></p>
+      <button type="button" class="k-btn" data-go="home" data-t="done"></button>
     </main>
 
     <!-- Booked -->

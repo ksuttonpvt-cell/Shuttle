@@ -2153,7 +2153,7 @@ function createApp(db, opts = {}) {
     font: 'friendly', corners: 'round', show_here: true, show_van_names: true, dropoff: true, pickup: true, show_wait: true,
     ask_phone: true, ask_people: false, spanish: true, places: [], idle_on: true, slide_seconds: 5, slides: [],
     banner: { text: '', from: '', until: '' }, thank_you: { kind: 'rate', line: '10% off your next service with code', code: '' },
-    reset_after: 60, off_shift: 'book',
+    reset_after: 60, off_shift: 'book', board: true, checkin: true,
   };
   const kDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
   const kText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').slice(0, max);
@@ -2175,6 +2175,7 @@ function createApp(db, opts = {}) {
       banner: { text: kText(c.banner && c.banner.text, 120).trim(), from: kDate(c.banner && c.banner.from), until: kDate(c.banner && c.banner.until) },
       thank_you: { kind: pickOf(c.thank_you && c.thank_you.kind, ['rate', 'coupon', 'none'], d.thank_you.kind), line: kText(c.thank_you && c.thank_you.line, 80) || d.thank_you.line, code: kText(c.thank_you && c.thank_you.code, 24).trim() },
       reset_after: pickOf(Number(c.reset_after), [30, 60, 120], d.reset_after), off_shift: pickOf(c.off_shift, ['book', 'desk'], d.off_shift),
+      board: b(c.board, d.board), checkin: b(c.checkin, d.checkin),
     };
   }
   function kioskConfig() { let c = {}; try { c = JSON.parse(getSettings().kiosk_config || '{}') || {}; } catch { c = {}; } return cleanKiosk({ ...KIOSK_DEFAULTS, ...c }); }
@@ -2196,10 +2197,11 @@ function createApp(db, opts = {}) {
   // Managers: the kiosk's settings, its tablets and slide photos.
   app.get('/api/kiosk/admin', requireRole('admin'), (req, res) => {
     const today = `${todayISO()}`;
-    const kiosks = q('SELECT id, name, active, created_at, last_seen FROM kiosks ORDER BY id').all().map((k) => {
+    const kiosks = q('SELECT id, name, active, created_at, last_seen, battery, charging, screen FROM kiosks ORDER BY id').all().map((k) => {
       const rides = q("SELECT COUNT(*) AS n FROM rides WHERE kiosk_name = ? AND created_at >= ?").get(k.name, new Date(Date.now() - 86400000).toISOString()).n;
+      const checkins = q('SELECT COUNT(*) AS n FROM rides WHERE kiosk_checkin = ? AND checked_in_at >= ?').get(k.name, new Date(Date.now() - 86400000).toISOString()).n;
       const r = q('SELECT COUNT(*) AS n, AVG(stars) AS avg FROM kiosk_ratings WHERE kiosk_id = ?').get(k.id);
-      return { ...k, rides_today: rides, ratings: r.n, stars: r.avg ? Math.round(r.avg * 10) / 10 : null };
+      return { ...k, charging: k.charging == null ? null : !!k.charging, online: kioskOnline(k), rides_today: rides, checkins_today: checkins, ratings: r.n, stars: r.avg ? Math.round(r.avg * 10) / 10 : null };
     });
     res.json({ config: kioskConfig(), kiosks, photos: q('SELECT id FROM kiosk_photos ORDER BY id').all().map((p) => p.id), today, limit: kioskLimit(), hosted: !!plan() });
   });
@@ -2277,7 +2279,7 @@ function createApp(db, opts = {}) {
     // Vans only: never who's driving. Labels (when on) are the van's own name, like "Van 2".
     const vans = q(`SELECT u.id, u.last_lat AS lat, u.last_lng AS lng, v.name AS van FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL`).all();
     res.set('Cache-Control', 'no-store').json({
-      kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview,
+      kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview, board: c.board ? kioskBoard(c) : null,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
       business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius() },
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
@@ -2316,6 +2318,96 @@ function createApp(db, opts = {}) {
     pushNewRide(ride.id);
     res.status(201).json({ ride_id: ride.id, track_url: `${baseUrl(req)}/t/${ride.track_token}`, wait: estimateWait(null) });
   });
+  // ---------- the ride board (on the welcome screen) ----------
+  // Who's waiting in the lobby for a shuttle (rides leaving from here today), by first name and
+  // initial only, with how their ride is doing. Never phone numbers, addresses or full names.
+  function kioskBoard(c) {
+    const soon = new Date(Date.now() + 3 * 3600000).toISOString(); const since = new Date(Date.now() - 4 * 3600000).toISOString();
+    const rows = q(`SELECT r.id, r.customer_name, r.status, r.arrived_at, r.checked_in_at, r.scheduled_at, v.name AS van FROM rides r LEFT JOIN users d ON d.id = r.driver_id
+                    LEFT JOIN vehicles v ON v.id = d.vehicle_id WHERE r.type = 'dropoff' AND r.status IN ('requested','assigned','en_route')
+                    AND r.scheduled_at <= ? AND r.scheduled_at >= ? ORDER BY r.scheduled_at LIMIT 8`).all(soon, since);
+    const short = (n) => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? `${p[0]} ${p[p.length - 1][0].toUpperCase()}.` : (p[0] || 'Guest'); };
+    return rows.map((r) => ({
+      name: short(r.customer_name),
+      state: r.arrived_at ? 'here' : r.status === 'en_route' ? 'coming' : r.status === 'assigned' ? 'assigned' : 'waiting',
+      van: c.show_van_names && r.status !== 'requested' ? (r.van || null) : null,
+      at: r.scheduled_at, checked_in: !!r.checked_in_at,
+    }));
+  }
+
+  // ---------- check in: "I already booked, I'm here" ----------
+  // The customer types the mobile number they booked with; the kiosk shows their ride(s) leaving
+  // from here today, by first name; they tap "I'm ready" and their driver hears about it.
+  const phoneTail = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+  function ridesForPhone(phone) {
+    const tail = phoneTail(phone); if (tail.length < 7) return [];
+    const since = new Date(Date.now() - 4 * 3600000).toISOString(); const until = new Date(Date.now() + 8 * 3600000).toISOString();
+    return q(`SELECT r.* FROM rides r WHERE r.type = 'dropoff' AND r.status IN ('requested','assigned','en_route') AND r.scheduled_at >= ? AND r.scheduled_at <= ? AND r.customer_phone IS NOT NULL ORDER BY r.scheduled_at`)
+      .all(since, until).filter((r) => phoneTail(r.customer_phone) === tail);
+  }
+  app.post('/api/kiosk/checkin/find', (req, res) => {
+    const k = needKiosk(req, res); if (!k) return;
+    if (!kioskConfig().checkin) return bad(res, 'Please ask the front desk.', 403);
+    const key = `kcheck|${k.id}`;
+    if (limits.count(key, 3600000) >= 40) return bad(res, 'Please ask the front desk.', 429);
+    limits.hit(key, 3600000);
+    const list = ridesForPhone(req.body && req.body.phone);
+    res.json({ rides: list.map((r) => ({ id: r.id, name: String(r.customer_name || '').split(/\s+/)[0], at: r.scheduled_at, address: (r.address || '').split(',')[0], checked_in: !!r.checked_in_at })) });
+  });
+  app.post('/api/kiosk/checkin', (req, res) => {
+    const k = needKiosk(req, res); if (!k) return;
+    if (!kioskConfig().checkin) return bad(res, 'Please ask the front desk.', 403);
+    const b = req.body || {};
+    const ride = ridesForPhone(b.phone).find((r) => r.id === Number(b.ride_id));
+    if (!ride) return bad(res, 'We couldn’t find that ride. Please ask the front desk.', 404);
+    if (!ride.checked_in_at) {
+      q('UPDATE rides SET checked_in_at = ?, kiosk_checkin = ? WHERE id = ?').run(now(), k.name, ride.id);
+      const first = String(ride.customer_name || '').split(/\s+/)[0];
+      const to = ride.driver_id ? [ride.driver_id] : q("SELECT id FROM users WHERE active = 1 AND role IN ('admin','advisor')").all().map((u) => u.id);
+      quietly(push.notifyUsers(to, { title: `${first} is ready in the lobby`, body: `Checked in at the ${k.name} kiosk${ride.address ? ` · going to ${ride.address.split(',')[0]}` : ''}`, tag: `checkin-${ride.id}`, url: ride.driver_id ? '/driver' : '/advisor' }));
+      console.log(new Date().toLocaleString(), `[kiosk] Ride ${ride.id} checked in at ${k.name}.`);
+      ridesChanged(); live.soon('rides', 300);
+    }
+    const wait = estimateWait(null);
+    res.json({ ok: true, name: String(ride.customer_name || '').split(/\s+/)[0], driver: !!ride.driver_id, wait });
+  });
+
+  // ---------- tablet health ----------
+  // The kiosk page checks in every minute with its battery and whether its screen is on.
+  const kioskOnline = (k) => !!(k.last_seen && Date.now() - Date.parse(k.last_seen) < 3 * 60000);
+  app.post('/api/kiosk/ping', (req, res) => {
+    const k = needKiosk(req, res); if (!k) return;
+    const b = req.body || {};
+    const battery = Number.isFinite(Number(b.battery)) && b.battery !== null && b.battery !== '' ? Math.max(0, Math.min(100, Math.round(Number(b.battery)))) : null;
+    q('UPDATE kiosks SET last_seen = ?, battery = ?, charging = ?, screen = ?, quiet_alert_at = NULL WHERE id = ?')
+      .run(now(), battery, b.charging == null ? null : (b.charging ? 1 : 0), b.screen === 'off' ? 'off' : 'on', k.id);
+    if (battery != null && (battery > 30 || b.charging)) q('UPDATE kiosks SET battery_alert_at = NULL WHERE id = ?').run(k.id);
+    res.json({ ok: true });
+  });
+  // Managers hear (once) when a tablet goes quiet for 10 minutes, or its battery runs low unplugged.
+  function checkKiosks() {
+    const out = [];
+    const managers = () => q("SELECT id FROM users WHERE active = 1 AND role = 'admin'").all().map((u) => u.id);
+    for (const k of q('SELECT * FROM kiosks WHERE active = 1 AND last_seen IS NOT NULL').all()) {
+      const age = Date.now() - Date.parse(k.last_seen);
+      if (age > 10 * 60000 && age < 24 * 3600000 && !k.quiet_alert_at) {
+        q('UPDATE kiosks SET quiet_alert_at = ? WHERE id = ?').run(now(), k.id);
+        console.warn(new Date().toLocaleString(), `[kiosk] The ${k.name} kiosk hasn't checked in for ${Math.round(age / 60000)} minutes (tablet off, asleep or offline?).`);
+        quietly(push.notifyUsers(managers(), { title: `${k.name} kiosk went quiet`, body: 'It hasn’t checked in for 10 minutes. Is the tablet on, awake and on Wi-Fi?', tag: `kiosk-quiet-${k.id}`, url: '/admin#settings/kiosk' }));
+        out.push({ id: k.id, why: 'quiet' });
+      }
+      if (age < 10 * 60000 && k.battery != null && k.battery <= 20 && !k.charging && !k.battery_alert_at) {
+        q('UPDATE kiosks SET battery_alert_at = ? WHERE id = ?').run(now(), k.id);
+        console.warn(new Date().toLocaleString(), `[kiosk] The ${k.name} kiosk's battery is at ${k.battery}% and it isn't charging.`);
+        quietly(push.notifyUsers(managers(), { title: `${k.name} kiosk battery ${k.battery}%`, body: 'It isn’t charging. Plug the tablet in.', tag: `kiosk-battery-${k.id}`, url: '/admin#settings/kiosk' }));
+        out.push({ id: k.id, why: 'battery' });
+      }
+    }
+    return out;
+  }
+  app.locals.checkKiosks = checkKiosks;
+  if (jobsHere) setInterval(() => { if (resting()) return; try { checkKiosks(); } catch (e) { console.error('Kiosk check failed:', e.message); } }, 120000).unref();
+
   app.post('/api/kiosk/rate', (req, res) => {
     const k = needKiosk(req, res); if (!k) return;
     const stars = Math.floor(Number(req.body && req.body.stars));

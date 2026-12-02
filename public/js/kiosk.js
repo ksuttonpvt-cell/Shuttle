@@ -15,6 +15,12 @@
       drop: 'drop off', pick: 'pick up later', needAddr: 'Pick an address from the list.', outside: 'That’s outside our shuttle area. Please ask the front desk.',
       doneT: (n) => `You’re all set${n ? `, ${n}` : ''}!`, doneX: (m, p) => `The shuttle leaves in about ${m} minutes.${p ? ` We texted ${p} a link to follow it.` : ''}`, doneNoShift: 'We’ll send the next driver on shift.',
       scan: 'Scan to follow your ride', rateT: 'How was your visit today?', rateS: 'Tap a star. Thank you!', thanks: 'Thank you!', done: 'Done', here: 'You are here', booking: 'Booking…',
+      checkT: 'I already booked', checkS: 'Check in so your driver knows you’re here', checkTitle: 'Check in for your ride', checkPhone: 'The mobile number you booked with',
+      find: 'Find my ride', finding: 'Looking…', noRide: 'We couldn’t find a ride leaving from here for that number today. Please ask the front desk.', pickRide: 'Tap your ride to check in:',
+      at: 'at', to: 'to', already: 'Already checked in', checkedT: (n) => `Thanks${n ? `, ${n}` : ''}!`,
+      checkedX: (drv, m) => (drv ? 'Your driver knows you’re ready in the lobby.' : 'The front desk knows you’re here. A driver will be with you soon.') + (m ? ` About ${m} min.` : ''),
+      boardT: 'Shuttle board', next: (m) => `Next shuttle in about ${m} min`, noShift: 'No shuttle on the road right now', onRoad: (n) => `${n} shuttle${n === 1 ? '' : 's'} on the road`,
+      sWaiting: 'Waiting for a driver', sAssigned: (v) => (v ? `${v} is coming for you` : 'Driver assigned'), sComing: 'Driver on the way', sHere: 'Your shuttle is here!', lobby: 'In the lobby', nobody: 'Nobody waiting. Book a ride!',
     },
     es: {
       touch: 'Toque aquí para pedir transporte', ask: 'Pregúntenos', wait1: 'Mientras espera', wait2: 'Antes de irse',
@@ -26,6 +32,12 @@
       drop: 'dejar', pick: 'recoger', needAddr: 'Elija una dirección de la lista.', outside: 'Está fuera de nuestra zona. Pregunte en recepción.',
       doneT: (n) => `¡Listo${n ? `, ${n}` : ''}!`, doneX: (m, p) => `Sale en unos ${m} minutos.${p ? ` Le enviamos un enlace al ${p} para seguirlo.` : ''}`, doneNoShift: 'Le enviaremos el próximo conductor.',
       scan: 'Escanee para seguir su viaje', rateT: '¿Cómo fue su visita hoy?', rateS: 'Toque una estrella. ¡Gracias!', thanks: '¡Gracias!', done: 'Terminar', here: 'Usted está aquí', booking: 'Reservando…',
+      checkT: 'Ya reservé', checkS: 'Registre su llegada para avisar al conductor', checkTitle: 'Registre su llegada', checkPhone: 'El celular con el que reservó',
+      find: 'Buscar mi viaje', finding: 'Buscando…', noRide: 'No encontramos un viaje desde aquí para ese número hoy. Pregunte en recepción.', pickRide: 'Toque su viaje para registrarse:',
+      at: 'a las', to: 'a', already: 'Ya registrado', checkedT: (n) => `¡Gracias${n ? `, ${n}` : ''}!`,
+      checkedX: (drv, m) => (drv ? 'Su conductor sabe que está listo en la sala.' : 'Recepción sabe que está aquí. Un conductor vendrá pronto.') + (m ? ` Unos ${m} min.` : ''),
+      boardT: 'Transporte', next: (m) => `Próximo transporte en unos ${m} min`, noShift: 'No hay transporte en servicio ahora', onRoad: (n) => `${n} vehículo${n === 1 ? '' : 's'} en servicio`,
+      sWaiting: 'Esperando conductor', sAssigned: (v) => (v ? `${v} viene por usted` : 'Conductor asignado'), sComing: 'Conductor en camino', sHere: '¡Su transporte llegó!', lobby: 'En la sala', nobody: 'Nadie esperando. ¡Reserve!',
     },
   };
   let lang = 'en'; let st = null; let screen = 'idle'; let kind = 'dropoff'; let spot = null; let people = 1; let booked = null;
@@ -46,32 +58,51 @@
     $('#kWait').hidden = !c.show_wait;
     $('#kWait').innerHTML = `${App.vanSvg(st.business.brand, 40)}<b>${esc(shift ? t('waitLine')(w.wait_min) : t('waitNone'))}</b>`;
     if (hereMarker) hereMarker.setTooltipContent(t('here'));
-    paintSlide();
+    paintSlide(); paintBoard();
+  }
+
+  // ---------- the ride board (welcome screen) ----------
+  function paintBoard() {
+    const el = $('#kBoard'); const b = st && st.board;
+    el.hidden = !b;
+    root.classList.toggle('k-has-board', !!b);
+    if (!b) return;
+    const shift = st.on_shift > 0;
+    const when = (iso) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+    const state = (r) => ({ waiting: t('sWaiting'), assigned: t('sAssigned')(r.van), coming: t('sComing'), here: t('sHere') })[r.state];
+    el.innerHTML = `<span class="k-board-head">${App.vanSvg(st.business.brand, 46)}<span><b>${esc(shift ? t('next')(st.wait.wait_min) : t('noShift'))}</b>
+        <span>${esc(shift ? t('onRoad')(st.on_shift) : '')}</span></span></span>
+      <span class="k-board-t">${esc(t('boardT'))}</span>
+      ${b.length ? b.map((r) => `<span class="k-row k-row-${r.state}"><span class="k-row-dot" aria-hidden="true"></span><span class="k-row-main"><b>${esc(r.name)}</b>
+        <span>${esc(state(r))}${r.checked_in ? ` · ${esc(t('lobby'))}` : ''}</span></span><span class="k-row-at">${esc(when(r.at))}</span></span>`).join('')
+        : `<span class="k-board-none">${esc(t('nobody'))}</span>`}`;
   }
 
   // ---------- screens ----------
   function show(name) {
     screen = name;
     $$('[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== name; });
-    const n = { idle: 0, start: 1, where: 2, who: 3, done: 3 }[name];
+    const n = { idle: 0, start: 1, where: 2, who: 3, done: 3, checkin: 2, checked: 3 }[name];
     $$('.k-progress i').forEach((el, i) => el.classList.toggle('on', i < n));
     root.dataset.step = name;
     if (name === 'where') { $('#kWhereTitle').textContent = kind === 'dropoff' ? t('whereD') : t('whereP'); setTimeout(() => $('#kAddr').focus(), 60); }
     if (name === 'who') { setTimeout(() => $('#kNameIn').focus(), 60); paintSummary(); }
+    if (name === 'checkin') setTimeout(() => $('#kCheckPhone').focus(), 60);
     poke();
   }
   function home() {
     kind = 'dropoff'; spot = null; people = 1; booked = null;
     $('#kAddr').value = ''; $('#kSugs').innerHTML = ''; $('#kNameIn').value = ''; $('#kPhone').value = '';
+    $('#kCheckPhone').value = ''; $('#kCheckList').innerHTML = '';
     $$('.k-msg').forEach((m) => { m.textContent = ''; }); paintPeople();
     lang = 'en'; paintWords();
-    show(st && st.config.idle_on && st.config.slides.length ? 'idle' : 'start');
+    show(idleOn() ? 'idle' : 'start');
   }
   // Start over when nobody has touched the screen for a while (privacy).
   function poke() {
     clearTimeout(idleTimer);
     if (screen === 'idle' || !st) return;
-    const secs = screen === 'done' ? 30 : st.config.reset_after;
+    const secs = screen === 'done' || screen === 'checked' ? 30 : st.config.reset_after;
     idleTimer = setTimeout(home, secs * 1000);
   }
   ['pointerdown', 'keydown', 'input'].forEach((ev) => document.addEventListener(ev, poke, { passive: true }));
@@ -79,6 +110,7 @@
   // ---------- welcome slides ----------
   function paintSlide() {
     const slides = st ? st.config.slides : [];
+    $('.k-idle-main').hidden = !slides.length;
     if (!slides.length) return;
     const i = slideAt % slides.length; const s = slides[i];
     const el = $('#kSlide');
@@ -89,6 +121,8 @@
     $('#kSlideText').textContent = s.text || '';
     $('#kDots').innerHTML = slides.map((_, n) => `<i class="${n === i ? 'on' : ''}"></i>`).join('');
   }
+  // The welcome screen shows when it's switched on and has something to show: slides or the board.
+  const idleOn = () => !!(st && st.config.idle_on && (st.config.slides.length || st.board));
   function runSlides() {
     clearInterval(slideTimer);
     if (!st || !st.config.slides.length) return;
@@ -167,8 +201,49 @@
     $('#kRate b').textContent = t('thanks');
   });
 
+  // ---------- check in: "I already booked" ----------
+  let checkPhone = '';
+  $('#kFind').onclick = async () => {
+    const phone = $('#kCheckPhone').value.trim(); $('#kCheckMsg').textContent = ''; $('#kCheckList').innerHTML = '';
+    if (phone.replace(/\D/g, '').length < 7) { $('#kCheckMsg').textContent = t('checkPhone'); return; }
+    if (st.preview) { $('#kCheckList').innerHTML = `<p class="k-label">${esc(t('pickRide'))}</p><button type="button" class="k-place" data-ride="0"><b>Riley</b><span>${esc(t('to'))} 1520 Pearl St</span></button>`; return; }
+    const btn = $('#kFind'); btn.disabled = true; btn.textContent = t('finding');
+    try {
+      const r = await api('/api/kiosk/checkin/find', { body: { phone } });
+      checkPhone = phone;
+      if (!r.rides.length) { $('#kCheckMsg').textContent = t('noRide'); return; }
+      const when = (iso) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+      $('#kCheckList').innerHTML = `<p class="k-label">${esc(t('pickRide'))}</p>` + r.rides.map((x) => `<button type="button" class="k-place" data-ride="${x.id}" ${x.checked_in ? 'aria-disabled="true"' : ''}>
+        <b>${esc(x.name)} · ${esc(t('at'))} ${esc(when(x.at))}</b><span>${x.address ? `${esc(t('to'))} ${esc(x.address)}` : ''}${x.checked_in ? ` · ${esc(t('already'))}` : ''}</span></button>`).join('');
+    } catch (err) { $('#kCheckMsg').textContent = err.message; }
+    finally { btn.disabled = false; btn.textContent = t('find'); }
+  };
+  $('#kCheckPhone').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#kFind').click(); });
+  $('#kCheckList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ride]'); if (!b) return;
+    if (st.preview) return checkedScreen({ name: 'Riley', driver: true, wait: st.wait });
+    try { checkedScreen(await api('/api/kiosk/checkin', { body: { phone: checkPhone, ride_id: Number(b.dataset.ride) } })); }
+    catch (err) { $('#kCheckMsg').textContent = err.message; }
+  });
+  function checkedScreen(r) {
+    $('#kCheckedTitle').textContent = t('checkedT')(r.name);
+    $('#kCheckedText').textContent = t('checkedX')(r.driver, st.on_shift > 0 && r.wait ? r.wait.wait_min : null);
+    show('checked');
+    if (!st.preview) load(false); // the board shows them in the lobby
+  }
+
+  // ---------- tablet health ----------
+  // Every minute: the battery and whether the screen is on, so managers know if a tablet needs a hand.
+  async function ping() {
+    if (!st || st.preview) return;
+    let battery = null; let charging = null;
+    try { if (navigator.getBattery) { const b = await navigator.getBattery(); battery = Math.round(b.level * 100); charging = b.charging; } } catch { /* not every tablet says */ }
+    api('/api/kiosk/ping', { body: { battery, charging, screen: document.visibilityState === 'hidden' ? 'off' : 'on' } }).catch(() => {});
+  }
+
   // ---------- wiring ----------
   $('#kIdle').onclick = () => show('start');
+  $('#kCheckIn').onclick = () => show('checkin');
   $$('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.dataset.kind; show('where'); }; });
   document.addEventListener('click', (e) => { const g = e.target.closest('[data-go]'); if (!g) return; if (g.dataset.go === 'home') home(); else show(g.dataset.go); });
   $$('#kLang [data-lang]').forEach((b) => { b.onclick = () => { lang = b.dataset.lang; paintWords(); }; });
@@ -213,7 +288,7 @@
     const d = document.documentElement.dataset;
     $('#kLogo').innerHTML = d.logo ? `<img src="${App.url(`/brand/logo?v=${encodeURIComponent(d.logo)}`)}" alt="">` : esc((st.business.name || '?').trim().charAt(0).toUpperCase());
     $('#kLang').hidden = !c.spanish;
-    $('#kDrop').hidden = !c.dropoff; $('#kPick').hidden = !c.pickup;
+    $('#kDrop').hidden = !c.dropoff; $('#kPick').hidden = !c.pickup; $('#kCheckIn').hidden = !c.checkin;
     const desk = c.off_shift === 'desk' && st.on_shift === 0;
     $('.k-choices').hidden = desk; $('#kDeskNote').hidden = !desk;
     $('#kPhoneWrap').hidden = !c.ask_phone; $('#kPeopleWrap').hidden = !c.ask_people;
@@ -228,9 +303,11 @@
       root.innerHTML = `<div class="k-off"><h1>This tablet isn’t a kiosk yet</h1><p>${esc(err.message)}</p></div>`; return;
     }
     applyLook(); paintWords(); try { drawMap(); } catch (e) { /* the kiosk works without its map */ } runSlides();
-    if (first) { paintPeople(); home(); }
-    else if (screen === 'idle' && !(st.config.idle_on && st.config.slides.length)) show('start');
+    if (first) { paintPeople(); home(); ping(); }
+    else if (screen === 'idle' && !idleOn()) show('start');
   }
   load(true);
   App.poll(() => load(false), 30000, { background: true });
+  setInterval(ping, 60000);
+  document.addEventListener('visibilitychange', ping);
 })();

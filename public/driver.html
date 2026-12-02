@@ -266,7 +266,7 @@
         <div class="ride-top">
           <div>${r.rank ? `<span class="rank">${r.rank}</span>` : ''}<span class="ride-name ${big ? 'big' : ''}">${esc(r.customer_name)}</span>
             ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}</div>
-          <div>${typeBadge(r.type)} ${statusBadge(r.status)}</div>
+          <div>${typeBadge(r.type)} ${statusBadge(r.status)} ${App.lobbyBadge(r)}</div>
         </div>
         <div class="ride-meta">
           <div>🕒 ${fmtTime(r.scheduled_at)} · ${relTime(r.scheduled_at)} · ${r.passengers} passenger${r.passengers > 1 ? 's' : ''}</div>
@@ -316,7 +316,7 @@
     if (mine) second.push('<button class="btn-quiet btn-sm btn-danger-text" data-cancel>Cancel ride</button>');
     return `<div data-id="${r.id}">
       <div class="next-top">
-        <span>${typeBadge(r.type)} ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''} ${statusBadge(r.status)}</span>
+        <span>${typeBadge(r.type)} ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''} ${statusBadge(r.status)} ${App.lobbyBadge(r)}</span>
         <span class="small muted">Due ${fmtTime(r.scheduled_at)} · ${relTime(r.scheduled_at)}</span>
       </div>
       <div class="next-name">${esc(r.customer_name)}</div>

@@ -396,13 +396,15 @@
             <label class="check"><input type="checkbox" id="kioPhone"> Ask for a mobile number (for the tracking text)</label>
             <label class="check"><input type="checkbox" id="kioPeople"> Ask how many people are riding</label>
             <label class="check"><input type="checkbox" id="kioEs"> Español button</label>
+            <label class="check"><input type="checkbox" id="kioCheckin"> “I already booked”: customers check in with their mobile number, and their driver hears they’re ready in the lobby</label>
           </fieldset>
           <fieldset class="opt-group"><legend>Popular places (one-tap buttons)</legend>
             <div id="kioPlaces"></div>
             <button type="button" class="btn-ghost btn-sm" id="kioAddPlace" style="justify-self:start">+ Add a place</button>
           </fieldset>
           <fieldset class="opt-group"><legend>Welcome screen (when nobody is using it)</legend>
-            <label class="check"><input type="checkbox" id="kioIdle"> Show a slideshow; a touch starts booking</label>
+            <label class="check"><input type="checkbox" id="kioIdle"> Show a welcome screen; a touch starts booking</label>
+            <label class="check"><input type="checkbox" id="kioBoard"> Show the shuttle board: the next shuttle and who’s waiting in the lobby (first name and initial only)</label>
             <label for="kioSecs">Change slides every</label><select id="kioSecs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option></select>
             <ol class="kio-slides" id="kioSlides" aria-label="Slides, in the order they show"></ol>
             <button type="button" class="btn-ghost btn-sm" id="kioAddSlide" style="justify-self:start">+ Add a slide</button>
@@ -1020,7 +1022,7 @@
   // ---------- Settings → Kiosk: the lobby tablet ----------
   let kio = null; let kioPhotos = [];
   const KIO_FIELDS = { greeting: '#kioGreeting', tagline: '#kioTagline', theme: '#kioTheme', background: '#kioBg', map_style: '#kioMap', font: '#kioFont', corners: '#kioCorners', slide_seconds: '#kioSecs', reset_after: '#kioReset', off_shift: '#kioOff' };
-  const KIO_CHECKS = { show_here: '#kioHere', show_van_names: '#kioVanNames', dropoff: '#kioDrop', pickup: '#kioPick', show_wait: '#kioWait', ask_phone: '#kioPhone', ask_people: '#kioPeople', spanish: '#kioEs', idle_on: '#kioIdle' };
+  const KIO_CHECKS = { show_here: '#kioHere', show_van_names: '#kioVanNames', dropoff: '#kioDrop', pickup: '#kioPick', show_wait: '#kioWait', ask_phone: '#kioPhone', ask_people: '#kioPeople', spanish: '#kioEs', idle_on: '#kioIdle', board: '#kioBoard', checkin: '#kioCheckin' };
   async function loadKiosk() {
     const d = await api('/api/kiosk/admin'); kio = d.config; kioPhotos = d.photos;
     for (const [k, sel] of Object.entries(KIO_FIELDS)) $(sel).value = String(kio[k]);
@@ -1036,9 +1038,18 @@
   }
   const kioAgo = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 2 ? 'just now' : m < 120 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString(); };
   const kioDay = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '');
+  // Each tablet's health: online or not, battery, screen.
+  function kioHealth(k) {
+    if (!k.active) return '';
+    if (!k.last_seen) return '<div class="small muted">Not opened yet</div>';
+    const on = k.online;
+    const bat = k.battery == null ? '' : ` · 🔋 ${k.battery}%${k.charging ? ' charging' : k.battery <= 20 ? ' <b style="color:var(--red-fg)">plug it in</b>' : ''}`;
+    const scr = on && k.screen === 'off' ? ' · <b style="color:var(--amber-fg, #b45309)">screen off</b>' : '';
+    return `<div class="small"><span class="badge ${on ? 'b-ok' : 'b-urgent'}">${on ? 'Online' : 'Offline'}</span> ${on ? `seen ${esc(kioAgo(k.last_seen))}` : `last seen ${esc(kioAgo(k.last_seen))}: is it on, awake and on Wi-Fi?`}${bat}${scr}</div>`;
+  }
   function drawKioTablets(list) {
     $('#kioTablets').innerHTML = list.length ? list.map((k) => `<div class="kio-tab" data-kid="${k.id}">
-      <div><input aria-label="Kiosk name" value="${esc(k.name)}" data-kname maxlength="60"><div class="small muted">${k.active ? 'On' : 'Off'} · ${k.rides_today} ride${k.rides_today === 1 ? '' : 's'} in 24 h${k.stars ? ` · ${k.stars}★ (${k.ratings})` : ''} · ${k.last_seen ? `seen ${esc(kioAgo(k.last_seen))}` : 'not opened yet'}</div></div>
+      <div><input aria-label="Kiosk name" value="${esc(k.name)}" data-kname maxlength="60"><div class="small muted">${k.active ? 'On' : 'Off'} · ${k.rides_today} ride${k.rides_today === 1 ? '' : 's'} in 24 h${k.checkins_today ? ` · ${k.checkins_today} check-in${k.checkins_today === 1 ? '' : 's'}` : ''}${k.stars ? ` · ${k.stars}★ (${k.ratings})` : ''}</div>${kioHealth(k)}</div>
       <div class="actions" style="margin:0"><button type="button" class="btn-sm btn-ghost" data-krename>Rename</button><button type="button" class="btn-sm btn-ghost" data-ktoggle="${k.active ? 0 : 1}">${k.active ? 'Switch off' : 'Switch on'}</button><button type="button" class="btn-sm btn-ghost" data-kdel>Remove</button></div></div>`).join('')
       : '<p class="small muted" style="margin:0">No tablets yet. Tap <b>Set up a tablet</b>, then open the link on the tablet once.</p>';
   }
@@ -1052,6 +1063,11 @@
       drawKioTablets((await api('/api/kiosk/admin')).kiosks);
     } catch (err) { App.flash($('#kioMsg'), err.message, false); }
   });
+  // While Settings → Kiosk is open, keep the tablets' health fresh.
+  setInterval(() => {
+    if (!location.hash.startsWith('#settings/kiosk') || document.hidden || !$('#kioTablets')) return;
+    api('/api/kiosk/admin').then((d) => drawKioTablets(d.kiosks)).catch(() => {});
+  }, 30000);
   $('#kioAdd').onclick = async () => {
     const name = prompt('Name this kiosk (shown on the tablet and on every ride it books):', 'Service lobby'); if (!name) return;
     try {
