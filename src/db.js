@@ -290,7 +290,18 @@ function openDb(file) {
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       data        TEXT NOT NULL,
       created_at  TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS parts_cores (  -- cores and returns that came back some other way ("Got cores")
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      shop_id     INTEGER NOT NULL REFERENCES parts_shops(id) ON DELETE CASCADE,
+      count       INTEGER NOT NULL,
+      note        TEXT,
+      by_id       INTEGER,
+      at          TEXT NOT NULL
     );`);
+  addColumn('parts_shops', 'email', 'TEXT');   // where shop notices go (and/or the phone, by text)
+  addColumn('parts_shops', 'notify', "TEXT NOT NULL DEFAULT ''"); // '' none | text | email | both
+  addColumn('parts_tickets', 'out_at', 'TEXT'); // when it left with a driver (for delivery times)
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

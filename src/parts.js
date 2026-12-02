@@ -9,6 +9,9 @@
 //    shuttle drivers whose route passes near the shop (or who are free), closest first. Never to
 //    someone with a customer on board.
 //  - Each shop has its own link (/p/...) to follow its parts and see 30 days of deliveries.
+//  - Shops can be told by text and/or email when their parts leave (with an arrival time) and
+//    when they're delivered. The counter follows a run live on a map, stop by stop.
+//  - Reports: deliveries by day, shop, driver and run; cores still owed; CSV downloads.
 //
 // Mounted by app.js with what it needs (ctx). Everything here is refused while the business
 // doesn't have parts runs (FEATURE_PATHS in app.js).
@@ -20,10 +23,14 @@ const NEAR_MI = 2.5; // "passing nearby": the shop is this close to the driver o
 const STATUSES = ['requested', 'pulling', 'packed', 'loaded', 'out', 'delivered', 'picked_up', 'cancelled'];
 const OPEN = ['requested', 'pulling', 'packed', 'loaded', 'out'];
 const DEFAULTS = { entry: 'type', shop_requests: false, help: 'nearby', signature: 'off', photo: true };
+// Arrival times: straight-line miles × a road factor, at town speed, plus a few minutes at each stop.
+const ROAD = 1.35; const MPH = 28; const DWELL_MIN = 5;
+const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function mountParts(app, ctx) {
   const { q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName,
-    baseUrl, live, push, quietly, geocode, IS_DRIVER, atomic, randomToken } = ctx;
+    baseUrl, live, push, quietly, geocode, IS_DRIVER, atomic, randomToken, sms = null, mailer = null, toE164 = (p) => p } = ctx;
 
   // ---------- settings (each business picks how it works) ----------
   function settings() {
@@ -50,13 +57,17 @@ function mountParts(app, ctx) {
 
   // ---------- shops ----------
   const shopOut = (s) => ({ id: s.id, name: s.name, address: s.address, lat: s.lat, lng: s.lng, phone: s.phone, contact: s.contact, hours: s.hours, notes: s.notes,
-    run_id: s.run_id, signature: s.signature || '', active: !!s.active });
+    run_id: s.run_id, signature: s.signature || '', active: !!s.active, email: s.email || '', notify: s.notify || '' });
   async function cleanShop(b, old = {}) {
     const s = { ...old };
     for (const k of ['name', 'address', 'phone', 'contact', 'hours', 'notes']) if (b[k] !== undefined) s[k] = str(b[k], k === 'notes' ? 300 : 120);
     if (!s.name) return { error: 'Give the shop a name.' };
     if (b.run_id !== undefined) s.run_id = num(b.run_id) && q('SELECT 1 FROM parts_runs WHERE id = ?').get(num(b.run_id)) ? num(b.run_id) : null;
     if (b.signature !== undefined) s.signature = ['', 'off', 'ask', 'require'].includes(b.signature) ? b.signature : '';
+    if (b.email !== undefined) { s.email = str(b.email, 120).toLowerCase(); if (s.email && !EMAIL.test(s.email)) return { error: 'That email address doesn’t look right.' }; }
+    if (b.notify !== undefined) s.notify = ['', 'text', 'email', 'both'].includes(b.notify) ? b.notify : '';
+    if (['text', 'both'].includes(s.notify) && !toE164(s.phone || '')) return { error: 'Add the shop’s mobile number to send them texts.' };
+    if (['email', 'both'].includes(s.notify) && !s.email) return { error: 'Add the shop’s email to send them emails.' };
     if (b.active !== undefined) s.active = b.active ? 1 : 0;
     // Where it is: looked up once here, so drivers and the map never wait on it.
     if (b.lat != null && b.lng != null && Number.isFinite(Number(b.lat))) { s.lat = Number(b.lat); s.lng = Number(b.lng); }
@@ -69,17 +80,18 @@ function mountParts(app, ctx) {
   app.get('/api/parts/shops', counter, (req, res) => res.json({ shops: q('SELECT * FROM parts_shops ORDER BY active DESC, name').all().map(shopOut) }));
   app.post('/api/parts/shops', counter, async (req, res) => {
     const { s, error } = await cleanShop(req.body || {}); if (error) return bad(res, error);
-    const r = q(`INSERT INTO parts_shops (name, address, lat, lng, phone, contact, hours, notes, run_id, signature, token, active, created_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(s.name, s.address || null, s.lat ?? null, s.lng ?? null, s.phone || null, s.contact || null,
-      s.hours || null, s.notes || null, s.run_id || null, s.signature || '', randomToken(16), now());
+    const r = q(`INSERT INTO parts_shops (name, address, lat, lng, phone, contact, hours, notes, run_id, signature, email, notify, token, active, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(s.name, s.address || null, s.lat ?? null, s.lng ?? null, s.phone || null, s.contact || null,
+      s.hours || null, s.notes || null, s.run_id || null, s.signature || '', s.email || null, s.notify || '', randomToken(16), now());
     changed();
     res.status(201).json({ shop: shopOut(q('SELECT * FROM parts_shops WHERE id = ?').get(Number(r.lastInsertRowid))) });
   });
   app.patch('/api/parts/shops/:id', counter, async (req, res) => {
     const old = q('SELECT * FROM parts_shops WHERE id = ?').get(Number(req.params.id)); if (!old) return bad(res, 'Shop not found.', 404);
     const { s, error } = await cleanShop(req.body || {}, old); if (error) return bad(res, error);
-    q('UPDATE parts_shops SET name=?, address=?, lat=?, lng=?, phone=?, contact=?, hours=?, notes=?, run_id=?, signature=?, active=? WHERE id=?')
-      .run(s.name, s.address || null, s.lat ?? null, s.lng ?? null, s.phone || null, s.contact || null, s.hours || null, s.notes || null, s.run_id || null, s.signature || '', s.active ? 1 : 0, old.id);
+    q('UPDATE parts_shops SET name=?, address=?, lat=?, lng=?, phone=?, contact=?, hours=?, notes=?, run_id=?, signature=?, email=?, notify=?, active=? WHERE id=?')
+      .run(s.name, s.address || null, s.lat ?? null, s.lng ?? null, s.phone || null, s.contact || null, s.hours || null, s.notes || null, s.run_id || null, s.signature || '',
+        s.email || null, s.notify || '', s.active ? 1 : 0, old.id);
     changed();
     res.json({ shop: shopOut(q('SELECT * FROM parts_shops WHERE id = ?').get(old.id)) });
   });
@@ -88,6 +100,54 @@ function mountParts(app, ctx) {
     const s = q('SELECT token FROM parts_shops WHERE id = ?').get(Number(req.params.id)); if (!s) return bad(res, 'Shop not found.', 404);
     res.json({ url: `${baseUrl(req)}/p/${s.token}` });
   });
+
+  // ---------- telling shops (text and/or email) ----------
+  const canText = () => !!(sms && sms.configured) && featureOn('texting');
+  const canEmail = () => !!(mailer && mailer.configured);
+  const clockAt = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: tz(), hour: 'numeric', minute: '2-digit' });
+  const invoices = (ts) => { const n = ts.map((t) => t.invoice).filter(Boolean); return n.length ? ` (invoice${n.length === 1 ? '' : 's'} ${n.slice(0, 6).join(', ')}${n.length > 6 ? '…' : ''})` : ''; };
+  const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  // Sends to the shop the way it asked; quietly, so a phone or email hiccup never blocks the counter.
+  function tellShop(shop, subject, text) {
+    const how = shop.notify || ''; const sent = [];
+    if ((how === 'text' || how === 'both') && canText()) {
+      const to = toE164(shop.phone || '');
+      if (to) { quietly(sms.send(to, text)); sent.push('text'); }
+    }
+    if ((how === 'email' || how === 'both') && canEmail() && EMAIL.test(shop.email || '')) {
+      quietly(mailer.send({ to: shop.email, subject, text })); sent.push('email');
+    }
+    if (sent.length) console.log(new Date().toLocaleString(), `[parts] Told ${shop.name} by ${sent.join(' and ')}: ${subject}`);
+    return sent;
+  }
+  // A driver's stops in order, each with an arrival time.
+  function withEtas(driverId) {
+    const stops = myStops({ id: driverId });
+    const me = q('SELECT id, name, last_lat, last_lng, last_heading, last_loc_at FROM users WHERE id = ?').get(driverId) || {};
+    const s = getSettings();
+    let at = me.last_lat != null ? { lat: me.last_lat, lng: me.last_lng } : { lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) };
+    let t = Date.now();
+    for (const st of stops) {
+      if (st.shop.lat != null && Number.isFinite(at.lat)) { t += distanceKm(at, st.shop) * KM_TO_MI * ROAD / MPH * 3600000; at = st.shop; }
+      st.eta = new Date(t).toISOString();
+      t += DWELL_MIN * 60000;
+    }
+    return { stops, me };
+  }
+  // Parts just left with a driver: tell each shop, with when to expect them.
+  function tellOnTheWay(ticketIds, driverId, base, how) {
+    if (!ticketIds.length || !driverId) return;
+    const { stops } = withEtas(driverId);
+    const byShop = new Map();
+    for (const id of ticketIds) { const t = q('SELECT * FROM parts_tickets WHERE id = ?').get(id); if (t) byShop.set(t.shop_id, [...(byShop.get(t.shop_id) || []), t]); }
+    for (const [shopId, ts] of byShop) {
+      const shop = q('SELECT * FROM parts_shops WHERE id = ?').get(shopId); if (!shop || !shop.notify) continue;
+      const st = stops.find((x) => x.shop.id === shopId);
+      const when = st ? `around ${clockAt(st.eta)}` : 'soon';
+      tellShop(shop, `Your parts from ${brandName()} are on the way`,
+        `${brandName()}: ${many(ts.length, 'ticket')}${invoices(ts)} ${ts.length === 1 ? 'is' : 'are'} on the way ${how}, arriving ${when}. Follow them: ${base}/p/${shop.token}`);
+    }
+  }
 
   // ---------- runs ----------
   const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -130,18 +190,21 @@ function mountParts(app, ctx) {
     changed(); res.json({ ok: true });
   });
   // The run leaves: everything loaded on it is out with its driver.
-  function startRun(run, byDriver) {
+  function startRun(run, byDriver, base) {
     const d = ensureRunDay(run.id);
     const driverId = byDriver || d.driver_id;
     if (!driverId) return 'Pick who drives this run first.';
     q('UPDATE parts_run_days SET driver_id = ?, started_at = COALESCE(started_at, ?), finished_at = NULL WHERE run_id = ? AND day = ?').run(driverId, now(), run.id, today());
-    q("UPDATE parts_tickets SET status = 'out', driver_id = ?, updated_at = ? WHERE run_id = ? AND run_day = ? AND status = 'loaded'").run(driverId, now(), run.id, today());
+    const leaving = q("SELECT id FROM parts_tickets WHERE run_id = ? AND run_day = ? AND status = 'loaded'").all(run.id, today()).map((r) => r.id);
+    q("UPDATE parts_tickets SET status = 'out', driver_id = ?, out_at = ?, updated_at = ? WHERE run_id = ? AND run_day = ? AND status = 'loaded'").run(driverId, now(), now(), run.id, today());
+    tellOnTheWay(leaving, driverId, base, `on the ${hm12(run.leave_at)} ${run.name}`);
     changed();
     return null;
   }
+  const hm12 = (s) => { const [h, m] = s.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}${h < 12 ? ' AM' : ' PM'}`; };
   app.post('/api/parts/runs/:id/start', counter, (req, res) => {
     const run = q('SELECT * FROM parts_runs WHERE id = ?').get(Number(req.params.id)); if (!run) return bad(res, 'Run not found.', 404);
-    const err = startRun(run, null); if (err) return bad(res, err);
+    const err = startRun(run, null, baseUrl(req)); if (err) return bad(res, err);
     res.json({ ok: true });
   });
 
@@ -192,8 +255,9 @@ function mountParts(app, ctx) {
       if (run) {
         const d = runDay(run.id);
         const out = d && d.started_at && !d.finished_at; // already gone: goes out with it (the driver gets a new stop)
-        q('UPDATE parts_tickets SET run_id = ?, run_day = ?, status = ?, driver_id = ?, hot = 0, will_call = 0, help = NULL, updated_at = ? WHERE id = ?')
-          .run(run.id, today(), out ? 'out' : 'loaded', out ? d.driver_id : null, now(), t.id);
+        q('UPDATE parts_tickets SET run_id = ?, run_day = ?, status = ?, driver_id = ?, out_at = ?, hot = 0, will_call = 0, help = NULL, updated_at = ? WHERE id = ?')
+          .run(run.id, today(), out ? 'out' : 'loaded', out ? d.driver_id : null, out ? now() : null, now(), t.id);
+        if (out) tellOnTheWay([t.id], d.driver_id, baseUrl(req), `on the ${run.name}`);
       } else q("UPDATE parts_tickets SET run_id = NULL, run_day = NULL, status = 'packed', driver_id = NULL, updated_at = ? WHERE id = ?").run(now(), t.id);
     }
     if (b.driver_id !== undefined) {
@@ -201,7 +265,8 @@ function mountParts(app, ctx) {
       const d = num(b.driver_id);
       if (d && !q(`SELECT 1 FROM users u WHERE u.id = ? AND u.active = 1 AND (${IS_DRIVER('u')} OR u.role = 'admin')`).get(d)) return bad(res, 'Pick one of your drivers.');
       if (d) {
-        q("UPDATE parts_tickets SET driver_id = ?, status = 'out', run_id = NULL, run_day = NULL, help = NULL, updated_at = ? WHERE id = ?").run(d, now(), t.id);
+        q("UPDATE parts_tickets SET driver_id = ?, status = 'out', out_at = ?, run_id = NULL, run_day = NULL, help = NULL, updated_at = ? WHERE id = ?").run(d, now(), now(), t.id);
+        tellOnTheWay([t.id], d, baseUrl(req), t.hot || b.hot ? 'as a hot shot' : 'with a driver');
         quietly(push.notifyUsers([d], { title: 'Parts to deliver', body: `${q('SELECT name FROM parts_shops WHERE id = ?').get(t.shop_id).name}${t.hot || b.hot ? ' · hot shot' : ''}`, tag: `parts-${t.id}`, url: '/driver/parts' }));
       } else q("UPDATE parts_tickets SET driver_id = NULL, status = 'packed', help = NULL, updated_at = ? WHERE id = ?").run(now(), t.id);
     }
@@ -289,7 +354,7 @@ function mountParts(app, ctx) {
     const drivers = q(`SELECT u.id, u.name, u.on_duty FROM users u WHERE u.active = 1 AND u.removed_at IS NULL AND (${IS_DRIVER('u')} OR u.role = 'driver' OR instr(',' || COALESCE(u.extra_roles, '') || ',', ',driver,') > 0) ORDER BY u.on_duty DESC, u.name`).all()
       .map((d) => ({ id: d.id, name: d.name, on_duty: !!d.on_duty }));
     const shops = q('SELECT * FROM parts_shops WHERE active = 1 ORDER BY name').all().map(shopOut);
-    res.json({ settings: settings(), help: helpMode(), bundle: bundle(), day, tickets, runs, drivers, shops,
+    res.json({ settings: settings(), help: helpMode(), bundle: bundle(), day, tickets, runs, drivers, shops, can_text: canText(), can_email: canEmail(),
       all_runs: q('SELECT * FROM parts_runs ORDER BY active DESC, leave_at').all() });
   });
   app.get('/api/parts/settings', counter, (req, res) => res.json({ settings: settings(), bundle: bundle(), on: featureOn('parts') }));
@@ -360,7 +425,7 @@ function mountParts(app, ctx) {
   app.post('/api/parts/driver/runs/:id/start', requireRole('driver'), (req, res) => {
     const run = q('SELECT * FROM parts_runs WHERE id = ?').get(Number(req.params.id)); if (!run) return bad(res, 'Run not found.', 404);
     const d = runDay(run.id); if (!d || d.driver_id !== req.user.id) return bad(res, 'This run isn’t yours today.', 403);
-    const err = startRun(run, req.user.id); if (err) return bad(res, err);
+    const err = startRun(run, req.user.id, baseUrl(req)); if (err) return bad(res, err);
     res.json({ ok: true });
   });
   app.post('/api/parts/driver/runs/:id/finish', requireRole('driver'), (req, res) => {
@@ -392,6 +457,10 @@ function mountParts(app, ctx) {
       q("UPDATE parts_tickets SET status = 'delivered', delivered_at = ?, received_by = ?, signature = ?, photo_id = ?, cores_back = ?, help = CASE WHEN help = 'taken' THEN 'taken' ELSE help END, updated_at = ? WHERE id = ?")
         .run(t, receivedBy, sig, photoId, tk === tickets[0] ? coresBack : 0, t, tk.id);
     }
+    if (shop.notify) {
+      tellShop(shop, `Delivered: your parts from ${brandName()}`,
+        `${brandName()}: delivered ${clockAt(t)}, ${many(tickets.length, 'ticket')}${invoices(tickets)}, received by ${receivedBy}.${coresDue ? ` ${coresBack} of ${many(coresDue, 'core')} picked up.` : ''} Details${photoId ? ' and photo' : ''}: ${baseUrl(req)}/p/${shop.token}`);
+    }
     changed();
     res.json({ ok: true, cores_short: Math.max(0, coresDue - coresBack) });
   });
@@ -414,6 +483,144 @@ function mountParts(app, ctx) {
     res.json({ stops, runs, asks });
   });
 
+  // ---------- following a driver live (the counter's run map) ----------
+  app.get('/api/parts/live/:driverId', counter, (req, res) => {
+    const id = Number(req.params.driverId);
+    const u = q('SELECT id FROM users WHERE id = ? AND active = 1').get(id); if (!u) return bad(res, 'Driver not found.', 404);
+    const { stops, me } = withEtas(id);
+    const s = getSettings();
+    const done = q(`SELECT t.shop_id, s.name, s.lat, s.lng, MAX(t.delivered_at) AS at, COUNT(*) AS n FROM parts_tickets t JOIN parts_shops s ON s.id = t.shop_id
+                    WHERE t.driver_id = ? AND t.status = 'delivered' AND t.delivered_at >= ? GROUP BY t.shop_id ORDER BY at`).all(id, new Date(Date.now() - 14 * 3600000).toISOString())
+      .map((r) => ({ shop: { id: r.shop_id, name: r.name, lat: r.lat, lng: r.lng }, at: r.at, tickets: r.n }));
+    res.json({
+      driver: { id: me.id, name: me.name, lat: me.last_lat, lng: me.last_lng, heading: me.last_heading, at: me.last_loc_at || null },
+      base: { name: brandName(), lat: Number(s.dealer_lat) || null, lng: Number(s.dealer_lng) || null },
+      stops: stops.map((st) => ({ shop: st.shop, eta: st.eta, tickets: st.tickets.length, boxes: st.tickets.reduce((n, t) => n + t.boxes, 0), cores: st.cores, hot: st.hot })),
+      done,
+    });
+  });
+
+  // ---------- reports and cores ----------
+  const dayOf = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz() });
+  const mins = (a, b) => (a && b ? Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000)) : null);
+  const avg = (xs) => { const v = xs.filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  function range(qs) {
+    const t = today();
+    let to = DAY.test(qs.to || '') ? qs.to : t;
+    let from = DAY.test(qs.from || '') ? qs.from : new Date(Date.parse(`${to}T12:00:00Z`) - 29 * 86400000).toISOString().slice(0, 10);
+    if (from > to) [from, to] = [to, from];
+    if (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 366 * 86400000) from = new Date(Date.parse(`${to}T12:00:00Z`) - 366 * 86400000).toISOString().slice(0, 10);
+    return { from, to };
+  }
+  function ticketsIn(from, to) {
+    const lo = new Date(Date.parse(`${from}T00:00:00Z`) - 2 * 86400000).toISOString();
+    const hi = new Date(Date.parse(`${to}T00:00:00Z`) + 3 * 86400000).toISOString();
+    return q(`${TICKET_SQL} WHERE t.created_at >= ? AND t.created_at < ?`).all(lo, hi).filter((t) => { const d = dayOf(t.created_at); return d >= from && d <= to; });
+  }
+  // Cores still owed by each shop (all time): due on delivered tickets, less brought back by the
+  // driver, less any the counter marked as received ("Got cores").
+  function coresOwed() {
+    const due = q("SELECT shop_id, SUM(cores) AS due, SUM(COALESCE(cores_back, 0)) AS back, MAX(CASE WHEN cores > 0 THEN delivered_at END) AS last_due FROM parts_tickets WHERE status = 'delivered' GROUP BY shop_id").all();
+    const got = q('SELECT shop_id, SUM(count) AS got, MAX(at) AS last_got FROM parts_cores GROUP BY shop_id').all();
+    const g = new Map(got.map((r) => [r.shop_id, r]));
+    return q('SELECT id, name, active FROM parts_shops ORDER BY name').all().map((s) => {
+      const d = due.find((r) => r.shop_id === s.id) || {}; const gg = g.get(s.id) || {};
+      const owed = Math.max(0, (d.due || 0) - (d.back || 0) - (gg.got || 0));
+      return { id: s.id, name: s.name, due: d.due || 0, back: d.back || 0, got: gg.got || 0, owed, last_due: d.last_due || null, last_got: gg.last_got || null };
+    }).filter((r) => r.due || r.got);
+  }
+  function report(from, to) {
+    const ts = ticketsIn(from, to);
+    const delivered = ts.filter((t) => t.status === 'delivered');
+    const days = [];
+    for (let d = from; d <= to; d = new Date(Date.parse(`${d}T12:00:00Z`) + 86400000).toISOString().slice(0, 10)) {
+      const x = ts.filter((t) => dayOf(t.created_at) === d);
+      days.push({ day: d, tickets: x.length, delivered: x.filter((t) => t.status === 'delivered').length, will_call: x.filter((t) => t.status === 'picked_up').length, hot: x.filter((t) => t.hot).length,
+        boxes: x.reduce((n, t) => n + t.boxes, 0) });
+    }
+    const shopsMap = new Map();
+    for (const t of ts) {
+      const r = shopsMap.get(t.shop_id) || { id: t.shop_id, name: t.shop_name, tickets: 0, delivered: 0, will_call: 0, hot: 0, boxes: 0, cores_due: 0, cores_back: 0, failed: 0, door: [] };
+      r.tickets++; r.boxes += t.boxes; if (t.hot) r.hot++; if (t.fail_reason) r.failed++;
+      if (t.status === 'delivered') { r.delivered++; r.cores_due += t.cores; r.cores_back += t.cores_back || 0; r.door.push(mins(t.created_at, t.delivered_at)); }
+      if (t.status === 'picked_up') r.will_call++;
+      shopsMap.set(t.shop_id, r);
+    }
+    const shops = [...shopsMap.values()].map(({ door, ...r }) => ({ ...r, avg_min: avg(door) })).sort((a, b) => b.tickets - a.tickets);
+    const drvMap = new Map();
+    for (const t of delivered) {
+      if (!t.driver_id) continue;
+      const r = drvMap.get(t.driver_id) || { id: t.driver_id, name: t.driver_name || 'Former driver', stops: new Set(), tickets: 0, boxes: 0, cores_back: 0, helped: 0, road: [] };
+      r.stops.add(`${t.shop_id}|${t.delivered_at}`); r.tickets++; r.boxes += t.boxes; r.cores_back += t.cores_back || 0; if (t.help === 'taken') r.helped++;
+      r.road.push(mins(t.out_at, t.delivered_at));
+      drvMap.set(t.driver_id, r);
+    }
+    const drivers = [...drvMap.values()].map(({ stops, road, ...r }) => ({ ...r, stops: stops.size, avg_road_min: avg(road) })).sort((a, b) => b.tickets - a.tickets);
+    const runDays = q('SELECT d.*, r.name, r.leave_at FROM parts_run_days d JOIN parts_runs r ON r.id = d.run_id WHERE d.day >= ? AND d.day <= ? AND d.started_at IS NOT NULL').all(from, to);
+    const runsMap = new Map();
+    for (const d of runDays) {
+      const r = runsMap.get(d.run_id) || { id: d.run_id, name: d.name, leave_at: d.leave_at, times: 0, tickets: 0, late_starts: 0, out: [] };
+      r.times++;
+      r.tickets += ts.filter((t) => t.run_id === d.run_id && t.run_day === d.day).length;
+      const [h, m] = d.leave_at.split(':').map(Number);
+      const leftHm = new Date(d.started_at).toLocaleTimeString('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hour12: false }).split(':').map(Number);
+      if (leftHm[0] * 60 + leftHm[1] - (h * 60 + m) > 10) r.late_starts++;
+      r.out.push(mins(d.started_at, d.finished_at));
+      runsMap.set(d.run_id, r);
+    }
+    const runs = [...runsMap.values()].map(({ out, ...r }) => ({ ...r, avg_out_min: avg(out) })).sort((a, b) => a.leave_at.localeCompare(b.leave_at));
+    const sameDay = delivered.filter((t) => dayOf(t.delivered_at) === dayOf(t.created_at)).length;
+    const hot = delivered.filter((t) => t.hot);
+    return {
+      from, to,
+      totals: { tickets: ts.length, delivered: delivered.length, will_call: ts.filter((t) => t.status === 'picked_up').length, open: ts.filter((t) => OPEN.includes(t.status)).length,
+        cancelled: ts.filter((t) => t.status === 'cancelled').length, hot: ts.filter((t) => t.hot).length, failed: ts.filter((t) => t.fail_reason).length,
+        boxes: ts.reduce((n, t) => n + t.boxes, 0), from_shops: ts.filter((t) => t.from_shop).length, by_shuttle: delivered.filter((t) => t.help === 'taken').length,
+        avg_door_min: avg(delivered.map((t) => mins(t.created_at, t.delivered_at))), avg_road_min: avg(delivered.map((t) => mins(t.out_at, t.delivered_at))),
+        hot_avg_min: avg(hot.map((t) => mins(t.created_at, t.delivered_at))), same_day_pct: delivered.length ? Math.round((sameDay / delivered.length) * 100) : null,
+        cores_due: delivered.reduce((n, t) => n + t.cores, 0), cores_back: delivered.reduce((n, t) => n + (t.cores_back || 0), 0) },
+      days, shops, drivers, runs, cores: coresOwed(),
+    };
+  }
+  const CSV = {
+    tickets: [['day', 'Day'], ['created', 'Written'], ['shop', 'Shop'], ['invoice', 'Invoice'], ['boxes', 'Boxes'], ['status', 'Status'], ['how', 'How'], ['run', 'Run'], ['driver', 'Driver'],
+      ['out', 'Left'], ['delivered', 'Delivered'], ['door_min', 'Written to delivered (min)'], ['road_min', 'On the road (min)'], ['received_by', 'Received by'], ['cores', 'Cores due'],
+      ['cores_back', 'Cores back'], ['failed', 'Couldn’t deliver'], ['note', 'Note']],
+    shops: [['name', 'Shop'], ['tickets', 'Tickets'], ['delivered', 'Delivered'], ['will_call', 'Will-call'], ['hot', 'Hot shots'], ['boxes', 'Boxes'], ['avg_min', 'Avg written to delivered (min)'],
+      ['cores_due', 'Cores due'], ['cores_back', 'Cores back'], ['failed', 'Couldn’t deliver']],
+    drivers: [['name', 'Driver'], ['stops', 'Stops'], ['tickets', 'Tickets'], ['boxes', 'Boxes'], ['cores_back', 'Cores back'], ['helped', 'As a shuttle helper'], ['avg_road_min', 'Avg on the road (min)']],
+    cores: [['name', 'Shop'], ['due', 'Cores due (all time)'], ['back', 'Brought back by drivers'], ['got', 'Received other ways'], ['owed', 'Still owed'], ['last_due', 'Last delivery with cores'], ['last_got', 'Last received']],
+  };
+  app.get('/api/parts/reports', counter, (req, res) => {
+    const { from, to } = range(req.query);
+    const kind = String(req.query.csv || '');
+    if (!kind) return res.json(report(from, to));
+    if (!CSV[kind]) return bad(res, 'Pick tickets, shops, drivers or cores.');
+    const local = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { timeZone: tz(), month: 'numeric', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+    let rows;
+    if (kind === 'tickets') {
+      const runName = new Map(q('SELECT id, name, leave_at FROM parts_runs').all().map((r) => [r.id, `${hm12(r.leave_at)} ${r.name}`]));
+      rows = ticketsIn(from, to).map((t) => ({ day: dayOf(t.created_at), created: local(t.created_at), shop: t.shop_name, invoice: t.invoice || '', boxes: t.boxes, status: t.status,
+        how: t.hot ? 'Hot shot' : t.will_call ? 'Will-call' : t.help === 'taken' ? 'Shuttle driver' : t.run_id ? 'Run' : '', run: t.run_id ? runName.get(t.run_id) || '' : '', driver: t.driver_name || '',
+        out: local(t.out_at), delivered: local(t.delivered_at), door_min: t.status === 'delivered' ? mins(t.created_at, t.delivered_at) : '', road_min: t.status === 'delivered' ? mins(t.out_at, t.delivered_at) ?? '' : '',
+        received_by: t.received_by || '', cores: t.cores, cores_back: t.cores_back ?? '', failed: t.fail_reason || '', note: t.note || '' }));
+    } else if (kind === 'cores') rows = coresOwed().map((r) => ({ ...r, last_due: local(r.last_due), last_got: local(r.last_got) }));
+    else rows = report(from, to)[kind];
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+    const cols = CSV[kind];
+    const csv = [cols.map(([, l]) => cell(l)).join(','), ...rows.map((r) => cols.map(([k]) => cell(r[k])).join(','))].join('\r\n');
+    res.type('text/csv').set('Content-Disposition', `attachment; filename="parts-${kind}-${from}-to-${to}.csv"`).send(csv);
+  });
+  // Cores that came back some other way (the shop dropped them off, the counter found them).
+  app.post('/api/parts/shops/:id/cores', counter, (req, res) => {
+    const shop = q('SELECT * FROM parts_shops WHERE id = ?').get(Number(req.params.id)); if (!shop) return bad(res, 'Shop not found.', 404);
+    const n = Math.round(Number((req.body || {}).count));
+    if (!Number.isFinite(n) || n === 0 || Math.abs(n) > 99) return bad(res, 'How many cores? (1 to 99)');
+    q('INSERT INTO parts_cores (shop_id, count, note, by_id, at) VALUES (?, ?, ?, ?, ?)').run(shop.id, n, str((req.body || {}).note, 120), req.user.id, now());
+    changed();
+    res.json({ ok: true, cores: coresOwed().find((r) => r.id === shop.id) || null });
+  });
+
   // ---------- the shop's own link ----------
   const shopByToken = (token) => (/^[A-Za-z0-9_-]{10,64}$/.test(String(token)) ? q('SELECT * FROM parts_shops WHERE token = ? AND active = 1').get(String(token)) : null);
   app.get('/api/parts/shop/:token', (req, res) => {
@@ -421,12 +628,15 @@ function mountParts(app, ctx) {
     const since = new Date(Date.now() - 30 * 86400000).toISOString();
     const rows = q(`${TICKET_SQL} WHERE t.shop_id = ? AND (t.status IN ('requested','pulling','packed','loaded','out') OR (t.status IN ('delivered','picked_up') AND t.updated_at >= ?)) ORDER BY t.created_at DESC`).all(shop.id, since);
     // How many stops before this shop, for parts that are out.
-    const ahead = (t) => {
+    const routes = new Map();
+    const stopOf = (t) => {
       if (t.status !== 'out' || !t.driver_id) return null;
-      const stops = myStops({ id: t.driver_id });
+      if (!routes.has(t.driver_id)) routes.set(t.driver_id, withEtas(t.driver_id).stops);
+      const stops = routes.get(t.driver_id);
       const i = stops.findIndex((x) => x.shop.id === shop.id);
-      return i < 0 ? null : i;
+      return i < 0 ? null : { i, eta: stops[i].eta };
     };
+    const ahead = (t) => { const x = stopOf(t); return x ? x.i : null; };
     const s = getSettings();
     res.set('Cache-Control', 'no-store');
     res.json({
@@ -434,7 +644,7 @@ function mountParts(app, ctx) {
       shop: { name: shop.name },
       can_request: settings().shop_requests,
       now: rows.filter((t) => OPEN.includes(t.status) && t.status !== 'cancelled').map((t) => ({ id: t.id, invoice: t.invoice, boxes: t.boxes, note: t.note, cores: t.cores, status: t.status,
-        hot: !!t.hot, will_call: !!t.will_call, driver: t.status === 'out' && t.driver_name ? String(t.driver_name).split(' ')[0] : null, stops_before: ahead(t) })),
+        hot: !!t.hot, will_call: !!t.will_call, driver: t.status === 'out' && t.driver_name ? String(t.driver_name).split(' ')[0] : null, stops_before: ahead(t), eta: (stopOf(t) || {}).eta || null })),
       history: rows.filter((t) => ['delivered', 'picked_up'].includes(t.status)).map((t) => ({ id: t.id, invoice: t.invoice, boxes: t.boxes, status: t.status, at: t.delivered_at || t.updated_at,
         received_by: t.received_by, photo: t.photo_id ? `/api/parts/shop/${shop.token}/photo/${t.photo_id}` : null })),
     });

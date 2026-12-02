@@ -178,7 +178,7 @@ function createApp(db, opts = {}) {
     ['branding', /^\/api\/brand\//],
     ['help', /^\/api\/feedback$/],
     ['kiosk', /^\/(kiosk(\/|$)|api\/kiosk)/],
-    ['parts', /^\/(parts\/?$|p\/|driver\/parts\/?$|api\/parts)/],
+    ['parts', /^\/(parts(\/reports)?\/?$|p\/|driver\/parts\/?$|api\/parts)/],
   ];
   app.use((req, res, next) => {
     for (const [k, re] of FEATURE_PATHS) {
@@ -2305,7 +2305,7 @@ function createApp(db, opts = {}) {
   // ---------- parts runs (src/parts.js) ----------
   require('./parts').mountParts(app, {
     q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName, baseUrl, live, push, quietly, atomic, randomToken,
-    IS_DRIVER, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
+    IS_DRIVER, sms, mailer, toE164, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
   });
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
@@ -2333,6 +2333,7 @@ function createApp(db, opts = {}) {
     res.json({ on: featureOn('parts') });
   });
   app.get('/parts', (req, res, next) => page('parts.html')(req, res, next));
+  app.get('/parts/reports', (req, res, next) => page('parts-reports.html')(req, res, next));
   app.get('/driver/parts', (req, res, next) => page('parts-driver.html')(req, res, next));
   app.get('/p/:token', (req, res, next) => { res.set('Referrer-Policy', 'strict-origin').set('X-Robots-Tag', 'noindex'); page('parts-shop.html')(req, res, next); });
 

@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.33.0",
+    "date": "2026-12-02",
+    "title": "Parts: live map, shop messages, reports",
+    "changes": [
+      "Parts counter: a Map button on any run that's out shows the driver's van and the stops still to go, numbered, with an estimated arrival time for each (and the ones already delivered). It updates by itself.",
+      "Shops can be told when their parts leave (how many tickets, the invoice numbers, about when they'll arrive, and their link) and when they're delivered (who took them, cores picked up, and the photo on their link). Pick text, email or both for each shop (Shops → Edit). Uses your business number and email account (Settings → Phone & email).",
+      "Each shop's own page now shows about when its parts will arrive.",
+      "New Parts reports page (Reports on the counter): tickets each day, delivered, same-day rate, time from written to delivered and on the road, hot shots, missed stops, and tables by shop, driver and run. Every table downloads as CSV.",
+      "Cores still owed by each shop (all time), with a Got cores button for when a shop drops them off at the counter.",
+      "Shuttle Control: a busy Cloudflare status port after a restart is now a warning, not a serious problem (it reconnects on the next port by itself)."
+    ]
+  },
+  {
     "version": "3.32.0",
     "date": "2026-12-02",
     "title": "A cleaner Shuttle Control",

@@ -5,6 +5,7 @@
 <script>/* apply the saved light/dark choice before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Parts counter</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
@@ -12,7 +13,7 @@
 <main class="wrap parts">
   <div class="page-head">
     <div><h1>Parts counter</h1><p id="pHead">Tickets pulled, packed and loaded onto runs.</p></div>
-    <div class="actions" style="margin:0"><button type="button" class="btn-ghost" id="shopsBtn">Shops</button><button type="button" class="btn-lg" id="newBtn">New ticket</button></div>
+    <div class="actions" style="margin:0"><a class="btn btn-ghost" href="/parts/reports">Reports</a><button type="button" class="btn-ghost" id="shopsBtn">Shops</button><button type="button" class="btn-lg" id="newBtn">New ticket</button></div>
   </div>
 
   <section class="card" aria-labelledby="runsH">
@@ -23,6 +24,7 @@
   <div class="p-lanes" id="lanes" aria-live="polite"></div>
   <p class="small muted" id="pMsg" role="status"></p>
 </main>
+<script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/js/common.js"></script>
 <script>
 (async () => {
@@ -50,7 +52,7 @@
     return `<div class="p-run${r.started_at && !r.finished_at ? ' is-out' : ''}">
       <div class="p-run-top"><b>${esc(hm(r.leave_at))} ${esc(r.name)}</b>${state}</div>
       <div class="small muted">${r.area ? `${esc(r.area)} · ` : ''}${plural(r.tickets, 'ticket')} · ${plural(r.stops, 'stop')}${r.delivered ? ` · ${r.delivered} delivered` : ''}</div>
-      <div class="p-run-act">${drivers}${!r.started_at && r.tickets ? `<button type="button" class="btn-sm" data-run-go="${r.id}">Send it</button>` : ''}</div></div>`;
+      <div class="p-run-act">${drivers}${!r.started_at && r.tickets ? `<button type="button" class="btn-sm" data-run-go="${r.id}">Send it</button>` : ''}${r.started_at && !r.finished_at && r.driver_id ? `<button type="button" class="btn-sm" data-run-map="${r.id}">🗺 Map</button>` : ''}</div></div>`;
   }
 
   function tags(t) {
@@ -131,9 +133,55 @@
     done(api(`/api/parts/runs/${s.dataset.runDriver}/driver`, { body: { driver_id: s.value ? Number(s.value) : null } }));
   });
   $('#runs').addEventListener('click', (e) => {
+    const mb = e.target.closest('[data-run-map]');
+    if (mb) { const r = B.runs.find((x) => x.id === Number(mb.dataset.runMap)); if (r) runMap(r); return; }
     const b = e.target.closest('[data-run-go]'); if (!b) return;
     done(api(`/api/parts/runs/${b.dataset.runGo}/start`, { body: {} }));
   });
+
+  // ---------- following a run live ----------
+  // The driver's van, the stops still to go (numbered, with arrival times) and the ones done.
+  function runMap(r) {
+    const m = App.modal(`<h2>${esc(hm(r.leave_at))} ${esc(r.name)} · ${esc(r.driver_name || 'Driver')}</h2>
+      <p class="small muted" id="rmNote" style="margin:-.3rem 0 .6rem">Loading…</p>
+      <div id="rmMap" class="p-map"></div>
+      <ol class="p-stops" id="rmStops"></ol>
+      <div class="actions"><button type="button" class="btn-ghost" data-close>Close</button></div>`);
+    m.querySelector('.modal').classList.add('modal-wide');
+    const s = App.settings || {};
+    const map = App.makeMap(m.querySelector('#rmMap'), { lat: Number(s.dealer_lat) || 39.5, lng: Number(s.dealer_lng) || -98.35 }, 12);
+    if (s.dealer_lat) App.dealerMarker(map, s);
+    const layer = L.layerGroup().addTo(map);
+    let fitted = false;
+    async function draw() {
+      if (!document.body.contains(m)) { clearInterval(tick); return; }
+      let d; try { d = await api(`/api/parts/live/${r.driver_id}`); } catch (err) { m.querySelector('#rmNote').textContent = err.message; return; }
+      layer.clearLayers();
+      const pts = [];
+      const seen = d.driver.at ? Math.round((Date.now() - Date.parse(d.driver.at)) / 60000) : null;
+      if (d.driver.lat != null) {
+        L.marker([d.driver.lat, d.driver.lng], { icon: App.carIcon({ id: d.driver.id }), zIndexOffset: 900 }).bindTooltip(esc(d.driver.name)).addTo(layer);
+        pts.push([d.driver.lat, d.driver.lng]);
+      }
+      const line = d.driver.lat != null ? [[d.driver.lat, d.driver.lng]] : [];
+      d.stops.forEach((st, i) => {
+        if (st.shop.lat == null) return;
+        L.marker([st.shop.lat, st.shop.lng], { icon: App.pinIcon(st.hot ? 'first' : 'dropoff', String(i + 1)) }).bindTooltip(`${esc(st.shop.name)} · ${time(st.eta)}`).addTo(layer);
+        pts.push([st.shop.lat, st.shop.lng]); line.push([st.shop.lat, st.shop.lng]);
+      });
+      d.done.forEach((st) => { if (st.shop.lat != null) { L.marker([st.shop.lat, st.shop.lng], { icon: App.pinIcon('new', '✓') }).bindTooltip(`${esc(st.shop.name)} · delivered ${time(st.at)}`).addTo(layer); pts.push([st.shop.lat, st.shop.lng]); } });
+      if (line.length > 1) L.polyline(line, { weight: 3, dashArray: '6 6', opacity: 0.8 }).addTo(layer);
+      if (!fitted && pts.length) { fitted = true; map.fitBounds(pts, { padding: [30, 30], maxZoom: 14 }); }
+      m.querySelector('#rmNote').textContent = d.driver.lat == null ? 'No location from the driver’s phone yet.'
+        : `${plural(d.stops.length, 'stop')} to go${d.done.length ? ` · ${d.done.length} done` : ''} · location ${seen <= 1 ? 'just now' : `${seen} min ago`}. Times are estimates.`;
+      m.querySelector('#rmStops').innerHTML = d.stops.map((st, i) => `<li><span class="p-stop-n">${i + 1}</span><div><b>${esc(st.shop.name)}</b>${st.hot ? ' <span class="badge b-urgent">Hot shot</span>' : ''}
+          <div class="small muted">${plural(st.tickets, 'ticket')} · ${plural(st.boxes, 'box')}${st.cores ? ` · ${plural(st.cores, 'core')} back` : ''}</div></div><b class="p-eta">${time(st.eta)}</b></li>`).join('')
+        + d.done.slice().reverse().map((st) => `<li class="is-done"><span class="p-stop-n">✓</span><div><b>${esc(st.shop.name)}</b><div class="small muted">${plural(st.tickets, 'ticket')} delivered</div></div><span class="p-eta">${time(st.at)}</span></li>`).join('')
+        || '<li class="small muted">Nothing left on this run.</li>';
+    }
+    const tick = setInterval(draw, 15000);
+    draw();
+  }
 
   // ---------- a new ticket (or editing one) ----------
   function ticketForm(t = null) {
@@ -212,6 +260,11 @@
       m.close(); shopForm(b.dataset.shop === 'new' ? null : B.shops.find((s) => s.id === Number(b.dataset.shop)));
     });
   }
+  // Can this business send texts and emails yet? (Settings → Phone & email.)
+  const notifyNote = () => {
+    const miss = [!B.can_text && 'texts (set up a business phone number and texting)', !B.can_email && 'emails (set up an email account)'].filter(Boolean);
+    return `Texts go to the phone number above. They say how many tickets, when to expect them, and give the shop's link (with the delivery photo).${miss.length ? ` Not sent yet: ${miss.join(' and ')}, under ${me.role === 'admin' ? '<a href="/admin#settings/phone">Settings → Phone &amp; email</a>' : 'Settings → Phone &amp; email'}.` : ''}`;
+  };
   function shopForm(s) {
     const m = App.modal(`<h2>${s ? esc(s.name) : 'Add a shop'}</h2><form class="p-form">
       <label>Name</label><input name="name" required maxlength="120" value="${esc((s && s.name) || '')}" placeholder="Ridgeline Collision">
@@ -220,13 +273,16 @@
       <div class="p-two"><div><label>Receiving hours</label><input name="hours" maxlength="60" value="${esc((s && s.hours) || '')}" placeholder="7:30–4:30"></div>
         <div><label>Usual run</label><select name="run_id"><option value="">Any run</option>${(B.all_runs || []).map((r) => `<option value="${r.id}" ${s && s.run_id === r.id ? 'selected' : ''}>${esc(hm(r.leave_at))} ${esc(r.name)}</option>`).join('')}</select></div></div>
       <label>Delivery notes</label><input name="notes" maxlength="300" value="${esc((s && s.notes) || '')}" placeholder="Back door, ring bell">
+      <div class="p-two"><div><label>Email</label><input name="email" type="email" maxlength="120" value="${esc((s && s.email) || '')}" placeholder="parts@ridgeline.example"></div>
+        <div><label>Tell them when parts leave and arrive</label><select name="notify">${[['', 'No messages'], ['text', 'By text'], ['email', 'By email'], ['both', 'By text and email']].map(([v, l]) => `<option value="${v}" ${s && s.notify === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <p class="small muted" style="margin:.2rem 0 0">${notifyNote()}</p>
       <label>Signature</label><select name="signature">${[['', 'Same as the business setting'], ['off', 'Not needed'], ['ask', 'Ask for it'], ['require', 'Always needed']].map(([v, l]) => `<option value="${v}" ${s && s.signature === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${s ? `<label class="check"><input type="checkbox" name="active" ${s.active ? 'checked' : ''}> We still deliver here</label>` : ''}
       <div class="msg"></div><div class="actions"><button>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
     const f = m.querySelector('form');
     f.onsubmit = async (ev) => {
       ev.preventDefault();
-      const body = Object.fromEntries(['name', 'address', 'phone', 'contact', 'hours', 'notes', 'signature'].map((k) => [k, f.elements[k].value]));
+      const body = Object.fromEntries(['name', 'address', 'phone', 'contact', 'hours', 'notes', 'signature', 'email', 'notify'].map((k) => [k, f.elements[k].value]));
       body.run_id = f.elements.run_id.value ? Number(f.elements.run_id.value) : null;
       if (f.elements.active) body.active = f.elements.active.checked;
       try { await api(s ? `/api/parts/shops/${s.id}` : '/api/parts/shops', { method: s ? 'PATCH' : 'POST', body }); m.close(); await load(); shopsList(); }
