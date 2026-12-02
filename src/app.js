@@ -2305,6 +2305,25 @@ function createApp(db, opts = {}) {
     q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName, baseUrl, live, push, quietly, atomic, randomToken,
     IS_DRIVER, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
   });
+  // ---------- Settings → Billing: a hosted business pays for what it uses ----------
+  const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
+  app.get('/api/billing', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json(opts.billing.info()); });
+  app.post('/api/billing/quote', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json({ quote: opts.billing.quote((req.body || {}).choice) }); });
+  app.post('/api/billing/change', requireRole('admin'), async (req, res) => {
+    if (!opts.billing) return noBilling(res);
+    try {
+      const r = await opts.billing.change((req.body || {}).choice, { origin: baseUrl(req), returnUrl: `${baseUrl(req)}/admin#settings/billing`, email: req.user.email });
+      if (r.error) return bad(res, r.error);
+      console.log(new Date().toLocaleString(), `[billing] plan changed by ${req.user.email}.`);
+      res.json(r);
+    } catch (e) { bad(res, `Stripe: ${e.message}`, 502); }
+  });
+  app.post('/api/billing/portal', requireRole('admin'), async (req, res) => {
+    if (!opts.billing) return noBilling(res);
+    try { const r = await opts.billing.portal(`${baseUrl(req)}/admin#settings/billing`); if (r.error) return bad(res, r.error); res.json(r); }
+    catch (e) { bad(res, `Stripe: ${e.message}`, 502); }
+  });
+
   // The PC's own shuttle switches parts runs on and off itself (a hosted business gets them with its plan).
   app.post('/api/settings/parts-on', requireRole('admin'), (req, res) => {
     if (plan()) return bad(res, 'Parts runs come with your plan. Ask Turas Lúbtha to add them.');
@@ -3576,7 +3595,13 @@ function createApp(db, opts = {}) {
     if (!only && !anyPlaceOn()) return bad(res, 'Add a place first.');
     try { const results = await offsite.run({ only }); res.json({ ...placesOut(req), results }); } catch (e) { bad(res, e.message, 500); }
   });
-  const bizOut = (req, d) => ({ ...d, url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
+  // Each business's billing: what it pays (from its vans, drivers and features) and its Stripe status.
+  const billingOf = (slug, plan) => {
+    if (!bizzes || !bizzes.billing) return null;
+    const { choiceFromPlan } = require('./pricing');
+    return { ...(bizzes.billing.statusOf(slug) || {}), price: bizzes.billing.quote(choiceFromPlan(plan || {})).month };
+  };
+  const bizOut = (req, d) => ({ ...d, billing: billingOf(d.slug, d.plan), url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
   app.get('/api/server/businesses', requireRole('admin'), (req, res) => {
     if (!bizzes) return res.json({ available: false, businesses: [] });
     // Opened at the shuttle's own address: businesses can be tried under that address too.
@@ -3808,6 +3833,29 @@ function createApp(db, opts = {}) {
     if (!req.user.owner) return bad(res, 'Only the owner can change prices.', 403);
     if (!bizzes) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
     res.json({ pricing: bizzes.setPricing(req.body || {}) });
+  });
+
+  // ---------- payments (Stripe) and build-your-plan prices: the owner ----------
+  app.get('/api/server/billing', requireRole('admin'), (req, res) => {
+    if (!bizzes || !bizzes.billing) return res.json({ available: false });
+    const { PAID, QUICK } = require('./pricing');
+    res.json({ available: true, config: bizzes.billing.config(), prices: bizzes.billing.prices(), paid: PAID.map(([key, name]) => ({ key, name })), quick: QUICK,
+      webhook_url: `${siteBase(req)}/api/stripe/webhook`, events: ['checkout.session.completed', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.paid', 'invoice.payment_failed'] });
+  });
+  app.put('/api/server/billing', requireRole('admin'), (req, res) => {
+    if (!req.user.owner) return bad(res, 'Only the owner can change payment settings.', 403);
+    if (!bizzes || !bizzes.billing) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    const r = bizzes.billing.setConfig(req.body || {}); if (r.error) return bad(res, r.error);
+    console.log(new Date().toLocaleString(), `[billing] Stripe keys changed by ${req.user.email}.`);
+    res.json(r);
+  });
+  app.post('/api/server/billing/test', requireRole('admin'), async (req, res) => {
+    if (!bizzes || !bizzes.billing) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    try { res.json(await bizzes.billing.test()); } catch (e) { bad(res, e.message); }
+  });
+  app.post('/api/server/billing/quote', requireRole('admin'), (req, res) => {
+    if (!bizzes || !bizzes.billing) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
+    res.json({ quote: bizzes.billing.quote((req.body || {}).choice) });
   });
 
   app.post('/api/server/businesses/:slug/pause', requireRole('admin'), (req, res) => {

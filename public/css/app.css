@@ -1205,3 +1205,20 @@ body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align:
 .pd-sig { width: 100%; height: 120px; background: #f8fafc; border-radius: 10px; touch-action: none; display: block; }
 .pd-reasons { display: grid; gap: .4rem; }
 .drv-parts { display: flex; justify-content: space-between; align-items: center; gap: .8rem; border: 2px solid var(--amber); }
+
+/* Settings → Billing, and Server → Payments */
+.bill-now, .bill-new { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1rem; }
+.bill-new { margin-top: 1rem; border-color: var(--accent); }
+.bill-total { font-size: 2rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.bill-total small { font-size: .9rem; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+.bill-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: .8rem; margin: .4rem 0 .8rem; }
+.bill-qty { display: grid; gap: .25rem; }
+.bill-qty small { color: var(--muted); font-size: .8rem; }
+.bill-step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; width: max-content; }
+.bill-step button { width: 42px; height: 42px; border: 0; border-radius: 0; background: var(--subtle); color: var(--ink); font-size: 1.2rem; font-weight: 700; padding: 0; min-height: 0; }
+.bill-step output { min-width: 3em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bill-lines { list-style: none; margin: .6rem 0 0; padding: 0; font-size: .9rem; }
+.bill-lines li { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.bill-lines li span:last-child { font-weight: 700; font-variant-numeric: tabular-nums; }
+.pay-steps { padding-left: 1.2rem; display: grid; gap: .35rem; margin: 0 0 .8rem; }
+.pay-steps code { background: var(--subtle); padding: .1rem .35rem; border-radius: 6px; overflow-wrap: anywhere; }

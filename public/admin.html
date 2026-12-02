@@ -356,6 +356,11 @@
       </ol></details>
     </form>
     </div>
+    <div data-sub="billing">
+      <h2>Billing</h2>
+      <p class="small muted" style="margin-top:0">You pay for your vans, your drivers and the features you switch on. Change it here any time.</p>
+      <div id="billBody"><p class="small muted">Loading…</p></div>
+    </div>
     <div data-sub="plan">
       <h2>Your plan</h2>
       <div id="planBody"></div>
@@ -709,8 +714,45 @@
         </details>
         <div id="supList"></div>
       </div>
+      <div data-srv="plans" class="card" style="grid-column:1/-1" id="alcCard" hidden>
+        <div class="card-head"><h2>Build-your-plan prices</h2><span class="small muted">What the website's calculator and Stripe charge</span></div>
+        <p class="small muted" style="margin-top:0">A business pays for its vans, its drivers and the features it switches on. Changing a price here changes the website straight away; businesses already paying keep their price until they change their plan.</p>
+        <form id="alcForm">
+          <div class="price-grid">
+            <div><label>Each van ($/month)</label><input name="van" type="number" min="0" step="1" inputmode="decimal"></div>
+            <div><label>Free vans</label><input name="free_vans" type="number" min="0" max="20" inputmode="numeric"></div>
+            <div><label>Each driver ($/month)</label><input name="driver" type="number" min="0" step="1" inputmode="decimal"></div>
+            <div><label>Free drivers</label><input name="free_drivers" type="number" min="0" max="50" inputmode="numeric"></div>
+            <div><label>Each lobby kiosk ($/month)</label><input name="kiosk" type="number" min="0" step="1" inputmode="decimal"></div>
+            <div><label>Parts runs ($/month)</label><input name="parts" type="number" min="0" step="1" inputmode="decimal"></div>
+            <div><label>Discount from this many features</label><input name="multi_at" type="number" min="0" max="7" inputmode="numeric"></div>
+            <div><label>Discount on features (%)</label><input name="multi_off" type="number" min="0" max="90" inputmode="numeric"></div>
+            <div><label>A year costs (months)</label><input name="year_months" type="number" min="1" max="12" inputmode="numeric"></div>
+          </div>
+          <h3 style="margin:1rem 0 .3rem;font-size:1rem">Features ($/month each)</h3>
+          <div class="price-grid" id="alcFeats"></div>
+          <div class="small muted" id="alcExamples" style="margin-top:.6rem"></div>
+          <div class="actions"><button>Save prices</button><span class="small" id="alcMsg" role="status"></span></div>
+        </form>
+      </div>
+      <div data-srv="payments" class="card" style="grid-column:1/-1" id="payCard" hidden>
+        <div class="card-head"><h2>Payments (Stripe)</h2><span class="small" id="payState"></span></div>
+        <p class="small muted" style="margin-top:0">Businesses sign up and pay on the website through Stripe; card details never touch this PC. Stripe pays you into your bank account.</p>
+        <ol class="small pay-steps">
+          <li>Make an account at <a href="https://dashboard.stripe.com/register" target="_blank" rel="noopener">stripe.com</a> (your business details and bank account).</li>
+          <li>In Stripe: <b>Developers → API keys</b>. Copy the <b>Secret key</b> (sk_live_…, or sk_test_… to try it first) and paste it below.</li>
+          <li>In Stripe: <b>Developers → Webhooks → Add endpoint</b>. Endpoint URL: <code id="payHook"></code> <button type="button" class="linkish" id="payHookCopy">Copy</button>. Events: <span id="payEvents"></span>. Then copy its <b>Signing secret</b> (whsec_…) below.</li>
+          <li>In Stripe: <b>Settings → Billing → Customer portal</b>: switch it on so businesses can update their card and see invoices.</li>
+        </ol>
+        <form id="payForm" class="price-grid" style="align-items:end">
+          <div><label for="paySecret">Secret key</label><input id="paySecret" name="secret" type="password" autocomplete="off" placeholder="sk_live_…"></div>
+          <div><label for="payHookSecret">Webhook signing secret</label><input id="payHookSecret" name="webhook" type="password" autocomplete="off" placeholder="whsec_…"></div>
+          <div class="actions" style="margin:0"><button>Save</button><button type="button" class="btn-ghost" id="payTest">Test</button></div>
+        </form>
+        <div class="small" id="payMsg" role="status"></div>
+      </div>
       <div data-srv="plans" class="card" style="grid-column:1/-1" id="priceCard" hidden>
-        <div class="card-head"><h2>Plans &amp; prices</h2><span class="small muted">Shown on the website's pricing section</span></div>
+        <div class="card-head"><h2>Plans you set up by hand</h2><span class="small muted">For businesses you add yourself (Businesses → Add)</span></div>
         <p class="small muted" style="margin-top:0">Name each plan, set its price, and choose what it includes. Businesses on a plan get your changes right away (ones on Custom keep their own). When a free trial ends, the business moves to Free and keeps everything it set up.</p>
         <form id="priceForm">
           <div class="price-grid" id="priceFields"></div>
@@ -923,13 +965,13 @@
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['billing', 'Billing'], ['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
   // The Server page (owner only), in sections like Settings (#server/plans).
-  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
+  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['payments', 'Payments'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
     ['updates', 'Updates'], ['backups', 'Backups'], ['speed', 'Speed & traffic'], ['logs', 'Reports & log'], ['danger', 'Danger zone']];
   $('#srvNav').innerHTML = SERVER.map(([id, label]) => `<a href="#server/${id}" data-srv-sub="${id}">${esc(label)}<span class="badge b-warn nav-count" hidden></span></a>`).join('');
   let srvSub = 'glance';
@@ -968,6 +1010,7 @@
       if (sub === 'parts') loadPartsSettings().catch((err) => App.flash($('#pSetMsg'), err.message, false));
       if (sub === 'kiosk') loadKiosk().catch((err) => App.flash($('#kioMsg'), err.message, false));
       if (sub === 'plan') loadYourPlan();
+      if (sub === 'billing') loadBilling().catch((err) => { $('#billBody').innerHTML = `<p class="small muted">${esc(err.message)}</p>`; });
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
     if (tab === 'server') showServerSub(want);
@@ -1112,6 +1155,66 @@
       await api('/api/support', { body: { kind: 'help', page: 'Settings → Your plan', message: msg } });
       App.flash($('#askKioskMsg'), b.id === 'askParts' ? 'Sent. Turas Lúbtha will be in touch.' : 'Sent. Turas Lúbtha will be in touch, and the kiosk shows up under Settings → Kiosk once it’s added.', true);
     } catch (err) { App.flash($('#askKioskMsg'), err.message, false); b.disabled = false; }
+  });
+
+  // ---------- Settings → Billing ----------
+  let bill = null; let billChoice = null;
+  const usd = (n) => `$${Math.round(n * 100) / 100}`;
+  async function loadBilling() {
+    bill = await api('/api/billing'); billChoice = JSON.parse(JSON.stringify(bill.choice));
+    const STATUS = { trialing: 'Free trial', active: 'Paid up', past_due: 'Your last payment failed. Update your card below.', unpaid: 'Unpaid. Update your card below.', canceled: 'Cancelled: you’re on the free basics.', free: 'Free' };
+    const trial = bill.status === 'trialing' && bill.trial_end ? ` until ${new Date(bill.trial_end).toLocaleDateString([], { month: 'long', day: 'numeric' })}` : '';
+    $('#billBody').innerHTML = `
+      <div class="bill-now"><div><span class="small muted">You pay</span><div class="bill-total">${usd(bill.quote.month)}<small>/month</small></div>
+        <div class="small ${['past_due', 'unpaid'].includes(bill.status) ? 'danger-text' : 'muted'}">${esc(STATUS[bill.status] || (bill.subscribed ? '' : bill.quote.month ? 'Billed by Turas Lúbtha' : 'Free'))}${esc(trial)}${bill.interval === 'year' ? ' · billed yearly' : ''}</div></div>
+        ${bill.subscribed ? '<button type="button" class="btn-ghost" id="billPortal">Card &amp; invoices</button>' : ''}</div>
+      <h3 style="margin-top:1.2rem">Change your plan</h3>
+      <div class="bill-grid">
+        <div class="bill-qty"><label>Vans</label><div class="bill-step"><button type="button" data-bq="vans" data-d="-1" aria-label="One van fewer">−</button><output id="bqVans"></output><button type="button" data-bq="vans" data-d="1" aria-label="One van more">+</button></div><small>${bill.prices.free_vans} free, then ${usd(bill.prices.van)} each</small></div>
+        <div class="bill-qty"><label>Drivers</label><div class="bill-step"><button type="button" data-bq="drivers" data-d="-1" aria-label="One driver fewer">−</button><output id="bqDrivers"></output><button type="button" data-bq="drivers" data-d="1" aria-label="One driver more">+</button></div><small>${bill.prices.free_drivers} free, then ${usd(bill.prices.driver)} each</small></div>
+        <div class="bill-qty"><label>Lobby kiosks</label><div class="bill-step"><button type="button" data-bq="kiosks" data-d="-1" aria-label="One kiosk fewer">−</button><output id="bqKiosks"></output><button type="button" data-bq="kiosks" data-d="1" aria-label="One kiosk more">+</button></div><small>${usd(bill.prices.kiosk)} each</small></div>
+      </div>
+      <fieldset class="opt-group"><legend>Features</legend>${bill.paid.map((f) => `<label class="check"><input type="checkbox" data-bf="${f.key}"> <span><b>${esc(f.name)}</b> <span class="small muted">${usd(f.price)}/mo · ${esc(f.about)}</span></span></label>`).join('')}
+        <label class="check"><input type="checkbox" id="bfParts"> <span><b>Parts runs</b> <span class="small muted">${usd(bill.prices.parts)}/mo · deliveries to shops on timed runs</span></span></label></fieldset>
+      <div class="bill-new"><div><span class="small muted">New price</span><div class="bill-total" id="bqTotal"></div><div class="small muted" id="bqDiff"></div></div>
+        <button type="button" id="billSave" disabled>Save changes</button></div>
+      <ul class="bill-lines" id="bqLines"></ul>
+      <div class="small" id="billMsg" role="status"></div>
+      <p class="small muted">Adding something charges the difference for the rest of this month; removing something credits it. Fewer vans or drivers than you have now? Remove them on the Vehicles or People page first.</p>`;
+    drawBillChoice();
+  }
+  let quoteTimer = null;
+  function drawBillChoice() {
+    $('#bqVans').textContent = billChoice.vans; $('#bqDrivers').textContent = billChoice.drivers; $('#bqKiosks').textContent = billChoice.kiosks;
+    $$('[data-bf]').forEach((c) => { c.checked = billChoice.features.includes(c.dataset.bf); }); $('#bfParts').checked = billChoice.parts;
+    clearTimeout(quoteTimer);
+    quoteTimer = setTimeout(async () => {
+      const { quote } = await api('/api/billing/quote', { body: { choice: billChoice } });
+      $('#bqTotal').innerHTML = `${usd(quote.month)}<small>/month</small>`;
+      const diff = Math.round((quote.month - bill.quote.month) * 100) / 100;
+      $('#bqDiff').textContent = diff ? `${diff > 0 ? '+' : '−'}${usd(Math.abs(diff))} a month` : 'No change';
+      $('#bqLines').innerHTML = quote.lines.map((l) => `<li><span>${esc(l.label)}</span><span>${l.amount < 0 ? '−' : ''}${l.amount ? usd(Math.abs(l.amount)) : 'Free'}</span></li>`).join('');
+      $('#billSave').disabled = JSON.stringify(quote.choice) === JSON.stringify(bill.choice);
+      $('#billSave').textContent = !bill.subscribed && quote.month > 0 ? (bill.payments_on ? 'Continue to payment' : 'Save changes') : 'Save changes';
+    }, 120);
+  }
+  $('#billBody') && document.addEventListener('click', async (e) => {
+    const q = e.target.closest('[data-bq]');
+    if (q && billChoice) { const k = q.dataset.bq; billChoice[k] = Math.max(k === 'kiosks' ? 0 : 1, (billChoice[k] || 0) + Number(q.dataset.d)); drawBillChoice(); return; }
+    if (e.target.closest('#billPortal')) { try { const r = await api('/api/billing/portal', { body: {} }); location.href = r.url; } catch (err) { App.flash($('#billMsg'), err.message, false); } return; }
+    if (e.target.closest('#billSave')) {
+      const b = e.target.closest('#billSave'); b.disabled = true;
+      try {
+        const r = await api('/api/billing/change', { body: { choice: billChoice } });
+        if (r.checkout) { location.href = r.checkout; return; }
+        App.flash($('#billMsg'), 'Saved. Reloading so every menu matches…', true); setTimeout(() => location.reload(), 900);
+      } catch (err) { b.disabled = false; App.flash($('#billMsg'), err.message, false); }
+    }
+  });
+  document.addEventListener('change', (e) => {
+    if (!billChoice) return;
+    if (e.target.dataset && e.target.dataset.bf) { const k = e.target.dataset.bf; billChoice.features = e.target.checked ? [...new Set([...billChoice.features, k])] : billChoice.features.filter((x) => x !== k); drawBillChoice(); }
+    if (e.target.id === 'bfParts') { billChoice.parts = e.target.checked; drawBillChoice(); }
   });
 
   // ---------- Settings → Parts runs ----------
@@ -2321,6 +2424,14 @@
   const bizSlugOf = (name) => String(name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '').slice(0, 32);
   let bizSlugTouched = false;
   const copyBtn = (text, label = 'Copy') => `<button type="button" class="btn-ghost btn-sm" data-copy="${esc(text)}">${label}</button>`;
+  // What a business pays, and how its Stripe subscription is doing.
+  const PAY = { trialing: ['Free trial', 'b-warn'], active: ['Paying', 'b-ok'], past_due: ['Payment failed', 'b-urgent'], unpaid: ['Unpaid', 'b-urgent'], canceled: ['Cancelled', ''], free: ['Free', ''] };
+  function payLine(bl) {
+    if (!bl) return '';
+    const [label, cls] = PAY[bl.status] || (bl.price ? ['Not on Stripe', ''] : ['Free', '']);
+    const trial = bl.status === 'trialing' && bl.trial_end ? ` until ${new Date(bl.trial_end).toLocaleDateString()}` : '';
+    return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span> ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}` : ''}</div>`;
+  }
   function bizRow(b) {
     const status = b.paused ? '<span class="badge">Paused</span>'
       : b.setup_done ? '<span class="badge b-ok">Ready</span>'
@@ -2328,7 +2439,7 @@
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}</td>
-      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}</td></tr>`;
+      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
   // ---------- features & limits (the owner's plan for each business) ----------
@@ -2593,6 +2704,55 @@
     } catch (err) { App.flash($('#priceMsg'), err.message, false); }
   };
 
+  // ---------- Payments (Stripe) and build-your-plan prices ----------
+  let payInfo = null;
+  async function loadPayments() {
+    payInfo = await api('/api/server/billing');
+    $('#payCard').hidden = !payInfo.available; $('#alcCard').hidden = !payInfo.available;
+    if (!payInfo.available) return;
+    const c = payInfo.config;
+    $('#payState').innerHTML = c.configured ? `<span class="badge ${c.live ? 'b-ok' : 'b-warn'}">${c.live ? 'Live' : 'Test mode'}</span> key ${esc(c.secret_hint)}${c.webhook_set ? ' · webhook set' : ' · <b>add the webhook secret</b>'}` : '<span class="badge">Not set up</span>';
+    $('#payHook').textContent = payInfo.webhook_url; $('#payEvents').textContent = payInfo.events.join(', ');
+    $('#paySecret').placeholder = c.secret_hint || 'sk_live_…'; $('#payHookSecret').placeholder = c.webhook_hint || 'whsec_…';
+    const f = $('#alcForm'); const P = payInfo.prices;
+    if (!f.dataset.ready) {
+      f.dataset.ready = '1';
+      $('#alcFeats').innerHTML = payInfo.paid.map((x) => `<div><label>${esc(x.name)}</label><input name="f_${x.key}" type="number" min="0" step="1" inputmode="decimal"></div>`).join('');
+      for (const k of ['van', 'free_vans', 'driver', 'free_drivers', 'kiosk', 'parts', 'multi_at', 'multi_off', 'year_months']) f.elements[k].value = P[k];
+      for (const x of payInfo.paid) f.elements[`f_${x.key}`].value = P.features[x.key];
+    }
+    alcExamples();
+  }
+  const readAlc = () => {
+    const f = $('#alcForm'); const out = { features: {} };
+    for (const k of ['van', 'free_vans', 'driver', 'free_drivers', 'kiosk', 'parts', 'multi_at', 'multi_off', 'year_months']) out[k] = Number(f.elements[k].value) || 0;
+    for (const x of payInfo.paid) out.features[x.key] = Number(f.elements[`f_${x.key}`].value) || 0;
+    return out;
+  };
+  async function alcExamples() {
+    // The website's quick starts, priced with what's saved.
+    const qs = await Promise.all(payInfo.quick.map((q) => api('/api/server/billing/quote', { body: { choice: q } }).then((r) => `${esc(q.name)}: <b>$${r.quote.month}/mo</b>`)));
+    $('#alcExamples').innerHTML = `On the website: ${qs.join(' · ')}`;
+  }
+  $('#alcForm').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/api/server/pricing', { method: 'PUT', body: { alc: readAlc() } }); payInfo = await api('/api/server/billing'); alcExamples(); App.flash($('#alcMsg'), 'Saved. The website shows the new prices now.', true); }
+    catch (err) { App.flash($('#alcMsg'), err.message, false); }
+  };
+  $('#payForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target; const body = {};
+    if (f.elements.secret.value.trim()) body.secret = f.elements.secret.value.trim();
+    if (f.elements.webhook.value.trim()) body.webhook = f.elements.webhook.value.trim();
+    if (!Object.keys(body).length) return App.flash($('#payMsg'), 'Paste a key first.', false);
+    try { await api('/api/server/billing', { method: 'PUT', body }); f.reset(); await loadPayments(); App.flash($('#payMsg'), 'Saved. Press Test to check it reaches Stripe.', true); }
+    catch (err) { App.flash($('#payMsg'), err.message, false); }
+  };
+  $('#payTest').onclick = async () => {
+    try { const r = await api('/api/server/billing/test', { body: {} }); App.flash($('#payMsg'), `Stripe answered ✓ (${r.live ? 'live: real payments' : 'test mode: no real money'}).`, true); }
+    catch (err) { App.flash($('#payMsg'), err.message, false); }
+  };
+  $('#payHookCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#payHook').textContent); App.flash($('#payMsg'), 'Copied.', true); } catch { prompt('Copy this:', $('#payHook').textContent); } };
+
   // ---------- Own-server licenses (signed updates for businesses on their own server) ----------
   async function loadLicenses() {
     const d = await api('/api/server/licenses');
@@ -2710,7 +2870,7 @@
     } catch (err) { App.flash($('#demoMsg'), err.message); }
   });
 
-  loaders.server = () => { loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  loaders.server = () => { loadPayments().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 
