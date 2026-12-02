@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.31.2",
+    "date": "2026-12-02",
+    "title": "Locked out? Reset from the PC",
+    "changes": [
+      "Shuttle Control (on the PC) has a new Reset a manager's password card: pick the account, type a new password, and sign in. For when no email or texting is set up to send a reset link. Works only on the PC, even while the website is stopped; it signs that person out everywhere and lifts any too-many-attempts lock."
+    ]
+  },
+  {
     "version": "3.31.1",
     "date": "2026-12-02",
     "title": "Website always loads fresh",

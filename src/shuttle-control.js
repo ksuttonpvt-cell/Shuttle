@@ -15,10 +15,11 @@ const { createLogbook, eachLine } = require('./logbook');
 const tunnelKit = require('./tunnel');
 const crypto = require('node:crypto');
 const rollback = require('./rollback');
+const pcreset = require('./pcreset');
 
 // The code Shuttle Control runs. If an update changes any of it, Shuttle Control restarts
 // itself (through the starter) so the fix applies without anyone touching the PC.
-const OWN_CODE = ['shuttle-control.js', 'tunnel.js', 'logbook.js', 'updater.js', 'rollback.js', 'releases.js'].map((f) => path.join(__dirname, f));
+const OWN_CODE = ['shuttle-control.js', 'tunnel.js', 'logbook.js', 'updater.js', 'rollback.js', 'releases.js', 'pcreset.js', 'auth.js'].map((f) => path.join(__dirname, f));
 if (process.env.SHUTTLE_CONTROL_EXTRA_CODE) OWN_CODE.push(process.env.SHUTTLE_CONTROL_EXTRA_CODE); // tests: a file to change instead of the real code
 const fingerprint = () => {
   const h = crypto.createHash('sha1');
@@ -33,7 +34,8 @@ const envFile = path.join(root, '.env');
 if (fs.existsSync(envFile) && process.loadEnvFile) { try { process.loadEnvFile(envFile); } catch { /* the site reads it too */ } }
 const sitePort = Number(process.env.PORT) || 3000;
 const controlPort = Number(process.env.CONTROL_PORT) || 3001;
-const dataDir = path.dirname(path.resolve(root, process.env.DB_FILE || path.join('data', 'shuttle.db')));
+const dbFile = path.resolve(root, process.env.DB_FILE || path.join('data', 'shuttle.db'));
+const dataDir = path.dirname(dbFile);
 const logsDir = path.join(dataDir, 'logs');
 const backupsDir = path.join(dataDir, 'backups');
 
@@ -214,6 +216,10 @@ const control = http.createServer(async (req, res) => {
       log_files: logbook.files().slice(0, 7),
     });
   }
+  if (req.method === 'GET' && url.pathname === '/api/managers') {
+    if (req.headers['x-shuttle-control'] !== '1') return json(res, 403, { error: 'Not allowed.' });
+    try { return json(res, 200, { managers: fs.existsSync(dbFile) ? pcreset.listManagers(dbFile) : [] }); } catch (e) { return json(res, 500, { error: e.message }); }
+  }
   if (req.method === 'GET' && url.pathname === '/api/logs') {
     const p = url.searchParams;
     return json(res, 200, { lines: logbook.recent({ after: Number(p.get('after')) || 0, level: p.get('level') || '', q: p.get('q') || '', limit: p.get('limit') || 500 }) });
@@ -252,6 +258,16 @@ const control = http.createServer(async (req, res) => {
         } else return json(res, 404, { error: 'Not found.' });
         return json(res, 200, { ok: true });
       } catch (e) { say(`[tunnel] ${e.message}`, 'error'); return json(res, 400, { error: e.message }); }
+    }
+    if (action === 'reset-password') {
+      let body = {};
+      try { body = JSON.parse(await readBody(req) || '{}'); } catch { return json(res, 400, { error: 'Bad request.' }); }
+      try {
+        const r = pcreset.resetPassword(dbFile, body.id, body.password);
+        if (r.error) return json(res, 400, { error: r.error });
+        say(`Password reset in Shuttle Control for ${r.name}. They're signed out everywhere.`, 'warn');
+        return json(res, 200, { ok: true, name: r.name, email: r.email });
+      } catch (e) { say(`Password reset failed: ${e.message}`, 'error'); return json(res, 500, { error: e.message }); }
     }
     if (action === 'start') { say('Start pressed in Shuttle Control.'); start(); return json(res, 200, { ok: true }); }
     if (action === 'stop') { say('Stop pressed in Shuttle Control.', 'warn'); stop(); return json(res, 200, { ok: true }); }

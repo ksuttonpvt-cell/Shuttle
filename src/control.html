@@ -87,6 +87,18 @@
     <div class="msg" id="cfMsg" role="status"></div>
   </section>
 
+  <section class="card" id="pw">
+    <h2>🔑 Reset a manager's password</h2>
+    <p class="small muted" style="margin:.3rem 0 .7rem">Locked out? Pick the account, type a new password, and sign in with it. Works only here on this PC, even while the website is stopped. They're signed out everywhere.</p>
+    <form id="pwForm" class="actions" autocomplete="off">
+      <select id="pwWho" aria-label="Account" style="min-width:260px"><option value="">Loading…</option></select>
+      <input type="password" id="pwNew" placeholder="New password (8+ characters)" autocomplete="new-password" style="width:auto;flex:1;min-width:200px">
+      <input type="password" id="pwAgain" placeholder="Type it again" autocomplete="new-password" style="width:auto;flex:1;min-width:160px">
+      <button class="primary">Set password</button>
+    </form>
+    <div class="msg" id="pwMsg" role="status"></div>
+  </section>
+
   <section class="card">
     <div class="tools">
       <h2>Live log</h2>
@@ -228,6 +240,32 @@
     level = b.dataset.level; document.querySelectorAll('#levels button').forEach((x) => x.classList.toggle('on', x === b)); logs(true).catch(() => {});
   }; });
   let t; $('#q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { q = e.target.value; logs(true).catch(() => {}); }, 300); };
+
+  // ---------- reset a manager's password ----------
+  async function managers() {
+    try {
+      const r = await fetch('/api/managers', { headers: { 'X-Shuttle-Control': '1' }, cache: 'no-store' }); const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Could not read the accounts.');
+      $('#pwWho').innerHTML = d.managers.length ? '<option value="">Pick an account…</option>' + d.managers.map((m) => `<option value="${m.id}">${esc(m.name)} · ${esc(m.email)}${m.owner ? ' (owner)' : m.top ? ' (top manager)' : ''}</option>`).join('')
+        : '<option value="">No manager accounts yet</option>';
+    } catch (e) { $('#pwWho').innerHTML = '<option value="">Could not read the accounts</option>'; $('#pwMsg').textContent = `⚠️ ${e.message}`; }
+  }
+  $('#pwForm').onsubmit = async (e) => {
+    e.preventDefault(); $('#pwMsg').textContent = '';
+    const id = $('#pwWho').value; const pw = $('#pwNew').value;
+    if (!id) { $('#pwMsg').textContent = '⚠️ Pick an account first.'; return; }
+    if (pw.length < 8) { $('#pwMsg').textContent = '⚠️ The password needs at least 8 characters.'; return; }
+    if (pw !== $('#pwAgain').value) { $('#pwMsg').textContent = '⚠️ The two passwords don\'t match.'; return; }
+    const who = $('#pwWho').selectedOptions[0].textContent;
+    if (!confirm(`Set a new password for ${who}?`)) return;
+    try {
+      const r = await fetch('/api/reset-password', { method: 'POST', headers: { 'X-Shuttle-Control': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ id: Number(id), password: pw }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'That did not work.');
+      $('#pwNew').value = ''; $('#pwAgain').value = '';
+      $('#pwMsg').textContent = `✅ Done. ${d.name} can sign in now as ${d.email}. If the turaslubtha.com sign-in page still says "too many attempts", press Restart above.`;
+    } catch (err) { $('#pwMsg').textContent = `⚠️ ${err.message}`; }
+  };
+  managers();
 
   status(); logs(true).catch(() => {});
   setInterval(status, 2000); setInterval(() => logs().catch(() => {}), 1500);
