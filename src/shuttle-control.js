@@ -94,6 +94,16 @@ function stop() {
   probation.stop(); // stopped by hand: the trial starts over next time it's started
   if (child) { setState('stopping'); child.kill(); } else setState('stopped');
 }
+// Stuck and won't stop: end it and all its copies at once (Windows: the whole process tree).
+function forceStop() {
+  wanted = 'stopped'; clearTimeout(crashTimer); crashTimer = null;
+  probation.stop();
+  if (!child) { setState('stopped'); return; }
+  setState('stopping');
+  const pid = child.pid;
+  if (process.platform === 'win32') execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+  else { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+}
 function restart() {
   if (!child) return start();
   restartNext = true; setState('stopping'); child.kill();
@@ -271,6 +281,7 @@ const control = http.createServer(async (req, res) => {
     }
     if (action === 'start') { say('Start pressed in Shuttle Control.'); start(); return json(res, 200, { ok: true }); }
     if (action === 'stop') { say('Stop pressed in Shuttle Control.', 'warn'); stop(); return json(res, 200, { ok: true }); }
+    if (action === 'force-stop') { say('Force stop pressed in Shuttle Control: ending the website now.', 'warn'); forceStop(); return json(res, 200, { ok: true }); }
     if (action === 'restart') { say('Restart pressed in Shuttle Control.'); restart(); return json(res, 200, { ok: true }); }
     if (action === 'open-logs') { openFolder(logsDir); return json(res, 200, { ok: true }); }
     if (action === 'open-backups') { openFolder(backupsDir); return json(res, 200, { ok: true }); }
