@@ -191,4 +191,16 @@ function createTunnel({ root, log = () => {}, line = () => {}, spawnImpl = spawn
   return { start, stop, stopAndWait, restart, state };
 }
 
-module.exports = { probe, probePort, findCloudflared, cleanToken, tunnelIdOf, setEnvValue, downloadCloudflared, createTunnel, placeOf, isCloudflared, OWN_METRICS, METRICS_PORTS };
+// How serious a line from cloudflared really is. cloudflared calls many everyday things errors:
+// - a visitor's connection ending (a tab closed, a phone screen slept, a page reloaded), most often
+//   on the live-updates line: that's normal, so it's activity, not a problem;
+// - the website not answering: expected for the few seconds it restarts (an update, Restart),
+//   so it's activity then, and a warning otherwise (the Problems page shows if it keeps happening).
+function lineLevel(line, { siteUp = true, restartedAgoMs = Infinity } = {}) {
+  const l = String(line);
+  if (/canceled by remote with error code 0|context canceled|wsarecv: An existing connection was forcibly closed|connection reset by peer|use of closed network connection|broken pipe/i.test(l)) return 'info';
+  if (/Unable to reach the origin service|actively refused|connection refused|connectex: No connection could be made/i.test(l)) return !siteUp || restartedAgoMs < 120000 ? 'info' : 'warn';
+  return /\bERR\b/.test(l) ? 'error' : /\bWRN\b/.test(l) ? 'warn' : 'info';
+}
+
+module.exports = { lineLevel, probe, probePort, findCloudflared, cleanToken, tunnelIdOf, setEnvValue, downloadCloudflared, createTunnel, placeOf, isCloudflared, OWN_METRICS, METRICS_PORTS };

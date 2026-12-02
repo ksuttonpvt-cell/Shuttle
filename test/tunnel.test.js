@@ -213,3 +213,19 @@ test('when an update changes Shuttle Control itself, it hands over to the new ve
   assert.equal(code, 0);
   await until(async () => !(await healthy()), 'everything stopped when the starter was stopped', 8000);
 });
+
+test('cloudflared lines: everyday things are activity, a website that stays down is a warning, real errors stay errors', () => {
+  const { lineLevel } = require('../src/tunnel');
+  const gone = 'ERR Request failed error="stream 5117 canceled by remote with error code 0" connIndex=3 dest=https://turaslubtha.com/shuttle/api/events';
+  const reset = 'ERR error="read tcp [::1]:57804->[::1]:3000: wsarecv: An existing connection was forcibly closed by the remote host."';
+  const down = 'ERR Request failed error="Unable to reach the origin service. The service may be down: dial tcp [::1]:3000: connectex: No connection could be made because the target machine actively refused it."';
+  assert.equal(lineLevel(gone), 'info');
+  assert.equal(lineLevel(reset), 'info');
+  assert.equal(lineLevel(down, { siteUp: false }), 'info', 'the website is restarting');
+  assert.equal(lineLevel(down, { siteUp: true, restartedAgoMs: 30000 }), 'info', 'just restarted');
+  assert.equal(lineLevel(down, { siteUp: true, restartedAgoMs: 600000 }), 'warn', 'up for a while but not answering');
+  assert.equal(lineLevel('ERR Unauthorized: Invalid tunnel secret'), 'error');
+  assert.equal(lineLevel('WRN Retrying connection'), 'warn');
+  assert.equal(lineLevel('INF Registered tunnel connection'), 'info');
+});
+

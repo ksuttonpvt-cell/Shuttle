@@ -147,7 +147,8 @@ const tunnel = tunnelKit.createTunnel({
   root, pidFile: path.join(dataDir, 'cloudflared.pid'),
   log: (m, level) => say(`[tunnel] ${m}`, level),
   line: (l) => {
-    const level = /\bERR\b/.test(l) ? 'error' : /\bWRN\b/.test(l) ? 'warn' : 'info';
+    // Everyday things cloudflared calls errors (a visitor leaving, the website restarting) aren't problems.
+    const level = tunnelKit.lineLevel(l, { siteUp: state === 'running', restartedAgoMs: Date.now() - since.getTime() });
     logbook.add(`[cloudflared] ${l.replace(/^\S+Z\s+/, '')}`, { level, source: 'tunnel' });
   },
 });
