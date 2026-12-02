@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.36.0",
+    "date": "2026-12-02",
+    "title": "Front desk: regulars, car ready, today, quick texts",
+    "changes": [
+      "New ride: Returning customer? Type part of their phone number or name to see past customers with their usual places and their last ride. Same as last time fills in everything except the time; a place button fills that address.",
+      "At the dealership: a new Out while their car is serviced list (customers the shuttle dropped off today). Car ready · bring them back books the pick up from where they were dropped off and texts them that their car is ready, with a tracking link. Without business texting, it opens a message for you to send.",
+      "New Today view: late rides, rides due soon with no driver, who's in the lobby, who's waiting at the dealership or out with their car in service; every ride hour by hour (tap one to open it); and each driver on shift with what they're doing and how much is lined up.",
+      "Quick texts: one tap sends a ready-made text (from the business number), or opens your phone's messages with it filled in. Managers edit the list in Settings → Phone & email; {first} becomes the customer's first name.",
+      "Rides with texts show a 💬 count: tap it to see the whole conversation, the automatic texts, staff texts and the customer's replies."
+    ]
+  },
+  {
     "version": "3.35.1",
     "date": "2026-12-02",
     "title": "Fewer false alarms in Shuttle Control",

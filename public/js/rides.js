@@ -71,7 +71,15 @@ const Rides = (() => {
     form.addEventListener('change', (e) => { if (e.target.name === 'priority') syncUrgent(); });
     syncUrgent(false); // a ride that's already urgent needs its reason kept
     setTimeout(() => map.invalidateSize(), 200);
-    return { map, syncUrgent, reset() { picker.reset(); $('[data-pinmsg]', form).textContent = 'Tip: tap the map to drop an exact pin.'; } };
+    return { map, syncUrgent, reset() { picker.reset(); $('[data-pinmsg]', form).textContent = 'Tip: tap the map to drop an exact pin.'; },
+      // Fill the address (and its pin) without searching, e.g. a returning customer's usual place.
+      setPlace(address, lat, lng) {
+        form.elements.address.value = address || '';
+        if (lat != null && lng != null) {
+          form.elements.lat.value = Number(lat).toFixed(6); form.elements.lng.value = Number(lng).toFixed(6); picker.set(Number(lat), Number(lng));
+          const note = App.distanceNote(Number(lat), Number(lng)); const el = $('[data-pinmsg]', form); el.textContent = note.text; el.classList.toggle('late', !note.ok);
+        }
+      } };
   }
 
   // New-ride form for advisors, one question at a time:
@@ -156,7 +164,7 @@ const Rides = (() => {
           <div>🕒 ${fmtTime(r.scheduled_at)} ${open ? '· ' + relTime(r.scheduled_at) : ''} · ${r.passengers} pax</div>
           <div>📍 ${esc(r.address)}${r.distance_mi != null ? ` · ${r.distance_mi} mi` : ''}${r.lat == null ? ' <span class="late">(no map pin)</span>' : ''}</div>
           ${r.customer_phone ? `<div>📞 <a href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">${esc(r.customer_phone)}</a>
-            · <a href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">Text</a></div>` : ''}
+            · <a href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">Text</a>${r.texts ? ` · <a href="#" data-texts="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">💬 ${r.texts} text${r.texts === 1 ? '' : 's'}</a>` : ''}</div>` : ''}
           ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why">🚨 Urgent: ${esc(r.urgent_reason)}</div>` : ''}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
           ${r.arrived_at && ['assigned', 'en_route'].includes(r.status) ? `<div class="arrived-note">📍 Driver is there since ${fmtTime(r.arrived_at)}${r.customer_reply ? ` · ${r.customer_reply === 'coming' ? '👋 customer is coming out' : '⏳ customer needs 5 more min'}` : ''}</div>` : ''}
@@ -233,7 +241,12 @@ const Rides = (() => {
   function newRideForm(form, onAdded = () => {}, { advisors = null } = {}) {
     // New ride form, one step at a time:
     // pick up or drop off -> customer name & phone -> location -> time & people -> urgent or not.
-    form.innerHTML = `${Rides.stepFormHtml({ advisors })}
+    form.innerHTML = `<div class="regular">
+        <label for="regularQ" class="small"><b>Returning customer?</b> Type their phone or name</label>
+        <input id="regularQ" type="search" autocomplete="off" placeholder="e.g. 555-0142 or Riley" data-regular>
+        <div class="regular-list" data-regulars role="listbox" aria-label="Past customers"></div>
+      </div>
+      ${Rides.stepFormHtml({ advisors })}
       <div id="formMsg"></div>
       <div class="step-nav">
         <button type="button" class="btn-ghost" data-back>← Back</button>
@@ -281,6 +294,37 @@ const Rides = (() => {
           reviewTime();
         }
       },
+    });
+    // Returning customers: fill in who they are, and (one tap) the same ride as last time.
+    let regulars = []; let rqTimer = null;
+    const rq = form.querySelector('[data-regular]'); const rlist = form.querySelector('[data-regulars]');
+    const fillWho = (c) => { form.elements.customer_name.value = c.name; form.elements.customer_phone.value = c.phone; form.elements.customer_email.value = c.email; form.elements.passengers.value = c.passengers || 1; };
+    const chooseType = (t) => { form.querySelector(`[name=type][value=${t}]`).checked = true; form.querySelectorAll('[data-choose]').forEach((x) => x.classList.toggle('picked', x.dataset.choose === t)); };
+    rq.addEventListener('input', () => {
+      clearTimeout(rqTimer); const v = rq.value.trim();
+      if (v.length < 2) { rlist.innerHTML = ''; return; }
+      rqTimer = setTimeout(async () => {
+        try {
+          regulars = (await api(`/api/customers/lookup?q=${encodeURIComponent(v)}`)).customers;
+          rlist.innerHTML = regulars.length ? regulars.map((c, i) => `<div class="regular-row" data-ri="${i}">
+              <div><b>${esc(c.name)}</b> <span class="small muted">${esc(c.phone || 'no phone')} · ${c.rides} ride${c.rides === 1 ? '' : 's'} · last ${esc(App.fmtTime(c.last_at))}</span>
+                <div class="small">${c.places.map((p, j) => `<button type="button" class="btn-ghost btn-sm" data-rplace="${j}" title="${esc(p.address)}">📍 ${esc(p.address.split(',')[0])}</button>`).join(' ')}</div></div>
+              <div class="actions" style="margin:0"><button type="button" class="btn-sm" data-again title="${esc(App.TYPE_LABEL[c.last.type])} · ${esc(c.last.address)}">Same as last time</button><button type="button" class="btn-ghost btn-sm" data-fill>Fill in</button></div></div>`).join('')
+            : '<div class="small muted">No past rides found. Fill in the form below.</div>';
+        } catch { rlist.innerHTML = ''; }
+      }, 250);
+    });
+    rlist.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-ri]'); if (!row) return; const c = regulars[Number(row.dataset.ri)];
+      const placeB = e.target.closest('[data-rplace]');
+      if (e.target.closest('[data-again]')) {
+        // Same ride as last time: who, where, how many; then pick the time.
+        fillWho(c); chooseType(c.last.type); wired.setPlace(c.last.address, c.last.lat, c.last.lng);
+        form.elements.passengers.value = c.last.passengers || 1; if (c.last.notes) form.elements.notes.value = c.last.notes;
+        rlist.innerHTML = ''; rq.value = ''; steps.go(3); return;
+      }
+      if (placeB) { fillWho(c); const p = c.places[Number(placeB.dataset.rplace)]; wired.setPlace(p.address, p.lat, p.lng); rlist.innerHTML = ''; rq.value = ''; steps.go(0); App.flash($('#formMsg'), `${c.name}: ${p.address}. Pick up or drop off?`, true); return; }
+      if (e.target.closest('[data-fill]')) { fillWho(c); rlist.innerHTML = ''; rq.value = ''; App.flash($('#formMsg'), `${c.name} filled in. Pick up or drop off?`, true); steps.go(0); }
     });
     form.querySelectorAll('[data-choose]').forEach((b) => b.addEventListener('click', () => {
       form.querySelector(`[name=type][value=${b.dataset.choose}]`).checked = true;

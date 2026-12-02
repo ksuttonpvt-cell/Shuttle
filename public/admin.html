@@ -613,6 +613,13 @@
       </ul></details>
     </div>
 
+    <div class="card">
+    <h2>Quick texts</h2>
+    <p class="small muted" style="margin-top:0">Ready-made messages staff send to a customer in one tap (on a ride, tap <b>Text</b>). One per line, up to 10. <code>{first}</code> becomes the customer's first name, <code>{place}</code> your word for your place (like dealership), <code>{business}</code> your name.</p>
+    <form id="quickForm"><textarea name="texts" rows="6" maxlength="1800"></textarea>
+      <div class="actions"><button class="btn-dark btn-sm">Save quick texts</button><span id="quickMsg" class="small"></span></div></form>
+    </div>
+
     <div class="card" data-feature="texting">
     <h2>Automatic customer texts</h2>
     <div id="smsInfo" class="small muted">Loading…</div>
@@ -1891,6 +1898,14 @@
   };
 
   // ---------- customer texts ----------
+  const quickF = $('#quickForm');
+  api('/api/quick-texts').then((d) => { quickF.elements.texts.value = d.texts.join('\n'); }).catch(() => {});
+  quickF.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const d = await api('/api/quick-texts', { method: 'PUT', body: { texts: quickF.elements.texts.value.split('\n').map((x) => x.trim()).filter(Boolean) } });
+      quickF.elements.texts.value = d.texts.join('\n'); App.flash($('#quickMsg'), 'Saved.', true); }
+    catch (err) { App.flash($('#quickMsg'), err.message); }
+  };
   const smsF = $('#smsForm');
   async function loadSms() {
     const [{ settings }, s] = await Promise.all([api('/api/me'), api('/api/sms')]);
