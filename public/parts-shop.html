@@ -44,7 +44,10 @@
   function headline(t) {
     if (t.status === 'requested') return 'Asked for · the counter will confirm';
     if (t.will_call) return 'Ready to pick up at the counter';
-    if (t.status === 'out') return t.stops_before === 0 ? `On the way to you${t.driver ? ` with ${esc(t.driver)}` : ''}` : t.stops_before ? `${plural(t.stops_before, 'stop')} before you` : 'Out for delivery';
+    if (t.status === 'out') {
+      const eta = t.eta ? ` · about ${new Date(t.eta).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+      return (t.stops_before === 0 ? `On the way to you${t.driver ? ` with ${esc(t.driver)}` : ''}` : t.stops_before ? `${plural(t.stops_before, 'stop')} before you` : 'Out for delivery') + eta;
+    }
     if (t.status === 'loaded') return 'On the van, leaving soon';
     if (t.status === 'packed') return 'Packed';
     return 'Being pulled';

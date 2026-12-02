@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* apply the saved light/dark choice before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parts reports</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  .pr-range { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 0 0 1rem; }
+  .pr-range .chips { margin: 0; }
+  .pr-range input[type=date] { width: auto; min-height: 38px; }
+  .pr-grid { display: grid; gap: 1rem; margin-top: 1rem; }
+  .pr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
+  .pr-chart { position: relative; height: 200px; display: flex; align-items: flex-end; gap: 2px; padding: 0 0 22px; border-bottom: 1px solid var(--line); }
+  .pr-chart .bar { flex: 1; min-width: 3px; position: relative; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+  .pr-chart .bar i { display: block; width: 100%; max-width: 28px; margin: 0 auto; background: var(--blue, #2563eb); border-radius: 4px 4px 0 0; min-height: 0; }
+  .pr-chart .bar:hover i, .pr-chart .bar:focus i { filter: brightness(1.15); }
+  .pr-chart .bar .lbl { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); font-size: .7rem; color: var(--muted); white-space: nowrap; }
+  .pr-grid-lines { position: absolute; inset: 0 0 22px 0; pointer-events: none; }
+  .pr-grid-lines div { position: absolute; left: 0; right: 0; border-top: 1px dashed color-mix(in srgb, var(--line) 70%, transparent); font-size: .7rem; color: var(--muted); }
+  .pr-grid-lines span { position: absolute; top: -.85rem; left: 0; }
+  .pr-tip { position: fixed; z-index: 50; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; font-size: .82rem; box-shadow: var(--shadow-lg); display: none; }
+  .pr-tbl { overflow-x: auto; }
+  .pr-tbl td.n, .pr-tbl th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .pr-owed { font-weight: 800; color: var(--amber, #b45309); }
+  .card-head .actions { margin: 0; }
+  .pr-csv { font-size: .82rem; }
+</style>
+</head>
+<body>
+<header id="topbar"></header>
+<main class="wrap">
+  <div class="page-head">
+    <div><h1>Parts reports</h1><p>Deliveries, delivery times and cores, for the dates you pick.</p></div>
+    <div class="actions" style="margin:0"><a class="btn btn-ghost" href="/parts">← Parts counter</a></div>
+  </div>
+  <div class="pr-range">
+    <div class="chips" id="presets"><button type="button" data-p="7">Last 7 days</button><button type="button" data-p="30" class="active">Last 30 days</button><button type="button" data-p="month">This month</button><button type="button" data-p="last">Last month</button></div>
+    <label class="small">From <input type="date" id="from"></label><label class="small">to <input type="date" id="to"></label>
+  </div>
+
+  <div class="stats" id="kpis"></div>
+
+  <div class="pr-grid">
+    <section class="card">
+      <div class="card-head"><h2>Tickets each day</h2><div class="actions"><a class="btn btn-sm btn-ghost pr-csv" data-csv="tickets">⬇ Every ticket (CSV)</a></div></div>
+      <div class="pr-chart" id="chart" role="img"></div>
+      <details style="margin-top:.6rem"><summary class="small">Show as a table</summary><div class="pr-tbl" id="dayTbl"></div></details>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Cores still owed</h2><div class="actions"><a class="btn btn-sm btn-ghost pr-csv" data-csv="cores">⬇ CSV</a></div></div>
+      <p class="small muted" style="margin-top:0">All time: cores due on delivered tickets, less what drivers brought back and what you marked as received. Use <b>Got cores</b> when a shop drops them off.</p>
+      <div class="pr-tbl" id="coresTbl"></div>
+    </section>
+
+    <div class="pr-two">
+      <section class="card">
+        <div class="card-head"><h2>By shop</h2><div class="actions"><a class="btn btn-sm btn-ghost pr-csv" data-csv="shops">⬇ CSV</a></div></div>
+        <div class="pr-tbl" id="shopTbl"></div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>By driver</h2><div class="actions"><a class="btn btn-sm btn-ghost pr-csv" data-csv="drivers">⬇ CSV</a></div></div>
+        <div class="pr-tbl" id="drvTbl"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>Runs</h2></div>
+      <div class="pr-tbl" id="runTbl"></div>
+    </section>
+  </div>
+  <p class="small muted" id="msg" role="status"></p>
+</main>
+<div class="pr-tip" id="tip" role="tooltip"></div>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = App;
+  await App.requireUser('parts');
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const back = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
+  const min = (n) => (n == null ? '—' : n < 60 ? `${n} min` : `${Math.floor(n / 60)}h ${String(n % 60).padStart(2, '0')}m`);
+  const shortDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const longDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  const hm = (s) => { const [h, m] = s.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  const when = (iso2) => (iso2 ? new Date(iso2).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '—');
+  let R = null;
+
+  function setRange(from, to) { $('#from').value = from; $('#to').value = to; load(); }
+  $('#presets').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-p]'); if (!b) return;
+    document.querySelectorAll('#presets button').forEach((x) => x.classList.toggle('active', x === b));
+    const p = b.dataset.p; const now = new Date();
+    if (p === 'month') setRange(iso(new Date(now.getFullYear(), now.getMonth(), 1)), iso(now));
+    else if (p === 'last') setRange(iso(new Date(now.getFullYear(), now.getMonth() - 1, 1)), iso(new Date(now.getFullYear(), now.getMonth(), 0)));
+    else setRange(back(Number(p) - 1), iso(now));
+  });
+  for (const id of ['#from', '#to']) $(id).onchange = () => { document.querySelectorAll('#presets button').forEach((x) => x.classList.remove('active')); load(); };
+
+  const table = (cols, rows, empty) => rows.length ? `<table><thead><tr>${cols.map(([, l, n]) => `<th class="${n ? 'n' : ''}">${l}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${cols.map(([k, , n, f]) => `<td class="${n ? 'n' : ''}">${f ? f(r[k], r) : esc(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>` : `<p class="small muted">${empty}</p>`;
+
+  function draw() {
+    const t = R.totals;
+    const owed = R.cores.reduce((n, c) => n + c.owed, 0);
+    $('#kpis').innerHTML = [
+      [t.tickets, 'Tickets', `${t.boxes} boxes${t.from_shops ? ` · ${t.from_shops} asked by shops` : ''}`],
+      [t.delivered, 'Delivered', `${t.will_call} will-call · ${t.open} still open`],
+      [t.same_day_pct == null ? '—' : `${t.same_day_pct}%`, 'Delivered same day', ''],
+      [min(t.avg_door_min), 'Written to delivered', `on the road ${min(t.avg_road_min)}`],
+      [t.hot, 'Hot shots', t.hot ? `avg ${min(t.hot_avg_min)} to deliver` : ''],
+      [t.failed, 'Couldn’t deliver', t.by_shuttle ? `${t.by_shuttle} carried by shuttle drivers` : ''],
+      [owed, 'Cores still owed', `${t.cores_back} of ${t.cores_due} came back in these dates`],
+    ].map(([v, l, n]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span>${n ? `<span class="stat-note">${esc(n)}</span>` : ''}</div>`).join('');
+
+    // Tickets each day: one series, so no legend; hover (or focus) a bar for the numbers.
+    const max = Math.max(1, ...R.days.map((d) => d.tickets));
+    const step = max <= 5 ? 1 : max <= 10 ? 2 : max <= 25 ? 5 : max <= 50 ? 10 : Math.ceil(max / 50) * 10;
+    const top = Math.ceil(max / step) * step;
+    const every = Math.max(1, Math.ceil(R.days.length / 10));
+    $('#chart').setAttribute('aria-label', `Tickets each day from ${longDay(R.from)} to ${longDay(R.to)}. The same numbers are in the table below.`);
+    $('#chart').innerHTML = `<div class="pr-grid-lines">${Array.from({ length: top / step + 1 }, (_, i) => `<div style="bottom:${(i * step / top) * 100}%"><span>${i * step || ''}</span></div>`).join('')}</div>`
+      + R.days.map((d, i) => `<div class="bar" tabindex="0" data-i="${i}"><i style="height:${(d.tickets / top) * 100}%"></i>${i % every === 0 ? `<span class="lbl">${shortDay(d.day)}</span>` : ''}</div>`).join('');
+    $('#dayTbl').innerHTML = table([['day', 'Day', false, (v) => longDay(v)], ['tickets', 'Tickets', true], ['delivered', 'Delivered', true], ['will_call', 'Will-call', true], ['hot', 'Hot shots', true], ['boxes', 'Boxes', true]],
+      R.days.slice().reverse(), 'No days.');
+
+    $('#coresTbl').innerHTML = table([['name', 'Shop'], ['due', 'Due', true], ['back', 'Brought back', true], ['got', 'Received other ways', true],
+      ['owed', 'Still owed', true, (v) => (v ? `<span class="pr-owed">${v}</span>` : '0')], ['last_due', 'Last delivery with cores', false, (v) => when(v)],
+      ['id', '', true, (v, r) => `<button type="button" class="btn-sm btn-ghost" data-got="${v}" data-name="${esc(r.name)}">Got cores</button>`]],
+    R.cores.slice().sort((a, b) => b.owed - a.owed), 'No cores yet. Add them to a ticket (“cores back”) and they show here.');
+
+    $('#shopTbl').innerHTML = table([['name', 'Shop'], ['tickets', 'Tickets', true], ['delivered', 'Delivered', true], ['hot', 'Hot', true], ['avg_min', 'Avg time', true, (v) => min(v)], ['failed', 'Missed', true]],
+      R.shops, 'No tickets in these dates.');
+    $('#drvTbl').innerHTML = table([['name', 'Driver'], ['stops', 'Stops', true], ['tickets', 'Tickets', true], ['cores_back', 'Cores back', true], ['avg_road_min', 'Avg on the road', true, (v) => min(v)]],
+      R.drivers, 'No deliveries in these dates.');
+    $('#runTbl').innerHTML = table([['name', 'Run', false, (v, r) => `${esc(hm(r.leave_at))} ${esc(v)}`], ['times', 'Days it ran', true], ['tickets', 'Tickets', true], ['late_starts', 'Left 10+ min late', true],
+      ['avg_out_min', 'Avg time out', true, (v) => min(v)]], R.runs, 'No runs left in these dates.');
+    for (const a of document.querySelectorAll('[data-csv]')) a.href = `/api/parts/reports?csv=${a.dataset.csv}&from=${R.from}&to=${R.to}`;
+  }
+  async function load() {
+    try {
+      // The first time, the business's own "last 30 days" (its time zone, not this computer's).
+      R = await api($('#from').value ? `/api/parts/reports?from=${$('#from').value}&to=${$('#to').value}` : '/api/parts/reports');
+      $('#from').value = R.from; $('#to').value = R.to; draw();
+    }
+    catch (err) { App.flash($('#msg'), err.message, false); }
+  }
+
+  // Tooltip for the day bars.
+  const tip = $('#tip');
+  const show = (bar) => {
+    const d = R.days[Number(bar.dataset.i)]; const r = bar.getBoundingClientRect();
+    tip.innerHTML = `<b>${esc(longDay(d.day))}</b><br>${d.tickets} ticket${d.tickets === 1 ? '' : 's'} · ${d.delivered} delivered${d.will_call ? ` · ${d.will_call} will-call` : ''}${d.hot ? ` · ${d.hot} hot` : ''}`;
+    tip.style.display = 'block';
+    const w = tip.offsetWidth;
+    tip.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    tip.style.top = `${Math.max(8, r.top + r.height - (bar.firstElementChild.offsetHeight || 0) - tip.offsetHeight - 30)}px`;
+  };
+  $('#chart').addEventListener('mouseover', (e) => { const b = e.target.closest('.bar'); if (b) show(b); });
+  $('#chart').addEventListener('focusin', (e) => { const b = e.target.closest('.bar'); if (b) show(b); });
+  $('#chart').addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  $('#chart').addEventListener('focusout', () => { tip.style.display = 'none'; });
+
+  // Got cores: a shop dropped some off.
+  $('#coresTbl').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-got]'); if (!b) return;
+    const m = App.modal(`<h2>Cores from ${esc(b.dataset.name)}</h2><form>
+      <label>How many came back?</label><input name="count" type="number" min="1" max="99" value="1" required>
+      <label>Note (optional)</label><input name="note" maxlength="120" placeholder="Dropped off at the counter">
+      <div class="msg"></div><div class="actions"><button>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+    const f = m.querySelector('form'); f.elements.count.select();
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      try { await api(`/api/parts/shops/${b.dataset.got}/cores`, { body: { count: Number(f.elements.count.value), note: f.elements.note.value } }); m.close(); load(); }
+      catch (err) { App.flash(f.querySelector('.msg'), err.message, false); }
+    };
+  });
+
+  await load();
+  App.live({ parts: () => load().catch(() => {}) });
+})();
+</script>
+</body>
+</html>

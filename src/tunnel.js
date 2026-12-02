@@ -173,7 +173,9 @@ function createTunnel({ root, log = () => {}, line = () => {}, spawnImpl = spawn
       if (!wanted) { log('The Cloudflare connection is stopped.'); return; }
       const now = Date.now(); fails.push(now); while (fails.length && now - fails[0] > 120000) fails.shift();
       const wait = portBusy ? 2 : fails.length >= 4 ? 60 : 5; // a busy port: try the next one right away
-      log(`The Cloudflare connection stopped (${signal || 'code ' + code}). Reconnecting in ${wait} seconds...`, 'error');
+      // A busy status port is handled (the next try uses another port), so it's only a warning.
+      log(portBusy ? `The Cloudflare connection's status port was busy (an old copy still closing). Reconnecting on port ${METRICS_PORTS[(portAt + 1) % METRICS_PORTS.length]} in ${wait} seconds...`
+        : `The Cloudflare connection stopped (${signal || 'code ' + code}). Reconnecting in ${wait} seconds...`, portBusy ? 'warn' : 'error');
       timer = setTimeout(() => { restarts++; try { start({ token, protocol }); } catch (e) { log(e.message, 'error'); } }, wait * 1000);
     });
   }
