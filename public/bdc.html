@@ -12,9 +12,9 @@
 <main class="wrap bdc">
   <div class="page-head" style="margin:0"><div><h1>Customer calls</h1><p>Find a customer's ride, tell them where the shuttle is, or book a new one.</p></div></div>
   <!-- Needs attention: rides with no driver yet, running late, customers who replied. -->
-  <section id="attention" class="bdc-attn" aria-live="polite" hidden></section>
+  <section id="attention" class="bdc-attn" aria-live="polite" hidden data-views="calls"></section>
   <!-- Find & rides | drivers | map (stacks on phones) -->
-  <div class="desk3">
+  <div class="desk3" data-views="calls">
     <div class="desk3-col" id="bdcCalls">
       <!-- A customer on the phone: find their ride first. -->
       <section class="card bdc-find">
@@ -45,6 +45,41 @@
       <div id="map" class="map" style="margin-top:.6rem"></div>
     </details>
   </div>
+
+  <!-- Book ahead: a sheet for tomorrow's (or any day's) appointments -->
+  <section class="card" data-views="ahead">
+    <div class="card-head"><h2>Book ahead</h2><span class="small muted">One row per customer. Type a phone number and returning customers fill in.</span></div>
+    <div class="ahead-top">
+      <label>Day <input type="date" id="aheadDay"></label>
+      <label>Service advisor <select id="aheadAdv"></select></label>
+    </div>
+    <div class="table-wrap"><table class="ahead"><thead><tr><th>Time</th><th>Ride</th><th>Mobile</th><th>Name</th><th>Address</th><th>People</th><th></th></tr></thead><tbody id="aheadRows"></tbody></table></div>
+    <div class="actions"><button type="button" class="btn-ghost" id="aheadAdd">+ Add 5 rows</button><button type="button" id="aheadBook">Book all</button><span class="small" id="aheadMsg" role="status"></span></div>
+  </section>
+
+  <!-- Call list: confirm a day's shuttle customers -->
+  <section class="card" data-views="confirm">
+    <div class="card-head"><h2>Call list</h2><span class="small" id="confirmProgress"></span></div>
+    <div class="ahead-top">
+      <label>Day <input type="date" id="confirmDay"></label>
+      <div class="chips" id="confirmChips" style="margin:0"><button data-cf="todo" class="active">To call</button><button data-cf="all">All</button><button data-cf="confirmed">Confirmed</button><button data-cf="left_message">Left message</button><button data-cf="no_answer">No answer</button></div>
+    </div>
+    <div id="confirmList"></div>
+  </section>
+
+  <!-- BDC numbers -->
+  <section class="card" data-views="numbers">
+    <div class="card-head"><h2>BDC numbers</h2><span class="small muted" id="numRange"></span></div>
+    <div class="ahead-top">
+      <label>From <input type="date" id="numFrom"></label><label>To <input type="date" id="numTo"></label>
+      <a class="btn btn-ghost btn-sm" id="numCsvP">⬇ People (CSV)</a><a class="btn btn-ghost btn-sm" id="numCsvD">⬇ Days (CSV)</a>
+    </div>
+    <div class="stats" id="numTiles"></div>
+    <div class="glance-grid" style="margin-top:1rem">
+      <div><h3 class="glance-h">By person</h3><div class="table-wrap" id="numPeople"></div></div>
+      <div><h3 class="glance-h">By day</h3><div class="table-wrap" id="numDays"></div></div>
+    </div>
+  </section>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
 <script src="/js/common.js"></script>
@@ -55,6 +90,15 @@
 (async () => {
   const { $, $$, api, esc } = App;
   await App.requireUser('advisor');
+  // Calls / Book ahead / Call list / Numbers: the side menu on a computer, the bottom bar on a phone.
+  App.pageNav('BDC', [
+    { id: 'calls', label: 'Calls', icon: 'list' },
+    { id: 'ahead', label: 'Book ahead', icon: 'today' },
+    { id: 'confirm', label: 'Call list', icon: 'people' },
+    { id: 'numbers', label: 'Numbers', icon: 'chart' },
+  ], (v) => setTimeout(() => { // after the page has set itself up
+    if (v === 'confirm') loadConfirm().catch(() => {}); if (v === 'numbers') loadNumbers().catch(() => {}); if (v === 'calls' && map) map.invalidateSize();
+  }, 0));
   const keep = Number(App.settings.keep_customer_days) || 0;
   if (App.settings.clear_customer_info) $('#findHelp').textContent += keep ? ` Customer details are kept ${keep} days after a ride is done.` : ' Customer details are cleared each night once a ride is done.';
   let scope = 'today'; let rides = []; let found = [];
@@ -85,7 +129,30 @@
     else t = `That ride was cancelled${r.cancel_reason ? ` (${r.cancel_reason})` : ''}.`;
     return `<div class="bdc-say"><span class="small muted">Tell them:</span> <b>${esc(t)}</b></div>`;
   }
-  const cardOf = (r) => Rides.card(r, { mode: 'bdc' }).replace('<div class="ride-meta">', `${sayLine(r)}<div class="ride-meta">`);
+  // Quick answers for the common questions while the customer is on the line.
+  function helpLine(r) {
+    if (!OPEN.includes(r.status)) return '';
+    const b = [];
+    if (['requested', 'assigned'].includes(r.status) && !r.arrived_at) b.push(`<button type="button" class="btn-ghost btn-sm" data-later="${r.id}" title="“Can you come a bit later?”">+15 min later</button>`);
+    if (r.arrived_at && ['assigned', 'en_route'].includes(r.status)) {
+      b.push(`<button type="button" class="btn-sm" data-reply="coming" data-rid="${r.id}">They’re coming out</button>`);
+      b.push(`<button type="button" class="btn-ghost btn-sm" data-reply="five_minutes" data-rid="${r.id}">5 more minutes</button>`);
+    }
+    if (r.customer_phone) b.push(`<a href="sms:${esc(r.customer_phone.replace(/[^\d+]/g, ''))}" class="btn btn-ghost btn-sm" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">💬 Quick text</a>`);
+    return b.length ? `<div class="bdc-help"><span class="small muted">On the call:</span> ${b.join(' ')}</div>` : '';
+  }
+  const cardOf = (r) => Rides.card(r, { mode: 'bdc' }).replace('<div class="ride-meta">', `${sayLine(r)}${helpLine(r)}<div class="ride-meta">`);
+  document.addEventListener('click', async (e) => {
+    const later = e.target.closest('[data-later]'); const reply = e.target.closest('[data-reply]');
+    if (!later && !reply) return;
+    try {
+      if (later) {
+        const r = byId(Number(later.dataset.later)); if (!r) return;
+        await api(`/api/rides/${r.id}`, { method: 'PATCH', body: { scheduled_at: new Date(Math.max(Date.now(), new Date(r.scheduled_at).getTime()) + 15 * 60000).toISOString() } });
+      } else await api(`/api/rides/${reply.dataset.rid}/reply`, { body: { reply: reply.dataset.reply } });
+      refresh();
+    } catch (err) { App.modal(`<h2>That didn’t work</h2><p>${esc(err.message)}</p><div class="actions"><button data-close>OK</button></div>`); }
+  });
   // Search results grouped by customer: their current ride in front, past rides folded below.
   const custKey = (r) => (String(r.customer_phone || '').replace(/\D/g, '').slice(-10) || r.customer_name.toLowerCase());
   const OPEN = ['requested', 'assigned', 'en_route', 'onboard'];
@@ -190,6 +257,147 @@
   let advisors = [];
   try { advisors = (await api('/api/advisors')).advisors; } catch { /* the form still works; the server asks for one */ }
   Rides.setAdvisors(advisors);
+  // ---------- Book ahead ----------
+  const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return localDay(d); };
+  $('#aheadDay').value = tomorrow(); $('#confirmDay').value = tomorrow();
+  $('#aheadAdv').innerHTML = `<option value="">— Pick for each row —</option>${advisors.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}`;
+  const advOpts = (v = '') => `<option value="">Advisor…</option>${advisors.map((a) => `<option value="${a.id}" ${String(a.id) === String(v) ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}`;
+  function addRows(n) {
+    for (let i = 0; i < n; i++) {
+      const tr = document.createElement('tr'); tr.className = 'ahead-row';
+      tr.innerHTML = `<td><input type="time" name="time" step="900" aria-label="Time"></td>
+        <td><select name="type" aria-label="Ride"><option value="pickup">Pick up</option><option value="dropoff">Drop off</option></select></td>
+        <td><input type="tel" name="phone" aria-label="Mobile" placeholder="Mobile"><div class="small muted" data-hint></div></td>
+        <td><input name="name" aria-label="Name" placeholder="Name"></td>
+        <td><input name="address" aria-label="Address" placeholder="Address"><input type="hidden" name="lat"><input type="hidden" name="lng"><div class="small" data-pin></div></td>
+        <td><input type="number" name="people" min="1" max="15" value="1" aria-label="People" style="width:4.5rem"></td>
+        <td><select name="advisor" aria-label="Service advisor">${advOpts($('#aheadAdv').value)}</select><div class="small" data-res></div></td>`;
+      $('#aheadRows').appendChild(tr);
+    }
+  }
+  addRows(5);
+  $('#aheadAdd').onclick = () => addRows(5);
+  $('#aheadAdv').onchange = () => $$('#aheadRows select[name=advisor]').forEach((s) => { if (!s.value) s.value = $('#aheadAdv').value; });
+  const field = (tr, n) => tr.querySelector(`[name=${n}]`);
+  async function pinRow(tr) {
+    const a = field(tr, 'address').value.trim(); if (!a || field(tr, 'lat').value) return;
+    try {
+      const r = await api(`/api/geocode?q=${encodeURIComponent(a)}`); const f = (r.results || [])[0];
+      // Keep what was typed; show where the map put it, so a wrong match is easy to spot.
+      if (f) { field(tr, 'lat').value = f.lat; field(tr, 'lng').value = f.lng; tr.querySelector('[data-pin]').innerHTML = `<span class="ok-text">📍</span> <span class="muted">${esc(f.label)}</span>`; }
+      else tr.querySelector('[data-pin]').innerHTML = '<span class="late">⚠ not found on the map</span>';
+    } catch { /* booked with the typed address */ }
+  }
+  $('#aheadRows').addEventListener('change', async (e) => {
+    const tr = e.target.closest('tr'); if (!tr) return;
+    if (e.target.name === 'address') { field(tr, 'lat').value = ''; field(tr, 'lng').value = ''; pinRow(tr); }
+    if (e.target.name === 'phone' && e.target.value.replace(/\D/g, '').length >= 7) {
+      try {
+        const c = (await api(`/api/customers/lookup?q=${encodeURIComponent(e.target.value.replace(/\D/g, ''))}`)).customers[0];
+        if (!c) { tr.querySelector('[data-hint]').textContent = 'New customer'; return; }
+        tr.querySelector('[data-hint]').textContent = `↺ ${c.rides} past ride${c.rides === 1 ? '' : 's'}`;
+        if (!field(tr, 'name').value) field(tr, 'name').value = c.name;
+        if (!field(tr, 'address').value) { const p = c.places[0] || c.last; field(tr, 'address').value = p.address; if (p.lat != null) { field(tr, 'lat').value = p.lat; field(tr, 'lng').value = p.lng; tr.querySelector('[data-pin]').innerHTML = '<span class="ok-text">📍 usual place</span>'; } }
+        field(tr, 'people').value = c.passengers || 1;
+      } catch { /* fill in by hand */ }
+    }
+  });
+  $('#aheadBook').onclick = async () => {
+    const day = $('#aheadDay').value; let ok = 0; let bad = 0;
+    for (const tr of $$('#aheadRows tr')) {
+      if (tr.dataset.done) continue;
+      const v = (n) => field(tr, n).value.trim();
+      if (!v('name') && !v('address') && !v('time')) continue;
+      const res = tr.querySelector('[data-res]');
+      if (!v('time') || !v('name') || !v('address')) { res.innerHTML = '<span class="late">Time, name and address</span>'; bad++; continue; }
+      if (!field(tr, 'lat').value) await pinRow(tr);
+      try {
+        const body = { type: v('type'), customer_name: v('name'), customer_phone: v('phone'), address: v('address'), lat: field(tr, 'lat').value ? Number(field(tr, 'lat').value) : null,
+          lng: field(tr, 'lng').value ? Number(field(tr, 'lng').value) : null, passengers: Number(v('people')) || 1, scheduled_at: new Date(`${day}T${v('time')}`).toISOString(), priority: 'normal' };
+        if (v('advisor')) body.advisor_id = Number(v('advisor'));
+        const r = await api('/api/rides', { body });
+        tr.dataset.done = '1'; tr.classList.add('is-done'); tr.querySelectorAll('input,select').forEach((x) => { x.disabled = true; });
+        res.innerHTML = `<span class="ok-text">✓ Booked${r.adjusted_to ? ` for ${esc(App.fmtTime(r.adjusted_to))}` : ''}</span>`; ok++;
+      } catch (err) { res.innerHTML = `<span class="late">${esc(err.message)}</span>`; bad++; }
+    }
+    App.flash($('#aheadMsg'), ok || bad ? `${ok} booked${bad ? `, ${bad} need a look` : ''}.` : 'Fill in a row first.', !bad && ok > 0);
+    if (ok) refresh();
+  };
+
+  // ---------- Call list ----------
+  let confirmRides = []; let cfFilter = 'todo';
+  const CF = { confirmed: ['✓ Confirmed', 'b-ok'], left_message: ['Left message', 'b-warn'], no_answer: ['No answer', 'b-urgent'] };
+  async function loadConfirm() {
+    const day = $('#confirmDay').value || tomorrow();
+    confirmRides = sortTime((await api(`/api/rides?scope=day&date=${day}`)).rides, false);
+    const live = confirmRides.filter((r) => r.status !== 'cancelled');
+    const done = live.filter((r) => r.confirm === 'confirmed').length;
+    $('#confirmProgress').innerHTML = live.length ? `<b>${done} of ${live.length}</b> confirmed` : '';
+    const list = confirmRides.filter((r) => (cfFilter === 'all' ? true : cfFilter === 'todo' ? r.status !== 'cancelled' && r.confirm !== 'confirmed' : r.confirm === cfFilter));
+    const dayWord = new Date(`${day}T12:00:00`).toLocaleDateString([], { weekday: 'long' });
+    $('#confirmList').innerHTML = list.length ? list.map((r) => {
+      const [label, cls] = CF[r.confirm] || ['Not called', ''];
+      const text = `Hi ${r.customer_name.split(' ')[0]}, this is ${App.settings.dealer_name}. Just confirming your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} on ${dayWord} at ${new Date(r.scheduled_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Reply YES to confirm, or call us to change it.`;
+      return `<div class="confirm-row${r.status === 'cancelled' ? ' is-off' : ''}" data-cid="${r.id}">
+        <div class="confirm-when"><b>${esc(new Date(r.scheduled_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}</b><span class="small muted">${r.type === 'pickup' ? '⬆ Pick up' : '⬇ Drop off'}</span></div>
+        <div class="confirm-who"><b>${esc(r.customer_name)}</b> ${r.status === 'cancelled' ? '<span class="badge">Cancelled</span>' : `<span class="badge ${cls}">${label}</span>`}
+          <div class="small">${r.customer_phone ? `<a href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">📞 ${esc(r.customer_phone)}</a> · ` : ''}${esc(r.address)}</div>
+          <div class="small muted">${esc(r.advisor_name ? `Advisor: ${r.advisor_name}` : '')}${r.confirm_at ? ` · marked ${esc(App.fmtTime(r.confirm_at))}` : ''}</div></div>
+        ${r.status === 'cancelled' ? '' : `<div class="confirm-act">
+          <button type="button" class="btn-sm btn-green" data-cset="confirmed">✓ Confirmed</button>
+          <button type="button" class="btn-ghost btn-sm" data-cset="left_message">Left message</button>
+          <button type="button" class="btn-ghost btn-sm" data-cset="no_answer">No answer</button>
+          ${r.customer_phone ? `<button type="button" class="btn-ghost btn-sm" data-ctext="${esc(text)}">💬 Text to confirm</button>` : ''}
+          <button type="button" class="btn-ghost btn-sm btn-danger-text" data-ccancel>Cancel ride</button></div>`}
+      </div>`;
+    }).join('') : `<div class="empty">${confirmRides.length ? 'Nothing here. Try another filter.' : 'No shuttle rides booked that day.'}</div>`;
+  }
+  $('#confirmDay').onchange = () => loadConfirm();
+  $$('#confirmChips [data-cf]').forEach((b) => { b.onclick = () => { cfFilter = b.dataset.cf; $$('#confirmChips [data-cf]').forEach((x) => x.classList.toggle('active', x === b)); loadConfirm(); }; });
+  $('#confirmList').addEventListener('click', async (e) => {
+    const row = e.target.closest('[data-cid]'); if (!row) return; const id = Number(row.dataset.cid);
+    const r = confirmRides.find((x) => x.id === id); if (!r) return;
+    try {
+      const set = e.target.closest('[data-cset]');
+      if (set) { await api(`/api/rides/${id}/confirm`, { body: { state: set.dataset.cset } }); return loadConfirm(); }
+      const tx = e.target.closest('[data-ctext]');
+      if (tx) {
+        if (App.settings.phone_texts === 'dealership') { await api(`/api/rides/${id}/text`, { body: { body: tx.dataset.ctext } }); App.flash($('#confirmProgress'), 'Texted. A YES reply confirms it by itself.', true); }
+        else location.href = `sms:${r.customer_phone.replace(/[^\d+]/g, '')}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(tx.dataset.ctext)}`;
+        if (!r.confirm) await api(`/api/rides/${id}/confirm`, { body: { state: 'left_message' } });
+        return loadConfirm();
+      }
+      if (e.target.closest('[data-ccancel]')) {
+        if (!confirm(`Cancel ${r.customer_name}'s ride?`)) return;
+        await api(`/api/rides/${id}`, { method: 'PATCH', body: { status: 'cancelled', cancel_reason: 'Customer cancelled (BDC confirm call)' } });
+        return loadConfirm();
+      }
+    } catch (err) { App.flash($('#confirmProgress'), err.message); }
+  });
+
+  // ---------- Numbers ----------
+  const twoWeeks = () => { const d = new Date(); d.setDate(d.getDate() - 13); return localDay(d); };
+  $('#numFrom').value = twoWeeks(); $('#numTo').value = localDay(new Date());
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  async function loadNumbers() {
+    const qs = `from=${$('#numFrom').value}&to=${$('#numTo').value}`;
+    const n = await api(`/api/bdc/stats?${qs}`); const t = n.totals;
+    $('#numCsvP').href = `/api/bdc/stats?${qs}&csv=people`; $('#numCsvD').href = `/api/bdc/stats?${qs}&csv=days`;
+    $('#numRange').textContent = `${new Date(`${n.from}T12:00:00`).toLocaleDateString()} – ${new Date(`${n.to}T12:00:00`).toLocaleDateString()}`;
+    $('#numTiles').innerHTML = [
+      [t.booked, 'Rides booked', ''], [t.calls, 'Confirm calls', `${t.confirmed} confirmed (${pct(t.confirmed, t.calls)})`],
+      [pct(t.confirmed_no_shows, t.confirmed_rides), 'No-shows, confirmed rides', `${t.confirmed_no_shows} of ${t.confirmed_rides}`],
+      [pct(t.other_no_shows, t.other_rides), 'No-shows, not confirmed', `${t.other_no_shows} of ${t.other_rides}`],
+    ].map(([v, l, s]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span>${s ? `<span class="stat-note">${esc(s)}</span>` : ''}</div>`).join('');
+    $('#numPeople').innerHTML = n.people.length ? `<table><tr><th>Person</th><th>Booked</th><th>Calls</th><th>Confirmed</th><th>Left msg</th><th>No answer</th></tr>${n.people.map((p) => `<tr><td>${esc(p.name)}</td><td>${p.booked}</td><td>${p.calls}</td><td>${p.confirmed}</td><td>${p.left_message}</td><td>${p.no_answer}</td></tr>`).join('')}</table>` : '<p class="small muted">Nothing in these dates.</p>';
+    $('#numDays').innerHTML = `<table><tr><th>Day</th><th>Booked</th><th>Calls</th><th>Confirmed</th></tr>${n.days.slice().reverse().map((d) => `<tr><td>${esc(new Date(`${d.day}T12:00:00`).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}</td><td>${d.booked}</td><td>${d.calls}</td><td>${d.confirmed}</td></tr>`).join('')}</table>`;
+  }
+  $('#numFrom').onchange = () => loadNumbers(); $('#numTo').onchange = () => loadNumbers();
+  App.live({ rides: () => { if (location.hash === '#confirm') loadConfirm().catch(() => {}); } });
+  if (location.hash === '#confirm') loadConfirm().catch(() => {});
+  if (location.hash === '#numbers') loadNumbers().catch(() => {});
+
   await loadBoard().catch(() => {});
   await loadList();
   setInterval(() => showBoard(), 60000); // "about N minutes" stays current between updates

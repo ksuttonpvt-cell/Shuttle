@@ -204,6 +204,10 @@ function openDb(file) {
   addColumn('rides', 'kiosk_name', 'TEXT'); // booked on this kiosk (its name then)
   addColumn('rides', 'checked_in_at', 'TEXT'); // the customer said "I'm here, ready" at a lobby kiosk
   addColumn('rides', 'kiosk_checkin', 'TEXT'); // the kiosk they checked in at
+  // BDC call list: did the customer confirm their ride ahead?
+  addColumn('rides', 'confirm', 'TEXT');        // confirmed | left_message | no_answer
+  addColumn('rides', 'confirm_at', 'TEXT');
+  addColumn('rides', 'confirm_by', 'INTEGER');  // who marked it (null: the customer texted YES)
   db.exec(`CREATE TABLE IF NOT EXISTS kiosks (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       name        TEXT NOT NULL,

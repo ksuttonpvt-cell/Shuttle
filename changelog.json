@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.37.0",
+    "date": "2026-12-02",
+    "title": "BDC: book ahead, call list, call helper, numbers",
+    "changes": [
+      "BDC page has a menu: Calls, Book ahead, Call list and Numbers.",
+      "Book ahead: a sheet for a day's appointments, one row per customer (time, pick up or drop off, mobile, name, address, people, advisor). A returning customer's phone number fills in their name, usual address and people; addresses are found on the map as you go. Book all books every filled row and marks each one.",
+      "Call list: a day's shuttle customers (tomorrow to start) with Confirmed, Left message and No answer, Text to confirm (a ready-made message; a YES reply to the business number confirms it by itself), and Cancel ride. Shows how many are confirmed; filter by To call, Confirmed, Left message or No answer.",
+      "On the call: under each ride's Tell them line, one-tap answers: +15 min later, They're coming out and 5 more minutes (the driver gets told), and a quick text.",
+      "Numbers: rides booked and confirm calls by each person and by day, how many confirmed rides were no-shows next to unconfirmed ones, and CSV downloads."
+    ]
+  },
+  {
     "version": "3.36.0",
     "date": "2026-12-02",
     "title": "Front desk: regulars, car ready, today, quick texts",
