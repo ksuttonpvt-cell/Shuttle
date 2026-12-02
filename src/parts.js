@@ -332,7 +332,7 @@ function mountParts(app, ctx) {
       changed(); return res.json({ ok: true });
     }
     if (!helpers(t).some((h) => h.id === req.user.id)) return bad(res, 'This one isn’t on your way any more.', 409);
-    q("UPDATE parts_tickets SET help = 'taken', driver_id = ?, status = 'out', run_id = NULL, run_day = NULL, updated_at = ? WHERE id = ?").run(req.user.id, now(), t.id);
+    q("UPDATE parts_tickets SET help = 'taken', driver_id = ?, status = 'out', out_at = ?, run_id = NULL, run_day = NULL, updated_at = ? WHERE id = ?").run(req.user.id, now(), now(), t.id);
     changed();
     res.json({ ok: true });
   }));
@@ -420,7 +420,8 @@ function mountParts(app, ctx) {
       .map(({ t, me }) => ({ id: t.id, shop_name: t.shop_name, address: (q('SELECT address FROM parts_shops WHERE id = ?').get(t.shop_id) || {}).address, boxes: t.boxes,
         invoice: t.invoice, note: t.note, miles: me.miles, ends_at: new Date(Date.parse(t.help_at) + HELP_SECONDS * 1000).toISOString() }));
     const st = settings();
-    res.json({ on: true, runs, stops: myStops(req.user), asks, photo: st.photo, signature: st.signature, place: placeWord(), business: brandName() });
+    res.json({ on: true, runs, stops: withEtas(req.user.id).stops, asks, photo: st.photo, signature: st.signature, place: placeWord(), business: brandName(),
+      fail_reasons: ['Closed', 'Nobody there to take it', 'Wrong address', 'They refused it', 'Ran out of time'] });
   });
   app.post('/api/parts/driver/runs/:id/start', requireRole('driver'), (req, res) => {
     const run = q('SELECT * FROM parts_runs WHERE id = ?').get(Number(req.params.id)); if (!run) return bad(res, 'Run not found.', 404);

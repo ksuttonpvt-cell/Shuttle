@@ -24,6 +24,20 @@ ThemeData turasTheme(Brightness b) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
     ),
+    // Big, easy targets: quick glances and gloved hands.
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(minimumSize: const Size(0, 48), textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+    ),
+    iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(minimumSize: const Size(52, 52))),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 72,
+      backgroundColor: dark ? const Color(0xFF0F1626) : Colors.white,
+      indicatorColor: dark ? const Color(0xFF3B2A6B) : const Color(0xFFEDE7FE),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 13, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600)),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 26, color: s.contains(WidgetState.selected) ? (dark ? Colors.white : purple) : null)),
+    ),
+    chipTheme: ChipThemeData(labelStyle: TextStyle(fontWeight: FontWeight.w700, color: dark ? Colors.white : const Color(0xFF111827)), backgroundColor: dark ? const Color(0xFF1E2A40) : const Color(0xFFF1F2F5), side: BorderSide(color: dark ? const Color(0xFF2B3A55) : const Color(0xFFE4E7EB))),
+    appBarTheme: AppBarTheme(backgroundColor: dark ? night : const Color(0xFFF6F7F9), surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: dark ? const Color(0xFF141B2D) : Colors.white,

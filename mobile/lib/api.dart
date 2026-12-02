@@ -18,6 +18,8 @@ class ApiError implements Exception {
   final String message;
   final int status;
   bool get signedOut => status == 401;
+  /// The shuttle couldn't be reached at all (no signal, or it timed out).
+  bool get noSignal => status == 0;
   @override
   String toString() => message;
 }
@@ -252,6 +254,13 @@ class Api {
     );
     return out.stream;
   }
+
+  /// Any call by method name (for taps saved while there was no signal).
+  Future<Map<String, dynamic>> send(String method, String path, Map<String, dynamic> body) =>
+      method == 'PATCH' ? patch(path, body) : method == 'GET' ? get(path) : post(path, body);
+
+  /// End of shift: the shift, what got done, and anything still open.
+  Future<ShiftSummary> shiftSummary() async => ShiftSummary.fromJson(await get('/api/driver/shift-summary'));
 
   Future<Map<String, dynamic>> get(String path) async => _check(await _send(() => _http.get(_url(path), headers: _headers)));
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async =>

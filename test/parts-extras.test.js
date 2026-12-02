@@ -127,3 +127,17 @@ test('reports: totals, by day, shop, driver and run; cores still owed; Got cores
   const page = await admin('/parts/reports');
   assert.equal(page.status, 200); assert.match(page.data, /Parts reports/);
 });
+
+test('the driver app’s end-of-shift summary: the shift, what got done, and what’s still out', async () => {
+  // Dana starts and ends a shift; the parts delivered earlier today count if inside it.
+  const vehicle = (await admin('/api/vehicles', { body: { name: 'Van 9', seats: 7 } })).data.vehicle;
+  assert.equal((await dana('/api/driver/shift', { body: { on_duty: true, vehicle_id: vehicle.id } })).status, 200);
+  let s = (await dana('/api/driver/shift-summary')).data;
+  assert.equal(s.shift.vehicle, 'Van 9'); assert.equal(s.shift.ended_at, null);
+  assert.deepEqual(Object.keys(s.rides).sort(), ['done', 'dropoffs', 'no_shows', 'people', 'pickups']);
+  assert.equal(s.parts.out, 2, 'two parts stops still out with Dana (Far Away Auto and Quiet Body Shop)');
+  await dana('/api/driver/shift', { body: { on_duty: false } });
+  s = (await dana('/api/driver/shift-summary')).data;
+  assert.ok(s.shift.ended_at); assert.ok(s.shift.minutes >= 0);
+  assert.equal((await admin('/api/driver/shift-summary')).status, 200, 'managers can drive too');
+});

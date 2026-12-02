@@ -19,6 +19,17 @@ class FakeShuttle {
   final List<Map<String, dynamic>> locations = [];
   Map<String, dynamic>? offer;
   Map<String, dynamic> latestApp = {'build': 0}; // what /api/app/latest says
+  /// No signal: every call fails as if the phone couldn't reach the shuttle.
+  bool offline = false;
+  /// Parts deliveries and "couldn't deliver" the driver sent.
+  final List<Map<String, dynamic>> partsSent = [];
+  late final List<Map<String, dynamic>> partsStops = [
+    {'shop': {'id': 3, 'name': 'Ridgeline Collision', 'address': '4180 Arapahoe Ave', 'lat': 40.03, 'lng': -105.25, 'phone': '(555) 010-3300', 'contact': 'Marco', 'hours': '7:30–4:30', 'notes': 'Back door, ring bell'},
+      'tickets': [{'id': 31, 'invoice': '48213', 'boxes': 2, 'cores': 2}, {'id': 32, 'invoice': '48227', 'boxes': 1, 'note': 'bumper cover, long box', 'cores': 0}],
+      'cores': 2, 'hot': false, 'help': false, 'signature': 'off', 'eta': now.add(const Duration(minutes: 12)).toUtc().toIso8601String()},
+    {'shop': {'id': 4, 'name': 'Main St Tire & Lube', 'address': '1500 Pearl St', 'lat': 40.02, 'lng': -105.27},
+      'tickets': [{'id': 33, 'invoice': '48219', 'boxes': 4, 'cores': 1}], 'cores': 1, 'hot': false, 'help': false, 'signature': 'ask', 'eta': now.add(const Duration(minutes: 26)).toUtc().toIso8601String()},
+  ];
   final now = DateTime.now();
 
   late final List<Map<String, dynamic>> rides = [
@@ -39,6 +50,7 @@ class FakeShuttle {
 
   late final MockClient client = MockClient((req) async {
     final path = req.url.path;
+    if (offline) throw http.ClientException('No signal');
     calls.add('${req.method} $path');
     Map<String, dynamic> body() => req.body.isEmpty ? {} : jsonDecode(req.body) as Map<String, dynamic>;
     http.Response json(Object o, [int status = 200, Map<String, String> headers = const {}]) =>
@@ -117,7 +129,34 @@ class FakeShuttle {
       return json({'ride': r, 'adjusted_to': null, 'wait_min': 0}, 201);
     }
     if (api == '/api/parts/driver/summary') {
-      return parts ? json({'stops': 2, 'runs': 1, 'asks': 0}) : json({'error': 'Not found.'}, 404);
+      return parts ? json({'stops': partsStops.length, 'runs': 1, 'asks': 0}) : json({'error': 'Not found.'}, 404);
+    }
+    if (api == '/api/parts/driver') {
+      if (!parts) return json({'error': 'Not found.'}, 404);
+      return json({'on': true, 'photo': true, 'signature': 'off',
+        'runs': [{'id': 1, 'name': 'North run', 'leave_at': '10:30', 'started_at': now.subtract(const Duration(minutes: 8)).toUtc().toIso8601String(), 'finished_at': null, 'loaded': 0}],
+        'stops': partsStops, 'asks': [], 'fail_reasons': ['Closed', 'Nobody there to take it']});
+    }
+    if (api == '/api/parts/driver/deliver' || api == '/api/parts/driver/fail') {
+      final b = body();
+      partsSent.add({'path': api, ...b});
+      final ids = (b['ticket_ids'] as List).cast<int>();
+      for (final s in partsStops) {
+        (s['tickets'] as List).removeWhere((t) => ids.contains((t as Map)['id']));
+      }
+      partsStops.removeWhere((s) => (s['tickets'] as List).isEmpty);
+      return json({'ok': true, 'cores_short': 0});
+    }
+    if (api == '/api/driver/shift-summary') {
+      final mine = rides.where((r) => r['driver_id'] == 7 && ['assigned', 'en_route', 'onboard'].contains(r['status'])).toList();
+      final done = rides.where((r) => r['status'] == 'completed').length;
+      return json({
+        'shift': {'started_at': now.subtract(const Duration(hours: 7, minutes: 40)).toUtc().toIso8601String(), 'ended_at': onDuty ? null : DateTime.now().toUtc().toIso8601String(),
+          'vehicle': 'Shuttle 1', 'miles': 64.2, 'moving_min': 212, 'minutes': 460},
+        'rides': {'done': 11 + done, 'pickups': 6, 'dropoffs': 5 + done, 'people': 14, 'no_shows': 1},
+        'open': [for (final r in mine) {'id': r['id'], 'customer_name': r['customer_name'], 'type': r['type'], 'status': r['status']}],
+        'parts': parts ? {'stops': 4, 'tickets': 7, 'cores_back': 3, 'out': partsStops.length} : null,
+      });
     }
     if (api == '/api/driver/team') {
       final at = DateTime.now().toUtc().toIso8601String();
@@ -139,6 +178,7 @@ class FakeShuttle {
     if (m != null) {
       final r = rides.firstWhere((x) => x['id'] == int.parse(m.group(1)!));
       final b = body();
+      if (r['status'] == 'cancelled') return json({'error': 'That ride was cancelled.'}, 409);
       if (m.group(2) != null) {
         r['arrived_at'] = b['undo'] == true ? null : DateTime.now().toUtc().toIso8601String();
       } else {

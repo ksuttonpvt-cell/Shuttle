@@ -282,3 +282,147 @@ class Booked {
         waitMin: _i(j['wait_min']) ?? 0,
       );
 }
+
+/// End of shift: how long, how far, what got done, and anything still open.
+class ShiftSummary {
+  ShiftSummary({this.startedAt, this.endedAt, this.vehicle, this.miles = 0, this.movingMin = 0, this.minutes = 0, this.rides = 0, this.pickups = 0,
+      this.dropoffs = 0, this.people = 0, this.noShows = 0, this.open = const [], this.partsStops, this.partsTickets = 0, this.coresBack = 0, this.partsOut = 0});
+  final DateTime? startedAt;
+  final DateTime? endedAt;
+  final String? vehicle;
+  final double miles;
+  final int movingMin;
+  final int minutes;
+  final int rides;
+  final int pickups;
+  final int dropoffs;
+  final int people;
+  final int noShows;
+  final List<Ride> open; // rides still with this driver
+  final int? partsStops; // null: no parts runs at this business
+  final int partsTickets;
+  final int coresBack;
+  final int partsOut; // parts stops still out with this driver
+  factory ShiftSummary.fromJson(Map<String, dynamic> j) {
+    final s = (j['shift'] as Map?)?.cast<String, dynamic>();
+    final r = (j['rides'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final p = (j['parts'] as Map?)?.cast<String, dynamic>();
+    return ShiftSummary(
+      startedAt: _t(s?['started_at']),
+      endedAt: _t(s?['ended_at']),
+      vehicle: _s(s?['vehicle']),
+      miles: _d(s?['miles']) ?? 0,
+      movingMin: _i(s?['moving_min']) ?? 0,
+      minutes: _i(s?['minutes']) ?? 0,
+      rides: _i(r['done']) ?? 0,
+      pickups: _i(r['pickups']) ?? 0,
+      dropoffs: _i(r['dropoffs']) ?? 0,
+      people: _i(r['people']) ?? 0,
+      noShows: _i(r['no_shows']) ?? 0,
+      open: ((j['open'] as List?) ?? const []).map((x) => Ride.fromJson({'address': '', ...(x as Map).cast<String, dynamic>()})).toList(),
+      partsStops: p == null ? null : _i(p['stops']) ?? 0,
+      partsTickets: _i(p?['tickets']) ?? 0,
+      coresBack: _i(p?['cores_back']) ?? 0,
+      partsOut: _i(p?['out']) ?? 0,
+    );
+  }
+}
+
+// ---------- parts runs ----------
+
+class PartsShop {
+  PartsShop({required this.id, required this.name, this.address = '', this.lat, this.lng, this.phone, this.contact, this.hours, this.notes});
+  final int id;
+  final String name;
+  final String address;
+  final double? lat;
+  final double? lng;
+  final String? phone;
+  final String? contact;
+  final String? hours; // receiving hours
+  final String? notes; // "back door, ring bell"
+  factory PartsShop.fromJson(Map<String, dynamic> j) => PartsShop(
+        id: _i(j['id'])!, name: _s(j['name']) ?? 'Shop', address: _s(j['address']) ?? '', lat: _d(j['lat']), lng: _d(j['lng']),
+        phone: _s(j['phone']), contact: _s(j['contact']), hours: _s(j['hours']), notes: _s(j['notes']));
+}
+
+class PartsTicket {
+  PartsTicket({required this.id, this.invoice, this.boxes = 1, this.note, this.cores = 0});
+  final int id;
+  final String? invoice;
+  final int boxes;
+  final String? note;
+  final int cores;
+  String get title => (invoice ?? '').isNotEmpty ? 'Invoice $invoice' : 'Ticket $id';
+  factory PartsTicket.fromJson(Map<String, dynamic> j) =>
+      PartsTicket(id: _i(j['id'])!, invoice: _s(j['invoice']), boxes: _i(j['boxes']) ?? 1, note: _s(j['note']), cores: _i(j['cores']) ?? 0);
+}
+
+/// One stop: a shop, the tickets for it, cores to bring back, and about when the driver gets there.
+class PartsStop {
+  PartsStop({required this.shop, required this.tickets, this.cores = 0, this.hot = false, this.help = false, this.signature = 'off', this.eta});
+  final PartsShop shop;
+  final List<PartsTicket> tickets;
+  final int cores;
+  final bool hot;
+  final bool help; // carried as a shuttle driver helping out
+  final String signature; // off | ask | require
+  final DateTime? eta;
+  int get boxes => tickets.fold(0, (n, t) => n + t.boxes);
+  factory PartsStop.fromJson(Map<String, dynamic> j) => PartsStop(
+        shop: PartsShop.fromJson((j['shop'] as Map).cast<String, dynamic>()),
+        tickets: ((j['tickets'] as List?) ?? const []).map((t) => PartsTicket.fromJson((t as Map).cast<String, dynamic>())).toList(),
+        cores: _i(j['cores']) ?? 0,
+        hot: j['hot'] == true,
+        help: j['help'] == true,
+        signature: _s(j['signature']) ?? 'off',
+        eta: _t(j['eta']),
+      );
+}
+
+class PartsRun {
+  PartsRun({required this.id, required this.name, required this.leaveAt, this.startedAt, this.finishedAt, this.loaded = 0});
+  final int id;
+  final String name;
+  final String leaveAt; // "23:30"
+  final DateTime? startedAt;
+  final DateTime? finishedAt;
+  final int loaded; // tickets loaded, waiting for it to leave
+  factory PartsRun.fromJson(Map<String, dynamic> j) => PartsRun(
+        id: _i(j['id'])!, name: _s(j['name']) ?? 'Run', leaveAt: _s(j['leave_at']) ?? '', startedAt: _t(j['started_at']), finishedAt: _t(j['finished_at']), loaded: _i(j['loaded']) ?? 0);
+}
+
+/// "Parts needs a hand": a small part to drop on the way.
+class PartsAsk {
+  PartsAsk({required this.id, required this.shopName, this.address = '', this.boxes = 1, this.invoice, this.note, this.miles, this.endsAt});
+  final int id;
+  final String shopName;
+  final String address;
+  final int boxes;
+  final String? invoice;
+  final String? note;
+  final double? miles;
+  final DateTime? endsAt;
+  factory PartsAsk.fromJson(Map<String, dynamic> j) => PartsAsk(
+        id: _i(j['id'])!, shopName: _s(j['shop_name']) ?? 'Shop', address: _s(j['address']) ?? '', boxes: _i(j['boxes']) ?? 1,
+        invoice: _s(j['invoice']), note: _s(j['note']), miles: _d(j['miles']), endsAt: _t(j['ends_at']));
+}
+
+/// The driver's parts day.
+class PartsDay {
+  PartsDay({this.runs = const [], this.stops = const [], this.asks = const [], this.photo = true, this.signature = 'off', this.failReasons = const []});
+  final List<PartsRun> runs;
+  final List<PartsStop> stops;
+  final List<PartsAsk> asks;
+  final bool photo; // a photo is needed at each stop
+  final String signature;
+  final List<String> failReasons;
+  factory PartsDay.fromJson(Map<String, dynamic> j) => PartsDay(
+        runs: ((j['runs'] as List?) ?? const []).map((x) => PartsRun.fromJson((x as Map).cast<String, dynamic>())).toList(),
+        stops: ((j['stops'] as List?) ?? const []).map((x) => PartsStop.fromJson((x as Map).cast<String, dynamic>())).toList(),
+        asks: ((j['asks'] as List?) ?? const []).map((x) => PartsAsk.fromJson((x as Map).cast<String, dynamic>())).toList(),
+        photo: j['photo'] != false,
+        signature: _s(j['signature']) ?? 'off',
+        failReasons: ((j['fail_reasons'] as List?) ?? const ['Closed', 'Nobody there to take it', 'Wrong address', 'They refused it', 'Ran out of time']).map((e) => e.toString()).toList(),
+      );
+}

@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.34.0",
+    "date": "2026-12-02",
+    "title": "Driver app 1.1: parts, shift summary, bad signal",
+    "changes": [
+      "Driver app: parts runs are built in. Your stops in order with about when you'll get there, a check list for each stop, the phone's camera for the proof photo, who took the parts, a signature pad when the shop needs one, cores picked up, and Couldn't deliver. Leave now and Back at the shop for your run, and I'll take it for parts asking for a hand.",
+      "Driver app: ending a shift first shows anything still with you (rides, parts stops), then a summary: time on shift, miles, time moving, rides done, people carried, no-shows, parts stops and cores.",
+      "Driver app: works with a bad signal. Your run is kept on the phone; On my way, I'm here, On board, Complete and parts deliveries are saved, shown done right away, and sent in order when the signal is back. If the desk changed a ride meanwhile, you're told and the shuttle's version is shown.",
+      "Driver app: bigger buttons and tabs, and a clearer next-stop card (pick ups in blue, drop offs in amber, with the time up top).",
+      "The parts driver page now shows about when you'll reach each stop."
+    ]
+  },
+  {
     "version": "3.33.0",
     "date": "2026-12-02",
     "title": "Parts: live map, shop messages, reports",
