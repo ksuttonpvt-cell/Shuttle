@@ -1292,6 +1292,32 @@ function createApp(db, opts = {}) {
     res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
   }));
 
+  // End-of-shift summary for the driver app: the shift (current, or the last one), what got done,
+  // and anything still open to hand back.
+  app.get('/api/driver/shift-summary', requireRole('driver'), (req, res) => {
+    const me = req.user.id;
+    const sh = q('SELECT * FROM shifts WHERE driver_id = ? ORDER BY started_at DESC LIMIT 1').get(me);
+    const from = sh ? sh.started_at : new Date(Date.now() - 12 * 3600000).toISOString();
+    const to = (sh && sh.ended_at) || now();
+    const done = q("SELECT type, passengers FROM rides WHERE driver_id = ? AND status = 'completed' AND completed_at >= ? AND completed_at <= ?").all(me, from, to);
+    const noShows = q("SELECT COUNT(*) AS n FROM rides WHERE driver_id = ? AND status = 'cancelled' AND cancelled_at >= ? AND cancelled_at <= ? AND lower(COALESCE(cancel_reason, '')) LIKE '%no-show%'").get(me, from, to).n;
+    const open = q("SELECT id, customer_name, type, status FROM rides WHERE driver_id = ? AND status IN ('assigned','en_route','onboard') ORDER BY scheduled_at").all(me);
+    let parts = null;
+    if (featureOn('parts')) {
+      const del = q("SELECT shop_id, delivered_at, cores_back FROM parts_tickets WHERE driver_id = ? AND status = 'delivered' AND delivered_at >= ? AND delivered_at <= ?").all(me, from, to);
+      parts = { stops: new Set(del.map((t) => `${t.shop_id}|${t.delivered_at}`)).size, tickets: del.length, cores_back: del.reduce((n, t) => n + (t.cores_back || 0), 0),
+        out: q("SELECT COUNT(DISTINCT shop_id) AS n FROM parts_tickets WHERE driver_id = ? AND status = 'out'").get(me).n };
+    }
+    res.json({
+      shift: sh ? { started_at: sh.started_at, ended_at: sh.ended_at, vehicle: sh.vehicle_name, miles: Math.round((sh.miles || 0) * 10) / 10, moving_min: Math.round((sh.moving_s || 0) / 60),
+        minutes: Math.round((Date.parse(to) - Date.parse(sh.started_at)) / 60000) } : null,
+      rides: { done: done.length, pickups: done.filter((r) => r.type === 'pickup').length, dropoffs: done.filter((r) => r.type === 'dropoff').length,
+        people: done.reduce((n, r) => n + (r.passengers || 1), 0), no_shows: noShows },
+      open: open.map((r) => ({ id: r.id, customer_name: r.customer_name, type: r.type, status: r.status })),
+      parts,
+    });
+  });
+
   // ---------- shifts (for reports) ----------
   function openShift(userId, vehicleId) {
     closeShifts('driver_id = ?', [userId], 'driver');

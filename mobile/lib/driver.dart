@@ -2,22 +2,42 @@
 // Screens listen to this. It hears changes the moment the shuttle sends them (live updates),
 // and also asks now and then in case a change was missed: every 30 s while live, every 6 s if not.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 import 'models.dart';
+import 'offline.dart';
+import 'steps.dart';
 import 'store.dart';
 import 'tracker.dart';
 
 enum Phase { starting, signedOut, notDriver, ready }
 
 class Driver extends ChangeNotifier {
-  Driver({Api? api, SessionStore? store, Tracker? tracker, this.alerts, this.canUpdate = false, this.build = appBuild})
+  Driver({Api? api, SessionStore? store, Tracker? tracker, LocalStore? local, this.alerts, this.canUpdate = false, this.build = appBuild})
       : api = api ?? Api(),
         store = store ?? SessionStore(),
-        tracker = tracker ?? Tracker.disabled();
+        local = local ?? MemoryLocal(),
+        tracker = tracker ?? Tracker.disabled() {
+    outbox = Outbox(this.local);
+  }
+
+  /// Where the last rides and the saved taps are kept on the phone.
+  final LocalStore local;
+  late final Outbox outbox;
+  /// The shuttle can't be reached right now.
+  bool offline = false;
+  /// Showing the copy kept on the phone, from this time (no signal when the app opened).
+  DateTime? savedCopyFrom;
+  /// Saved taps the shuttle said no to when they were finally sent (shown once).
+  final List<String> notSent = [];
+  /// How many saved taps went through the last time the signal came back.
+  int justSent = 0;
+  Map<String, dynamic>? _ridesRaw;
+  bool _flushing = false;
 
   final Api api;
   final SessionStore store;
@@ -56,6 +76,7 @@ class Driver extends ChangeNotifier {
     final s = await store.load();
     if (s == null) return _set(Phase.signedOut);
     api.session = s;
+    await outbox.load(s.base);
     await refresh(quiet: true);
     _schedule();
     _listen();
@@ -72,6 +93,7 @@ class Driver extends ChangeNotifier {
 
   Future<void> _signedIn(Session s) async {
     await store.save(s);
+    await outbox.load(s.base);
     _firstLoad = true;
     _seen.clear();
     await refresh(quiet: true);
@@ -89,6 +111,9 @@ class Driver extends ChangeNotifier {
     await api.signOut();
     await store.clear();
     _stopAll();
+    final base = api.session?.base;
+    await outbox.clear();
+    if (base != null) await local.write('cache:$base', null);
     me = null;
     rides = RideList(const []);
     offer = null;
@@ -147,16 +172,25 @@ class Driver extends ChangeNotifier {
 
   Future<void> refresh({bool quiet = false}) async {
     if (api.session == null) return;
+    await _flush();
     try {
-      final m = await api.me();
+      final mj = await api.get('/api/me');
+      if (mj['user'] == null) throw ApiError('Please sign in.', status: 401);
+      final m = Me.fromJson(mj);
       me = m;
       if (!m.isStaff) {
         _set(Phase.notDriver);
         return;
       }
-      final list = await api.rides();
+      final rj = await api.get('/api/rides?scope=open');
+      _ridesRaw = rj;
+      _reapply();
+      final list = RideList.fromJson(rj);
       _noticeNew(list, m);
       rides = list;
+      offline = false;
+      savedCopyFrom = null;
+      unawaited(_saveCopy(mj));
       final o = m.canDrive && m.onDuty ? await api.offer() : null;
       if (m.canDesk) drivers = await api.drivers();
       if (o != null && o.id != _lastOfferId) {
@@ -178,11 +212,137 @@ class Driver extends ChangeNotifier {
         _stopAll();
         return _set(Phase.signedOut);
       }
-      problem = e.message;
+      offline = e.noSignal;
+      if (e.noSignal && me == null) await _loadCopy();
+      problem = e.noSignal ? 'No signal. ${outbox.items.isEmpty ? 'Showing your run as it was; it updates when you’re back online.' : 'Your saved taps send by themselves when you’re back online.'}' : e.message;
       if (phase == Phase.starting) phase = Phase.ready;
       notifyListeners();
       if (!quiet) rethrow;
     }
+  }
+
+  // ---------- with a bad signal ----------
+
+  String get _copyKey => 'cache:${api.session?.base}';
+  Future<void> _saveCopy([Map<String, dynamic>? mj]) async {
+    final raw = _ridesRaw; if (raw == null || api.session == null) return;
+    Map<String, dynamic>? meJson = mj;
+    if (meJson == null) {
+      final old = await local.read(_copyKey);
+      if (old != null) meJson = (jsonDecode(old) as Map)['me'] as Map<String, dynamic>?;
+    }
+    if (meJson == null) return;
+    await local.write(_copyKey, jsonEncode({'me': meJson, 'rides': raw, 'at': DateTime.now().toIso8601String()}));
+  }
+
+  /// Opened with no signal: show the run as it was the last time the phone heard from the shuttle.
+  Future<void> _loadCopy() async {
+    final raw = await local.read(_copyKey);
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      me = Me.fromJson((j['me'] as Map).cast<String, dynamic>());
+      _ridesRaw = (j['rides'] as Map).cast<String, dynamic>();
+      _reapply();
+      rides = RideList.fromJson(_ridesRaw!);
+      savedCopyFrom = DateTime.tryParse(j['at'].toString());
+      _firstLoad = false;
+    } catch (_) {/* no usable copy */}
+  }
+
+  /// Sends the saved taps, oldest first. Stops at the first one that still can't get through.
+  Future<void> _flush() async {
+    if (outbox.items.isEmpty || _flushing || api.session == null) return;
+    _flushing = true;
+    var sent = 0;
+    try {
+      for (final p in [...outbox.items]) {
+        try {
+          await api.send(p.method, p.path, p.body);
+          await outbox.remove(p);
+          sent++;
+        } on ApiError catch (e) {
+          if (e.noSignal || e.signedOut) break;
+          await outbox.remove(p); // the shuttle said no (the ride changed meanwhile): its version wins
+          notSent.add('${p.label}: ${e.message}');
+        }
+      }
+    } finally {
+      _flushing = false;
+    }
+    if (sent > 0) justSent = sent;
+  }
+
+  /// Saved ride taps still waiting: show them as done on the rides the shuttle sent.
+  void _reapply() {
+    for (final p in outbox.items) {
+      final m = RegExp(r'^/api/rides/(\d+)(/arrived)?$').firstMatch(p.path);
+      if (m == null) continue;
+      final id = int.parse(m.group(1)!);
+      if (m.group(2) != null) {
+        _patchRide(id, {'arrived_at': p.body['undo'] == true ? null : p.at.toUtc().toIso8601String()}, rebuild: false);
+      } else if (p.body['status'] != null) {
+        _patchRide(id, {'status': p.body['status']}, rebuild: false);
+      }
+    }
+  }
+
+  void _patchRide(int id, Map<String, dynamic> change, {bool rebuild = true}) {
+    final raw = _ridesRaw; if (raw == null) return;
+    final list = (raw['rides'] as List? ?? const []);
+    for (final r in list) {
+      if (r is Map && r['id'] == id) r.addAll(change);
+    }
+    if (change['status'] == 'completed' || change['status'] == 'cancelled') list.removeWhere((r) => r is Map && r['id'] == id);
+    if (rebuild) rides = RideList.fromJson(raw);
+  }
+
+  /// Does a tap now, or (no signal) saves it to send later and shows it done right away with
+  /// [whenSaved]. Taps made while others are still waiting go behind them, so the order holds.
+  Future<String?> send(String label, String method, String path, Map<String, dynamic> body, {void Function()? whenSaved}) async {
+    if (busy) return null;
+    Future<String?> save() async {
+      await outbox.add(label, method, path, body);
+      whenSaved?.call();
+      offline = true;
+      unawaited(_saveCopy());
+      return 'No signal: saved. It sends by itself when you’re back online.';
+    }
+
+    busy = true;
+    notifyListeners();
+    try {
+      if (outbox.items.isNotEmpty) {
+        final r = await save();
+        unawaited(refresh(quiet: true)); // maybe the signal is back already
+        return r;
+      }
+      await api.send(method, path, body);
+      await refresh(quiet: true);
+      return null;
+    } on ApiError catch (e) {
+      if (e.noSignal) return save();
+      if (e.signedOut) await refresh(quiet: true);
+      return e.message;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Moves a ride along (On my way, On board, Complete), even with no signal.
+  Future<String?> rideStatus(Ride r, String status) => send('${r.firstName}: ${statusLabel[status] ?? status}', 'PATCH', '/api/rides/${r.id}', {'status': status},
+      whenSaved: () => _patchRide(r.id, {'status': status}));
+
+  /// I'm here (or, with [undo], not here yet), even with no signal.
+  Future<String?> rideArrived(Ride r, {bool undo = false}) => send('${r.firstName}: ${undo ? 'not here yet' : 'I’m here'}', 'POST', '/api/rides/${r.id}/arrived', undo ? {'undo': true} : {},
+      whenSaved: () => _patchRide(r.id, {'arrived_at': undo ? null : DateTime.now().toUtc().toIso8601String()}));
+
+  /// The banner's "OK" on taps that couldn't be sent.
+  void dismissNotSent() {
+    notSent.clear();
+    justSent = 0;
+    notifyListeners();
   }
 
   /// Asks the shuttle PC for a newer app (at most every few hours, unless [now]).
@@ -263,8 +423,16 @@ class Driver extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _stopAll();
     super.dispose();
+  }
+
+  // A check that was already on its way when the screens closed finishes quietly.
+  bool _disposed = false;
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 }
 

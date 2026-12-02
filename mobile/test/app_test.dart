@@ -9,7 +9,9 @@ import 'package:turas_driver/driver.dart';
 import 'package:turas_driver/main.dart';
 import 'package:turas_driver/models.dart';
 import 'package:turas_driver/steps.dart';
+import 'package:turas_driver/offline.dart';
 import 'package:turas_driver/ui/book.dart';
+import 'package:turas_driver/ui/parts.dart';
 import 'package:turas_driver/ui/team.dart';
 
 import 'fake_server.dart';
@@ -237,7 +239,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(f.onDuty, true);
       expect(f.vehicleId, 1);
-      expect(find.text('NEXT STOP'), findsOneWidget);
+      expect(find.text('NEXT STOP · PICK UP'), findsOneWidget);
       expect(find.text('Riley Rider'), findsOneWidget);
 
       for (final label in ["Start · I'm on my way", "I'm here", 'Customer is on board', 'Ride complete']) {
@@ -413,5 +415,172 @@ void main() {
     expect(find.text('Booked'), findsOneWidget);
     expect(find.text('Text them the tracking link'), findsOneWidget);
     d.dispose();
+  });
+
+  group('no signal', () {
+    test('taps are saved, shown done, kept on the phone, and sent in order when the signal is back', () async {
+      final f = FakeShuttle(onDuty: true)..signedIn = true;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final local = MemoryLocal();
+      final d = Driver(api: Api(client: f.client), store: store, local: local);
+      await d.start();
+      final riley = d.rides.mine(7).first;
+      f.offline = true;
+      expect(await d.rideStatus(riley, 'en_route'), contains('No signal: saved'));
+      expect(await d.rideArrived(d.rides.mine(7).first), contains('saved'));
+      expect(d.outbox.items.map((p) => p.label), ['Riley: On the way', 'Riley: I’m here']);
+      final now = d.rides.mine(7).first;
+      expect([now.status, now.arrivedAt != null], ['en_route', true], reason: 'shown done straight away');
+      expect(f.rides.first['status'], 'assigned', reason: 'the shuttle hasn’t heard yet');
+      d.dispose();
+
+      // The phone restarts, still with no signal: the run and the saved taps are still there.
+      final again = Driver(api: Api(client: f.client), store: store, local: local);
+      await again.start();
+      expect(again.phase, Phase.ready);
+      expect(again.offline, isTrue);
+      expect(again.savedCopyFrom, isNotNull);
+      expect(again.rides.mine(7).first.status, 'en_route');
+      expect(again.outbox.items.length, 2);
+
+      // Signal back: sent in order, and the shuttle's version takes over.
+      f.offline = false;
+      await again.refresh(quiet: true);
+      expect(again.outbox.items, isEmpty);
+      expect(again.justSent, 2);
+      expect(f.rides.first['status'], 'en_route');
+      expect(f.rides.first['arrived_at'], isNotNull);
+      expect(again.offline, isFalse);
+      again.dispose();
+    });
+
+    test('a saved tap the shuttle turns down is dropped and the driver is told', () async {
+      final f = FakeShuttle(onDuty: true)..signedIn = true;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store, local: MemoryLocal());
+      await d.start();
+      f.offline = true;
+      await d.rideStatus(d.rides.mine(7)[1], 'en_route');
+      f.rides[1]['status'] = 'cancelled'; // the desk cancelled Morgan meanwhile
+      f.offline = false;
+      await d.refresh(quiet: true);
+      expect(d.outbox.items, isEmpty);
+      expect(d.notSent.single, contains('Morgan: On the way: That ride was cancelled.'));
+      expect(d.rides.rides.any((r) => r.customerName == 'Morgan Lee'), isFalse);
+      d.dispose();
+    });
+  });
+
+  group('parts and shifts in the app', () {
+    Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, {bool parts = true}) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle(onDuty: true, parts: parts)..signedIn = true;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store, local: MemoryLocal());
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      return (f, d);
+    }
+
+    Future<void> tapAsync(WidgetTester tester, Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(f);
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a parts stop delivered in the app: check list, camera photo, who took it, cores', (tester) async {
+      takePartsPhoto = () async => base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+      final (f, d) = await signedIn(tester);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Open'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.text('Parts run'), findsWidgets);
+      expect(find.text('Ridgeline Collision'), findsOneWidget);
+      expect(find.textContaining('About '), findsOneWidget, reason: 'arrival time');
+      expect(find.text('Pick up 2 cores to bring back'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Main St Tire & Lube'), 200, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Main St Tire & Lube'), findsOneWidget, reason: 'the next stop, small');
+      await tester.scrollUntilVisible(find.text('Invoice 48227'), -200, scrollable: find.byType(Scrollable).last);
+      // Leave one ticket on the van: only the ticked one is delivered.
+      await tester.tap(find.text('Invoice 48227'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Delivered 1 of 2'), 100, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Delivered 1 of 2'), findsOneWidget);
+      await tapAsync(tester, find.text('Delivered 1 of 2'));
+      expect(find.text('Take a photo of the parts'), findsOneWidget);
+      // Saving without a photo is caught.
+      await tester.scrollUntilVisible(find.text('Save delivery'), 200, scrollable: find.byType(Scrollable).last);
+      await tapAsync(tester, find.text('Save delivery'));
+      expect(find.text('Take a photo of the parts first.'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Take a photo of the parts'), -200, scrollable: find.byType(Scrollable).last);
+      await tapAsync(tester, find.text('Take a photo of the parts'));
+      expect(find.text('Retake'), findsOneWidget);
+      expect(find.text('Marco'), findsOneWidget, reason: 'the shop’s contact, filled in');
+      await tester.tap(find.byIcon(Icons.remove_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 2'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Save delivery'), 200, scrollable: find.byType(Scrollable).last);
+      await tapAsync(tester, find.text('Save delivery'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      final sent = f.partsSent.single;
+      expect(sent['ticket_ids'], [31]);
+      expect(sent['received_by'], 'Marco');
+      expect(sent['cores_back'], 1);
+      expect(sent['photo'], startsWith('data:image/jpeg;base64,'));
+      expect(find.text('Invoice 48227'), findsOneWidget, reason: 'the ticket left on the van is still a stop');
+      d.dispose();
+    });
+
+    testWidgets('a parts delivery with no signal is saved and sent later', (tester) async {
+      takePartsPhoto = () async => base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+      final (f, d) = await signedIn(tester);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Open'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      f.offline = true;
+      await tester.scrollUntilVisible(find.text('Delivered · take photo'), 200, scrollable: find.byType(Scrollable).last);
+      await tapAsync(tester, find.text('Delivered · take photo'));
+      await tapAsync(tester, find.text('Take a photo of the parts'));
+      await tester.scrollUntilVisible(find.text('Save delivery'), 200, scrollable: find.byType(Scrollable).last);
+      await tapAsync(tester, find.text('Save delivery'));
+      expect(find.textContaining('No signal: saved'), findsOneWidget);
+      expect(find.text('Ridgeline Collision'), findsNothing, reason: 'shown as done');
+      expect(f.partsSent, isEmpty);
+      expect(d.outbox.items.single.label, 'Ridgeline Collision: delivered');
+      f.offline = false;
+      await tester.runAsync(() => d.refresh(quiet: true));
+      expect(f.partsSent.single['ticket_ids'], [31, 32]);
+      expect(d.outbox.items, isEmpty);
+      d.dispose();
+    });
+
+    testWidgets('ending a shift: what’s still open first, then the summary', (tester) async {
+      final (f, d) = await signedIn(tester);
+      await tester.tap(find.text('Me'));
+      await tester.pumpAndSettle();
+      await tapAsync(tester, find.text('End shift'));
+      expect(find.text('Still with you:'), findsOneWidget);
+      expect(find.textContaining('Riley Rider · Pick up, assigned'), findsOneWidget);
+      expect(find.textContaining('2 parts stops still out with you'), findsOneWidget);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'End shift'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.onDuty, isFalse);
+      expect(find.text('Nice work, Dana'), findsOneWidget);
+      expect(find.text('64 mi'), findsOneWidget);
+      expect(find.text('7 h 40 min'), findsOneWidget);
+      expect(find.textContaining('Rides done'), findsOneWidget);
+      expect(find.textContaining('Parts stops'), findsOneWidget);
+      d.dispose();
+    });
   });
 }

@@ -35,13 +35,13 @@ Future<void> doStep(BuildContext context, Driver d, Ride r) async {
     case StepKind.take:
       err = await d.act(() => d.api.take(r, me.id));
     case StepKind.onMyWay:
-      err = await d.act(() => d.api.setStatus(r, 'en_route'));
+      err = await d.rideStatus(r, 'en_route');
     case StepKind.imHere:
-      err = await d.act(() => d.api.arrived(r));
+      err = await d.rideArrived(r);
     case StepKind.onBoard:
-      err = await d.act(() => d.api.setStatus(r, 'onboard'));
+      err = await d.rideStatus(r, 'onboard');
     case StepKind.complete:
-      err = await d.act(() => d.api.setStatus(r, 'completed')) ;
+      err = await d.rideStatus(r, 'completed');
       err ??= 'Ride complete. Nice work!';
     case StepKind.none:
       break;
@@ -231,18 +231,31 @@ class _NextStopCardState extends State<NextStopCard> {
     final mine = isMine(r, me.id);
     final t = Theme.of(context).textTheme;
     final place = nextPlace(r, s);
+    // Pick ups in blue, drop offs in amber: the kind of stop reads at a glance.
+    final kind = r.isPickup ? const Color(0xFF2563EB) : const Color(0xFFF59E0B);
     return Card(
-      child: Padding(
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          color: kind.withValues(alpha: .16),
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
+          child: Row(children: [
+            Icon(r.isPickup ? Icons.person_pin_circle_rounded : Icons.store_rounded, color: kind),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${mine ? 'NEXT STOP' : 'A RIDE IS WAITING'} · ${(typeLabel[r.type] ?? r.type).toUpperCase()}',
+                  style: t.labelLarge?.copyWith(letterSpacing: 1.1, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(clock(r.scheduledAt), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              Text(relative(r.scheduledAt, now), style: t.bodySmall),
+            ]),
+          ]),
+        ),
+        Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Text(mine ? 'NEXT STOP' : 'A RIDE IS WAITING', style: t.labelLarge?.copyWith(letterSpacing: 1.2, fontWeight: FontWeight.w800, color: Theme.of(context).colorScheme.primary)),
-            const SizedBox(width: 8),
-            Expanded(child: Text('Due ${clock(r.scheduledAt)} · ${relative(r.scheduledAt, now)}', style: t.bodySmall, textAlign: TextAlign.end, overflow: TextOverflow.ellipsis)),
-          ]),
-          const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            Chip(label: Text(typeLabel[r.type] ?? r.type), visualDensity: VisualDensity.compact),
             Chip(label: Text(statusLabel[r.status] ?? r.status), visualDensity: VisualDensity.compact),
             if (r.urgent) Chip(label: const Text('Urgent'), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
           ]),
@@ -285,22 +298,23 @@ class _NextStopCardState extends State<NextStopCard> {
             const SizedBox(height: 14),
             FilledButton(
               onPressed: d.busy ? null : () => doStep(context, d, r),
-              style: step.kind == StepKind.complete ? FilledButton.styleFrom(backgroundColor: teal, minimumSize: const Size.fromHeight(64)) : FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+              style: step.kind == StepKind.complete ? FilledButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(64)) : FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
               child: Text(step.label),
             ),
             if (step.then.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(step.then, textAlign: TextAlign.center, style: t.bodySmall)),
           ],
           const SizedBox(height: 4),
           Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
-            if (mine && r.status == 'assigned' && !here) TextButton(onPressed: () => tell(context, d.act(() => d.api.arrived(r))), child: const Text("I'm already here")),
-            if (mine && r.status == 'en_route' && !here) TextButton(onPressed: () => tell(context, d.act(() => d.api.setStatus(r, 'onboard'))), child: const Text('Customer is on board')),
+            if (mine && r.status == 'assigned' && !here) TextButton(onPressed: () => tell(context, d.rideArrived(r)), child: const Text("I'm already here")),
+            if (mine && r.status == 'en_route' && !here) TextButton(onPressed: () => tell(context, d.rideStatus(r, 'onboard')), child: const Text('Customer is on board')),
             if (here && canNoShow(r, s, now)) TextButton(onPressed: () => noShow(context, d, r), child: const Text("Customer didn't come out")),
-            if (here) TextButton(onPressed: () => tell(context, d.act(() => d.api.arrived(r, undo: true))), child: const Text('Not here yet')),
+            if (here) TextButton(onPressed: () => tell(context, d.rideArrived(r, undo: true)), child: const Text('Not here yet')),
             if (mine && r.status == 'assigned') TextButton(onPressed: () => tell(context, d.act(() => d.api.giveBack(r))), child: const Text('Give back')),
             if (mine) TextButton(onPressed: () => cancelRide(context, d, r), child: Text('Cancel ride', style: TextStyle(color: Theme.of(context).colorScheme.error))),
           ]),
         ]),
       ),
+      ]),
     );
   }
 }

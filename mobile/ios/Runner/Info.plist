@@ -66,6 +66,8 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Turas Driver takes a photo of the parts when you deliver them, as proof for the parts counter and the shop.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>While you're on shift, Turas Driver shares the van's location with the desk and your customers so they know when you'll arrive.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

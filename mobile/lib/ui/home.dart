@@ -7,6 +7,7 @@ import '../steps.dart';
 import 'desk.dart';
 import 'ride.dart';
 import 'parts.dart';
+import 'shift.dart';
 import 'team.dart';
 import 'theme.dart';
 import 'update.dart';
@@ -69,11 +70,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         actions: [IconButton(tooltip: 'Refresh', onPressed: () => d.refresh(quiet: true), icon: const Icon(Icons.refresh_rounded))],
       ),
       body: Column(children: [
-        if (d.problem != null)
+        // No signal: what's shown is the phone's copy, and taps are saved to send later.
+        if (d.offline || d.outbox.items.isNotEmpty)
+          Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: OfflineNote(driver: d, savedFrom: d.savedCopyFrom))
+        else if (d.problem != null)
           MaterialBanner(
             content: Text(d.problem!),
             leading: const Icon(Icons.wifi_off_rounded),
             actions: [TextButton(onPressed: () => d.refresh(quiet: true), child: const Text('Try again'))],
+          ),
+        if (d.notSent.isNotEmpty || d.justSent > 0)
+          MaterialBanner(
+            leading: Icon(d.notSent.isEmpty ? Icons.cloud_done_rounded : Icons.error_outline_rounded),
+            content: Text(d.notSent.isEmpty
+                ? 'Back online: ${d.justSent} saved tap${d.justSent == 1 ? '' : 's'} sent.'
+                : 'Couldn’t send ${d.notSent.join('; ')}. The shuttle’s version is shown.'),
+            actions: [TextButton(onPressed: d.dismissNotSent, child: const Text('OK'))],
           ),
         UpdateBanner(driver: d),
         Expanded(child: tabs[tab].$1),
@@ -360,20 +372,7 @@ class MeTab extends StatelessWidget {
             if (me.onDuty) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(
-                onPressed: d.busy
-                    ? null
-                    : () async {
-                        final mine = d.rides.mine(me.id).where((r) => r.status == 'onboard').isNotEmpty;
-                        final ok = await showDialog<bool>(
-                          context: context,
-                          builder: (c) => AlertDialog(
-                            title: const Text('End your shift?'),
-                            content: Text(mine ? 'You still have a customer on board. Finish that ride first, or a manager will need to.' : 'You’ll stop getting rides, and the van’s location stops being shared.'),
-                            actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Stay on shift')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('End shift'))],
-                          ),
-                        );
-                        if (ok == true && context.mounted) await tell(context, d.endShift(), ok: 'Shift ended. Thanks!');
-                      },
+                onPressed: d.busy ? null : () => endShiftFlow(context, d),
                 icon: const Icon(Icons.stop_rounded),
                 label: const Text('End shift'),
               ),
