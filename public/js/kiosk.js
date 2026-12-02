@@ -19,6 +19,8 @@
       find: 'Find my ride', finding: 'Looking…', noRide: 'We couldn’t find a ride leaving from here for that number today. Please ask the front desk.', pickRide: 'Tap your ride to check in:',
       at: 'at', to: 'to', already: 'Already checked in', checkedT: (n) => `Thanks${n ? `, ${n}` : ''}!`,
       checkedX: (drv, m) => (drv ? 'Your driver knows you’re ready in the lobby.' : 'The front desk knows you’re here. A driver will be with you soon.') + (m ? ` About ${m} min.` : ''),
+      whenT: 'When should we pick you up?', whenS: 'Pick a time. We’ll text you if anything changes.', today: 'Today', tomorrow: 'Tomorrow', noTimes: 'No pick-up times left. Please ask the front desk.', pickAt: (w) => `pick up ${w}`,
+      doneP: (w, p) => `We’ll pick you up ${w}.${p ? ` We texted ${p} a link to follow the shuttle.` : ''}`,
       boardT: 'Shuttle board', next: (m) => `Next shuttle in about ${m} min`, noShift: 'No shuttle on the road right now', onRoad: (n) => `${n} shuttle${n === 1 ? '' : 's'} on the road`,
       sWaiting: 'Waiting for a driver', sAssigned: (v) => (v ? `${v} is coming for you` : 'Driver assigned'), sComing: 'Driver on the way', sHere: 'Your shuttle is here!', lobby: 'In the lobby', nobody: 'Nobody waiting. Book a ride!',
     },
@@ -36,6 +38,8 @@
       find: 'Buscar mi viaje', finding: 'Buscando…', noRide: 'No encontramos un viaje desde aquí para ese número hoy. Pregunte en recepción.', pickRide: 'Toque su viaje para registrarse:',
       at: 'a las', to: 'a', already: 'Ya registrado', checkedT: (n) => `¡Gracias${n ? `, ${n}` : ''}!`,
       checkedX: (drv, m) => (drv ? 'Su conductor sabe que está listo en la sala.' : 'Recepción sabe que está aquí. Un conductor vendrá pronto.') + (m ? ` Unos ${m} min.` : ''),
+      whenT: '¿Cuándo lo recogemos?', whenS: 'Elija una hora. Le avisamos si algo cambia.', today: 'Hoy', tomorrow: 'Mañana', noTimes: 'No quedan horarios. Pregunte en recepción.', pickAt: (w) => `recoger ${w}`,
+      doneP: (w, p) => `Lo recogemos ${w}.${p ? ` Le enviamos un enlace al ${p} para seguir el transporte.` : ''}`,
       boardT: 'Transporte', next: (m) => `Próximo transporte en unos ${m} min`, noShift: 'No hay transporte en servicio ahora', onRoad: (n) => `${n} vehículo${n === 1 ? '' : 's'} en servicio`,
       sWaiting: 'Esperando conductor', sAssigned: (v) => (v ? `${v} viene por usted` : 'Conductor asignado'), sComing: 'Conductor en camino', sHere: '¡Su transporte llegó!', lobby: 'En la sala', nobody: 'Nadie esperando. ¡Reserve!',
     },
@@ -82,16 +86,17 @@
   function show(name) {
     screen = name;
     $$('[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== name; });
-    const n = { idle: 0, start: 1, where: 2, who: 3, done: 3, checkin: 2, checked: 3 }[name];
+    const n = { idle: 0, start: 1, where: 2, when: 2, who: 3, done: 3, checkin: 2, checked: 3 }[name];
     $$('.k-progress i').forEach((el, i) => el.classList.toggle('on', i < n));
     root.dataset.step = name;
     if (name === 'where') { $('#kWhereTitle').textContent = kind === 'dropoff' ? t('whereD') : t('whereP'); setTimeout(() => $('#kAddr').focus(), 60); }
     if (name === 'who') { setTimeout(() => $('#kNameIn').focus(), 60); paintSummary(); }
     if (name === 'checkin') setTimeout(() => $('#kCheckPhone').focus(), 60);
+    if (name === 'when') paintSlots();
     poke();
   }
   function home() {
-    kind = 'dropoff'; spot = null; people = 1; booked = null;
+    kind = 'dropoff'; spot = null; people = 1; booked = null; pickAt = null;
     $('#kAddr').value = ''; $('#kSugs').innerHTML = ''; $('#kNameIn').value = ''; $('#kPhone').value = '';
     $('#kCheckPhone').value = ''; $('#kCheckList').innerHTML = '';
     $$('.k-msg').forEach((m) => { m.textContent = ''; }); paintPeople();
@@ -159,22 +164,43 @@
     const r = st.business.radius;
     if (r > 0 && s.lat != null && App.milesFromDealer(s.lat, s.lng, { dealer_lat: st.business.lat, dealer_lng: st.business.lng }) > r) { $('#kWhereMsg').textContent = t('outside'); return; }
     if (r > 0 && s.lat == null) { $('#kWhereMsg').textContent = t('needAddr'); return; }
-    spot = s; $('#kWhereMsg').textContent = ''; show('who');
+    spot = s; $('#kWhereMsg').textContent = '';
+    show(kind === 'pickup' && st.pick_slots ? 'when' : 'who');
   }
+
+  // ---------- when (pick me up later) ----------
+  let pickAt = null;
+  // Times and days in the business's own time zone, whatever the tablet's clock is set to.
+  const zone = () => (st && st.business.tz) || undefined;
+  const dayOfIso = (d) => d.toLocaleDateString('en-CA', { timeZone: zone() });
+  const dayWord = (day) => {
+    if (day === dayOfIso(new Date())) return t('today');
+    if (day === dayOfIso(new Date(Date.now() + 86400000))) return t('tomorrow');
+    return new Date(`${day}T12:00:00Z`).toLocaleDateString(lang, { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  };
+  const clockOf = (iso) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', timeZone: zone() });
+  const whenWords = (iso) => { const day = dayOfIso(new Date(iso)); return `${dayWord(day).toLowerCase() === t('today').toLowerCase() ? t('today').toLowerCase() : dayWord(day)} ${lang === 'es' ? 'a las' : 'at'} ${clockOf(iso)}`; };
+  function paintSlots() {
+    const days = st.pick_slots || [];
+    $('#kWhenMsg').textContent = days.length ? '' : t('noTimes');
+    $('#kSlots').innerHTML = days.map((d) => `<div class="k-slot-day"><h2>${esc(dayWord(d.day))}</h2><div class="k-slots">${d.slots.map((s) => `<button type="button" class="k-slot${s === pickAt ? ' on' : ''}" data-slot="${s}">${esc(clockOf(s))}</button>`).join('')}</div></div>`).join('');
+  }
+  $('#kSlots').addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (!b) return; pickAt = b.dataset.slot; show('who'); });
+  $('#kWhoBack').onclick = () => show(kind === 'pickup' && st.pick_slots ? 'when' : 'where');
 
   // ---------- who ----------
   function paintPeople() {
     $('#kPeople').innerHTML = [1, 2, 3, 4].map((n) => `<button type="button" data-n="${n}" aria-pressed="${n === people}">${n === 4 ? '4+' : n}</button>`).join('');
   }
   $('#kPeople').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (!b) return; people = Number(b.dataset.n); paintPeople(); });
-  function paintSummary() { $('#kSummary').innerHTML = spot ? `<b>${esc(spot.name || spot.label)}</b> · ${esc(kind === 'dropoff' ? t('drop') : t('pick'))}` : ''; }
+  function paintSummary() { $('#kSummary').innerHTML = spot ? `<b>${esc(spot.name || spot.label)}</b> · ${esc(kind === 'dropoff' ? t('drop') : pickAt ? t('pickAt')(whenWords(pickAt)) : t('pick'))}` : ''; }
   $('#kBook').onclick = async () => {
     const name = $('#kNameIn').value.trim(); const phone = $('#kPhone').value.trim();
     $('#kWhoMsg').textContent = '';
     if (st.preview) { booked = { name, phone, wait: st.wait }; return doneScreen(); }
     const btn = $('#kBook'); btn.disabled = true; btn.textContent = t('booking');
     try {
-      const r = await api('/api/kiosk/ride', { body: { type: kind, address: spot.label, lat: spot.lat, lng: spot.lng, customer_name: name, customer_phone: phone, passengers: people, lang } });
+      const r = await api('/api/kiosk/ride', { body: { type: kind, address: spot.label, lat: spot.lat, lng: spot.lng, customer_name: name, customer_phone: phone, passengers: people, lang, pickup_at: kind === 'pickup' ? pickAt : undefined } });
       booked = { ...r, name, phone }; doneScreen();
     } catch (err) { $('#kWhoMsg').textContent = err.message; }
     finally { btn.disabled = false; btn.textContent = t('book'); }
@@ -184,7 +210,8 @@
   function doneScreen() {
     const c = st.config; const first = (booked.name || '').split(' ')[0];
     $('#kDoneTitle').textContent = t('doneT')(first);
-    $('#kDoneText').textContent = st.on_shift > 0 ? t('doneX')(booked.wait ? booked.wait.wait_min : st.wait.wait_min, booked.phone) : t('doneNoShift');
+    $('#kDoneText').textContent = kind === 'pickup' && (booked.pickup_at || pickAt) ? t('doneP')(whenWords(booked.pickup_at || pickAt), booked.phone)
+      : st.on_shift > 0 ? t('doneX')(booked.wait ? booked.wait.wait_min : st.wait.wait_min, booked.phone) : t('doneNoShift');
     const token = booked.track_url ? booked.track_url.split('/t/')[1] : null;
     $('.k-qr').hidden = !token; if (token) $('#kQr').src = App.url(`/api/public/track/${encodeURIComponent(token)}/qr`);
     $('#kRate').hidden = c.thank_you.kind !== 'rate';

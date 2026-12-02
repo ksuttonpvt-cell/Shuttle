@@ -164,6 +164,21 @@ const App = (() => {
       });
       return;
     }
+    // Texting from this phone: pick a quick text (or write your own), then the phone's messages app opens with it filled in.
+    if (a.dataset.textRide && !['dealership', 'gvoice', 'zoom'].includes(App.settings.phone_texts) && num) {
+      e.preventDefault();
+      quickTexts().then((list) => {
+        const m = App.modal(`<h2>💬 Text ${esc(a.dataset.name || 'the customer')}</h2>
+          <p class="small muted" style="margin-top:0">Tap a message, or write your own. Your phone's messages app opens with it filled in.</p>
+          <div class="quick-list">${list.map((t) => `<button type="button" class="btn-ghost" data-q>${esc(fillQuick(t, a))}</button>`).join('')}</div>
+          <form><textarea name="body" rows="2" maxlength="480" placeholder="Or type your own…"></textarea>
+          <div class="actions"><button>Open messages</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+        const go = (body) => { location.href = `sms:${num}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(body)}`; m.close(); };
+        m.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => go(b.textContent); });
+        $('form', m).onsubmit = (ev) => { ev.preventDefault(); go($('form', m).elements.body.value); };
+      });
+      return;
+    }
     if (a.dataset.callRide && App.settings.phone_calls === 'dealership') {
       e.preventDefault();
       api(`/api/rides/${id}/call`, { body: {} })
@@ -174,16 +189,39 @@ const App = (() => {
       const m = App.modal(`<h2>💬 Text ${esc(a.dataset.name || 'the customer')}</h2>
         <p class="small muted" style="margin-top:0">Sent from the dealership number, signed with your first name. It's saved on the ride.</p>
         <form><textarea name="body" rows="3" maxlength="480" required placeholder="e.g. I'm 5 minutes away, see you at the front door."></textarea>
-        <div class="chips" style="margin:.4rem 0">${['I\'m on my way.', 'I\'m about 5 minutes away.', 'I\'m here, out front.', 'Your car is ready.'].map((t) => `<button type="button" data-quick>${esc(t)}</button>`).join('')}</div>
+        <div class="quick-list" data-quicks><span class="small muted">Loading quick texts…</span></div>
         <div class="msg"></div><div class="actions"><button>Send</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
       const f = $('form', m);
-      m.querySelectorAll('[data-quick]').forEach((b) => { b.onclick = () => { f.elements.body.value = b.textContent; f.elements.body.focus(); }; });
+      // One tap sends a quick text; to change it first, tap and hold (or edit after tapping ✎).
+      quickTexts().then((list) => {
+        $('[data-quicks]', m).innerHTML = list.map((t) => `<span class="quick-item"><button type="button" class="btn-ghost" data-quick>${esc(fillQuick(t, a))}</button><button type="button" class="btn-ghost btn-sm" data-qedit aria-label="Change it first">✎</button></span>`).join('');
+        m.querySelectorAll('[data-quick]').forEach((b) => { b.onclick = () => { f.elements.body.value = b.textContent; f.requestSubmit(); }; });
+        m.querySelectorAll('[data-qedit]').forEach((b) => { b.onclick = () => { f.elements.body.value = b.previousElementSibling.textContent; f.elements.body.focus(); }; });
+      });
       f.onsubmit = async (ev) => {
         ev.preventDefault();
         try { const r = await api(`/api/rides/${id}/text`, { body: { body: f.elements.body.value } }); App.flash($('.msg', m), r.message, true); setTimeout(() => m.close(), 900); }
         catch (err) { App.flash($('.msg', m), err.message); }
       };
     }
+  });
+
+  // Quick texts (Settings → Phone & email), fetched once a page. {first} becomes the customer's first name.
+  let quickCache = null;
+  const quickTexts = () => (quickCache ||= api('/api/quick-texts').then((d) => d.texts).catch(() => ['I’m on my way.', 'I’m about 5 minutes away.', 'I’m here, out front.', 'Your car is ready!']));
+  const fillQuick = (t, a) => String(t).replace(/\{first\}/g, a.dataset.name || 'there').replace(/\{place\}/g, App.place ? App.place() : 'dealership').replace(/\{business\}/g, (App.settings && App.settings.dealer_name) || '');
+
+  // A ride's texts, both ways (the automatic ones, the staff's and the customer's replies).
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-texts]'); if (!b) return;
+    e.preventDefault();
+    try {
+      const d = await api(`/api/rides/${b.dataset.texts}/texts`);
+      App.modal(`<h2>💬 Texts with ${esc(b.dataset.name || 'the customer')}</h2>
+        <div class="convo">${d.texts.length ? d.texts.map((t) => `<div class="convo-msg ${t.from === 'customer' ? 'from-them' : 'from-us'}${t.ok ? '' : ' failed'}">
+          <div>${esc(t.body)}</div><span class="small">${esc(t.kind)} · ${esc(App.fmtTime(t.at))}${t.ok ? '' : ` · not sent: ${esc(t.error || '')}`}</span></div>`).join('') : '<p class="small muted">No texts yet.</p>'}</div>
+        <div class="actions"><button type="button" class="btn-ghost" data-close>Close</button></div>`);
+    } catch (err) { App.modal(`<h2>Couldn’t load the texts</h2><p>${esc(err.message)}</p><div class="actions"><button data-close>OK</button></div>`); }
   });
 
   // Pick a photo (camera or library) and shrink it to a small square JPEG for the server.

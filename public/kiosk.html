@@ -62,6 +62,15 @@
       <div class="k-nav"><button type="button" class="k-btn" data-go="start" data-t="back"></button></div>
     </main>
 
+    <!-- When (pick me up later): a time inside the pick-up hours -->
+    <main class="k-screen k-panel" data-screen="when" hidden>
+      <h1 data-t="whenT"></h1>
+      <p class="k-label" data-t="whenS"></p>
+      <div id="kSlots"></div>
+      <p class="k-msg" id="kWhenMsg" role="alert"></p>
+      <div class="k-nav"><button type="button" class="k-btn" data-go="where" data-t="back"></button></div>
+    </main>
+
     <!-- Who -->
     <main class="k-screen k-panel" data-screen="who" hidden>
       <h1 data-t="who"></h1>
@@ -72,7 +81,7 @@
       <div id="kPeopleWrap" hidden><span class="k-label" data-t="people"></span><div class="k-people" id="kPeople" role="group"></div></div>
       <div class="k-summary" id="kSummary"></div>
       <p class="k-msg" id="kWhoMsg" role="alert"></p>
-      <div class="k-nav"><button type="button" class="k-btn" data-go="where" data-t="back"></button><button type="button" class="k-btn k-primary" id="kBook" data-t="book"></button></div>
+      <div class="k-nav"><button type="button" class="k-btn" id="kWhoBack" data-t="back"></button><button type="button" class="k-btn k-primary" id="kBook" data-t="book"></button></div>
     </main>
 
     <!-- Check in: "I already booked" -->

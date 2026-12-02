@@ -101,3 +101,32 @@ test('tablet health: online, battery, screen; managers hear when one goes quiet 
   assert.equal(db.prepare('SELECT quiet_alert_at FROM kiosks WHERE id = ?').get(kioskId).quiet_alert_at, null);
   assert.equal((await client()('/api/kiosk/ping', { body: {} })).status, 401, 'only the kiosk itself');
 });
+
+test('Pick me up later: the customer picks a time inside the pick-up hours', async () => {
+  // Hours that always have times left (so the test runs at any hour), every day.
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { pick_time: true, pick_open: '00:00', pick_close: '23:45', pick_step: 15, pick_lead: 30, pick_days: [0, 1, 2, 3, 4, 5, 6], checkin: true } });
+  const st = (await tablet('/api/kiosk/state')).data;
+  assert.ok(st.pick_slots.length >= 1);
+  const first = st.pick_slots[0].slots[0];
+  assert.ok(Date.parse(first) >= Date.now() + 29 * 60000, 'at least 30 minutes away');
+  const ride = { type: 'pickup', customer_name: 'Lee Later', customer_phone: '(303) 555-0161', address: '1500 Pearl St, Boulder', lat: 40.019, lng: -105.274 };
+  assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 400, 'a time is needed');
+  assert.equal((await tablet('/api/kiosk/ride', { body: { ...ride, pickup_at: new Date(Date.now() + 3 * 60000).toISOString() } })).status, 400, 'not a time from the list');
+  const ok = await tablet('/api/kiosk/ride', { body: { ...ride, pickup_at: first } });
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.pickup_at, first);
+  const saved = (await admin('/api/rides?scope=open')).data.rides.find((r) => r.id === ok.data.ride_id);
+  assert.equal(saved.scheduled_at, first);
+  assert.match(saved.notes, /Pick-up time chosen at the kiosk/);
+  // Times only inside the hours: a 10:00–11:00 window on no day today… the list follows the settings.
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { pick_open: '10:00', pick_close: '11:00', pick_step: 30 } });
+  const st2 = (await tablet('/api/kiosk/state')).data;
+  for (const d of st2.pick_slots) for (const s of d.slots) {
+    const hm = new Date(s).toLocaleTimeString('en-GB', { timeZone: 'America/Denver', hour: '2-digit', minute: '2-digit' });
+    assert.ok(['10:00', '10:30', '11:00'].includes(hm), hm);
+  }
+  // Switched off: the old way (two hours ahead, the desk confirms).
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { pick_time: false } });
+  assert.equal((await tablet('/api/kiosk/state')).data.pick_slots, null);
+  assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 201);
+});
