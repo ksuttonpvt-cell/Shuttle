@@ -33,6 +33,9 @@ test('the Turas Lúbtha website is served by its own name, and only the website'
     assert.equal(r.status, 200, host);
     assert.match(await r.text(), /Run your customer shuttle from/, host);
   }
+  // The outside site watch checks the shuttle itself at the website's address.
+  const hz = await get('/healthz', 'turaslubtha.com');
+  assert.equal(hz.status, 200); assert.match(await hz.text(), /"ok":true/);
   let r = await get('/css/site.css', 'turaslubtha.com');
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/);
   assert.equal(r.headers.get('cache-control'), 'no-cache', 'styles are checked for a newer copy every visit');
