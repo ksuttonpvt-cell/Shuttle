@@ -22,6 +22,7 @@
   <!-- Today: the one thing to do now, then what comes after -->
   <div id="gpsBar" class="gps-bar" role="status" aria-live="polite" data-views="today me"></div>
   <a class="card drv-parts" id="partsBanner" href="/driver/parts" data-views="today" hidden></a>
+  <section class="card backup-banner hidden" id="backupCard" data-views="today me" aria-live="polite"></section>
   <section class="card hidden" id="startCard" data-views="today"></section>
   <div class="drv-label hidden" id="nextLabel" data-views="today"></div>
   <section class="card next-card hidden" id="nextCard" data-views="today"></section>
@@ -59,7 +60,8 @@
 
   <!-- Me: shift, photo, phone alerts -->
   <section class="card" id="shift" data-views="me"></section>
-  <section class="card hidden" id="myShifts" data-views="me"></section>
+  <section class="card" id="myShifts" data-views="me"></section>
+  <section class="card" id="probCard" data-views="me"></section>
   <section class="card" id="pushCard" data-views="me"></section>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
@@ -68,7 +70,7 @@
 (async () => {
   const { $, $$, api, esc, fmtTime, relTime, statusBadge, typeBadge } = App;
   let me = await App.requireUser('driver');
-  let vehicles = []; let rides = []; let tab = 'mine'; let watchId = null;
+  let vehicles = []; let rides = []; let tab = 'mine'; let watchId = null; let lastPos = null;
   // Pick up / drop off filter, remembered on this phone.
   let typeFilter = 'all';
   try { typeFilter = localStorage.getItem('shuttle.typeFilter') || 'all'; } catch { /* storage blocked */ }
@@ -78,13 +80,117 @@
   // My shifts (the manager's schedule): today's shows on the start card; the next two weeks on Me.
   let plan = { today: null, shifts: [] };
   const hm12 = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`; };
+  let reqs = { time_off: [], my_swaps: [], open_swaps: [], taking: [], swaps_need_ok: true };
+  const dayLong = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+  const span = (a, b) => (a === b ? dayLong(a) : `${dayLong(a)} – ${dayLong(b)}`);
   async function loadPlan() {
     try { plan = await api('/api/driver/schedule'); } catch { return; }
+    try { reqs = await api('/api/driver/requests'); } catch { /* older server */ }
     const box = $('#myShifts');
-    box.classList.toggle('hidden', !plan.shifts.length);
-    box.innerHTML = `<h2>My shifts</h2><div class="my-shifts">${plan.shifts.map((s) => `<div class="${s.day === plan.today ? 'today' : ''}">
-      <span><b>${s.day === plan.today ? 'Today' : new Date(`${s.day}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}</b>${s.note ? ` <span class="small muted">· ${esc(s.note)}</span>` : ''}</span>
-      <span>${hm12(s.start)}–${hm12(s.end)}${s.vehicle_name ? ` · ${esc(s.vehicle_name)}` : ''}</span></div>`).join('')}</div>`;
+    const offered = (day) => reqs.my_swaps.find((x) => x.day === day && ['open', 'taken'].includes(x.status));
+    const OFF = { pending: 'Waiting for a manager', approved: 'Approved', declined: 'Declined' };
+    const SWAP = { open: 'Offered, nobody yet', taken: 'Taken, waiting for a manager', approved: 'Covered', declined: 'Declined, still yours' };
+    box.innerHTML = `<div class="card-head"><h2>My shifts</h2><button type="button" class="btn-ghost btn-sm" id="offBtn">Request time off</button></div>
+      ${reqs.open_swaps.length ? `<h3 class="glance-h">Shifts up for grabs</h3><div class="req-list" style="margin-bottom:.7rem">${reqs.open_swaps.map((x) => `<div class="req-item"><div><b>${dayLong(x.day)}</b> ${esc(x.hours || '')}
+        <span class="small muted">${esc(x.from_name)}${x.to_id ? ' is asking you' : ' needs someone'}${x.note ? ` · “${esc(x.note)}”` : ''}</span></div><button type="button" class="btn-sm" data-take="${x.id}">I'll take it</button></div>`).join('')}</div>` : ''}
+      ${plan.shifts.length ? `<div class="my-shifts">${plan.shifts.map((s) => { const o = offered(s.day); return `<div class="${s.day === plan.today ? 'today' : ''}">
+      <span><b>${s.day === plan.today ? 'Today' : dayLong(s.day)}</b>${s.note ? ` <span class="small muted">· ${esc(s.note)}</span>` : ''}
+        ${o ? `<span class="small muted" style="display:block">↪ ${SWAP[o.status]}${o.taker_name ? ` (${esc(o.taker_name)})` : ''}</span>` : ''}</span>
+      <span style="text-align:right">${hm12(s.start)}–${hm12(s.end)}${s.vehicle_name ? ` · ${esc(s.vehicle_name)}` : ''}
+        <br>${o ? `<button type="button" class="btn-ghost btn-sm" data-unswap="${o.id}">Keep it</button>` : `<button type="button" class="btn-ghost btn-sm" data-swap="${s.day}">Can't make it</button>`}</span></div>`; }).join('')}</div>`
+        : '<div class="empty small">No shifts planned in the next two weeks.</div>'}
+      ${reqs.time_off.length ? `<h3 class="glance-h" style="margin-top:.8rem">Time off</h3><div class="req-list">${reqs.time_off.map((t) => `<div class="req-item"><div><b>${span(t.from, t.to)}</b>
+        <span class="small muted">${OFF[t.status] || t.status}${t.answer ? ` · “${esc(t.answer)}”` : ''}</span></div>${t.status === 'pending' ? `<button type="button" class="btn-ghost btn-sm" data-unoff="${t.id}">Take back</button>` : ''}</div>`).join('')}</div>` : ''}
+      <div id="planMsg"></div>`;
+    const act = async (fn) => { try { await fn(); } catch (err) { App.flash($('#planMsg'), err.message); return; } loadPlan(); };
+    box.querySelectorAll('[data-take]').forEach((b) => { b.onclick = () => act(async () => {
+      const r = await api(`/api/driver/swaps/${b.dataset.take}/take`, { body: {} });
+      alert(r.swap.status === 'approved' ? 'It’s yours. It’s on your shifts now.' : 'Thanks! A manager will confirm it.');
+    }); });
+    box.querySelectorAll('[data-unswap]').forEach((b) => { b.onclick = () => act(() => api(`/api/driver/swaps/${b.dataset.unswap}/cancel`, { body: {} })); });
+    box.querySelectorAll('[data-unoff]').forEach((b) => { b.onclick = () => act(() => api(`/api/driver/time-off/${b.dataset.unoff}`, { method: 'DELETE' })); });
+    box.querySelectorAll('[data-swap]').forEach((b) => { b.onclick = async () => {
+      const s = plan.shifts.find((x) => x.day === b.dataset.swap);
+      const team = reqs.people || [];
+      const m = App.modal(`<h2>Can't make ${s.day === plan.today ? 'today' : dayLong(s.day)}?</h2>
+        <p class="small muted" style="margin-top:0">${hm12(s.start)}–${hm12(s.end)}. We'll ask the others if someone can take it. It stays yours until someone does${reqs.swaps_need_ok ? ' and a manager says OK' : ''}.</p>
+        <label>Ask</label><select data-to><option value="">Anyone who's free</option>${team.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
+        <label>Note <span class="muted">(optional)</span></label><input data-note maxlength="200" placeholder="e.g. Kid's school recital">
+        <div class="msg"></div><div class="actions"><button data-send>Ask</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-send]', m).onclick = async () => {
+        try { await api('/api/driver/swaps', { body: { day: s.day, to_id: Number($('[data-to]', m).value) || null, note: $('[data-note]', m).value } }); m.close(); loadPlan(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+    $('#offBtn').onclick = () => {
+      const t = plan.today || new Date().toISOString().slice(0, 10);
+      const m = App.modal(`<h2>Request time off</h2>
+        <div class="row"><div><label>From</label><input type="date" data-from min="${t}" value="${t}"></div><div><label>To</label><input type="date" data-to min="${t}" value="${t}"></div></div>
+        <label>Note <span class="muted">(optional)</span></label><input data-note maxlength="200" placeholder="e.g. Family wedding">
+        <p class="small muted">A manager gets a notification. If they approve, any shifts you have those days come off.</p>
+        <div class="msg"></div><div class="actions"><button data-send>Send request</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-from]', m).onchange = () => { const f = $('[data-from]', m).value; if ($('[data-to]', m).value < f) $('[data-to]', m).value = f; $('[data-to]', m).min = f; };
+      $('[data-send]', m).onclick = async () => {
+        try { await api('/api/driver/time-off', { body: { from: $('[data-from]', m).value, to: $('[data-to]', m).value, note: $('[data-note]', m).value } }); m.close(); loadPlan(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    };
+  }
+
+  // Report a problem with a van: damage, an accident, a breakdown. Photos go to the managers.
+  async function drawProblems() {
+    let mine = []; try { mine = (await api('/api/driver/incidents')).incidents; } catch { /* older server */ }
+    const recent = mine.filter((i) => i.status === 'open' || Date.now() - Date.parse(i.at) < 7 * 86400000).slice(0, 3);
+    $('#probCard').innerHTML = `<div class="card-head"><h2>Something wrong with a van?</h2></div>
+      <p class="small muted" style="margin-top:0">Damage, an accident or a breakdown: take photos and tell the managers.</p>
+      <button type="button" class="btn-block" id="probBtn">⚠️ Report a problem</button>
+      ${recent.length ? `<div class="req-list" style="margin-top:.7rem">${recent.map((i) => `<div class="req-item"><div><b>${esc(i.kind_name)}</b> · ${esc(i.vehicle_name || '')}
+        <span class="small muted">${fmtTime(i.at)} · ${i.status === 'fixed' ? `Fixed${i.fixed_note ? `: ${esc(i.fixed_note)}` : ''}` : 'Managers have it'}</span></div></div>`).join('')}</div>` : ''}`;
+    $('#probBtn').onclick = reportProblem;
+  }
+  function reportProblem() {
+    const photos = [];
+    const vid = me.vehicle_id || (plan.shifts.find((x) => x.day === plan.today) || {}).vehicle_id || '';
+    const m = App.modal(`<h2>Report a problem</h2>
+      <div class="chips" data-kinds role="radiogroup" aria-label="What happened">${[['damage', '💥 Damage'], ['accident', '🚨 Accident'], ['breakdown', '🔧 Breakdown'], ['other', '⚠️ Other']].map(([k, l], i) => `<button type="button" data-kind="${k}" class="${i ? '' : 'active'}" aria-pressed="${!i}">${l}</button>`).join('')}</div>
+      <label>Which van</label><select data-van>${vehicles.map((v) => `<option value="${v.id}" ${v.id === vid ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+      <label>What happened</label><textarea data-note rows="3" maxlength="1000" placeholder="e.g. Scraped the back bumper on a post in the lot"></textarea>
+      <label>Photos <span class="muted">(up to 6)</span></label><div class="pick-photos" data-thumbs></div>
+      <button type="button" class="btn-ghost btn-sm" data-photo>📷 Add a photo</button>
+      <label class="check"><input type="checkbox" data-cant> It can't be driven (takes it off the road)</label>
+      <div class="msg"></div><div class="actions"><button data-send>Send to managers</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    let kind = 'damage';
+    m.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.dataset.kind; m.querySelectorAll('[data-kind]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); }; });
+    $('[data-photo]', m).onclick = async () => {
+      if (photos.length >= 6) return;
+      try { const p = await App.pickPhoto({ full: true, camera: true }); if (!p) return; photos.push(p); $('[data-thumbs]', m).innerHTML = photos.map((x) => `<img src="${x}" alt="">`).join(''); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+    $('[data-send]', m).onclick = async () => {
+      $('[data-send]', m).disabled = true;
+      const pos = lastPos ? { lat: lastPos.lat, lng: lastPos.lng } : {};
+      try {
+        await api('/api/driver/incidents', { body: { kind, vehicle_id: Number($('[data-van]', m).value) || null, note: $('[data-note]', m).value, photos, cant_drive: $('[data-cant]', m).checked, ...pos } });
+        m.close(); drawProblems(); App.modal('<h2>Sent ✓</h2><p>The managers have it, with your photos.</p><div class="actions"><button data-close>OK</button></div>');
+      } catch (err) { App.flash($('.msg', m), err.message); $('[data-send]', m).disabled = false; }
+    };
+  }
+
+  // "Can you drive the shuttle?" A backup call from the front desk or a manager.
+  async function drawBackup() {
+    let c = null; try { c = (await api('/api/backup/mine')).call; } catch { /* older server */ }
+    const el = $('#backupCard');
+    el.classList.toggle('hidden', !c || c.answer === 'no');
+    if (!c || c.answer === 'no') return;
+    el.innerHTML = `<h3>🚐 Can you drive the shuttle?</h3><div class="small">${esc(c.by || 'The front desk')} needs a backup driver${c.note ? `: “${esc(c.note)}”` : '.'}</div>
+      <div class="actions" style="margin:.5rem 0 0"><button type="button" data-yes>I can</button><button type="button" class="btn-ghost" data-no>Not now</button></div>`;
+    const answer = async (yes) => {
+      let r; try { r = await api(`/api/backup/${c.id}/answer`, { body: { yes } }); } catch (err) { return alert(err.message); }
+      if (yes && r.you) { el.innerHTML = '<h3>Thanks! You\'re the backup driver.</h3><div class="small">Start a shift below when you\'re ready.</div>'; }
+      else if (yes && r.filled) { el.innerHTML = `<h3>Covered already</h3><div class="small">${esc(r.by || 'Someone')} got there first. Thanks anyway!</div>`; }
+      else el.classList.add('hidden');
+    };
+    $('[data-yes]', el).onclick = () => answer(true); $('[data-no]', el).onclick = () => answer(false);
   }
   // The pre-shift checklist: once a day per van, before the shift starts.
   async function preShiftCheck(vehicleId) {
@@ -256,6 +362,7 @@
     watchId = navigator.geolocation.watchPosition((pos) => {
       if (gpsProblem) { gpsProblem = null; drawGpsBar(); }
       const { latitude: lat, longitude: lng } = pos.coords;
+      lastPos = { lat, lng };
       me.last_lat = lat; me.last_lng = lng; me.last_loc_at = new Date().toISOString();
       if (myMarker) myMarker.setLatLng([lat, lng]); else myMarker = L.marker([lat, lng], { icon: App.carIcon(), zIndexOffset: 900 }).bindPopup('You').addTo(map);
       // Send every 5 seconds, or sooner (2 s) after moving more than about 40 m.
@@ -876,6 +983,8 @@
   App.poll(() => partsBanner(), 20000, { background: true });
   await loadPlan();
   await drawShift();
+  drawProblems(); drawBackup();
+  App.poll(() => drawBackup(), 20000, { background: true });
   // The planned van is picked already.
   { const t = plan.shifts.find((s) => s.day === plan.today); const sel = $('#vehSel'); if (t && t.vehicle_id && sel && !sel.value && sel.querySelector(`option[value="${t.vehicle_id}"]:not([disabled])`)) sel.value = String(t.vehicle_id); }
   App.poll(() => loadPlan(), 300000, { background: true });

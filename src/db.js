@@ -352,6 +352,67 @@ function openDb(file) {
       odometer   INTEGER
     );
     CREATE INDEX IF NOT EXISTS vehicle_checks_at ON vehicle_checks(vehicle_id, at);`);
+  db.exec(`CREATE TABLE IF NOT EXISTS time_off (   -- drivers asking for days off
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      driver_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_day    TEXT NOT NULL,
+      to_day      TEXT NOT NULL,
+      note        TEXT,
+      status      TEXT NOT NULL DEFAULT 'pending', -- pending | approved | declined | cancelled
+      answer      TEXT,
+      decided_by  INTEGER,
+      decided_at  TEXT,
+      created_at  TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS shift_swaps (  -- "can someone take my shift?"
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day         TEXT NOT NULL,
+      to_id       INTEGER REFERENCES users(id) ON DELETE CASCADE, -- asked one person (or anyone)
+      taker_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      status      TEXT NOT NULL DEFAULT 'open', -- open | taken (waiting for a manager) | approved | declined | cancelled
+      note        TEXT,
+      created_at  TEXT NOT NULL,
+      decided_at  TEXT
+    );
+    CREATE TABLE IF NOT EXISTS backup_calls ( -- "we need a backup driver"
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      by_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      note        TEXT,
+      asked       TEXT NOT NULL DEFAULT '[]',   -- user ids asked
+      status      TEXT NOT NULL DEFAULT 'open', -- open | filled | cancelled
+      filled_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      filled_at   TEXT,
+      created_at  TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS backup_answers (
+      call_id     INTEGER NOT NULL REFERENCES backup_calls(id) ON DELETE CASCADE,
+      user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      answer      TEXT NOT NULL,                -- yes | no
+      at          TEXT NOT NULL,
+      PRIMARY KEY (call_id, user_id)
+    );
+    CREATE TABLE IF NOT EXISTS incidents (    -- damage, accidents, breakdowns reported by drivers
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id  INTEGER REFERENCES vehicles(id) ON DELETE SET NULL,
+      driver_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      kind        TEXT NOT NULL,                -- damage | accident | breakdown | other
+      note        TEXT,
+      at          TEXT NOT NULL,
+      lat         REAL,
+      lng         REAL,
+      cant_drive  INTEGER NOT NULL DEFAULT 0,
+      status      TEXT NOT NULL DEFAULT 'open', -- open | fixed
+      fixed_by    INTEGER,
+      fixed_at    TEXT,
+      fixed_note  TEXT
+    );
+    CREATE TABLE IF NOT EXISTS incident_photos (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      incident_id INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+      data        TEXT NOT NULL,
+      created_at  TEXT NOT NULL
+    );`);
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,5 +1,4 @@
 // Before a shift: the manager's pre-shift checklist (OK / Problem for each, odometer, a note).
-// And "My shifts": the manager's schedule for the next two weeks.
 import 'package:flutter/material.dart';
 
 import '../driver.dart';
@@ -109,65 +108,6 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
             child: Text(problems == 0 ? 'Looks good, start shift' : 'Send and start shift'),
           ),
         ]),
-      ),
-    );
-  }
-}
-
-/// My shifts (Me tab): today and the next two weeks.
-class MyShiftsCard extends StatefulWidget {
-  const MyShiftsCard({super.key, required this.driver});
-  final Driver driver;
-  @override
-  State<MyShiftsCard> createState() => _MyShiftsCardState();
-}
-
-class _MyShiftsCardState extends State<MyShiftsCard> {
-  MySchedule? _plan;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.driver.api.mySchedule().then((p) {
-      if (mounted) setState(() => _plan = p);
-    }, onError: (_) {/* an older shuttle, or no signal: no card */});
-  }
-
-  String _dayName(String day, String today) {
-    if (day == today) return 'Today';
-    final d = DateTime.tryParse(day);
-    if (d == null) return day;
-    final t = DateTime.tryParse(today);
-    if (t != null && d.difference(t).inDays == 1) return 'Tomorrow';
-    const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return '${wd[d.weekday - 1]}, ${mo[d.month - 1]} ${d.day}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = _plan;
-    if (p == null || p.shifts.isEmpty) return const SizedBox.shrink();
-    final t = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('My shifts', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            for (final s in p.shifts)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: Icon(s.day == p.today ? Icons.today_rounded : Icons.event_outlined, color: s.day == p.today ? teal : null),
-                title: Text(_dayName(s.day, p.today), style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: s.note != null ? Text(s.note!) : null,
-                trailing: Text('${s.hours}${s.vehicleName != null ? '\n${s.vehicleName}' : ''}', textAlign: TextAlign.right),
-              ),
-          ]),
-        ),
       ),
     );
   }

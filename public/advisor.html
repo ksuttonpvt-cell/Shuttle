@@ -53,6 +53,7 @@
       <div><h3 class="glance-h">Drivers</h3><div id="glanceDrivers"></div></div>
     </div>
     <div id="onToday" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Scheduled today</h3><div class="on-today" id="onTodayList"></div><p class="small muted" id="onNext" style="margin:.4rem 0 0"></p></div>
+    <div id="bkBox" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Short a driver?</h3><div id="bkBody"></div></div>
   </section>
 
   <!-- Back at the dealership: book the ride home -->
@@ -350,6 +351,14 @@
     $('#onNext').textContent = t.next ? `Next on: ${t.next.name} at ${t.next.starts}.` : '';
   }
   loadOnToday(); App.poll(loadOnToday, 60000);
+  // Short a driver: call in a backup (porters, and drivers who are off).
+  async function loadBackup() {
+    let b; try { b = await api('/api/backup'); } catch { return; }
+    $('#bkBox').classList.toggle('hidden', !b.porters && !b.open && !b.last);
+    $('#bkBody').innerHTML = App.backupHtml(b);
+    App.wireBackup($('#bkBody'), loadBackup);
+  }
+  loadBackup(); App.poll(loadBackup, 20000);
 })();
 </script>
 </body>

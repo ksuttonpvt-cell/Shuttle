@@ -11,6 +11,7 @@ import 'package:turas_driver/models.dart';
 import 'package:turas_driver/steps.dart';
 import 'package:turas_driver/offline.dart';
 import 'package:turas_driver/ui/book.dart';
+import 'package:turas_driver/ui/crew.dart';
 import 'package:turas_driver/ui/parts.dart';
 import 'package:turas_driver/ui/team.dart';
 
@@ -254,7 +255,7 @@ void main() {
       final card = find.ancestor(of: find.text('My shifts'), matching: find.byType(Card));
       expect(find.descendant(of: card, matching: find.text('Today')), findsOneWidget);
       expect(find.descendant(of: card, matching: find.text('Tomorrow')), findsOneWidget);
-      expect(find.text('Parts run at 10:30'), findsOneWidget);
+      expect(find.textContaining('Parts run at 10:30'), findsOneWidget);
       d.dispose();
     });
 
@@ -650,6 +651,86 @@ void main() {
       expect(find.text('7 h 40 min'), findsOneWidget);
       expect(find.textContaining('Rides done'), findsOneWidget);
       expect(find.textContaining('Parts stops'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('a backup call: “Can you drive the shuttle?” on Today, I can', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle(onDuty: false)..signedIn = true..backupCall = {...FakeShuttle.sampleBackupCall};
+      final d = Driver(api: Api(client: f.client), store: MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123'), local: MemoryLocal());
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.text('Can you drive the shuttle?'), findsOneWidget);
+      expect(find.textContaining('Line is long, two vans out'), findsOneWidget);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'I can'));
+      expect(f.backupAnswers.single, {'id': 4, 'yes': true});
+      expect(find.textContaining('You’re the backup driver'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('My shifts: take a shift that’s up for grabs, offer one of mine, time off shows', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.text('UP FOR GRABS'), findsOneWidget);
+      expect(find.textContaining('Eli Brooks needs someone'), findsOneWidget);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Take it'));
+      expect(f.swapsTaken, [31]);
+      expect(find.text('Thanks! A manager will confirm it.'), findsOneWidget);
+      // Tomorrow's shift: can't make it, ask Jay.
+      final tomorrow = find.ancestor(of: find.text('Tomorrow'), matching: find.byType(ListTile));
+      await tapAsync(tester, find.descendant(of: tomorrow, matching: find.text('Can’t make it')));
+      await tester.tap(find.text('Anyone who’s free'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jay Okafor').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Note (optional)'), 'Doctor');
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Ask'));
+      expect(f.swapsOffered.single['to_id'], 9);
+      expect(f.swapsOffered.single['note'], 'Doctor');
+      expect(f.swapsOffered.single['day'], DateTime.now().add(const Duration(days: 1)).toIso8601String().substring(0, 10));
+      expect(find.textContaining('Offered, nobody yet'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('TIME OFF'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.textContaining('Approved · “Enjoy!”'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('report a problem: what happened, camera photos, can’t be driven', (tester) async {
+      takeProblemPhoto = () async => base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Report a problem'), 200, scrollable: find.byType(Scrollable).first);
+      await tapAsync(tester, find.text('Report a problem'));
+      expect(find.text('Which van'), findsOneWidget);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Send to managers'));
+      expect(find.text('Say what happened, or add a photo.'), findsOneWidget);
+      await tester.tap(find.text('Breakdown'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'What happened'), 'Check engine light, lost power');
+      await tapAsync(tester, find.byKey(const Key('addPhoto')));
+      await tapAsync(tester, find.byKey(const Key('addPhoto')));
+      await tester.tap(find.text('It can’t be driven'));
+      await tester.pumpAndSettle();
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Send to managers'));
+      final p = f.problemsSent.single;
+      expect(p['kind'], 'breakdown');
+      expect(p['vehicle_id'], 1);
+      expect(p['note'], 'Check engine light, lost power');
+      expect((p['photos'] as List).length, 2);
+      expect((p['photos'] as List).first, startsWith('data:image/jpeg;base64,'));
+      expect(p['cant_drive'], true);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.text('Sent. The managers have it.'), findsOneWidget);
       d.dispose();
     });
   });

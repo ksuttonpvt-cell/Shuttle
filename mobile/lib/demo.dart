@@ -13,6 +13,15 @@ class FakeShuttle {
   /// The manager turned on the pre-shift checklist.
   bool checklistOn;
   final List<Map<String, dynamic>> checksSent = [];
+  // Crew: what the driver sent, and a backup call / an offered shift the fake shuttle has waiting.
+  final List<Map<String, dynamic>> timeOffSent = [];
+  final List<Map<String, dynamic>> swapsOffered = [];
+  final List<int> swapsTaken = [];
+  final List<Map<String, dynamic>> backupAnswers = [];
+  final List<Map<String, dynamic>> problemsSent = [];
+  Map<String, dynamic>? backupCall;
+  static const sampleBackupCall = {'id': 4, 'by': 'Ann', 'note': 'Line is long, two vans out', 'answer': null};
+  bool swapsNeedOk = true;
   bool parts; // the business has parts runs (a parts stop is out with Dana)
   bool onDuty;
   String role; // driver | admin | advisor
@@ -123,6 +132,52 @@ class FakeShuttle {
         {'day': day(2), 'start': '09:00', 'end': '17:30', 'vehicle_id': null, 'vehicle_name': null, 'note': 'Parts run at 10:30'},
         {'day': day(4), 'start': '07:30', 'end': '16:00', 'vehicle_id': 1, 'vehicle_name': 'Shuttle 1', 'note': ''},
       ]});
+    }
+    if (api == '/api/driver/requests') {
+      String day(int n) => now.add(Duration(days: n)).toIso8601String().substring(0, 10);
+      return json({
+        'time_off': [
+          for (final (i, t) in timeOffSent.indexed) {'id': 10 + i, 'from': t['from'], 'to': t['to'], 'note': t['note'] ?? '', 'status': 'pending', 'answer': ''},
+          {'id': 2, 'from': day(9), 'to': day(10), 'note': '', 'status': 'approved', 'answer': 'Enjoy!'},
+        ],
+        'my_swaps': [for (final (i, o) in swapsOffered.indexed) {'id': 20 + i, 'day': o['day'], 'status': 'open', 'from_name': 'Dana Driver', 'to_id': o['to_id'], 'hours': '7:30am–4pm', 'note': o['note'] ?? ''}],
+        'open_swaps': [
+          if (!swapsTaken.contains(31)) {'id': 31, 'day': day(3), 'status': 'open', 'from_name': 'Eli Brooks', 'to_id': null, 'hours': '9am–5:30pm', 'note': 'Dentist'},
+        ],
+        'taking': [],
+        'swaps_need_ok': swapsNeedOk,
+        'people': [{'id': 8, 'name': 'Eli Brooks'}, {'id': 9, 'name': 'Jay Okafor'}],
+      });
+    }
+    if (api == '/api/driver/time-off') {
+      timeOffSent.add(body());
+      return json({'ok': true}, 201);
+    }
+    if (api == '/api/driver/swaps') {
+      swapsOffered.add(body());
+      return json({'ok': true}, 201);
+    }
+    final take = RegExp(r'^/api/driver/swaps/(\d+)/take$').firstMatch(api);
+    if (take != null) {
+      swapsTaken.add(int.parse(take.group(1)!));
+      return json({'swap': {'id': int.parse(take.group(1)!), 'status': swapsNeedOk ? 'taken' : 'approved'}});
+    }
+    if (api == '/api/backup/mine') return json({'call': backupCall});
+    final ans = RegExp(r'^/api/backup/(\d+)/answer$').firstMatch(api);
+    if (ans != null) {
+      final yes = body()['yes'] == true;
+      backupAnswers.add({'id': int.parse(ans.group(1)!), 'yes': yes});
+      if (backupCall != null) backupCall = {...backupCall!, 'answer': yes ? 'yes' : 'no'};
+      return json(yes ? {'filled': true, 'you': true} : {'filled': false, 'you': false});
+    }
+    if (api == '/api/driver/incidents' && req.method == 'GET') {
+      return json({'incidents': [
+        for (final (i, p) in problemsSent.indexed) {'id': 40 + i, 'kind': p['kind'], 'kind_name': '${p['kind']}'[0].toUpperCase() + '${p['kind']}'.substring(1), 'vehicle_name': 'Shuttle 1', 'at': now.toUtc().toIso8601String(), 'status': 'open'},
+      ]});
+    }
+    if (api == '/api/driver/incidents') {
+      problemsSent.add(body());
+      return json({'ok': true}, 201);
     }
     if (api == '/api/driver/location') {
       locations.add(body());

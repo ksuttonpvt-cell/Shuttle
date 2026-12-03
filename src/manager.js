@@ -19,7 +19,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 
 function mountManager(app, ctx) {
   const { q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer,
-    jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, RIDE_SELECT, buildDailyReport, live } = ctx;
+    jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew } = ctx;
   const managers = () => q("SELECT id, name, email FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all();
   const tellManagers = (msg) => quietly(push.notifyUsers(managers().map((u) => u.id), msg));
   const first = (name) => String(name || '').split(' ')[0];
@@ -117,6 +117,7 @@ function mountManager(app, ctx) {
     const last = q(`SELECT c.*, u.name AS driver_name FROM vehicle_checks c LEFT JOIN users u ON u.id = c.driver_id
                     WHERE c.vehicle_id = ? ORDER BY c.at DESC LIMIT 1`).get(v.id);
     return { id: v.id, name: v.name, make_model: v.make_model, status: v.status, miles, service_every: every, next_due: due, miles_left: due == null ? null : due - miles, state,
+      open_problems: crew.openIncidents(v.id),
       serviced_at: v.serviced_at, serviced_miles: v.serviced_miles,
       last_check: last ? { at: last.at, driver: last.driver_name, problems: last.problems, note: last.note, items: JSON.parse(last.items || '[]').filter((i) => !i.ok).map((i) => i.item) } : null };
   }
@@ -207,7 +208,8 @@ function mountManager(app, ctx) {
   // Driver scheduling
   // =====================================================================================
   const monday = (day) => { const dow = new Date(`${day}T12:00:00Z`).getUTCDay(); return addDays(day, -((dow + 6) % 7)); };
-  const drivers = () => q(`SELECT u.id, u.name, u.phone, u.on_duty FROM users u WHERE u.active = 1 AND ${IS_DRIVER('u')} ORDER BY u.name`).all();
+  // Drivers, then porters (backup drivers).
+  const drivers = () => q(`SELECT u.id, u.name, u.phone, u.on_duty, ${IS_PORTER('u')} AS porter FROM users u WHERE u.active = 1 AND ${IS_DRIVER('u')} ORDER BY porter, u.name`).all();
   const planRows = (lo, hi) => q(`SELECT p.*, v.name AS vehicle_name FROM driver_plan p LEFT JOIN vehicles v ON v.id = p.vehicle_id
                                   WHERE p.day >= ? AND p.day < ? ORDER BY p.day, p.start`).all(lo, hi);
   const outPlan = (p) => ({ id: p.id, driver_id: p.driver_id, day: p.day, start: p.start, end: p.end, vehicle_id: p.vehicle_id, vehicle_name: p.vehicle_name || null, note: p.note || '', minutes: planMin(p) });
@@ -216,7 +218,7 @@ function mountManager(app, ctx) {
     const ds = drivers(); const rows = planRows(w, end).map(outPlan);
     const hours = Object.fromEntries(ds.map((d) => [d.id, r1(rows.filter((p) => p.driver_id === d.id).reduce((n, p) => n + p.minutes, 0) / 60)]));
     return { week: w, days: [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(w, i)), today: localDate(now()),
-      drivers: ds.map((d) => ({ id: d.id, name: d.name, hours: hours[d.id] })), shifts: rows,
+      drivers: ds.map((d) => ({ id: d.id, name: d.name, hours: hours[d.id], porter: !!d.porter })), shifts: rows, time_off: crew.timeOffIn(w, addDays(w, 6)),
       vehicles: shuttles().map((v) => ({ id: v.id, name: v.name })) };
   }
   app.get('/api/schedule', requireRole('admin'), (req, res) => res.json(week(isoDay(req.query.week) || localDate(now()))));
@@ -237,6 +239,7 @@ function mountManager(app, ctx) {
       const vid = s.vehicle_id ? Number(s.vehicle_id) : null;
       if (vid && !vans.has(vid)) return bad(res, 'That vehicle isn’t a shuttle.');
       if (clean.some((c) => c.driver_id === did && c.day === day)) return bad(res, 'One shift per driver per day.');
+      if (crew.offOn(did, day)) return bad(res, `${(q('SELECT name FROM users WHERE id = ?').get(did) || {}).name || 'They'} has time off that day.`);
       clean.push({ driver_id: did, day, start: s.start, end: s.end, vehicle_id: vid, note: str(s.note, 120) || null });
     }
     const sig = (p) => `${p.driver_id}|${p.day}|${p.start}|${p.end}|${p.vehicle_id || ''}|${p.note || ''}`;
@@ -262,7 +265,7 @@ function mountManager(app, ctx) {
     const ins = q('INSERT INTO driver_plan (driver_id, day, start, end, vehicle_id, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of planRows(from, addDays(from, 7))) {
       const day = addDays(to, Math.round((Date.parse(`${p.day}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000));
-      if (!ids.has(p.driver_id) || have.has(`${p.driver_id}|${day}`)) continue;
+      if (!ids.has(p.driver_id) || have.has(`${p.driver_id}|${day}`) || crew.offOn(p.driver_id, day)) continue;
       ins.run(p.driver_id, day, p.start, p.end, p.vehicle_id, p.note, now()); n++;
     }
     res.json({ ...week(to), copied: n });
@@ -330,6 +333,18 @@ function mountManager(app, ctx) {
       ...care_.filter((c) => c.state === 'due').map((c) => `${c.name} is due for service (${c.miles.toLocaleString()} mi)`),
       ...care_.filter((c) => c.state === 'soon').map((c) => `${c.name} needs service soon (${c.miles_left.toLocaleString()} mi left)`),
       ...(d.still_open ? [`${d.still_open} ride${d.still_open === 1 ? ' is' : 's are'} still open`] : []),
+      ...crew.incidentsOn(lo, hi).map((i) => `${i.kind_name}${i.vehicle_name ? ` · ${i.vehicle_name}` : ''} reported by ${first(i.driver)}${i.cant_drive ? ' (can’t be driven)' : ''}${i.note ? `: ${i.note.slice(0, 100)}` : ''}`),
+      ...(() => { // the next day's schedule looks short
+        const next = addDays(day, 1); const st = crew.staffing(next);
+        if (!st.enough) return [];
+        const dd = st.days.find((x) => x.day === next);
+        return dd && dd.short.length ? [`${new Date(`${next}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })} looks short: ${dd.short.map((s) => s.text).join('; ')}`] : [];
+      })(),
+      ...(() => {
+        const offs = q("SELECT COUNT(*) AS n FROM time_off WHERE status = 'pending'").get().n;
+        const sw = q("SELECT COUNT(*) AS n FROM shift_swaps WHERE status = 'taken'").get().n;
+        return offs + sw ? [`Waiting for you: ${[offs ? `${offs} time off request${offs === 1 ? '' : 's'}` : '', sw ? `${sw} shift swap${sw === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} (Schedule page)`] : [];
+      })(),
     ];
     const lines = [
       `${name} · ${prettyDay(day)}`, '',

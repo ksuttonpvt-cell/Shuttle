@@ -202,7 +202,7 @@ function createApp(db, opts = {}) {
   const keepRaw = (req, res, buf) => { req.rawBody = buf; };
   app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb', verify: keepRaw }), express.json({ limit: '50kb', verify: keepRaw }));
   // Routes that take pictures or files read their own (bigger) bodies.
-  const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver'];
+  const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver', '/api/driver/incidents'];
   app.use((req, res, next) => (OWN_BODY.includes(req.path) ? next()
     : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : '100kb' })(req, res, next)));
   // Live numbers for Admin → Server.
@@ -410,7 +410,9 @@ function createApp(db, opts = {}) {
     support: !!u.support, // the Turas Lúbtha owner looking in
   });
   // BDC team members are advisors (same access) with their own page.
-  const STAFF_ROLES = ['admin', 'advisor', 'driver', 'bdc', 'parts'];
+  // Porters move cars around the lot and drive the shuttle when needed (backup drivers): a
+  // driver's access, on the schedule as backups, asked first by Call in a backup.
+  const STAFF_ROLES = ['admin', 'advisor', 'driver', 'bdc', 'parts', 'porter'];
   // First and last name -> the full name kept for the person ("name" alone still works).
   const fullName = (b) => {
     const first = str(b.first_name, 50); const last = str(b.last_name, 50);
@@ -421,27 +423,31 @@ function createApp(db, opts = {}) {
   const brandName = () => { const s = getSettings(); return String(s.brand_name || s.dealer_name || 'Turas Lúbtha').trim(); };
   // BDC and the parts counter are kept as an advisor on a team (the users table only knows admin,
   // advisor and driver); the parts counter gets none of an advisor's access (see canAct).
-  const asRole = (r) => (r === 'bdc' || r === 'parts' ? { role: 'advisor', team: r } : { role: r, team: null });
+  const asRole = (r) => (r === 'bdc' || r === 'parts' ? { role: 'advisor', team: r } : r === 'porter' ? { role: 'driver', team: 'porter' } : { role: r, team: null });
   // Several roles: `role` (+ team) is a person's strongest role (admin, then advisor or BDC,
   // then driver), so every admin/advisor check keeps working; the others are in extra_roles.
-  const ROLE_ORDER = ['admin', 'advisor', 'bdc', 'driver', 'parts'];
+  const ROLE_ORDER = ['admin', 'advisor', 'bdc', 'driver', 'parts', 'porter'];
   const extrasOf = (u) => String((u && u.extra_roles) || '').split(',').filter((r) => STAFF_ROLES.includes(r));
-  const mainOf = (u) => (u.role === 'advisor' && (u.team === 'bdc' || u.team === 'parts') ? u.team : u.role);
+  const mainOf = (u) => (u.role === 'advisor' && (u.team === 'bdc' || u.team === 'parts') ? u.team : u.role === 'driver' && u.team === 'porter' ? 'porter' : u.role);
   const rolesOf = (u) => ROLE_ORDER.filter((r) => r === mainOf(u) || extrasOf(u).includes(r)); // as the admin picked them
   // Can this person act as `r`? Admins can do everything; BDC has an advisor's access.
   const canAct = (u, r) => !!u && (u.role === 'admin' || mainOf(u) === r || (u.role === r && mainOf(u) !== 'parts') || extrasOf(u).includes(r)
-    || (r === 'advisor' && (mainOf(u) === 'bdc' || extrasOf(u).includes('bdc'))));
-  const canList = (u) => ROLE_ORDER.filter((r) => canAct(u, r) || (r === 'bdc' && rolesOf(u).includes('bdc')));
-  const homeOf = (u) => (u.start_page && rolesOf(u).includes(u.start_page) ? `/${u.start_page}` : `/${mainOf(u)}`);
+    || (r === 'advisor' && (mainOf(u) === 'bdc' || extrasOf(u).includes('bdc')))
+    || (r === 'driver' && extrasOf(u).includes('porter')));
+  // Pages they can open (a porter's page is the driver page).
+  const canList = (u) => ROLE_ORDER.filter((r) => r !== 'porter' && (canAct(u, r) || (r === 'bdc' && rolesOf(u).includes('bdc'))));
+  const pageOf = (r) => (r === 'porter' ? 'driver' : r);
+  const homeOf = (u) => (u.start_page && rolesOf(u).includes(u.start_page) ? `/${pageOf(u.start_page)}` : `/${pageOf(mainOf(u))}`);
   // A list of roles -> the columns. null = not given; { error } = a bad list.
   function rolesFrom(b) {
     const list = Array.isArray(b.roles) ? b.roles : b.role != null ? [b.role] : null;
     if (!list) return null;
-    const set = [...new Set(list.map(String))];
+    let set = [...new Set(list.map(String))];
+    if (set.includes('driver')) set = set.filter((r) => r !== 'porter'); // a driver already drives
     if (!set.length || set.some((r) => !STAFF_ROLES.includes(r))) return { error: 'Pick at least one role.' };
     if (set.includes('bdc') && !featureOn('bdc')) return { error: 'The BDC desk isn\u2019t turned on for this business.' };
     if (set.includes('parts') && !featureOn('parts')) return { error: 'Parts runs aren\u2019t turned on for this business.' };
-    const main = ['admin', 'advisor', 'bdc', 'driver', 'parts'].find((r) => set.includes(r)); // the strongest one
+    const main = ['admin', 'advisor', 'bdc', 'driver', 'parts', 'porter'].find((r) => set.includes(r)); // the strongest one
     const rr = asRole(main);
     const extras = ROLE_ORDER.filter((r) => set.includes(r) && r !== main);
     const start = b.start_page && set.includes(b.start_page) && set.length > 1 ? b.start_page : null;
@@ -449,7 +455,9 @@ function createApp(db, opts = {}) {
   }
   // SQL: is this person a driver (main or extra role)?
   // Drivers, and managers while they're on shift (a manager can drive the van too).
-  const IS_DRIVER = (a = 'u') => `(${a}.role = 'driver' OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',driver,') > 0 OR (${a}.role = 'admin' AND ${a}.on_duty = 1))`;
+  const IS_DRIVER = (a = 'u') => `(${a}.role = 'driver' OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',driver,') > 0 OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',porter,') > 0 OR (${a}.role = 'admin' AND ${a}.on_duty = 1))`;
+  // Porters (backup drivers), main or extra role.
+  const IS_PORTER = (a = 'u') => `((${a}.role = 'driver' AND ${a}.team = 'porter') OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',porter,') > 0)`;
   const IS_ADVISOR = (a = 'users') => `((${a}.role = 'advisor' AND COALESCE(${a}.team, '') NOT IN ('bdc', 'parts')) OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',advisor,') > 0)`;
   const str = (v, max = 500) => (v == null ? null : String(v).trim().slice(0, max) || null);
   const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
@@ -906,7 +914,7 @@ function createApp(db, opts = {}) {
   // ---------- users (admin) ----------
   // Staff list with emails and phone numbers: admins only.
   // The plan's limits (0 = none). Drivers are people with the driver role (managers who drive don't count).
-  const DRIVER_ROLE = "(role = 'driver' OR instr(',' || COALESCE(extra_roles, '') || ',', ',driver,') > 0)";
+  const DRIVER_ROLE = "((role = 'driver' AND COALESCE(team, '') <> 'porter') OR instr(',' || COALESCE(extra_roles, '') || ',', ',driver,') > 0)"; // porters (backups) don't count
   function driverLimitHit(exceptId = 0) {
     const max = limitOf('max_drivers');
     if (!max) return null;
@@ -1064,7 +1072,7 @@ function createApp(db, opts = {}) {
       if (user.id === req.user.id && !b.active) return bad(res, "You can't deactivate yourself.");
       user.active = b.active ? 1 : 0;
     }
-    const drives = (u) => !!u.active && (u.role === 'driver' || String(u.extra_roles || '').split(',').includes('driver'));
+    const drives = (u) => !!u.active && ((u.role === 'driver' && u.team !== 'porter') || String(u.extra_roles || '').split(',').includes('driver'));
     if (drives(user) && !drives(before)) { const full = driverLimitHit(user.id); if (full) return bad(res, full); }
     q('UPDATE users SET name=?, email=?, phone=?, role=?, team=?, extra_roles=?, start_page=?, active=?, super_admin=?, owner=? WHERE id=?')
       .run(user.name, user.email, user.phone, user.role, user.team || null, user.extra_roles || null, user.start_page || null, user.active, user.super_admin ? 1 : 0, !hosted && user.owner ? 1 : 0, user.id);
@@ -2617,9 +2625,12 @@ function createApp(db, opts = {}) {
     IS_DRIVER, sms, mailer, toE164, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
   });
   // ---------- the manager side: feedback, daily summary, schedule, vehicle care (src/manager.js) ----------
+  const crew = require('./crew').mountCrew(app, {
+    q, express, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, atomic, IS_DRIVER, IS_PORTER, live,
+  });
   const managerKit = require('./manager').mountManager(app, {
     q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer, jobsHere, resting, atomic,
-    trackedRide, limits, clientIp, IS_DRIVER, RIDE_SELECT, buildDailyReport, live,
+    trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew,
   });
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);

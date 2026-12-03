@@ -82,17 +82,22 @@
 
   <!-- Schedule: the week's driver shifts -->
   <section data-pane="schedule" class="hidden">
+    <div class="card hidden" id="schReqCard"><h2>Waiting for you</h2><div class="req-list" id="schReqs"></div></div>
     <div class="card">
       <div class="sched-head">
         <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schPrev" aria-label="Previous week">◀</button>
           <h2 id="schTitle" style="margin:0">This week</h2>
           <button type="button" class="btn-ghost btn-sm" id="schNext" aria-label="Next week">▶</button>
           <button type="button" class="btn-ghost btn-sm" id="schThis">This week</button></div>
-        <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schCopy">Copy last week</button></div>
+        <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schCopy">Copy last week</button><button type="button" class="btn-ghost btn-sm" id="schSet">Settings</button></div>
       </div>
       <div class="sched-wrap" id="schGrid"><div class="empty">Loading…</div></div>
       <div id="schMsg"></div>
-      <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. The front desk sees who's on today and who's late.</p>
+      <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. They can ask for time off or offer a shift to someone else from there too. Porters are your backup drivers: they don't count toward your driver limit.</p>
+    </div>
+    <div class="grid cols-2">
+      <div class="card"><h2>Is the week covered?</h2><div id="schStaff"><div class="empty">Loading…</div></div></div>
+      <div class="card"><h2>Backup drivers</h2><div id="schBackup"></div></div>
     </div>
     <div class="card"><h2>Today</h2><div id="schToday"></div></div>
   </section>
@@ -104,6 +109,11 @@
       <div class="care-list" id="careList"><div class="empty">Loading…</div></div>
       <div id="careChecks"></div>
       <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service to start the count again.</p>
+    </div>
+    <div class="card" style="grid-column:1/-1">
+      <div class="card-head"><h2>Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label></div></div>
+      <div class="prob-list" id="probList"><div class="empty">Loading…</div></div>
+      <p class="small muted" style="margin-bottom:0">Drivers report damage, accidents and breakdowns from the driver page or the app, with photos. If they say it can't be driven, the van comes off the road until you mark it fixed.</p>
     </div>
     <div class="card">
       <h2 id="vehTitle">Add a vehicle</h2>
@@ -991,15 +1001,15 @@
   const me = await App.requireUser('admin');
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
-  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter' };
+  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
   const roleOf = (u) => (u.role === 'advisor' && (u.team === 'bdc' || u.team === 'parts') ? u.team : u.role); // BDC and parts = an advisor on that team
   // Some people have several roles (an advisor who also drives, BDC who drives…).
   const rolesOfU = (u) => (u.roles && u.roles.length ? u.roles : [roleOf(u)]);
   const roleNames = (u) => rolesOfU(u).map((r) => ROLE[r]).join(' + ');
-  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', parts: 'Parts counter (parts deliveries, its own page)', admin: 'Manager (full access)' };
-  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', parts: 'Parts page', admin: 'Manager page' };
+  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', parts: 'Parts counter (parts deliveries, its own page)', porter: 'Porter (backup driver: can drive the shuttle when needed)', admin: 'Manager (full access)' };
+  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', parts: 'Parts page', porter: 'Driver page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
-    const boxes = ['advisor', 'bdc', 'driver', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
+    const boxes = ['advisor', 'bdc', 'driver', 'porter', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
     return `<div class="role-pick" data-role-pick data-start="${esc(start || '')}">${boxes}
       <div data-start-wrap hidden><label>Opens to</label><select name="start_page"></select>
@@ -1017,7 +1027,7 @@
     pick.addEventListener('change', (e) => { if (e.target.name === 'roles') sync(); });
     sync();
   }
-  const readRoles = (root) => ['admin', 'advisor', 'bdc', 'driver', 'parts'].filter((r) => root.querySelector(`[name=roles][value=${r}]:checked`));
+  const readRoles = (root) => ['admin', 'advisor', 'bdc', 'driver', 'parts', 'porter'].filter((r) => root.querySelector(`[name=roles][value=${r}]:checked`));
 
   // ---------- sections ----------
   // Overview, Rides, Reports… are in the side menu (the bottom bar on a phone). Settings
@@ -1694,7 +1704,7 @@
     };
     reader.readAsDataURL(file);
   };
-  loaders.vehicles = () => { loadVehicles(); loadCare(); };
+  loaders.vehicles = () => { loadVehicles(); loadCare(); loadProblems(); };
   vf.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(vf));
@@ -1968,20 +1978,27 @@
   const hmS = (t) => { const [h, mm] = t.split(':').map(Number); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''}${h < 12 ? 'a' : 'p'}`; };
   async function loadSchedule(week) {
     try { sch = await api(`/api/schedule${week ? `?week=${week}` : ''}`); } catch (err) { $('#schGrid').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
-    schWeek = sch.week; paintSchedule(); loadToday();
+    schWeek = sch.week; paintSchedule(); loadToday(); loadStaffing(); loadRequests(); loadBackup();
   }
   function paintSchedule() {
     const last = addDays(sch.week, 6);
     $('#schTitle').textContent = sch.today >= sch.week && sch.today <= last ? 'This week' : `Week of ${new Date(`${sch.week}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', month: 'short', day: 'numeric' })}`;
     if (!sch.drivers.length) { $('#schGrid').innerHTML = '<div class="empty">No drivers yet. Add them under People.</div>'; return; }
+    const offOf = (d, day) => (sch.time_off || []).find((t) => t.driver_id === d.id && t.from <= day && t.to >= day);
     const cell = (d, day) => {
-      const s = sch.shifts.find((x) => x.driver_id === d.id && x.day === day);
+      const s = sch.shifts.find((x) => x.driver_id === d.id && x.day === day); const off = offOf(d, day);
+      if (off && off.status === 'approved') return `<td><div class="sched-cell off" title="${esc(off.note)}"><b>Time off</b>${off.note ? `<span>${esc(off.note)}</span>` : ''}</div></td>`;
       return `<td><button type="button" class="sched-cell ${s ? 'has' : ''} ${day < sch.today ? 'past' : ''}" data-d="${d.id}" data-day="${day}" aria-label="${esc(d.name)}, ${dayShort(day)}${s ? `: ${hmS(s.start)} to ${hmS(s.end)}` : ': add a shift'}">
-        ${s ? `<b>${hmS(s.start)}–${hmS(s.end)}</b>${s.vehicle_name ? `<span>🚐 ${esc(s.vehicle_name)}</span>` : ''}${s.note ? `<span>${esc(s.note)}</span>` : ''}` : '+'}</button></td>`;
+        ${s ? `<b>${hmS(s.start)}–${hmS(s.end)}</b>${s.vehicle_name ? `<span>🚐 ${esc(s.vehicle_name)}</span>` : ''}${s.note ? `<span>${esc(s.note)}</span>` : ''}` : '+'}${off ? '<em class="asked">Asked off</em>' : ''}</button></td>`;
     };
+    const row = (d) => `<tr><td class="who">${esc(d.name)}</td>${sch.days.map((day) => cell(d, day)).join('')}<td class="sched-total"><b>${d.hours}</b></td></tr>`;
+    const drivers = sch.drivers.filter((d) => !d.porter); const porters = sch.drivers.filter((d) => d.porter);
+    const peak = (day) => { const x = staff && staff.enough && staff.week === sch.week ? staff.days.find((z) => z.day === day) : null; return x; };
     $('#schGrid').innerHTML = `<table class="sched"><tr><th></th>${sch.days.map((d) => `<th class="${d === sch.today ? 'today' : ''}">${dayShort(d)}</th>`).join('')}<th class="sched-total">Hours</th></tr>
-      ${sch.drivers.map((d) => `<tr><td class="who">${esc(d.name)}</td>${sch.days.map((day) => cell(d, day)).join('')}<td class="sched-total"><b>${d.hours}</b></td></tr>`).join('')}
-      <tr><td class="who small muted">Drivers on</td>${sch.days.map((day) => `<td class="sched-total" style="text-align:center">${sch.shifts.filter((s) => s.day === day).length}</td>`).join('')}<td></td></tr></table>`;
+      ${drivers.map(row).join('')}
+      ${porters.length ? `<tr class="sched-group"><td colspan="${sch.days.length + 2}">Backup drivers (porters)</td></tr>${porters.map(row).join('')}` : ''}
+      <tr><td class="who small muted">Drivers on</td>${sch.days.map((day) => `<td class="sched-total" style="text-align:center">${sch.shifts.filter((s) => s.day === day).length}</td>`).join('')}<td></td></tr>
+      ${staff && staff.enough && staff.week === sch.week ? `<tr><td class="who small muted" title="Drivers the busiest hour usually needs">Peak need</td>${sch.days.map((day) => { const x = peak(day); return `<td class="need ${x && x.short.length ? 'short' : ''}" title="${x ? esc(x.short.map((z) => z.text).join('\n')) : ''}">${x && x.peak ? x.peak : '–'}${x && x.short.length ? ' ⚠' : ''}</td>`; }).join('')}<td></td></tr>` : ''}</table>`;
     document.querySelectorAll('#schGrid [data-d]').forEach((b) => { b.onclick = () => editShift(Number(b.dataset.d), b.dataset.day); });
   }
   function editShift(driverId, day) {
@@ -1999,7 +2016,7 @@
       <div class="actions"><button data-save>Save</button>${s ? '<button type="button" class="btn-ghost btn-danger-text" data-remove>Remove shift</button>' : ''}<button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     m.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { const [a, z] = b.dataset.pick.split('-'); $('[data-start]', m).value = a; $('[data-end]', m).value = z; }; });
     const save = async (shifts) => {
-      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); }
+      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); loadStaffing(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };
     const others = (days) => sch.shifts.filter((x) => !(x.driver_id === driverId && days.includes(x.day)));
@@ -2025,6 +2042,67 @@
   };
   loaders.schedule = () => loadSchedule(schWeek);
 
+  // Staffing: how many drivers past rides say each hour needs, vs. who's planned.
+  let staff = null;
+  const fmtDays = (a, b) => { const f = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }); return a === b ? f(a) : `${f(a)} – ${f(b)}`; };
+  async function loadStaffing() {
+    try { staff = await api(`/api/schedule/staffing?week=${schWeek}`); } catch { $('#schStaff').innerHTML = ''; return; }
+    if (sch) paintSchedule();
+    if (!staff.enough) { $('#schStaff').innerHTML = `<div class="empty">Once there are a couple of weeks of rides, this shows the hours that usually need more drivers than you've planned.</div>`; return; }
+    const short = staff.days.filter((d) => d.day >= sch.today && d.short.length);
+    $('#schStaff').innerHTML = (short.length ? `<div class="short-list">${short.map((d) => d.short.map((x) => `<div><b>${dayShort(d.day)}</b> ${esc(x.text)}</div>`).join('')).join('')}</div>`
+      : '<div class="alert alert-ok" style="margin:0">Looks covered. Every hour has at least as many drivers as past rides say it needs.</div>')
+      + `<p class="small muted" style="margin:.6rem 0 0">From the last ${staff.weeks_of_data} weeks of rides, at ${staff.rides_per_hour} rides per driver per hour${staff.rate_set ? '' : ' (worked out from your shifts)'}. Change it under <b>Settings</b>.</p>`;
+  }
+
+  // Time off and shift swaps waiting for an answer.
+  async function loadRequests() {
+    let r; try { r = await api('/api/schedule/requests'); } catch { return; }
+    const items = [
+      ...r.time_off.map((t) => `<div class="req-item"><div><b>${esc(t.name)}</b> asked for time off · ${fmtDays(t.from, t.to)}
+        <span class="small muted">${t.shifts ? `${t.shifts} shift${t.shifts === 1 ? '' : 's'} planned (they come off if you approve)` : 'No shifts planned then'}${t.note ? ` · “${esc(t.note)}”` : ''}</span></div>
+        <div class="actions"><button type="button" class="btn-sm" data-off-ok="${t.id}">Approve</button><button type="button" class="btn-ghost btn-sm" data-off-no="${t.id}">Decline</button></div></div>`),
+      ...r.swaps.map((x) => `<div class="req-item"><div><b>${esc(x.from_name)}</b>'s shift ${fmtDays(x.day, x.day)}${x.hours ? `, ${esc(x.hours)}` : ''}
+        ${x.status === 'taken' ? `→ <b>${esc(x.taker_name)}</b> will take it` : `<span class="small muted">Offered to ${x.to_name ? esc(x.to_name) : 'anyone free'}. Nobody has taken it yet.</span>`}
+        ${x.note ? `<span class="small muted">“${esc(x.note)}”</span>` : ''}</div>
+        ${x.status === 'taken' ? `<div class="actions"><button type="button" class="btn-sm" data-swap-ok="${x.id}">Approve</button><button type="button" class="btn-ghost btn-sm" data-swap-no="${x.id}">Decline</button></div>` : ''}</div>`),
+    ];
+    $('#schReqCard').classList.toggle('hidden', !items.length);
+    $('#schReqs').innerHTML = items.join('');
+    const answer = async (url, body) => { try { await api(url, { body }); loadSchedule(schWeek); } catch (err) { alert(err.message); } };
+    document.querySelectorAll('#schReqs [data-off-ok]').forEach((b) => { b.onclick = () => answer(`/api/schedule/time-off/${b.dataset.offOk}`, { approve: true }); });
+    document.querySelectorAll('#schReqs [data-swap-ok]').forEach((b) => { b.onclick = () => answer(`/api/schedule/swaps/${b.dataset.swapOk}`, { approve: true }); });
+    document.querySelectorAll('#schReqs [data-swap-no]').forEach((b) => { b.onclick = () => answer(`/api/schedule/swaps/${b.dataset.swapNo}`, { approve: false }); });
+    document.querySelectorAll('#schReqs [data-off-no]').forEach((b) => { b.onclick = () => {
+      const m = App.modal(`<h2>Decline time off</h2><label>Reason <span class="muted">(optional, they'll see it)</span></label><input data-why maxlength="200" placeholder="e.g. Two drivers already off that week">
+        <div class="msg"></div><div class="actions"><button data-save>Decline</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/schedule/time-off/${b.dataset.offNo}`, { body: { approve: false, answer: $('[data-why]', m).value } }); m.close(); loadSchedule(schWeek); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+  }
+  $('#schSet').onclick = async () => {
+    let r; try { r = await api('/api/schedule/requests'); } catch (err) { return alert(err.message); }
+    const m = App.modal(`<h2>Schedule settings</h2>
+      <label class="check"><input type="checkbox" data-ok ${r.swaps_need_ok ? 'checked' : ''}> A manager approves shift swaps</label>
+      <p class="small muted" style="margin-top:0">Off: when someone takes a shift a driver offered, it moves to them right away.</p>
+      <label>Rides one driver handles in an hour</label><input type="number" min="0.5" max="8" step="0.5" data-rate value="${staff && staff.rate_set ? staff.rides_per_hour : ''}" placeholder="${staff ? `Automatic (${staff.rides_per_hour})` : 'Automatic'}">
+      <p class="small muted">Used to work out how many drivers each hour needs. Leave it empty to work it out from your shifts.</p>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    $('[data-save]', m).onclick = async () => {
+      try { await api('/api/schedule/settings', { method: 'PUT', body: { swaps_need_ok: $('[data-ok]', m).checked, rides_per_hour: $('[data-rate]', m).value } }); m.close(); loadStaffing(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  };
+
+  // Backup drivers: ask porters (and drivers who are off) if someone can drive now.
+  async function loadBackup() {
+    let b; try { b = await api('/api/backup'); } catch { $('#schBackup').innerHTML = ''; return; }
+    $('#schBackup').innerHTML = App.backupHtml(b);
+    App.wireBackup($('#schBackup'), loadBackup);
+  }
+
   // ---------- Vehicles: service due and the pre-shift checklist ----------
   let careData = null;
   async function loadCare() {
@@ -2038,6 +2116,7 @@
         <div class="care-bar" aria-hidden="true"><i style="width:${done}%"></i></div>
         <div class="care-meta">${v.miles != null ? `<b>${v.miles.toLocaleString()} mi</b> · next service at ${v.next_due.toLocaleString()} (${v.miles_left > 0 ? `${v.miles_left.toLocaleString()} to go` : `${(-v.miles_left).toLocaleString()} over`})` : 'No mileage yet. Add it with Edit.'}
           ${v.serviced_at ? ` · last service ${new Date(v.serviced_at).toLocaleDateString()}` : ''}
+          ${v.open_problems ? ` · <b style="color:var(--red)">⚠️ ${v.open_problems} problem${v.open_problems === 1 ? '' : 's'} reported</b>` : ''}
           ${chk ? ` · checked ${App.fmtTime(chk.at)} by ${esc(chk.driver || '—')}${chk.items.length || chk.note ? `: <b style="color:var(--red)">${esc([chk.items.join(', '), chk.note].filter(Boolean).join(' · '))}</b>` : ' ✓'}` : ''}</div></div>`;
     }).join('') : '<div class="empty">No shuttles yet.</div>';
     const probs = careData.checks.filter((c) => c.problems || c.note).slice(0, 8);
@@ -2064,6 +2143,31 @@
       };
     }; });
   }
+  // Problems drivers reported (damage, accidents, breakdowns), with photos.
+  async function loadProblems() {
+    let r; try { r = await api(`/api/incidents${$('#probAll').checked ? '?status=all' : ''}`); } catch (err) { $('#probList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    const ICON = { damage: '💥', accident: '🚨', breakdown: '🔧', other: '⚠️' };
+    $('#probList').innerHTML = r.incidents.length ? r.incidents.map((i) => `<div class="prob-item ${i.status === 'fixed' ? 'fixed' : i.cant_drive ? 'cant' : ''}">
+      <h3>${ICON[i.kind] || '⚠️'} ${esc(i.kind_name)} · ${esc(i.vehicle_name || 'No van picked')}${i.cant_drive && i.status === 'open' ? ' <span class="badge" style="background:var(--red-bg);color:var(--red-fg)">Off the road</span>' : ''}</h3>
+      <div class="small muted">${esc(i.driver || '—')} · ${App.fmtTime(i.at)}${i.lat != null ? ` · <a href="https://maps.google.com/?q=${i.lat},${i.lng}" target="_blank" rel="noopener">Where</a>` : ''}</div>
+      ${i.note ? `<div style="margin-top:.25rem">${esc(i.note)}</div>` : ''}
+      ${i.photos.length ? `<div class="prob-photos">${i.photos.map((p) => `<img src="/api/incidents/photos/${p}" alt="Photo" loading="lazy" data-big="${p}">`).join('')}</div>` : ''}
+      ${i.status === 'fixed' ? `<div class="small" style="margin-top:.3rem">✓ Fixed ${App.fmtTime(i.fixed_at)}${i.fixed_by ? ` by ${esc(i.fixed_by)}` : ''}${i.fixed_note ? `: ${esc(i.fixed_note)}` : ''}</div>`
+        : `<div class="actions" style="margin:.4rem 0 0"><button type="button" class="btn-sm" data-fixed="${i.id}">Mark fixed</button></div>`}</div>`).join('')
+      : `<div class="empty">${$('#probAll').checked ? 'Nothing reported yet.' : 'No open problems. 👍'}</div>`;
+    document.querySelectorAll('#probList [data-big]').forEach((im) => { im.onclick = () => App.modal(`<img class="photo-big" src="/api/incidents/photos/${im.dataset.big}" alt="Photo"><div class="actions"><button data-close>Close</button></div>`); });
+    document.querySelectorAll('#probList [data-fixed]').forEach((b) => { b.onclick = () => {
+      const i = r.incidents.find((x) => x.id === Number(b.dataset.fixed));
+      const m = App.modal(`<h2>${esc(i.kind_name)} · ${esc(i.vehicle_name || '')} fixed</h2><label>What was done <span class="muted">(optional)</span></label><input data-note maxlength="300" placeholder="e.g. Bumper replaced at the body shop">
+        ${i.vehicle_id ? '<label class="check"><input type="checkbox" data-back checked> Put the van back in service</label>' : ''}
+        <div class="msg"></div><div class="actions"><button data-save>Mark fixed</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/incidents/${i.id}/fixed`, { body: { note: $('[data-note]', m).value, back_in_service: !!($('[data-back]', m) || {}).checked } }); m.close(); loadProblems(); loadCare(); loadVehicles(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+  }
+  $('#probAll').onchange = loadProblems;
   $('#chkEdit').onclick = () => {
     const m = App.modal(`<h2>Pre-shift checklist</h2>
       <label class="check"><input type="checkbox" data-on ${!careData || careData.checklist_on ? 'checked' : ''}> Drivers go through this before they start a shift</label>

@@ -1370,3 +1370,39 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .check-item .chips { flex-wrap: nowrap; flex-shrink: 0; }
 .check-item [data-ok="1"].active { background: var(--green-bg); color: var(--green-fg); border-color: var(--green-fg); }
 .check-item [data-ok="0"].active { background: var(--red-bg); color: var(--red-fg); border-color: var(--red-fg); }
+
+/* ---------- crew: time off, swaps, backups, staffing, problem reports ---------- */
+.sched tr.sched-group td { padding: .6rem .3rem .1rem; font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sched-cell.off { border-style: solid; border-color: transparent; background: var(--subtle); color: var(--muted); cursor: default; }
+.sched-cell.off b { color: var(--ink); }
+.sched-cell .asked { display: inline-block; margin-top: .15rem; padding: 0 .35rem; border-radius: 99px; background: var(--amber-bg); color: var(--amber); font-size: .68rem; font-weight: 600; }
+.sched td.need { text-align: center; font-size: .78rem; color: var(--muted); }
+.sched td.need.short { color: var(--red-fg); font-weight: 700; }
+.req-list { display: grid; gap: .45rem; }
+.req-item { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: center; justify-content: space-between; padding: .55rem .7rem; border-radius: 10px; background: var(--subtle); }
+.req-item .actions { margin: 0; }
+.req-item .small { display: block; }
+.short-list { display: grid; gap: .3rem; }
+.short-list div { font-size: .9rem; padding: .35rem .55rem; border-radius: 8px; background: var(--red-bg); color: var(--red-fg); }
+.short-list div b { color: inherit; }
+.backup-box { display: grid; gap: .5rem; }
+.backup-people { display: flex; flex-wrap: wrap; gap: .35rem; }
+.backup-people span { font-size: .8rem; padding: .2rem .55rem; border-radius: 99px; background: var(--subtle); }
+.backup-people .yes { background: var(--green-bg); color: var(--green-fg); font-weight: 600; }
+.backup-people .no { opacity: .6; text-decoration: line-through; }
+.backup-banner { padding: .8rem 1rem; border-radius: 12px; background: var(--amber-bg); color: var(--ink); border: 2px solid var(--amber); }
+.backup-banner h3 { margin: 0 0 .25rem; }
+.prob-list { display: grid; gap: .55rem; }
+.prob-item { padding: .6rem .7rem; border-radius: 10px; border: 1px solid var(--line); border-left: 4px solid var(--amber); }
+.prob-item.cant { border-left-color: var(--red); }
+.prob-item.fixed { opacity: .65; border-left-color: var(--green-fg); }
+.prob-item h3 { margin: 0; font-size: 1rem; }
+.prob-photos { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .4rem; }
+.prob-photos img { width: 84px; height: 84px; object-fit: cover; border-radius: 8px; cursor: zoom-in; background: var(--subtle); }
+.photo-big { max-width: 100%; max-height: 75vh; border-radius: 8px; display: block; margin: 0 auto; }
+.pick-photos { display: flex; gap: .4rem; flex-wrap: wrap; margin: .3rem 0; }
+.pick-photos img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+.sched { table-layout: fixed; }
+.sched tr:first-child th:first-child { width: 8.5rem; }
+.sched tr:first-child th.sched-total { width: 3.2rem; }
+.sched td.who { overflow: hidden; text-overflow: ellipsis; }

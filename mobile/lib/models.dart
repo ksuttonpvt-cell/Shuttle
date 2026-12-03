@@ -24,7 +24,7 @@ class Me {
   bool get canDesk => isManager || can.contains('advisor') || roles.contains('advisor') || roles.contains('bdc');
   bool get isStaff => canDrive || canDesk;
   String get firstName => name.split(' ').first;
-  String get roleName => isManager ? 'Manager' : (roles.contains('bdc') ? 'BDC' : canDesk ? 'Service advisor' : 'Driver');
+  String get roleName => isManager ? 'Manager' : (roles.contains('bdc') ? 'BDC' : canDesk ? 'Service advisor' : roles.contains('porter') ? 'Porter (backup driver)' : 'Driver');
 
   factory Me.fromJson(Map<String, dynamic> j) {
     final u = j['user'] as Map<String, dynamic>;
@@ -477,4 +477,104 @@ class PartsDay {
         signature: _s(j['signature']) ?? 'off',
         failReasons: ((j['fail_reasons'] as List?) ?? const ['Closed', 'Nobody there to take it', 'Wrong address', 'They refused it', 'Ran out of time']).map((e) => e.toString()).toList(),
       );
+}
+
+// ---------- Crew: time off, shift swaps, backup calls, problem reports ----------
+
+String _shortDay(String day) {
+  final d = DateTime.tryParse(day);
+  if (d == null) return day;
+  const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${wd[d.weekday - 1]}, ${mo[d.month - 1]} ${d.day}';
+}
+
+/// Time off a driver asked for.
+class TimeOff {
+  TimeOff({required this.id, required this.from, required this.to, required this.status, this.note = '', this.answer = ''});
+  final int id;
+  final String from; // YYYY-MM-DD
+  final String to;
+  final String status; // pending | approved | declined
+  final String note;
+  final String answer; // the manager's reason
+  factory TimeOff.fromJson(Map<String, dynamic> j) => TimeOff(
+      id: _i(j['id'])!, from: _s(j['from']) ?? '', to: _s(j['to']) ?? '', status: _s(j['status']) ?? 'pending', note: _s(j['note']) ?? '', answer: _s(j['answer']) ?? '');
+  String get days => from == to ? _shortDay(from) : '${_shortDay(from)} – ${_shortDay(to)}';
+  String get statusText => const {'pending': 'Waiting for a manager', 'approved': 'Approved', 'declined': 'Declined'}[status] ?? status;
+}
+
+/// A shift a driver offered to someone else.
+class ShiftSwap {
+  ShiftSwap({required this.id, required this.day, required this.status, required this.fromName, this.toId, this.takerName, this.hours, this.note = ''});
+  final int id;
+  final String day;
+  final String status; // open | taken | approved | declined
+  final String fromName;
+  final int? toId; // offered to one person (null: anyone)
+  final String? takerName;
+  final String? hours; // "8am–4pm"
+  final String note;
+  factory ShiftSwap.fromJson(Map<String, dynamic> j) => ShiftSwap(
+      id: _i(j['id'])!, day: _s(j['day']) ?? '', status: _s(j['status']) ?? 'open', fromName: _s(j['from_name']) ?? '',
+      toId: _i(j['to_id']), takerName: _s(j['taker_name']), hours: _s(j['hours']), note: _s(j['note']) ?? '');
+  String get dayName => _shortDay(day);
+  String get statusText => const {'open': 'Offered, nobody yet', 'taken': 'Taken, waiting for a manager', 'approved': 'Covered', 'declined': 'Declined, still yours'}[status] ?? status;
+}
+
+class CrewMate {
+  CrewMate(this.id, this.name);
+  final int id;
+  final String name;
+}
+
+/// Everything on "My shifts" besides the shifts: time off, offered shifts, shifts up for grabs.
+class CrewRequests {
+  CrewRequests({this.timeOff = const [], this.mySwaps = const [], this.openSwaps = const [], this.people = const [], this.swapsNeedOk = true});
+  final List<TimeOff> timeOff;
+  final List<ShiftSwap> mySwaps;
+  final List<ShiftSwap> openSwaps;
+  final List<CrewMate> people;
+  final bool swapsNeedOk;
+  factory CrewRequests.fromJson(Map<String, dynamic> j) {
+    List<Map<String, dynamic>> l(String k) => (j[k] as List? ?? const []).cast<Map<String, dynamic>>();
+    return CrewRequests(
+      timeOff: l('time_off').map(TimeOff.fromJson).toList(),
+      mySwaps: l('my_swaps').map(ShiftSwap.fromJson).toList(),
+      openSwaps: l('open_swaps').map(ShiftSwap.fromJson).toList(),
+      people: l('people').map((p) => CrewMate(_i(p['id'])!, _s(p['name']) ?? '')).toList(),
+      swapsNeedOk: j['swaps_need_ok'] != false,
+    );
+  }
+  /// My offer for that day that's still out (open or taken).
+  ShiftSwap? offered(String day) {
+    for (final s in mySwaps) {
+      if (s.day == day && (s.status == 'open' || s.status == 'taken')) return s;
+    }
+    return null;
+  }
+}
+
+/// "Can you drive the shuttle?" from the front desk or a manager.
+class BackupCall {
+  BackupCall({required this.id, this.by, this.note = '', this.answer});
+  final int id;
+  final String? by;
+  final String note;
+  final String? answer; // null | yes | no
+  factory BackupCall.fromJson(Map<String, dynamic> j) => BackupCall(id: _i(j['id'])!, by: _s(j['by']), note: _s(j['note']) ?? '', answer: _s(j['answer']));
+}
+
+/// A problem the driver reported (damage, accident, breakdown).
+class Incident {
+  Incident({required this.id, required this.kindName, this.vehicleName, required this.at, required this.status, this.fixedNote = ''});
+  final int id;
+  final String kindName;
+  final String? vehicleName;
+  final DateTime at;
+  final String status; // open | fixed
+  final String fixedNote;
+  factory Incident.fromJson(Map<String, dynamic> j) => Incident(
+      id: _i(j['id'])!, kindName: _s(j['kind_name']) ?? 'Problem', vehicleName: _s(j['vehicle_name']),
+      at: DateTime.tryParse(_s(j['at']) ?? '')?.toLocal() ?? DateTime.now(), status: _s(j['status']) ?? 'open', fixedNote: _s(j['fixed_note']) ?? '');
 }
