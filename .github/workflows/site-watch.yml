@@ -1,0 +1,61 @@
+# Site watch: checks the shuttle site from outside the shuttle PC, every 5 minutes.
+#
+# If the site stops answering (3 tries in a row), you hear about it once; and again when it's back:
+#   - GitHub emails you that "Site watch" failed (the run that found it down fails on purpose),
+#   - a Discord message, if the SITE_ALERT_WEBHOOK secret is set (a Discord webhook link),
+#   - a phone notification, if the SITE_ALERT_NTFY secret is set (an ntfy.sh topic name).
+# The site address is the TURAS_SITE variable (default https://turaslubtha.com).
+# GitHub may run scheduled checks a few minutes late when it's busy.
+name: Site watch
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # remember up/down between runs (the cache)
+
+concurrency: { group: site-watch, cancel-in-progress: false }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts/site-watch.sh, sparse-checkout-cone-mode: false }
+      # The state from the last time it changed (up or down).
+      - uses: actions/cache/restore@v4
+        with:
+          path: .site-state
+          key: site-state-none
+          restore-keys: site-state-
+      - name: Check the site
+        id: watch
+        env:
+          SITE_ALERT_WEBHOOK: ${{ secrets.SITE_ALERT_WEBHOOK }}
+          SITE_ALERT_NTFY: ${{ secrets.SITE_ALERT_NTFY }}
+          SITE: ${{ vars.TURAS_SITE || 'https://turaslubtha.com' }}
+        run: |
+          last=$(cat .site-state 2>/dev/null || echo unknown)
+          code=0
+          bash scripts/site-watch.sh "$SITE" "$last" > .watch-out || code=$?
+          now=$(tail -n1 .watch-out)
+          echo "Last: $last · now: $now"
+          echo "$now" > .site-state
+          echo "changed=$([ "$now" != "$last" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          echo "state=$now" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      # Only saved when it changes, so there's one small entry per outage, not one per check.
+      - if: steps.watch.outputs.changed == 'yes'
+        uses: actions/cache/save@v4
+        with:
+          path: .site-state
+          key: site-state-${{ steps.watch.outputs.state }}-${{ github.run_id }}
+      - name: Site is down
+        if: steps.watch.outputs.code == '3'
+        run: |
+          echo "::error::The shuttle site isn't answering. Is the PC on, awake and online?"
+          exit 1
