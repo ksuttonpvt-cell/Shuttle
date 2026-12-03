@@ -144,6 +144,16 @@ class Api {
 
   Future<void> startShift(int vehicleId) => post('/api/driver/shift', {'on_duty': true, 'vehicle_id': vehicleId});
   Future<void> endShift() => post('/api/driver/shift', {'on_duty': false});
+  /// On a break (or lunch) for about [minutes]: no rides are offered until I'm back.
+  Future<void> startBreak(String kind, int minutes) => post('/api/driver/break', {'kind': kind, 'minutes': minutes});
+  Future<void> endBreak() => post('/api/driver/break/end', {});
+  /// A fill-up or charge for the van I'm driving.
+  Future<void> logFuel({required String kind, double? amount, double? cost, int? odometer}) => post('/api/driver/fuel', {
+        'kind': kind,
+        'amount': ?amount,
+        'cost': ?cost,
+        'odometer': ?odometer,
+      });
   /// The pre-shift checklist for a van (and whether I already did it today).
   Future<Checklist> checklist(int vehicleId) async => Checklist.fromJson(await get('/api/driver/checklist?vehicle_id=$vehicleId'));
   Future<void> sendChecklist(int vehicleId, Map<String, bool> items, {String? note, int? odometer}) => post('/api/driver/checklist', {
@@ -154,6 +164,27 @@ class Api {
       });
   /// My shifts on the manager's schedule: today and the next two weeks.
   Future<MySchedule> mySchedule() async => MySchedule.fromJson(await get('/api/driver/schedule'));
+  // ---------- crew ----------
+  Future<CrewRequests> crewRequests() async => CrewRequests.fromJson(await get('/api/driver/requests'));
+  Future<void> askTimeOff(String from, String to, {String? note}) => post('/api/driver/time-off', {'from': from, 'to': to, if (note != null && note.trim().isNotEmpty) 'note': note.trim()});
+  Future<void> cancelTimeOff(int id) => post('/api/driver/time-off/$id/cancel', {});
+  Future<void> offerShift(String day, {int? toId, String? note}) =>
+      post('/api/driver/swaps', {'day': day, 'to_id': ?toId, if (note != null && note.trim().isNotEmpty) 'note': note.trim()});
+  /// Take a shift someone offered. True: it's yours now; false: a manager confirms it first.
+  Future<bool> takeShift(int id) async => ((await post('/api/driver/swaps/$id/take', {}))['swap'] as Map?)?['status'] == 'approved';
+  Future<void> keepShift(int id) => post('/api/driver/swaps/$id/cancel', {});
+  Future<BackupCall?> backupCall() async {
+    final c = (await get('/api/backup/mine'))['call'];
+    return c is Map<String, dynamic> ? BackupCall.fromJson(c) : null;
+  }
+  /// (filled, by me, who got it)
+  Future<(bool, bool, String?)> answerBackup(int id, bool yes) async {
+    final r = await post('/api/backup/$id/answer', {'yes': yes});
+    return (r['filled'] == true, r['you'] == true, r['by']?.toString());
+  }
+  Future<List<Incident>> myProblems() async => ((await get('/api/driver/incidents'))['incidents'] as List? ?? const []).cast<Map<String, dynamic>>().map(Incident.fromJson).toList();
+  Future<void> reportProblem({required String kind, int? vehicleId, String? note, List<String> photos = const [], bool cantDrive = false, double? lat, double? lng}) =>
+      post('/api/driver/incidents', {'kind': kind, 'vehicle_id': ?vehicleId, 'note': ?note, 'photos': photos, 'cant_drive': cantDrive, 'lat': ?lat, 'lng': ?lng});
   Future<void> answerOffer(int id, bool take) => post('/api/offers/$id/${take ? 'accept' : 'decline'}', {});
 
   Future<void> take(Ride r, int myId) => patch('/api/rides/${r.id}', {'driver_id': myId});

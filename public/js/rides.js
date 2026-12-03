@@ -26,6 +26,7 @@ const Rides = (() => {
         <div><label>Passengers</label><input name="passengers" type="number" min="1" max="15" value="${r.passengers || 1}"></div>
       </div>
       <label>Notes for the driver</label><textarea name="notes" placeholder="Gate code, which door, wheelchair, car seat…">${esc(r.notes)}</textarea>
+      <label>Texts and tracking page in</label><select name="lang"><option value="en">English</option><option value="es"${r.lang === 'es' ? ' selected' : ''}>Español</option></select>
       <label class="check"><input type="checkbox" name="priority" value="urgent" ${r.priority === 'urgent' ? 'checked' : ''}> Urgent — move to the front of the line</label>
       <div data-urgent-wrap ${r.priority === 'urgent' ? '' : 'hidden'}><label>Why is it urgent? *</label><input name="urgent_reason" maxlength="300" value="${esc(r.urgent_reason)}" placeholder="e.g. Customer has a flight at 2 PM"></div>`;
   }
@@ -133,6 +134,7 @@ const Rides = (() => {
         </div>
         <div data-urgent-wrap hidden><label>Why is it urgent? *</label><input name="urgent_reason" maxlength="300" placeholder="e.g. Customer has a flight at 2 PM"></div>
         <label>Notes for the driver</label><textarea name="notes" placeholder="Gate code, which door, wheelchair, car seat…"></textarea>
+        <label>Texts and tracking page in</label><select name="lang"><option value="en">English</option><option value="es">Español</option></select>
         <div class="review" data-summary></div>
       </section>`;
   }

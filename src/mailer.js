@@ -9,7 +9,7 @@ const ADDR_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const isLocal = (host) => /^(localhost|127\.\d+\.\d+\.\d+|::1)$/i.test(host);
 
 // One SMTP conversation. cfg: { host, port, user, pass, from, fromName, tlsOptions }
-async function smtpSend(cfg, { to, subject, text }, { timeoutMs = 20000 } = {}) {
+async function smtpSend(cfg, { to, subject, text, attachments = [] }, { timeoutMs = 20000 } = {}) {
   const host = String(cfg.host || '').trim();
   const port = Number(cfg.port) || 587;
   const from = String(cfg.from || cfg.user || '').trim();
@@ -78,12 +78,22 @@ async function smtpSend(cfg, { to, subject, text }, { timeoutMs = 20000 } = {}) 
     await expect([354], 'DATA', 'Message');
     const enc = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`);
     const fromName = String(cfg.fromName || '').replace(/["\r\n]/g, '').trim();
-    const body = Buffer.from(String(text).replace(/\r?\n/g, '\r\n')).toString('base64').replace(/.{76}/g, '$&\r\n');
+    const b64 = (buf) => Buffer.from(buf).toString('base64').replace(/.{76}/g, '$&\r\n');
+    const textPart = b64(String(text).replace(/\r?\n/g, '\r\n'));
+    // With files (a PDF report): a mixed message, the text first.
+    const files = (attachments || []).filter((a) => a && a.content);
+    const boundary = `----=_tl_${crypto.randomBytes(9).toString('hex')}`;
+    const fname = (n) => String(n || 'file').replace(/["\r\n\\]/g, '').slice(0, 100);
+    const head = files.length ? [`Content-Type: multipart/mixed; boundary="${boundary}"`, '', 'This is a message with an attachment.', `--${boundary}`,
+      'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', textPart,
+      ...files.flatMap((f) => [`--${boundary}`, `Content-Type: ${f.contentType || 'application/octet-stream'}; name="${fname(f.filename)}"`, 'Content-Transfer-Encoding: base64',
+        `Content-Disposition: attachment; filename="${fname(f.filename)}"`, '', b64(f.content)]), `--${boundary}--`]
+      : ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', textPart];
     const msg = [
       `From: ${fromName ? `"${enc(fromName)}" ` : ''}<${from}>`, ...(ADDR_RE.test(String(cfg.replyTo || '')) ? [`Reply-To: <${cfg.replyTo}>`] : []),
       `To: <${to}>`, `Subject: ${enc(String(subject).replace(/[\r\n]/g, ' '))}`,
       `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomBytes(12).toString('hex')}@${from.split('@')[1]}>`,
-      'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', body,
+      'MIME-Version: 1.0', ...head,
     ].join('\r\n');
     await expect([250], `${msg}\r\n.`, 'Sending the message'); // base64 lines never start with "."
     say('QUIT');

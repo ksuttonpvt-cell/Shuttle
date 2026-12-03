@@ -132,3 +132,63 @@ test('email: a dealership mailbox, not anyone\'s own; which emails go out', asyn
   const me = (await a('/api/me')).data.settings;
   assert.equal(me.report_email, undefined, 'report list is not handed to every page');
 });
+
+test('car ready, reply READY: texted on the drop off, READY or LISTO books the pick up back', async () => {
+  const a = client(); await a('/api/login', { body: { email: 'boss@comms.test', password: 'adminpass1' } });
+  const ann = client(); await ann('/api/login', { body: { email: 'ann@comms.test', password: 'password123' } });
+  const sam = client(); await sam('/api/login', { body: { email: 'sam@comms.test', password: 'password123' } });
+  const samId = (await sam('/api/me')).data.user.id;
+  on = true;
+  assert.equal((await a('/api/phone', { method: 'PUT', body: { calls: 'dealership', texts: 'dealership', customer_sees: 'line', inbound: 'ride_driver', desk: '303-555-0199' } })).status, 200);
+  const drop = async (name, phone, lang) => {
+    const r = (await ann('/api/rides', { body: { type: 'dropoff', customer_name: name, customer_phone: phone, address: '44 Oak Ave, Boulder', lat: 40.02, lng: -105.26, scheduled_at: new Date().toISOString(), passengers: 1, priority: 'urgent', urgent_reason: 'test', ...(lang ? { lang } : {}) } })).data.ride;
+    await a(`/api/rides/${r.id}`, { method: 'PATCH', body: { driver_id: samId, status: 'completed' } });
+    return r;
+  };
+  const d = await drop('Dana Home', '(303) 555-0191');
+  // Only on finished drop offs.
+  const open = (await ann('/api/rides', { body: { type: 'dropoff', customer_name: 'Not Yet', customer_phone: '(303) 555-0192', address: '1 Main St', lat: 40.01, lng: -105.27, scheduled_at: new Date().toISOString(), passengers: 1, priority: 'urgent', urgent_reason: 'test' } })).data.ride;
+  assert.equal((await ann(`/api/rides/${open.id}/ready-ask`, { body: {} })).status, 400);
+
+  texts.length = 0;
+  const ask = await ann(`/api/rides/${d.id}/ready-ask`, { body: {} });
+  assert.equal(ask.data.status, 'sent');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.match(texts.at(-1).body, /^Hi Dana, your car is ready at .*Reply READY when you'd like the shuttle to pick you up at 44 Oak Ave\./);
+  assert.ok((await ann('/api/rides?all=1')).status < 500);
+
+  // Someone else saying READY books nothing.
+  await twilio('/api/phone/incoming/sms', { From: '+13035550199', Body: 'READY' });
+  // Dana answers.
+  assert.equal((await twilio('/api/phone/incoming/sms', { From: '+13035550191', Body: 'Ready!' })).status, 200);
+  await new Promise((r) => setTimeout(r, 100));
+  const back = (await a('/api/rides')).data.rides.find((r) => r.return_of === d.id);
+  assert.ok(back, 'pick up booked');
+  assert.equal(back.type, 'pickup'); assert.equal(back.address, '44 Oak Ave, Boulder'); assert.equal(back.source, 'customer');
+  const mins = (new Date(back.scheduled_at) - Date.now()) / 60000;
+  assert.ok(mins > 10 && mins < 20, 'about 15 minutes out');
+  assert.match(texts.at(-1).body, /^Got it, Dana! The shuttle will pick you up at 44 Oak Ave around .* Track your driver: https:\/\/shuttle\.test\/t\//);
+  // A second READY doesn't book twice.
+  await twilio('/api/phone/incoming/sms', { From: '+13035550191', Body: 'ready' });
+  assert.equal((await a('/api/rides')).data.rides.filter((r) => r.return_of === d.id).length, 1);
+  assert.equal((await ann(`/api/rides/${d.id}/ready-ask`, { body: {} })).status, 400, 'already booked');
+
+  // In Spanish: LISTO.
+  const e = await drop('Rosa Casa', '(303) 555-0193', 'es');
+  await ann(`/api/rides/${e.id}/ready-ask`, { body: {} });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.match(texts.at(-1).body, /^Hola Rosa, ¡su carro está listo en .*Responda LISTO/);
+  await twilio('/api/phone/incoming/sms', { From: '+13035550193', Body: 'listo' });
+  await new Promise((r) => setTimeout(r, 100));
+  const back2 = (await a('/api/rides')).data.rides.find((r) => r.return_of === e.id);
+  assert.ok(back2); assert.equal(back2.lang, 'es');
+  assert.match(texts.at(-1).body, /^¡Listo, Rosa! El shuttle lo recogerá/);
+
+  // Without the business number the desk gets the words to send from their phone.
+  on = false;
+  const f = await drop('Fay Phone', '(303) 555-0194');
+  const n = await ann(`/api/rides/${f.id}/ready-ask`, { body: {} });
+  assert.equal(n.data.status, 'no_texting');
+  assert.match(n.data.message, /Text us when you'd like the shuttle/);
+  on = true;
+});

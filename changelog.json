@@ -1,5 +1,41 @@
 [
   {
+    "version": "3.40.0",
+    "date": "2026-12-03",
+    "title": "Breaks, timesheets, fuel log, cost per ride",
+    "changes": [
+      "Breaks and lunch: drivers tap Break or Lunch on the driver page or the app. No rides are offered to them until they tap I'm back, wait times count them as free when they're due back, and the desks show \"On lunch · back about 12:30\". Ending the shift ends the break. It's on every plan and can be switched off under Settings → Features → Dispatch.",
+      "Timesheets (Schedule page): hours each driver was on shift next to the hours planned, breaks and lunches taken out, clock in and out per day, and a CSV for payroll. Comes with Driver schedule at no extra charge and has its own switch.",
+      "Fuel and charging log: drivers log a fill-up or charge (gallons or kWh, cost, odometer) from the driver page or the app. Each van on Vehicles shows its fuel cost for the last 30 days and miles per gallon (or per kWh); Fuel log lists every entry with a CSV. Comes with Van care at no extra charge.",
+      "Cost per ride (Reports): set your van's cost per mile and drivers' pay per hour (only managers see them), and the report shows what each ride costs by week, or by month for long ranges: GPS miles on shift, hours on shift less breaks, plus any fuel drivers logged. On every plan, with its own switch.",
+      "The timesheet only says \"not worked\" for days that have passed, and over/under counts days so far.",
+      "Spanish for customers: pick English or Español when booking (front desk, request page or kiosk), and the booking, on-the-way, here, car-ready and cancel texts, the booking email and the whole tracking page come in Spanish. Customers can switch with the English / Español button at the bottom of the tracking page, and texts after that follow. A ride home booked from a pick up keeps the same language.",
+      "Change time from the tracking link: customers pick a new time inside your shuttle hours (the same hours the lobby kiosk offers) for the next few open days, up to 3 times a day, until the driver sets off. The driver and front desk get a notice and a note on the ride; if it moves more than half an hour, the ride goes back in line for a driver. Comes with Customers book their own rides, with its own switch.",
+      "The tracking page's \"Last change\" time now shows in the right time zone.",
+      "Car ready, reply READY (front desk → At the dealership): for customers we dropped off, one tap texts \"Your car is ready! Reply READY when you'd like the shuttle to pick you up\". When they reply READY (or LISTO in Spanish), the pick up books itself for about 15 minutes out, they get a tracking link, and the front desk gets a notice. Nothing is booked until they answer. Without a business number, the desk gets the words to send from their own phone. Part of Texts and calls.",
+      "Monthly one-pager (Reports): the month on one page as a PDF, with rides done and the change from last month, people carried, on time, customer rating, cost per ride, miles, driver hours, rides each day and a driver table. Download or open it for any month, and it's emailed (as a PDF) on the 1st to whoever gets the daily email. Comes with Customer ratings, with its own switch.",
+      "Site-down alert (Server → Own-server licenses): if a business running Turas Lúbtha on its own server stops checking in for 20 minutes, you get a phone notice, an email and a Discord message, and the business's contact (set under Alerts) gets an email and a text. You both hear again when it's back. The list shows \"Site down\" meanwhile."
+    ]
+  },
+  {
+    "version": "3.39.0",
+    "date": "2026-12-03",
+    "title": "Crew: porters as backup drivers, time off, shift swaps, staffing, problem reports — every part switchable",
+    "changes": [
+      "Porter (new role, under People): porters can drive the shuttle when you're short. They use the driver page and the app, show in their own Backup drivers group on the Schedule, and don't count toward your plan's driver limit.",
+      "Call in a backup (Schedule, and the front desk's Today view): porters who aren't on shift (and, if you choose, drivers who are off) get a notification asking if they can drive. The first to say “I can” gets it, you're told right away with their number, and everyone else is told it's covered.",
+      "Time off: drivers ask for days off from My shifts (driver page and app). Managers approve or decline with one tap on the Schedule; approving takes those shifts off, and the schedule won't put a shift on a day off.",
+      "Shift swaps: a driver taps “Can't make it” on a shift to offer it to anyone free or to one person. Whoever takes it gets it once a manager approves, or right away if you turn approval off in Schedule → Settings.",
+      "Is the week covered? (Schedule): from the last few weeks of rides, the hours that usually need more drivers than you've planned, like “Mon 8am–10am: usually 3 drivers, 1 planned”, plus each day's peak need in the grid. Set how many rides one driver handles in an hour, or let it work that out.",
+      "Report a problem (driver page and app): damage, an accident, a breakdown or anything else, with up to 6 photos and where it happened. Managers get a notification; “It can't be driven” takes the van off the road. Vehicles shows Problems reported with the photos and Mark fixed (puts the van back in service).",
+      "The evening email adds problems reported that day, tomorrow looking short, and time off or swaps waiting for you.",
+      "Driver app 1.3.0: the backup call on Today, time off, Can't make it, shifts up for grabs, and Report a problem with the camera.",
+      "Settings → Features is grouped (Booking, Dispatch, Team, Fleet, Customers, Reports, Extras), and every new piece has its own switch: Driver schedule, Time off, Shift swaps, Staffing, Backup drivers, Problem reports, Van care, Pre-shift checklist, Customer ratings, Daily email. Time off, Shift swaps and Staffing sit under Driver schedule and go off with it.",
+      "A switched-off part disappears everywhere: the manager, front desk and driver pages, the app, the daily email, and its pages on the server.",
+      "Plans: Free is the bare minimum plus problem reports. Driver schedule, Backup drivers, Van care and Customer ratings are add-ons at no extra charge, and the website calculator and Settings → Billing say what each one comes with. Free add-ons don't count toward the multi-feature discount."
+    ]
+  },
+  {
     "version": "3.38.0",
     "date": "2026-12-02",
     "title": "Manager: schedule, vehicle care, customer ratings, daily email",
@@ -125,14 +161,14 @@
       "Built to Stripe's recommended setup: a pinned API version, flexible billing, safe retries (no double charges), tax-ready product codes, and payment updates read correctly from Stripe's newer invoice format."
     ]
   },
-
   {
     "version": "3.30.2",
     "date": "2026-12-02",
     "title": "Server page links",
-    "changes": ["Server page: a link straight to a section (like Server → Businesses) stays there, instead of jumping back to At a glance while the page loads."]
+    "changes": [
+      "Server page: a link straight to a section (like Server → Businesses) stays there, instead of jumping back to At a glance while the page loads."
+    ]
   },
-
   {
     "version": "3.30.1",
     "date": "2026-12-01",
@@ -143,7 +179,6 @@
       "Linked from the top of the home page (See it live), the menu, the kiosk section and the footer."
     ]
   },
-
   {
     "version": "3.30.0",
     "date": "2026-12-01",
@@ -160,7 +195,6 @@
       "Fixed: kiosk slide photos bigger than 100 KB couldn't be uploaded."
     ]
   },
-
   {
     "version": "3.29.2",
     "date": "2026-12-01",

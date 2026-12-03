@@ -24,23 +24,43 @@ const HANDOFF_SECONDS = 60;
 // What a business can use: everything optional, set per business by the owner (Server →
 // Businesses) from a plan, then switched off by the business itself where they don't need it
 // (Settings → Features). Core dispatch (rides, drivers, vans, the driver page) is never optional.
-// [key, label, what it is]
+// [key, label, what it is, category]
 const FEATURES = [
-  ['advisor', 'Front desk', 'A page for service advisors or front desk staff to book rides and follow their customers'],
-  ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the shuttle is, book for an advisor'],
-  ['request', 'Customers book their own rides', 'The ride request page, its link and QR code'],
-  ['texting', 'Texts and calls through the business number', 'Twilio, SignalWire or Telnyx: texts, bridged calls, replies on the ride'],
-  ['offers', 'Ride offers', 'New rides are offered to the closest driver first'],
-  ['livemap', 'Live maps on the desks', 'Vans and rides on a map on Overview, the advisor desk and Customer calls'],
-  ['busy', 'Busy meter and wait times', 'How long a new ride would wait, on the desks and the request page'],
-  ['spectate', 'Watch-only map links', 'Live map links managers can share'],
-  ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads'],
-  ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff'],
-  ['kiosk', 'Lobby kiosk', 'A tablet where customers book their own ride'],
-  ['parts', 'Parts runs', 'The parts counter: deliveries to shops on timed runs, photo proof, and a link for each shop'],
-  ['branding', 'Your own logo, icon and banner', 'Colors can always be changed'],
-  ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem'],
+  ['advisor', 'Front desk', 'A page for service advisors or front desk staff to book rides and follow their customers', 'booking'],
+  ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the shuttle is, book for an advisor', 'booking'],
+  ['request', 'Customers book their own rides', 'The ride request page, its link and QR code', 'booking'],
+  ['move', 'Customers move their own ride', 'A new time from the tracking link, inside your shuttle hours; the desk and driver are told', 'booking'],
+  ['kiosk', 'Lobby kiosk', 'A tablet where customers book their own ride', 'booking'],
+  ['texting', 'Texts and calls through the business number', 'Twilio, SignalWire or Telnyx: texts, bridged calls, replies on the ride', 'booking'],
+  ['offers', 'Ride offers', 'New rides are offered to the closest driver first', 'dispatch'],
+  ['livemap', 'Live maps on the desks', 'Vans and rides on a map on Overview, the advisor desk and Customer calls', 'dispatch'],
+  ['busy', 'Busy meter and wait times', 'How long a new ride would wait, on the desks and the request page', 'dispatch'],
+  ['spectate', 'Watch-only map links', 'Live map links managers can share', 'dispatch'],
+  ['breaks', 'Breaks and lunch', 'Drivers tap On break: no rides are offered, and the desks see when they’re back', 'dispatch'],
+  ['schedule', 'Driver schedule', 'A week of shifts, My shifts for drivers, and who’s on today at the front desk', 'team'],
+  ['timeoff', 'Time off requests', 'Drivers ask for days off; a manager approves with one tap', 'team'],
+  ['swaps', 'Shift swaps', 'Drivers offer a shift they can’t make; someone else takes it', 'team'],
+  ['staffing', 'Staffing suggestions', 'Hours that usually need more drivers than you’ve planned', 'team'],
+  ['timesheets', 'Timesheets', 'Hours each driver worked next to their schedule, breaks taken out, with a CSV for payroll', 'team'],
+  ['backup', 'Backup drivers (porters)', 'The Porter role, and Call in a backup when you’re short', 'team'],
+  ['incidents', 'Problem reports', 'Drivers report damage, accidents and breakdowns with photos', 'fleet'],
+  ['care', 'Van care', 'Miles per van and service due reminders', 'fleet'],
+  ['checklist', 'Pre-shift checklist', 'Drivers check the van before a shift', 'fleet'],
+  ['fuel', 'Fuel and charging log', 'Drivers log fill-ups and charges; cost and miles per gallon per van', 'fleet'],
+  ['ratings', 'Customer ratings', 'Customers rate their ride; low ratings alert managers', 'customers'],
+  ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads', 'reports'],
+  ['costs', 'Cost per ride', 'Your cost per mile and drivers’ pay give a cost per ride, by week or month', 'reports'],
+  ['monthly', 'Monthly one-pager', 'A one-page PDF of the month: rides, on time, ratings, drivers, cost per ride. Emailed on the 1st', 'reports'],
+  ['summary', 'Daily email', 'The day’s rides, ratings and anything that needs a look, every evening or morning', 'reports'],
+  ['parts', 'Parts runs', 'The parts counter: deliveries to shops on timed runs, photo proof, and a link for each shop', 'extras'],
+  ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff', 'extras'],
+  ['branding', 'Your own logo, icon and banner', 'Colors can always be changed', 'extras'],
+  ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem', 'extras'],
 ];
+// How the switches are grouped on Settings → Features, the plan editor and the website.
+const CATEGORIES = [['booking', 'Booking'], ['dispatch', 'Dispatch'], ['team', 'Team'], ['fleet', 'Fleet'], ['customers', 'Customers'], ['reports', 'Reports'], ['extras', 'Extras']];
+// Parts of a bigger feature: off when the feature they belong to is off.
+const DEPENDS = { timeoff: 'schedule', swaps: 'schedule', staffing: 'schedule', timesheets: 'schedule', fuel: 'care', costs: 'reports', move: 'request', monthly: 'reports' };
 const LIMITS = [['max_drivers', 'Most drivers'], ['max_vans', 'Most vans']];
 const FEATURE_KEYS = FEATURES.map(([k]) => k);
 // Add-ons: not part of any plan's feature list. Paid for one at a time (each lobby kiosk is a monthly
@@ -57,11 +77,11 @@ const kioskCount = (v, d = 0) => { const n = Math.floor(Number(v)); return Numbe
 const PLAN_PRESETS = [
   // Free always has reports, the busy meter and your own logo; everything else is paid.
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
-    features: ['reports', 'busy', 'branding'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
+    features: ['reports', 'costs', 'busy', 'branding', 'incidents', 'breaks'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
+    features: ['reports', 'costs', 'busy', 'branding', 'advisor', 'request', 'move', 'texting', 'livemap', 'qr', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'summary', 'monthly'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
-    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
+    features: ['advisor', 'bdc', 'request', 'move', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'costs', 'qr', 'branding', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'summary', 'monthly'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS.filter((k) => !ADDONS.includes(k)), limits: { max_vans: 15, max_drivers: 0 }, kiosks: 1, parts: 'bundle' },
 ];
@@ -391,6 +411,11 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   };
 
   // ---------- Licenses: businesses on their own server get updates with a key ----------
+  // Site-down watch: when a server stops checking in, down_at is set to its last check-in (cleared when it's back);
+  // alert_email / alert_phone: who at that business hears about it, as well as the owner.
+  for (const [c, t] of [['down_at', 'TEXT'], ['alert_email', 'TEXT'], ['alert_phone', 'TEXT']]) {
+    if (!dir.prepare('PRAGMA table_info(licenses)').all().some((x) => x.name === c)) dir.exec(`ALTER TABLE licenses ADD COLUMN ${c} ${t}`);
+  }
   const licHash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
   const licenses = {
     create(name, note = '') {
@@ -400,8 +425,13 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       log(`License made for ${name}.`);
       return { license: licenses.get(id), key }; // the key is shown once
     },
-    get: (id) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip FROM licenses WHERE id = ?').get(id) || null,
-    list: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip FROM licenses ORDER BY id DESC').all(),
+    get: (id) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses WHERE id = ?').get(id) || null,
+    list: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses ORDER BY id DESC').all(),
+    setContact: (id, { email = null, phone = null }) => dir.prepare('UPDATE licenses SET alert_email = ?, alert_phone = ? WHERE id = ?').run(email, phone, id).changes > 0,
+    // Servers that went quiet (switched-on licenses that have checked in before), and ones back after being down.
+    quiet: (beforeIso) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses WHERE active = 1 AND last_seen IS NOT NULL AND last_seen < ? AND down_at IS NULL').all(beforeIso),
+    back: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses WHERE down_at IS NOT NULL AND last_seen > down_at').all(),
+    setDown: (id, at) => dir.prepare('UPDATE licenses SET down_at = ? WHERE id = ?').run(at, id),
     setActive: (id, on) => dir.prepare('UPDATE licenses SET active = ? WHERE id = ?').run(on ? 1 : 0, id).changes > 0,
     remove: (id) => dir.prepare('DELETE FROM licenses WHERE id = ?').run(id).changes > 0,
     // A server checking in: { name } if the key is good and on; { error: 'missing' | 'off' } otherwise.
@@ -560,4 +590,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { CATEGORIES, DEPENDS, createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

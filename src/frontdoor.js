@@ -140,7 +140,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
       features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label]) => ({ key, label })),
       plans: pr.plans.map((p) => ({ key: p.key, name: p.name, price: p.price, blurb: p.blurb, limits: p.limits, features: p.features, kiosks: p.kiosks, changed: p.changed })),
       // Build your plan: the prices, the paid features, the quick starts, and whether paying online works yet.
-      alc: pr.alc, paid: require('./pricing').PAID.map(([key, name, about]) => ({ key, name, about, price: pr.alc.features[key] })),
+      alc: pr.alc, paid: require('./pricing').paidList(pr.alc), always: require('./pricing').alwaysIncluded(),
       quick: require('./pricing').QUICK, payments_on: !!(businesses.billing && businesses.billing.config().configured),
     });
   });

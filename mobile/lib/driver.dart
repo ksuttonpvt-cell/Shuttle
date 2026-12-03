@@ -410,6 +410,9 @@ class Driver extends ChangeNotifier {
     return act(() => api.startShift(vehicleId));
   }
 
+  Future<String?> startBreak(String kind, int minutes) => act(() => api.startBreak(kind, minutes));
+  Future<String?> endBreak() => act(api.endBreak);
+
   Future<String?> endShift() async {
     final r = await act(api.endShift);
     if (r == null) await tracker.stop();

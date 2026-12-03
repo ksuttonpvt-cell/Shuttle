@@ -53,6 +53,7 @@
       <div><h3 class="glance-h">Drivers</h3><div id="glanceDrivers"></div></div>
     </div>
     <div id="onToday" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Scheduled today</h3><div class="on-today" id="onTodayList"></div><p class="small muted" id="onNext" style="margin:.4rem 0 0"></p></div>
+    <div id="bkBox" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Short a driver?</h3><div id="bkBody"></div></div>
   </section>
 
   <!-- Back at the dealership: book the ride home -->
@@ -185,7 +186,7 @@
     drawDetail();
     $('#drivers').innerHTML = drivers.length ? `<div class="table-wrap"><table><tr><th>Driver</th><th>Status</th><th>Vehicle</th><th>Open rides</th></tr>
       ${drivers.map((x) => `<tr><td>${esc(x.name)}${x.phone ? `<br><a class="small" href="${App.telLink(x.phone)}">${esc(x.phone)}</a>` : ''}</td>
-      <td>${x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
+      <td>${x.on_break ? `<span class="badge s-assigned">On ${x.on_break.kind}</span>` : x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
       <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td></tr>`).join('')}</table></div>` : '<div class="empty">No drivers yet. A manager can add them.</div>';
     draw(shown, []); // drivers are drawn live below
     miniDraw(shown, []);
@@ -211,8 +212,10 @@
       <div class="ride" data-out="${x.id}">
         <div class="ride-top"><span class="ride-name">${esc(x.customer_name)}</span><span class="small muted">dropped off ${App.fmtTime(x.completed_at)}</span></div>
         <div class="ride-meta"><div>📍 ${esc(x.address)}</div>${x.customer_phone ? `<div><a href="${App.telLink(x.customer_phone)}" data-call-ride="${x.id}">${esc(x.customer_phone)}</a></div>` : ''}
-          <div>Front desk: ${esc(x.advisor_name || '—')}</div></div>
+          <div>Front desk: ${esc(x.advisor_name || '—')}</div>
+          ${x.ready_asked_at ? `<div class="ready-wait">💬 Texted “car ready” ${App.fmtTime(/Z$/.test(x.ready_asked_at) ? x.ready_asked_at : `${x.ready_asked_at}Z`)} · waiting for them to reply READY</div>` : ''}</div>
         <div class="actions"><button class="btn-green" data-carready>Car ready · bring them back</button>
+          ${x.customer_phone && App.featureOn('texting') ? `<button class="btn-ghost" data-readyask title="They reply READY when they want the shuttle, and the pick up books itself">${x.ready_asked_at ? 'Text again' : 'Text: car ready, reply READY'}</button>` : ''}
           <button class="btn-ghost btn-sm" data-noreturn title="They're getting back on their own">No ride back needed</button></div>
       </div>`).join('') : '<div class="empty">Nobody is out waiting for their car right now.</div>';
     $$('[data-page-view="ready"] span').forEach((el) => { el.textContent = `At the ${App.place()}${readyRides.length + outRides.length ? ` (${readyRides.length + outRides.length})` : ''}`; });
@@ -260,6 +263,16 @@
     const host = e.target.closest('[data-out]'); if (!host) return;
     const d = outRides.find((x) => x.id === Number(host.dataset.out)); if (!d) return;
     if (e.target.closest('[data-noreturn]')) { await api(`/api/rides/${d.id}`, { method: 'PATCH', body: { no_return: true } }); return refresh(); }
+    if (e.target.closest('[data-readyask]')) {
+      const first = d.customer_name.split(' ')[0];
+      try {
+        const r = await api(`/api/rides/${d.id}/ready-ask`, { body: {} });
+        if (r.status === 'sent') { App.modal(`<h2>${esc(first)} was texted</h2><p>“${esc(r.message)}”</p><p class="small muted">When they reply READY (or LISTO), the pick up books itself for about 15 minutes out and you get a notice.</p><div class="actions"><button data-close>OK</button></div>`); refresh(); }
+        else if (r.status === 'no_texting') App.share({ title: `Tell ${first} their car is ready`, phone: d.customer_phone, email: d.customer_email, message: r.message });
+        else alert('There’s no phone number on this ride.');
+      } catch (err) { alert(err.message); }
+      return;
+    }
     if (!e.target.closest('[data-carready]')) return;
     const prefill = { id: `back${d.id}`, type: 'pickup', customer_name: d.customer_name, customer_phone: d.customer_phone, customer_email: d.customer_email,
       address: d.address, lat: d.lat, lng: d.lng, passengers: d.passengers, scheduled_at: new Date(Date.now() + 20 * 60000).toISOString() };
@@ -343,6 +356,7 @@
   App.poll(refresh, 15000);
   // The manager's schedule: who's on today, who's late, and who comes on next.
   async function loadOnToday() {
+    if (!App.featureOn('schedule')) return;
     let t; try { t = await api('/api/schedule/today'); } catch { return; }
     $('#onToday').classList.toggle('hidden', !t.shifts.length);
     const STATE = { on: ['on', 'on shift'], late: ['late', 'late · was due'], later: ['', 'starts'], due: ['', 'starting'], done: ['', 'done'] };
@@ -350,6 +364,15 @@
     $('#onNext').textContent = t.next ? `Next on: ${t.next.name} at ${t.next.starts}.` : '';
   }
   loadOnToday(); App.poll(loadOnToday, 60000);
+  // Short a driver: call in a backup (porters, and drivers who are off).
+  async function loadBackup() {
+    if (!App.featureOn('backup')) return;
+    let b; try { b = await api('/api/backup'); } catch { return; }
+    $('#bkBox').classList.toggle('hidden', !b.porters && !b.open && !b.last);
+    $('#bkBody').innerHTML = App.backupHtml(b);
+    App.wireBackup($('#bkBody'), loadBackup);
+  }
+  loadBackup(); App.poll(loadBackup, 20000);
 })();
 </script>
 </body>

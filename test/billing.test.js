@@ -88,7 +88,7 @@ test('the price adds up from vans, drivers and features', () => {
 let boss;
 test('the website shows the prices; paying online waits until Stripe is set up', async () => {
   const pr = (await call(SITE, '/api/frontdoor/pricing')).data;
-  assert.equal(pr.alc.van, 15); assert.equal(pr.paid.length, 7); assert.equal(pr.payments_on, false);
+  assert.equal(pr.alc.van, 15); assert.equal(pr.paid.length, 11); assert.equal(pr.payments_on, false);
   const r = await call(SITE, '/api/frontdoor/checkout', { body: { name: 'Pine Valley Auto', email: 'pat@pine.test', choice: QUICK[1] } });
   assert.equal(r.status, 409); assert.equal(r.data.no_payments, true);
   // A free plan doesn't need a card: made straight away.

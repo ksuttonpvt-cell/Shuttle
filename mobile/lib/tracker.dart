@@ -29,6 +29,8 @@ class Tracker {
   Timer? _heartbeat;
   OnFix? _onFix;
   Position? _last;
+  /// The last GPS fix (for a problem report's "where").
+  Position? get lastPosition => _last;
   DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
   Position? _lastSentPos;
   final Battery _battery = Battery();

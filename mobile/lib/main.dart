@@ -8,6 +8,7 @@ import 'demo.dart';
 import 'driver.dart';
 import 'tracker.dart';
 import 'ui/book.dart';
+import 'ui/crew.dart';
 import 'ui/home.dart';
 import 'ui/parts.dart';
 import 'ui/shift.dart';
@@ -30,7 +31,8 @@ void main() {
 
 void _demo() {
   final screen = Uri.base.queryParameters['screen'] ?? 'today';
-  final f = FakeShuttle(onDuty: screen != 'shift', checklistOn: true, role: Uri.base.queryParameters['role'] ?? 'driver', parts: ['parts', 'today', 'summary'].contains(screen))..signedIn = screen != 'signin';
+  final f = FakeShuttle(onDuty: screen != 'shift' && screen != 'backup', checklistOn: true, role: Uri.base.queryParameters['role'] ?? 'driver', parts: ['parts', 'today', 'summary'].contains(screen))..signedIn = screen != 'signin';
+  if (screen == 'backup') f.backupCall = {...FakeShuttle.sampleBackupCall};
   if (screen == 'offer') {
     f.offer = {'id': 5, 'ride_id': 13, 'customer_name': 'Sam Ortiz', 'type': 'pickup', 'address': '410 Baseline Rd', 'passengers': 2, 'seconds_left': 42,
       'scheduled_at': DateTime.now().add(const Duration(minutes: 20)).toUtc().toIso8601String()};
@@ -39,12 +41,13 @@ void _demo() {
   final store = MemoryStore()..email = 'dana@drivers.test';
   if (screen != 'signin') store.s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
   final driver = Driver(api: Api(client: f.client), store: store);
-  runApp(TurasDriverApp(driver: driver, startTab: {'rides': 1, 'team': 2, 'desk': 3, 'book': 3, 'me': 4}[screen] ?? 0));
-  if (screen == 'parts' || screen == 'summary' || screen == 'offline') {
+  runApp(TurasDriverApp(driver: driver, startTab: {'rides': 1, 'team': 2, 'desk': 3, 'book': 3, 'me': 4, 'shifts': 4}[screen] ?? 0));
+  if (screen == 'parts' || screen == 'summary' || screen == 'offline' || screen == 'report') {
     Future<void>.delayed(const Duration(seconds: 2), () async {
       final nav = navigatorKey.currentState;
       if (nav == null) return;
       if (screen == 'parts') nav.push(MaterialPageRoute<void>(builder: (_) => PartsScreen(driver: driver)));
+      if (screen == 'report') nav.push(MaterialPageRoute<void>(builder: (_) => ReportProblemScreen(driver: driver)));
       if (screen == 'summary') {
         final s = await driver.api.shiftSummary();
         if (nav.mounted) await showShiftSummary(nav.context, 'Dana', s);

@@ -76,19 +76,20 @@ const App = (() => {
       const ds = data.drivers;
       el.innerHTML = ds.length ? ds.map((d) => {
         const v = d.vehicle ? ([d.vehicle.color, d.vehicle.make_model].filter(Boolean).join(' ') || d.vehicle.name) + (d.vehicle.plate ? ` · ${d.vehicle.plate}` : '') : 'No van picked';
-        const doing = !d.doing ? '<span class="drv-free">Free</span>'
+        const doing = !d.doing && d.on_break ? `<b class="drv-break">On ${d.on_break.kind}</b>${d.on_break.back ? ` <span class="muted small">back about ${esc(clock(d.on_break.back))}</span>` : ''}`
+          : !d.doing ? '<span class="drv-free">Free</span>'
           : d.doing.status === 'en_route' && d.doing.arrived ? `<b>Waiting for ${esc(d.doing.customer)}</b>`
           : d.doing.status === 'onboard' ? `<b>Riding with ${esc(d.on_board.join(', '))}</b>`
           : `<b>${d.doing.status === 'en_route' ? 'Heading to' : 'Next:'} ${esc(d.doing.customer)}</b> <span class="muted small">(${d.doing.type === 'pickup' ? 'pick up' : 'drop off'})</span>`;
         const stale = d.location_age_min != null && d.location_age_min > 10 ? `<div class="small bad-text">Location not updated for ${d.location_age_min} min</div>` : '';
-        return `<div class="drv-row${d.doing ? '' : ' is-free'}"><div class="drv-top">${vanSvg(vanColor(d.id), 24, `${d.name}${d.doing ? ', busy' : ', free'}`)}<b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
+        return `<div class="drv-row${d.doing || d.on_break ? '' : ' is-free'}"><div class="drv-top">${vanSvg(vanColor(d.id), 24, `${d.name}${d.doing ? ', busy' : ', free'}`)}<b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
           <div class="small muted">${esc(v)}</div>
           <div>${doing}</div>
           ${d.next_stop ? `<div class="small">Next stop: ${esc(d.next_stop.label)} · ${esc(clock(d.next_stop.eta))}</div>` : ''}
           ${d.free_at && d.rides ? `<div class="small muted">${d.rides} ride${d.rides === 1 ? '' : 's'} · free about ${esc(clock(d.free_at))}</div>` : ''}${stale}</div>`;
       }).join('') : '<div class="empty small">Nobody on shift right now. Rides booked now wait for the next driver.</div>';
       const head = el.closest('.card') && el.closest('.card').querySelector('[data-board-count]');
-      if (head) { const free = ds.filter((d) => !d.doing).length; head.textContent = ds.length ? `${ds.length} on shift · ${free} free` : ''; }
+      if (head) { const free = ds.filter((d) => !d.doing && !d.on_break).length; head.textContent = ds.length ? `${ds.length} on shift · ${free} free` : ''; }
     }
     async function refresh() { data = await api('/api/desk/board'); render(); return data; }
     setInterval(render, 60000); // "free about…" stays current between updates
@@ -225,18 +226,27 @@ const App = (() => {
   });
 
   // Pick a photo (camera or library) and shrink it to a small square JPEG for the server.
-  function pickPhoto() {
+  // A square face photo by default; { full: true } keeps the whole picture (up to 1600px), e.g. for damage.
+  function pickPhoto(opts = {}) {
     return new Promise((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file'; input.accept = 'image/*';
+      if (opts.camera) input.capture = 'environment';
       input.onchange = () => {
         const file = input.files && input.files[0]; if (!file) return resolve(null);
         const url = URL.createObjectURL(file); const img = new Image();
         img.onload = () => {
-          const side = Math.min(img.naturalWidth, img.naturalHeight); const size = Math.min(320, side);
-          const c = document.createElement('canvas'); c.width = size; c.height = size;
-          c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
-          URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', 0.82));
+          const c = document.createElement('canvas');
+          if (opts.full) {
+            const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+            c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          } else {
+            const side = Math.min(img.naturalWidth, img.naturalHeight); const size = Math.min(320, side);
+            c.width = size; c.height = size;
+            c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+          }
+          URL.revokeObjectURL(url); resolve(c.toDataURL('image/jpeg', opts.full ? 0.8 : 0.82));
         };
         img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file isn’t a photo this phone can open. Try another one.')); };
         img.src = url;
@@ -308,7 +318,7 @@ const App = (() => {
     server: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   };
   const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
-  const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter' };
+  const ROLE_NAME = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
   const initials = (name) => String(name || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 
   function renderTopbar(user, settings) {
@@ -1187,7 +1197,41 @@ const App = (() => {
     });
   }
 
+  // "Call in a backup": ask porters (and drivers who are off) if someone can drive now.
+  // Used by the manager's Schedule and the front desk. b = GET /api/backup.
+  function backupHtml(b) {
+    const c = b.open || b.last;
+    const people = (x) => `<div class="backup-people">${x.asked.map((p) => `<span class="${p.answer || ''}">${esc(p.name)}${p.porter ? '' : ' (driver)'}${p.answer === 'yes' ? ' ✓' : ''}</span>`).join('')}</div>`;
+    if (b.open) {
+      const nos = b.open.asked.filter((p) => p.answer === 'no').length;
+      return `<div class="backup-box"><div class="backup-banner"><h3>🚐 Asking for a backup driver…</h3>
+        <div class="small">Sent ${fmtTime(b.open.created_at)}${b.open.by ? ` by ${esc(b.open.by)}` : ''}${b.open.note ? ` · “${esc(b.open.note)}”` : ''}. The first to say “I can” gets it.${nos ? ` ${nos} can't.` : ''}</div></div>
+        ${people(b.open)}<div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" data-bk-cancel="${b.open.id}">Call it off</button></div></div>`;
+    }
+    const lastTxt = c && c.status === 'filled' ? (() => { const p = c.asked.find((x) => x.id === c.filled_by_id) || {};
+      return `<div class="alert alert-ok" style="margin:0">✓ <b>${esc(c.filled_by)}</b> said they can drive (${fmtTime(c.filled_at)}).${p.phone ? ` <a href="tel:${esc(p.phone)}">Call ${esc(p.phone)}</a>` : ''}</div>`; })() : '';
+    return `<div class="backup-box">${lastTxt}
+      <p class="small muted" style="margin:0">${b.porters ? `${b.porters} porter${b.porters === 1 ? '' : 's'} can drive when you're short.` : 'No porters yet. Give someone the Porter role under People and they can be called in to drive.'}</p>
+      <div class="actions" style="margin:0"><button type="button" data-bk-call>Call in a backup</button></div></div>`;
+  }
+  function wireBackup(root, reload) {
+    const call = root.querySelector('[data-bk-call]');
+    if (call) call.onclick = () => {
+      const m = modal(`<h2>Call in a backup driver</h2><p class="small muted" style="margin-top:0">Porters who aren't on shift get a notification. The first to say “I can” gets it, and you're told right away.</p>
+        <label>Why <span class="muted">(optional)</span></label><input data-note maxlength="160" placeholder="e.g. Line is long, two vans out">
+        <label class="check"><input type="checkbox" data-also> Ask drivers who are off today too</label>
+        <div class="msg"></div><div class="actions"><button data-send>Send</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      m.querySelector('[data-send]').onclick = async () => {
+        try { await api('/api/backup', { body: { note: m.querySelector('[data-note]').value, also_drivers: m.querySelector('[data-also]').checked } }); m.close(); reload(); }
+        catch (err) { flash(m.querySelector('.msg'), err.message); }
+      };
+    };
+    const off = root.querySelector('[data-bk-cancel]');
+    if (off) off.onclick = async () => { try { await api(`/api/backup/${off.dataset.bkCancel}/cancel`, { body: {} }); } catch { /* already closed */ } reload(); };
+  }
+
   return {
+    backupHtml, wireBackup,
     featureOn, hideSwitchedOff, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,

@@ -16,10 +16,16 @@ const PAID = [
   ['offers', 'Ride offers', 'New rides go to the closest free driver first', 10],
   ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the van is', 20],
   ['spectate', 'Watch-only map links', 'A live map for a TV in the service lane', 5],
+  // No extra charge (the owner can still set a price on the Server page).
+  ['schedule', 'Driver schedule', 'Plan the week’s shifts; drivers see theirs in the app', 0],
+  ['backup', 'Backup drivers', 'Porters who can drive, and Call in a backup when you’re short', 0],
+  ['care', 'Van care', 'Miles per van and service reminders', 0],
+  ['ratings', 'Customer ratings', 'Customers rate their ride; you hear about the low ones', 0],
 ];
-const COMES_WITH = { request: ['qr'] };
-// Always on, on every plan (never charged).
-const FREE = ['reports', 'busy', 'branding', 'help'];
+// What each feature comes with (included, and each can still be switched off on its own).
+const COMES_WITH = { request: ['qr', 'move'], schedule: ['timeoff', 'swaps', 'staffing', 'timesheets'], care: ['checklist', 'fuel'], ratings: ['summary', 'monthly'] };
+// Always on, on every plan (never charged). Problem reports are here so even the free plan can report damage.
+const FREE = ['reports', 'costs', 'busy', 'branding', 'help', 'incidents', 'breaks'];
 
 const DEFAULTS = {
   van: 15, free_vans: 1, driver: 5, free_drivers: 2,
@@ -32,8 +38,8 @@ const DEFAULTS = {
 
 // Quick starts on the website (the customer changes anything after).
 const QUICK = [
-  { key: 'small', name: 'A small shop', vans: 2, drivers: 4, kiosks: 0, parts: false, features: ['advisor', 'request'] },
-  { key: 'dealer', name: 'A busy dealership', vans: 4, drivers: 10, kiosks: 1, parts: false, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc'] },
+  { key: 'small', name: 'A small shop', vans: 2, drivers: 4, kiosks: 0, parts: false, features: ['advisor', 'request', 'schedule', 'care'] },
+  { key: 'dealer', name: 'A busy dealership', vans: 4, drivers: 10, kiosks: 1, parts: false, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc', 'schedule', 'backup', 'care', 'ratings'] },
   { key: 'group', name: 'A big group', vans: 12, drivers: 30, kiosks: 3, parts: true, features: PAID.map(([k]) => k) },
   { key: 'free', name: 'Just the basics', vans: 1, drivers: 2, kiosks: 0, parts: false, features: [] },
 ];
@@ -79,8 +85,9 @@ function quote(choice, P = cleanPrices()) {
   lines.push({ key: 'drivers', label: `${s(c.drivers, 'driver')}${paidDrivers ? ` (${paidDrivers} × $${P.driver})` : ' (free)'}`, amount: paidDrivers * P.driver });
   let featSum = 0;
   for (const [k, name] of PAID) if (c.features.includes(k)) { lines.push({ key: k, label: name, amount: P.features[k] }); featSum += P.features[k]; }
-  const multi = P.multi_at > 0 && c.features.length >= P.multi_at;
-  if (multi && P.multi_off) lines.push({ key: 'multi', label: `${c.features.length} features: ${P.multi_off}% off`, amount: -Math.round(featSum * P.multi_off) / 100 });
+  const paidCount = c.features.filter((k) => P.features[k] > 0).length;
+  const multi = P.multi_at > 0 && paidCount >= P.multi_at;
+  if (multi && P.multi_off) lines.push({ key: 'multi', label: `${paidCount} features: ${P.multi_off}% off`, amount: -Math.round(featSum * P.multi_off) / 100 });
   if (c.kiosks) lines.push({ key: 'kiosks', label: s(c.kiosks, 'lobby kiosk'), amount: c.kiosks * P.kiosk });
   if (c.parts) lines.push({ key: 'parts', label: `Parts runs${multi ? ' + Ask a shuttle driver' : ''}`, amount: P.parts });
   const month = Math.round(lines.reduce((t, l) => t + l.amount, 0) * 100) / 100;
@@ -105,4 +112,14 @@ function choiceFromPlan(plan = {}) {
   };
 }
 
-module.exports = { PAID, FREE, COMES_WITH, QUICK, DEFAULTS, cleanPrices, cleanChoice, quote, planFromChoice, choiceFromPlan };
+// The features to show a customer, each with its price and what it comes with (no extra charge),
+// plus what every plan always has. Used by the website, Settings → Billing and the Server page.
+function paidList(P = cleanPrices()) {
+  const { FEATURES, CATEGORIES } = require('./businesses');
+  const label = (k) => (FEATURES.find((f) => f[0] === k) || [k, k])[1];
+  const cat = (k) => { const c = (FEATURES.find((f) => f[0] === k) || [])[3]; return (CATEGORIES.find(([x]) => x === c) || [c, ''])[1]; };
+  return PAID.map(([key, name, about]) => ({ key, name, about, price: P.features[key], includes: (COMES_WITH[key] || []).map(label), category: cat(key) }));
+}
+const alwaysIncluded = () => FREE.map((k) => (require('./businesses').FEATURES.find((f) => f[0] === k) || [k, k])[1]);
+
+module.exports = { paidList, alwaysIncluded, PAID, FREE, COMES_WITH, QUICK, DEFAULTS, cleanPrices, cleanChoice, quote, planFromChoice, choiceFromPlan };

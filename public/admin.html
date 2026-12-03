@@ -82,28 +82,43 @@
 
   <!-- Schedule: the week's driver shifts -->
   <section data-pane="schedule" class="hidden">
+    <div class="card hidden" id="schReqCard"><h2>Waiting for you</h2><div class="req-list" id="schReqs"></div></div>
     <div class="card">
       <div class="sched-head">
         <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schPrev" aria-label="Previous week">◀</button>
           <h2 id="schTitle" style="margin:0">This week</h2>
           <button type="button" class="btn-ghost btn-sm" id="schNext" aria-label="Next week">▶</button>
           <button type="button" class="btn-ghost btn-sm" id="schThis">This week</button></div>
-        <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schCopy">Copy last week</button></div>
+        <div class="actions"><button type="button" class="btn-ghost btn-sm" id="schCopy">Copy last week</button><button type="button" class="btn-ghost btn-sm" id="schSet">Settings</button></div>
       </div>
       <div class="sched-wrap" id="schGrid"><div class="empty">Loading…</div></div>
       <div id="schMsg"></div>
-      <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. The front desk sees who's on today and who's late.</p>
+      <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. They can ask for time off or offer a shift to someone else from there too. Porters are your backup drivers: they don't count toward your driver limit.</p>
+    </div>
+    <div class="grid cols-2">
+      <div class="card" data-feature="staffing"><h2>Is the week covered?</h2><div id="schStaff"><div class="empty">Loading…</div></div></div>
+      <div class="card" data-feature="backup"><h2>Backup drivers</h2><div id="schBackup"></div></div>
     </div>
     <div class="card"><h2>Today</h2><div id="schToday"></div></div>
+    <div class="card" data-feature="timesheets">
+      <div class="card-head"><h2>Timesheet</h2><div class="actions" style="margin:0"><a class="btn btn-ghost btn-sm" id="tsCsv" href="#" download>Download CSV</a></div></div>
+      <div id="tsBox"><div class="empty">Loading…</div></div>
+      <p class="small muted" style="margin-bottom:0">Hours on shift come from drivers starting and ending their shift (app or driver page). Breaks and lunches are taken out of paid hours. A shift counts on the day it started.</p>
+    </div>
   </section>
 
   <!-- Vehicles -->
   <section data-pane="vehicles" class="grid cols-2 hidden">
-    <div class="card" style="grid-column:1/-1">
-      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="chkEdit">Pre-shift checklist</button></div></div>
+    <div class="card" style="grid-column:1/-1" data-feature="care">
+      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fuelLog" data-feature="fuel">Fuel log</button><button type="button" class="btn-ghost btn-sm" id="chkEdit" data-feature="checklist">Pre-shift checklist</button></div></div>
       <div class="care-list" id="careList"><div class="empty">Loading…</div></div>
       <div id="careChecks"></div>
       <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service to start the count again.</p>
+    </div>
+    <div class="card" style="grid-column:1/-1" data-feature="incidents">
+      <div class="card-head"><h2>Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label></div></div>
+      <div class="prob-list" id="probList"><div class="empty">Loading…</div></div>
+      <p class="small muted" style="margin-bottom:0">Drivers report damage, accidents and breakdowns from the driver page or the app, with photos. If they say it can't be driven, the van comes off the road until you mark it fixed.</p>
     </div>
     <div class="card">
       <h2 id="vehTitle">Add a vehicle</h2>
@@ -191,9 +206,9 @@
     </div>
     <div class="stats" id="repStats"></div>
     <div class="grid cols-even">
-      <div class="card"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
+      <div class="card" data-feature="ratings"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
         <div id="fbBox"><div class="empty">Loading…</div></div></div>
-      <div class="card"><h2>Daily email summary</h2>
+      <div class="card" data-feature="summary"><h2>Daily email summary</h2>
         <div class="seg seg-3" role="radiogroup" aria-label="Daily email summary" id="sumMode">
           <input type="radio" name="sum_mode" value="off" id="sumOff"><label for="sumOff">Off</label>
           <input type="radio" name="sum_mode" value="evening" id="sumEve"><label for="sumEve">Evening</label>
@@ -212,6 +227,18 @@
       <p class="small muted" style="margin-bottom:0"><b>Drive to pick up</b> runs from “on my way” to “I'm here” (or the customer getting in). <b>Wait at pick up</b> runs from “I'm here” to the customer getting in. <b>GPS gaps</b> count times the driver's phone stopped sharing its location for 2+ minutes during a shift.</p></div>
     <div class="card"><h2>Vehicles</h2><div class="table-wrap" id="repVehicles"></div></div>
     <div class="card"><h2>Busiest hours</h2><div id="repHours"></div></div>
+    <div class="card" data-feature="monthly">
+      <div class="card-head"><h2>Monthly one-pager</h2></div>
+      <p class="small muted" style="margin-top:0">The month on one page: rides, on time, ratings, drivers and cost per ride. Good for the GM or the owner.</p>
+      <div class="row" style="align-items:end"><div><label>Month</label><select id="monthPick"></select></div>
+        <div class="actions" style="margin:0"><a class="btn" id="monthPdf" href="#" download>Download PDF</a><a class="btn-ghost btn" id="monthView" href="#" target="_blank" rel="noopener">Open</a></div></div>
+      <label class="check"><input type="checkbox" id="monthEmail"> Email it on the 1st of each month <span class="muted small" id="monthTo"></span></label>
+      <div id="monthMsg"></div>
+    </div>
+    <div class="card" data-feature="costs">
+      <div class="card-head"><h2>Cost per ride</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="costRates">Rates</button></div></div>
+      <div id="repCosts"><div class="empty">Loading…</div></div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>Ride log</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="logCsv">Download ride log (CSV)</button></div></div>
       <p class="small muted" style="margin-top:-.4rem">Every ride in the range with its times. Customer names are cleared once a ride is older than the Privacy setting.</p>
@@ -991,15 +1018,15 @@
   const me = await App.requireUser('admin');
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
-  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter' };
+  const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
   const roleOf = (u) => (u.role === 'advisor' && (u.team === 'bdc' || u.team === 'parts') ? u.team : u.role); // BDC and parts = an advisor on that team
   // Some people have several roles (an advisor who also drives, BDC who drives…).
   const rolesOfU = (u) => (u.roles && u.roles.length ? u.roles : [roleOf(u)]);
   const roleNames = (u) => rolesOfU(u).map((r) => ROLE[r]).join(' + ');
-  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', parts: 'Parts counter (parts deliveries, its own page)', admin: 'Manager (full access)' };
-  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', parts: 'Parts page', admin: 'Manager page' };
+  const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', parts: 'Parts counter (parts deliveries, its own page)', porter: 'Porter (backup driver: can drive the shuttle when needed)', admin: 'Manager (full access)' };
+  const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', parts: 'Parts page', porter: 'Driver page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
-    const boxes = ['advisor', 'bdc', 'driver', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
+    const boxes = ['advisor', 'bdc', 'driver', 'porter', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts')) && (k !== 'porter' || featureOn('backup') || selected.includes('porter'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
     return `<div class="role-pick" data-role-pick data-start="${esc(start || '')}">${boxes}
       <div data-start-wrap hidden><label>Opens to</label><select name="start_page"></select>
@@ -1017,7 +1044,7 @@
     pick.addEventListener('change', (e) => { if (e.target.name === 'roles') sync(); });
     sync();
   }
-  const readRoles = (root) => ['admin', 'advisor', 'bdc', 'driver', 'parts'].filter((r) => root.querySelector(`[name=roles][value=${r}]:checked`));
+  const readRoles = (root) => ['admin', 'advisor', 'bdc', 'driver', 'parts', 'porter'].filter((r) => root.querySelector(`[name=roles][value=${r}]:checked`));
 
   // ---------- sections ----------
   // Overview, Rides, Reports… are in the side menu (the bottom bar on a phone). Settings
@@ -1250,8 +1277,9 @@
         <div class="bill-qty"><label>Drivers</label><div class="bill-step"><button type="button" data-bq="drivers" data-d="-1" aria-label="One driver fewer">−</button><output id="bqDrivers"></output><button type="button" data-bq="drivers" data-d="1" aria-label="One driver more">+</button></div><small>${bill.prices.free_drivers} free, then ${usd(bill.prices.driver)} each</small></div>
         <div class="bill-qty"><label>Lobby kiosks</label><div class="bill-step"><button type="button" data-bq="kiosks" data-d="-1" aria-label="One kiosk fewer">−</button><output id="bqKiosks"></output><button type="button" data-bq="kiosks" data-d="1" aria-label="One kiosk more">+</button></div><small>${usd(bill.prices.kiosk)} each</small></div>
       </div>
-      <fieldset class="opt-group"><legend>Features</legend>${bill.paid.map((f) => `<label class="check"><input type="checkbox" data-bf="${f.key}"> <span><b>${esc(f.name)}</b> <span class="small muted">${usd(f.price)}/mo · ${esc(f.about)}</span></span></label>`).join('')}
+      <fieldset class="opt-group"><legend>Features</legend>${bill.paid.map((f) => `<label class="check"><input type="checkbox" data-bf="${f.key}"> <span><b>${esc(f.name)}</b> <span class="small muted">${f.price ? `${usd(f.price)}/mo` : 'No extra charge'} · ${esc(f.about)}</span>${f.includes && f.includes.length ? `<span class="small" style="display:block;color:var(--accent)">Comes with: ${f.includes.map(esc).join(' · ')}</span>` : ''}</span></label>`).join('')}
         <label class="check"><input type="checkbox" id="bfParts"> <span><b>Parts runs</b> <span class="small muted">${usd(bill.prices.parts)}/mo · deliveries to shops on timed runs</span></span></label></fieldset>
+      ${bill.always && bill.always.length ? `<p class="small muted" style="margin:.2rem 0 0">Always included: ${bill.always.map(esc).join(' · ')}. Switch off any part you don't use under <a href="#settings/features">Features</a>.</p>` : ''}
       <div class="bill-new"><div><span class="small muted">New price</span><div class="bill-total" id="bqTotal"></div><div class="small muted" id="bqDiff"></div></div>
         <button type="button" id="billSave" disabled>Save changes</button></div>
       <ul class="bill-lines" id="bqLines"></ul>
@@ -1346,13 +1374,27 @@
   function loadFeatures() {
     const list = App.settings.feature_list || []; const allowed = App.settings.plan_features; // null = everything
     const off = new Set(String(App.settings.features_off || '').split(',').filter(Boolean));
-    $('#featList').innerHTML = list.filter((f) => f.key !== 'parts').map((f) => { // parts runs: Settings → Parts runs
+    // Grouped by category; parts of a bigger feature (Time off is part of Driver schedule) sit under it.
+    const row = (f) => {
       const inPlan = !allowed || allowed[f.key] !== false;
-      return `<label class="feat-row${inPlan ? '' : ' feat-locked'}">
+      const parent = f.part_of ? list.find((x) => x.key === f.part_of) : null;
+      return `<label class="feat-row${inPlan ? '' : ' feat-locked'}${parent ? ' feat-sub' : ''}" ${parent ? `data-part-of="${parent.key}"` : ''}>
         <span class="switch"><input type="checkbox" data-feat="${f.key}" ${inPlan && !off.has(f.key) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
-        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}</span>
+        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}${parent ? ` · part of ${esc(parent.label)}` : ''}</span>
         ${inPlan ? '' : `<span class="small feat-plan">${f.addon ? 'Add-on · ask for it under <a href="#settings/plan">Your plan</a>' : `Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}`}</span>`}</span></label>`;
+    };
+    const cats = App.settings.feature_categories || [{ key: '', label: '' }];
+    const shown = list.filter((f) => f.key !== 'parts'); // parts runs: Settings → Parts runs
+    $('#featList').innerHTML = cats.map((c) => {
+      const mine = shown.filter((f) => (f.category || '') === c.key && !f.part_of);
+      if (!mine.length) return '';
+      return `<div class="feat-cat">${esc(c.label)}</div>${mine.map((f) => row(f) + shown.filter((x) => x.part_of === f.key).map(row).join('')).join('')}`;
     }).join('');
+    // A part can't be on without the feature it belongs to: it dims while that one is off.
+    const sync = () => document.querySelectorAll('#featList [data-part-of]').forEach((r) => {
+      const main = $(`#featList [data-feat="${r.dataset.partOf}"]`); r.classList.toggle('feat-dim', !!main && !main.checked);
+    });
+    document.querySelectorAll('#featList [data-feat]').forEach((x) => { x.onchange = sync; }); sync();
   }
   $('#featSave').onclick = async () => {
     const offNow = $$('#featList [data-feat]').filter((x) => !x.checked && !x.disabled).map((x) => x.dataset.feat);
@@ -1397,7 +1439,7 @@
       : `<div class="empty">${openRides.length ? 'No rides of this type right now.' : 'No open rides.'}</div>`;
     $('#driverTable').innerHTML = drivers.length ? `<div class="table-wrap"><table>
       <tr><th>Driver</th><th>Status</th><th>Vehicle</th><th>Open rides</th><th>Last location</th></tr>
-      ${drivers.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
+      ${drivers.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.on_break ? `<span class="badge s-assigned">On ${x.on_break.kind}</span>` : x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
         <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td><td class="small">${x.last_loc_at ? fmtTime(x.last_loc_at) : '—'}</td></tr>`).join('')}
       </table></div>` : '<div class="empty">No drivers yet — add them under “Staff &amp; logins”.</div>';
     draw(shownOpen, []); // drivers are drawn live below
@@ -1694,7 +1736,7 @@
     };
     reader.readAsDataURL(file);
   };
-  loaders.vehicles = () => { loadVehicles(); loadCare(); };
+  loaders.vehicles = () => { loadVehicles(); if (featureOn('care')) loadCare(); if (featureOn('incidents')) loadProblems(); };
   vf.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(vf));
@@ -1901,7 +1943,9 @@
         <b>${h.pickups + h.dropoffs}</b></div>`).join('') + '<div class="chart-legend small"><span><i class="sw sw-up"></i>Pick ups</span><span><i class="sw sw-down"></i>Drop offs</span></div>'
       : '<div class="empty">No rides in this range.</div>';
     loadRideLog();
-    loadRatings();
+    if (featureOn('costs')) loadCosts();
+    if (featureOn('monthly')) loadMonthly();
+    if (featureOn('ratings')) loadRatings();
     const topCity = Math.max(1, ...report.cities.map((c) => c.rides));
     $('#repCities').innerHTML = statTable(report.cities, (r) => r.name, 'City', cityCols,
       (r) => `<div class="mini-bar" aria-hidden="true"><i class="mb-up" style="width:${(r.pickups / topCity) * 100}%"></i><i class="mb-down" style="width:${(r.dropoffs / topCity) * 100}%"></i></div>`)
@@ -1918,6 +1962,48 @@
   // ---------- Reports: customer ratings (from the tracking link after a ride) ----------
   const starLine = (n) => `<span class="st" aria-label="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
   let fb = null;
+  // Monthly one-pager: pick a month, download or open the PDF; emailed on the 1st if ticked.
+  async function loadMonthly() {
+    const sel = $('#monthPick');
+    if (!sel.options.length) {
+      const d = new Date(); const opts = [];
+      for (let i = 0; i < 13; i++) { const x = new Date(d.getFullYear(), d.getMonth() - i, 15); const v = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; opts.push(`<option value="${v}" ${i === 1 ? 'selected' : ''}>${x.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}${i === 0 ? ' (so far)' : ''}</option>`); }
+      sel.innerHTML = opts.join('');
+      sel.onchange = links;
+    }
+    links();
+    let m; try { m = await api(`/api/reports/month?month=${sel.value}`); } catch (err) { $('#monthMsg').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    $('#monthEmail').checked = m.email;
+    $('#monthTo').textContent = m.email_ready ? (m.sends_to.length ? `to ${m.sends_to.join(', ')}` : '') : '(set up email under Settings → Phone & email first)';
+  }
+  function links() { const v = $('#monthPick').value; $('#monthPdf').href = `/api/reports/month.pdf?month=${v}`; $('#monthView').href = `/api/reports/month.pdf?month=${v}&view=1`; }
+  $('#monthEmail').onchange = async (e) => { try { await api('/api/reports/month/settings', { method: 'PUT', body: { email: e.target.checked } }); App.flash($('#monthMsg'), e.target.checked ? 'It will come on the 1st.' : 'Monthly email off.', true); } catch (err) { App.flash($('#monthMsg'), err.message); } };
+  // Cost per ride: miles x the van's cost per mile, plus hours on shift x drivers' pay, plus fuel logged.
+  async function loadCosts() {
+    let c; try { c = await api(`/api/reports/costs?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); } catch (err) { $('#repCosts').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    const $m = (n) => (n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    if (!c.set && !c.fuel_logged) { $('#repCosts').innerHTML = '<div class="empty">Add your van’s cost per mile and drivers’ pay per hour (Rates) to see what each ride costs.</div>'; return; }
+    const t = c.totals;
+    const label = (p) => (c.by === 'month' ? new Date(`${p}-15T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `Week of ${new Date(`${p}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}`);
+    $('#repCosts').innerHTML = `<div class="stats" style="margin-bottom:.8rem"><div class="stat"><b>${$m(t.per_ride)}</b><span>per ride</span></div><div class="stat"><b>${$m(t.total)}</b><span>total</span></div><div class="stat"><b>${t.rides}</b><span>rides done</span></div></div>
+      <div class="table-wrap"><table><tr><th>${c.by === 'month' ? 'Month' : 'Week'}</th><th>Rides</th><th>Miles</th><th>Hours</th><th>Van</th><th>Pay</th>${c.fuel_logged ? '<th>Fuel</th>' : ''}<th>Total</th><th>Per ride</th></tr>
+        ${c.periods.map((p) => p.tracked ? `<tr><td>${label(p.period)}</td><td>${p.rides}</td><td>${p.miles}</td><td>${p.hours}</td><td>${$m(p.van)}</td><td>${$m(p.pay)}</td>${c.fuel_logged ? `<td>${$m(p.fuel)}</td>` : ''}<td><b>${$m(p.total)}</b></td><td>${$m(p.per_ride)}</td></tr>`
+          : `<tr class="muted"><td>${label(p.period)}</td><td>${p.rides}</td><td colspan="${c.fuel_logged ? 7 : 6}" class="small">No shifts or fuel recorded, so it's left out of the totals</td></tr>`).join('')}</table></div>
+      <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · plus fuel drivers logged' : ''}. Miles are GPS miles on shift; hours are time on shift less breaks.</p>`;
+  }
+  $('#costRates').onclick = async () => {
+    let c; try { c = await api('/api/reports/costs'); } catch (err) { return alert(err.message); }
+    const m = App.modal(`<h2>Cost per ride: rates</h2>
+      <label>Van cost per mile ($)</label><input type="number" min="0" max="20" step="0.01" inputmode="decimal" data-mile value="${c.rates.per_mile ?? ''}" placeholder="For example 0.35">
+      <p class="small muted" style="margin-top:0">Insurance, payments, wear and service. ${featureOn('fuel') ? 'Leave fuel out if drivers log it: logged fuel is added on top.' : 'Include fuel.'}</p>
+      <label>Driver pay per hour ($)</label><input type="number" min="0" max="500" step="0.01" inputmode="decimal" data-hour value="${c.rates.hourly ?? ''}" placeholder="For example 18">
+      <p class="small muted" style="margin-top:0">Only managers see these.</p>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    $('[data-save]', m).onclick = async () => {
+      try { await api('/api/reports/costs/rates', { method: 'PUT', body: { per_mile: $('[data-mile]', m).value, hourly: $('[data-hour]', m).value } }); m.close(); loadCosts(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  };
   async function loadRatings() {
     try { fb = await api(`/api/reports/feedback?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); }
     catch (err) { $('#fbBox').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
@@ -1968,20 +2054,27 @@
   const hmS = (t) => { const [h, mm] = t.split(':').map(Number); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''}${h < 12 ? 'a' : 'p'}`; };
   async function loadSchedule(week) {
     try { sch = await api(`/api/schedule${week ? `?week=${week}` : ''}`); } catch (err) { $('#schGrid').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
-    schWeek = sch.week; paintSchedule(); loadToday();
+    schWeek = sch.week; paintSchedule(); loadToday(); if (featureOn('timesheets')) loadTimesheet(); if (featureOn('staffing')) loadStaffing(); if (featureOn('timeoff') || featureOn('swaps')) loadRequests(); if (featureOn('backup')) loadBackup();
   }
   function paintSchedule() {
     const last = addDays(sch.week, 6);
     $('#schTitle').textContent = sch.today >= sch.week && sch.today <= last ? 'This week' : `Week of ${new Date(`${sch.week}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', month: 'short', day: 'numeric' })}`;
     if (!sch.drivers.length) { $('#schGrid').innerHTML = '<div class="empty">No drivers yet. Add them under People.</div>'; return; }
+    const offOf = (d, day) => (sch.time_off || []).find((t) => t.driver_id === d.id && t.from <= day && t.to >= day);
     const cell = (d, day) => {
-      const s = sch.shifts.find((x) => x.driver_id === d.id && x.day === day);
+      const s = sch.shifts.find((x) => x.driver_id === d.id && x.day === day); const off = offOf(d, day);
+      if (off && off.status === 'approved') return `<td><div class="sched-cell off" title="${esc(off.note)}"><b>Time off</b>${off.note ? `<span>${esc(off.note)}</span>` : ''}</div></td>`;
       return `<td><button type="button" class="sched-cell ${s ? 'has' : ''} ${day < sch.today ? 'past' : ''}" data-d="${d.id}" data-day="${day}" aria-label="${esc(d.name)}, ${dayShort(day)}${s ? `: ${hmS(s.start)} to ${hmS(s.end)}` : ': add a shift'}">
-        ${s ? `<b>${hmS(s.start)}–${hmS(s.end)}</b>${s.vehicle_name ? `<span>🚐 ${esc(s.vehicle_name)}</span>` : ''}${s.note ? `<span>${esc(s.note)}</span>` : ''}` : '+'}</button></td>`;
+        ${s ? `<b>${hmS(s.start)}–${hmS(s.end)}</b>${s.vehicle_name ? `<span>🚐 ${esc(s.vehicle_name)}</span>` : ''}${s.note ? `<span>${esc(s.note)}</span>` : ''}` : '+'}${off ? '<em class="asked">Asked off</em>' : ''}</button></td>`;
     };
+    const row = (d) => `<tr><td class="who">${esc(d.name)}</td>${sch.days.map((day) => cell(d, day)).join('')}<td class="sched-total"><b>${d.hours}</b></td></tr>`;
+    const drivers = sch.drivers.filter((d) => !d.porter); const porters = sch.drivers.filter((d) => d.porter);
+    const peak = (day) => { const x = staff && staff.enough && staff.week === sch.week ? staff.days.find((z) => z.day === day) : null; return x; };
     $('#schGrid').innerHTML = `<table class="sched"><tr><th></th>${sch.days.map((d) => `<th class="${d === sch.today ? 'today' : ''}">${dayShort(d)}</th>`).join('')}<th class="sched-total">Hours</th></tr>
-      ${sch.drivers.map((d) => `<tr><td class="who">${esc(d.name)}</td>${sch.days.map((day) => cell(d, day)).join('')}<td class="sched-total"><b>${d.hours}</b></td></tr>`).join('')}
-      <tr><td class="who small muted">Drivers on</td>${sch.days.map((day) => `<td class="sched-total" style="text-align:center">${sch.shifts.filter((s) => s.day === day).length}</td>`).join('')}<td></td></tr></table>`;
+      ${drivers.map(row).join('')}
+      ${porters.length ? `<tr class="sched-group"><td colspan="${sch.days.length + 2}">Backup drivers (porters)</td></tr>${porters.map(row).join('')}` : ''}
+      <tr><td class="who small muted">Drivers on</td>${sch.days.map((day) => `<td class="sched-total" style="text-align:center">${sch.shifts.filter((s) => s.day === day).length}</td>`).join('')}<td></td></tr>
+      ${staff && staff.enough && staff.week === sch.week ? `<tr><td class="who small muted" title="Drivers the busiest hour usually needs">Peak need</td>${sch.days.map((day) => { const x = peak(day); return `<td class="need ${x && x.short.length ? 'short' : ''}" title="${x ? esc(x.short.map((z) => z.text).join('\n')) : ''}">${x && x.peak ? x.peak : '–'}${x && x.short.length ? ' ⚠' : ''}</td>`; }).join('')}<td></td></tr>` : ''}</table>`;
     document.querySelectorAll('#schGrid [data-d]').forEach((b) => { b.onclick = () => editShift(Number(b.dataset.d), b.dataset.day); });
   }
   function editShift(driverId, day) {
@@ -1999,7 +2092,7 @@
       <div class="actions"><button data-save>Save</button>${s ? '<button type="button" class="btn-ghost btn-danger-text" data-remove>Remove shift</button>' : ''}<button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     m.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { const [a, z] = b.dataset.pick.split('-'); $('[data-start]', m).value = a; $('[data-end]', m).value = z; }; });
     const save = async (shifts) => {
-      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); }
+      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); if (featureOn('staffing')) loadStaffing(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };
     const others = (days) => sch.shifts.filter((x) => !(x.driver_id === driverId && days.includes(x.day)));
@@ -2009,6 +2102,20 @@
       save([...others(days), ...days.map((x) => ({ ...one, day: x }))]);
     };
     if (s) $('[data-remove]', m).onclick = () => save(others([day]));
+  }
+  async function loadTimesheet() {
+    let t; try { t = await api(`/api/schedule/timesheet?week=${schWeek}`); } catch (err) { $('#tsBox').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    $('#tsCsv').href = `${App.url('/api/schedule/timesheet')}?week=${t.week}&csv=1`;
+    const h = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '—');
+    const dn = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
+    if (!t.drivers.length) { $('#tsBox').innerHTML = '<div class="empty">No shifts planned or worked this week.</div>'; return; }
+    // Over or under the plan so far (days up to today; today only once they've started).
+    const diff = (p) => { const planned = p.days.filter((x) => x.day < t.today || (x.day === t.today && x.shifts)).reduce((n, x) => n + x.planned_min, 0);
+      const d = p.totals.paid_min - planned; return !planned || Math.abs(d) < 15 ? '' : `<span class="small ${d > 0 ? 'warn-text' : 'muted'}">${d > 0 ? '+' : '−'}${h(Math.abs(d))}</span>`; };
+    $('#tsBox').innerHTML = `<div class="table-wrap"><table class="ts-table"><tr><th>Driver</th>${t.days.map((d) => `<th>${dn(d)}</th>`).join('')}<th>Scheduled</th><th>Paid</th></tr>
+      ${t.drivers.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.porter ? ' <span class="small muted">porter</span>' : ''}</td>
+        ${p.days.map((d) => `<td class="small">${d.shifts ? `<b>${h(d.paid_min) === '—' ? '0:00' : h(d.paid_min)}</b><br><span class="muted">${esc(d.in)}–${esc(d.out)}${d.break_min ? ` · ${d.break_min}m break` : ''}</span>` : d.planned_min ? `<span class="muted">${esc(d.planned)}${d.day < t.today ? '<br><span class="warn-text">not worked</span>' : ''}</span>` : ''}</td>`).join('')}
+        <td>${h(p.totals.planned_min)}</td><td><b>${h(p.totals.paid_min)}</b> ${diff(p)}</td></tr>`).join('')}</table></div>`;
   }
   async function loadToday() {
     let t; try { t = await api('/api/schedule/today'); } catch { return; }
@@ -2025,8 +2132,81 @@
   };
   loaders.schedule = () => loadSchedule(schWeek);
 
+  // Staffing: how many drivers past rides say each hour needs, vs. who's planned.
+  let staff = null;
+  const fmtDays = (a, b) => { const f = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }); return a === b ? f(a) : `${f(a)} – ${f(b)}`; };
+  async function loadStaffing() {
+    try { staff = await api(`/api/schedule/staffing?week=${schWeek}`); } catch { $('#schStaff').innerHTML = ''; return; }
+    if (sch) paintSchedule();
+    if (!staff.enough) { $('#schStaff').innerHTML = `<div class="empty">Once there are a couple of weeks of rides, this shows the hours that usually need more drivers than you've planned.</div>`; return; }
+    const short = staff.days.filter((d) => d.day >= sch.today && d.short.length);
+    $('#schStaff').innerHTML = (short.length ? `<div class="short-list">${short.map((d) => d.short.map((x) => `<div><b>${dayShort(d.day)}</b> ${esc(x.text)}</div>`).join('')).join('')}</div>`
+      : '<div class="alert alert-ok" style="margin:0">Looks covered. Every hour has at least as many drivers as past rides say it needs.</div>')
+      + `<p class="small muted" style="margin:.6rem 0 0">From the last ${staff.weeks_of_data} weeks of rides, at ${staff.rides_per_hour} rides per driver per hour${staff.rate_set ? '' : ' (worked out from your shifts)'}. Change it under <b>Settings</b>.</p>`;
+  }
+
+  // Time off and shift swaps waiting for an answer.
+  async function loadRequests() {
+    let r; try { r = await api('/api/schedule/requests'); } catch { return; }
+    const items = [
+      ...r.time_off.map((t) => `<div class="req-item"><div><b>${esc(t.name)}</b> asked for time off · ${fmtDays(t.from, t.to)}
+        <span class="small muted">${t.shifts ? `${t.shifts} shift${t.shifts === 1 ? '' : 's'} planned (they come off if you approve)` : 'No shifts planned then'}${t.note ? ` · “${esc(t.note)}”` : ''}</span></div>
+        <div class="actions"><button type="button" class="btn-sm" data-off-ok="${t.id}">Approve</button><button type="button" class="btn-ghost btn-sm" data-off-no="${t.id}">Decline</button></div></div>`),
+      ...r.swaps.map((x) => `<div class="req-item"><div><b>${esc(x.from_name)}</b>'s shift ${fmtDays(x.day, x.day)}${x.hours ? `, ${esc(x.hours)}` : ''}
+        ${x.status === 'taken' ? `→ <b>${esc(x.taker_name)}</b> will take it` : `<span class="small muted">Offered to ${x.to_name ? esc(x.to_name) : 'anyone free'}. Nobody has taken it yet.</span>`}
+        ${x.note ? `<span class="small muted">“${esc(x.note)}”</span>` : ''}</div>
+        ${x.status === 'taken' ? `<div class="actions"><button type="button" class="btn-sm" data-swap-ok="${x.id}">Approve</button><button type="button" class="btn-ghost btn-sm" data-swap-no="${x.id}">Decline</button></div>` : ''}</div>`),
+    ];
+    $('#schReqCard').classList.toggle('hidden', !items.length);
+    $('#schReqs').innerHTML = items.join('');
+    const answer = async (url, body) => { try { await api(url, { body }); loadSchedule(schWeek); } catch (err) { alert(err.message); } };
+    document.querySelectorAll('#schReqs [data-off-ok]').forEach((b) => { b.onclick = () => answer(`/api/schedule/time-off/${b.dataset.offOk}`, { approve: true }); });
+    document.querySelectorAll('#schReqs [data-swap-ok]').forEach((b) => { b.onclick = () => answer(`/api/schedule/swaps/${b.dataset.swapOk}`, { approve: true }); });
+    document.querySelectorAll('#schReqs [data-swap-no]').forEach((b) => { b.onclick = () => answer(`/api/schedule/swaps/${b.dataset.swapNo}`, { approve: false }); });
+    document.querySelectorAll('#schReqs [data-off-no]').forEach((b) => { b.onclick = () => {
+      const m = App.modal(`<h2>Decline time off</h2><label>Reason <span class="muted">(optional, they'll see it)</span></label><input data-why maxlength="200" placeholder="e.g. Two drivers already off that week">
+        <div class="msg"></div><div class="actions"><button data-save>Decline</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/schedule/time-off/${b.dataset.offNo}`, { body: { approve: false, answer: $('[data-why]', m).value } }); m.close(); loadSchedule(schWeek); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+  }
+  $('#schSet').onclick = async () => {
+    let r; try { r = await api('/api/schedule/requests'); } catch (err) { return alert(err.message); }
+    const m = App.modal(`<h2>Schedule settings</h2>
+      <div ${featureOn('swaps') ? '' : 'hidden'}><label class="check"><input type="checkbox" data-ok ${r.swaps_need_ok ? 'checked' : ''}> A manager approves shift swaps</label>
+      <p class="small muted" style="margin-top:0">Off: when someone takes a shift a driver offered, it moves to them right away.</p></div>
+      <div ${featureOn('staffing') ? '' : 'hidden'}><label>Rides one driver handles in an hour</label><input type="number" min="0.5" max="8" step="0.5" data-rate value="${staff && staff.rate_set ? staff.rides_per_hour : ''}" placeholder="${staff ? `Automatic (${staff.rides_per_hour})` : 'Automatic'}">
+      <p class="small muted">Used to work out how many drivers each hour needs. Leave it empty to work it out from your shifts.</p></div>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    $('[data-save]', m).onclick = async () => {
+      try { await api('/api/schedule/settings', { method: 'PUT', body: { swaps_need_ok: $('[data-ok]', m).checked, rides_per_hour: $('[data-rate]', m).value } }); m.close(); loadStaffing(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  };
+
+  // Backup drivers: ask porters (and drivers who are off) if someone can drive now.
+  async function loadBackup() {
+    let b; try { b = await api('/api/backup'); } catch { $('#schBackup').innerHTML = ''; return; }
+    $('#schBackup').innerHTML = App.backupHtml(b);
+    App.wireBackup($('#schBackup'), loadBackup);
+  }
+
   // ---------- Vehicles: service due and the pre-shift checklist ----------
   let careData = null;
+  $('#fuelLog').onclick = async () => {
+    let r; try { r = await api('/api/vehicles/fuel'); } catch (err) { return alert(err.message); }
+    const money = (n) => (n == null ? '—' : `$${Number(n).toFixed(2)}`);
+    const m = App.modal(`<h2>Fuel and charging · last 30 days</h2>
+      <p class="small muted">${r.entries.length} fill-up${r.entries.length === 1 ? '' : 's'} · ${money(r.total_cost)} total</p>
+      ${r.entries.length ? `<div class="table-wrap" style="max-height:55vh"><table><tr><th>When</th><th>Van</th><th>Driver</th><th>Amount</th><th>Cost</th><th>Odometer</th><th></th></tr>
+        ${r.entries.map((e) => `<tr><td class="small">${fmtTime(e.at)}</td><td>${esc(e.vehicle_name || '')}</td><td>${esc(e.driver_name || '')}</td>
+          <td>${e.amount != null ? `${e.amount} ${e.kind === 'charge' ? 'kWh' : 'gal'}` : '—'}</td><td>${money(e.cost)}</td><td>${e.odometer != null ? e.odometer.toLocaleString() : '—'}</td>
+          <td><button type="button" class="linkish small" data-fdel="${e.id}">Remove</button></td></tr>`).join('')}</table></div>` : '<div class="empty">Nothing logged yet. Drivers log fill-ups from the driver page or the app.</div>'}
+      <div class="actions"><a class="btn btn-ghost" href="${App.url('/api/vehicles/fuel')}?csv=1" download>Download CSV</a><button type="button" data-close>Close</button></div>`);
+    m.querySelectorAll('[data-fdel]').forEach((b) => { b.onclick = async () => { if (!confirm('Remove this entry?')) return; await api(`/api/vehicles/fuel/${b.dataset.fdel}`, { method: 'DELETE' }); m.close(); $('#fuelLog').click(); loadCare(); }; });
+  };
   async function loadCare() {
     try { careData = await api('/api/vehicles/care'); } catch (err) { $('#careList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
     const PILL = { ok: 'OK', soon: 'Service soon', due: 'Service due', unknown: 'Add mileage' };
@@ -2038,6 +2218,8 @@
         <div class="care-bar" aria-hidden="true"><i style="width:${done}%"></i></div>
         <div class="care-meta">${v.miles != null ? `<b>${v.miles.toLocaleString()} mi</b> · next service at ${v.next_due.toLocaleString()} (${v.miles_left > 0 ? `${v.miles_left.toLocaleString()} to go` : `${(-v.miles_left).toLocaleString()} over`})` : 'No mileage yet. Add it with Edit.'}
           ${v.serviced_at ? ` · last service ${new Date(v.serviced_at).toLocaleDateString()}` : ''}
+          ${v.fuel ? ` · ⛽ $${v.fuel.cost.toFixed(2)} in 30 days${v.fuel.per_unit ? ` · ${v.fuel.per_unit} mi/${v.fuel.unit === 'kWh' ? 'kWh' : 'gal'}` : ''}` : ''}
+          ${v.open_problems && featureOn('incidents') ? ` · <b style="color:var(--red)">⚠️ ${v.open_problems} problem${v.open_problems === 1 ? '' : 's'} reported</b>` : ''}
           ${chk ? ` · checked ${App.fmtTime(chk.at)} by ${esc(chk.driver || '—')}${chk.items.length || chk.note ? `: <b style="color:var(--red)">${esc([chk.items.join(', '), chk.note].filter(Boolean).join(' · '))}</b>` : ' ✓'}` : ''}</div></div>`;
     }).join('') : '<div class="empty">No shuttles yet.</div>';
     const probs = careData.checks.filter((c) => c.problems || c.note).slice(0, 8);
@@ -2064,6 +2246,31 @@
       };
     }; });
   }
+  // Problems drivers reported (damage, accidents, breakdowns), with photos.
+  async function loadProblems() {
+    let r; try { r = await api(`/api/incidents${$('#probAll').checked ? '?status=all' : ''}`); } catch (err) { $('#probList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    const ICON = { damage: '💥', accident: '🚨', breakdown: '🔧', other: '⚠️' };
+    $('#probList').innerHTML = r.incidents.length ? r.incidents.map((i) => `<div class="prob-item ${i.status === 'fixed' ? 'fixed' : i.cant_drive ? 'cant' : ''}">
+      <h3>${ICON[i.kind] || '⚠️'} ${esc(i.kind_name)} · ${esc(i.vehicle_name || 'No van picked')}${i.cant_drive && i.status === 'open' ? ' <span class="badge" style="background:var(--red-bg);color:var(--red-fg)">Off the road</span>' : ''}</h3>
+      <div class="small muted">${esc(i.driver || '—')} · ${App.fmtTime(i.at)}${i.lat != null ? ` · <a href="https://maps.google.com/?q=${i.lat},${i.lng}" target="_blank" rel="noopener">Where</a>` : ''}</div>
+      ${i.note ? `<div style="margin-top:.25rem">${esc(i.note)}</div>` : ''}
+      ${i.photos.length ? `<div class="prob-photos">${i.photos.map((p) => `<img src="/api/incidents/photos/${p}" alt="Photo" loading="lazy" data-big="${p}">`).join('')}</div>` : ''}
+      ${i.status === 'fixed' ? `<div class="small" style="margin-top:.3rem">✓ Fixed ${App.fmtTime(i.fixed_at)}${i.fixed_by ? ` by ${esc(i.fixed_by)}` : ''}${i.fixed_note ? `: ${esc(i.fixed_note)}` : ''}</div>`
+        : `<div class="actions" style="margin:.4rem 0 0"><button type="button" class="btn-sm" data-fixed="${i.id}">Mark fixed</button></div>`}</div>`).join('')
+      : `<div class="empty">${$('#probAll').checked ? 'Nothing reported yet.' : 'No open problems. 👍'}</div>`;
+    document.querySelectorAll('#probList [data-big]').forEach((im) => { im.onclick = () => App.modal(`<img class="photo-big" src="/api/incidents/photos/${im.dataset.big}" alt="Photo"><div class="actions"><button data-close>Close</button></div>`); });
+    document.querySelectorAll('#probList [data-fixed]').forEach((b) => { b.onclick = () => {
+      const i = r.incidents.find((x) => x.id === Number(b.dataset.fixed));
+      const m = App.modal(`<h2>${esc(i.kind_name)} · ${esc(i.vehicle_name || '')} fixed</h2><label>What was done <span class="muted">(optional)</span></label><input data-note maxlength="300" placeholder="e.g. Bumper replaced at the body shop">
+        ${i.vehicle_id ? '<label class="check"><input type="checkbox" data-back checked> Put the van back in service</label>' : ''}
+        <div class="msg"></div><div class="actions"><button data-save>Mark fixed</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/incidents/${i.id}/fixed`, { body: { note: $('[data-note]', m).value, back_in_service: !!($('[data-back]', m) || {}).checked } }); m.close(); loadProblems(); loadCare(); loadVehicles(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+    }; });
+  }
+  $('#probAll').onchange = loadProblems;
   $('#chkEdit').onclick = () => {
     const m = App.modal(`<h2>Pre-shift checklist</h2>
       <label class="check"><input type="checkbox" data-on ${!careData || careData.checklist_on ? 'checked' : ''}> Drivers go through this before they start a shift</label>
@@ -2931,7 +3138,11 @@
       <div class="pe-row"><div><label>Kiosks included</label><input name="kiosks" type="number" min="0" max="${planOptions.max_kiosks || 20}" inputmode="numeric" value="${p.kiosks || 0}"></div><div class="small muted" style="align-self:end;padding-bottom:.5rem">More are add-ons</div></div>
       ${p.trial_can ? `<label class="check"><input type="checkbox" name="trial" ${p.trial ? 'checked' : ''}> New businesses get the free trial</label>` : ''}
       <details><summary>Includes ${p.features.length} of ${planOptions.features.length} features</summary>
-        ${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${p.features.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</details>
+        ${(planOptions.categories || [{ key: '', label: '' }]).map((c) => {
+          const box = (x) => `<label class="check"${x.part_of ? ' style="margin-left:1.6rem"' : ''}><input type="checkbox" name="f_${x.key}" ${p.features.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`;
+          const mine = planOptions.features.filter((x) => (x.category || '') === c.key && !x.part_of);
+          return mine.length ? `<div class="feat-cat">${esc(c.label)}</div>${mine.map((x) => box(x) + planOptions.features.filter((y) => y.part_of === x.key).map(box).join('')).join('')}` : '';
+        }).join('')}</details>
       <button type="button" class="linkish small" data-plan-reset="${p.key}">Back to how it came</button>
     </fieldset>`).join('');
   }
@@ -3020,6 +3231,7 @@
   $('#payHookCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#payHook').textContent); App.flash($('#payMsg'), 'Copied.', true); } catch { prompt('Copy this:', $('#payHook').textContent); } };
 
   // ---------- Own-server licenses (signed updates for businesses on their own server) ----------
+  let licRows = [];
   async function loadLicenses() {
     const d = await api('/api/server/licenses');
     $('#licCard').hidden = !d.available; if (!d.available) return;
@@ -3027,11 +3239,14 @@
     $('#relState').innerHTML = r ? `Latest release: <b>${esc(r.version)}</b> (${esc(r.commit.slice(0, 7))}, ${Math.round(r.size / 1024)} KB, made ${esc(new Date(r.built_at).toLocaleString())}) · <button type="button" class="linkish" id="relBuild">Make it again now</button>`
       : 'No release yet. <button type="button" class="linkish" id="relBuild">Make one now</button>';
     $('#relBuild').onclick = async () => { try { await api('/api/server/releases/build', { body: {} }); await loadLicenses(); } catch (err) { App.flash($('#licMsg'), err.message, false); } };
+    licRows = d.licenses;
     const seen = (l) => (l.last_seen ? `${esc(new Date(l.last_seen).toLocaleString())}${l.last_version ? ` · runs ${esc(l.last_version)}` : ''}` : '<span class="muted">Not yet</span>');
     $('#licList').innerHTML = d.licenses.length ? `<table><thead><tr><th>Business</th><th>Key</th><th>Last check-in</th><th>Status</th><th></th></tr></thead><tbody>${d.licenses.map((l) => `<tr>
         <td><b>${esc(l.name)}</b>${l.note ? `<div class="small muted">${esc(l.note)}</div>` : ''}</td><td class="small">…${esc(l.key_hint)}</td><td class="small">${seen(l)}</td>
-        <td>${l.active ? '<span class="badge b-ok">On</span>' : '<span class="badge">Off</span>'}</td>
-        <td class="actions" style="margin:0">${l.active ? `<button class="btn-sm btn-ghost" data-lic-off="${l.id}">Switch off</button>` : `<button class="btn-sm" data-lic-on="${l.id}">Switch on</button>`}<button class="btn-sm btn-ghost" data-lic-del="${l.id}">Delete</button></td></tr>`).join('')}</tbody></table>`
+        <td>${!l.active ? '<span class="badge">Off</span>' : l.down_at ? '<span class="badge b-urgent" title="It stopped checking in. You were told; you\'ll hear again when it\'s back.">Site down</span>' : '<span class="badge b-ok">On</span>'}
+          <div class="small muted">${l.alert_email || l.alert_phone ? `Alerts also to ${esc([l.alert_email, l.alert_phone].filter(Boolean).join(', '))}` : ''}</div></td>
+        <td class="actions" style="margin:0"><button class="btn-sm btn-ghost" data-lic-alert="${l.id}">Alerts</button>${l.active ? `<button class="btn-sm btn-ghost" data-lic-off="${l.id}">Switch off</button>` : `<button class="btn-sm" data-lic-on="${l.id}">Switch on</button>`}<button class="btn-sm btn-ghost" data-lic-del="${l.id}">Delete</button></td></tr>`).join('')}</tbody></table>
+        <p class="small muted">If a server stops checking in for 20 minutes, you get a phone notice, an email and a Discord message (if set up under Messages), and so does the business contact under Alerts. You hear again when it’s back.</p>`
       : '<p class="small muted">No licenses yet.</p>';
   }
   $('#licForm').onsubmit = async (e) => {
@@ -3050,6 +3265,19 @@
   };
   $('#licList').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.licAlert) {
+      const l = licRows.find((x) => x.id === Number(b.dataset.licAlert)); if (!l) return;
+      const m = App.modal(`<h2>Site-down alerts: ${esc(l.name)}</h2>
+        <p class="small muted">Who at the business hears when their server stops checking in (you always do).</p>
+        <label>Email</label><input type="email" data-em value="${esc(l.alert_email || '')}" placeholder="it@business.com">
+        <label>Mobile for a text</label><input type="tel" data-ph value="${esc(l.alert_phone || '')}" placeholder="(303) 555-0100">
+        <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/server/licenses/${l.id}/contact`, { method: 'PUT', body: { email: $('[data-em]', m).value, phone: $('[data-ph]', m).value } }); m.close(); loadLicenses(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+      return;
+    }
     try {
       if (b.dataset.licOff) { if (!confirm('Switch this license off? That server stops getting updates (it keeps running the version it has).')) return; await api(`/api/server/licenses/${b.dataset.licOff}`, { body: { active: false } }); }
       else if (b.dataset.licOn) await api(`/api/server/licenses/${b.dataset.licOn}`, { body: { active: true } });
@@ -3539,7 +3767,7 @@
   if (!me.owner) $('#serverNote').hidden = true; // only the owner has the Server page
   App.pageNav('Manager', [
     { id: 'dash', label: 'Overview', icon: 'manager' }, { id: 'history', label: 'Rides', icon: 'list' },
-    ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' }, { id: 'schedule', label: 'Schedule', icon: 'today' },
+    ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' }, ...(featureOn('schedule') ? [{ id: 'schedule', label: 'Schedule', icon: 'today' }] : []),
     { id: 'vehicles', label: 'Vehicles', icon: 'driver' }, ...(featureOn('qr') ? [{ id: 'links', label: 'QR codes & links', icon: 'qr' }] : []),
     { id: 'settings', label: 'Settings', icon: 'gear' },
     ...(me.owner ? [{ id: 'server', label: 'Server', icon: 'server' }] : []),
