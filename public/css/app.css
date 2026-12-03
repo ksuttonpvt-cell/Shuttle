@@ -1426,3 +1426,9 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .lang-pick { display: flex; width: fit-content; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--line); margin: 0 auto .6rem; }
 .lang-pick button { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .lang-pick button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+.move-days { display: flex; gap: .4rem; overflow-x: auto; margin: .6rem 0; padding-bottom: 2px; }
+.move-days button { flex: 0 0 auto; min-height: 44px; }
+.move-days button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.move-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: .4rem; max-height: 46vh; overflow-y: auto; margin-bottom: .4rem; }
+.move-slots button { min-height: 48px; }

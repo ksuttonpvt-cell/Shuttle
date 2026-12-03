@@ -145,10 +145,12 @@
     if (data.can_change && !changeOpen) {
       ch.innerHTML = `<div class="cust-links">
           <button type="button" class="btn-quiet" id="lateBtn">${S("I'm running late", 'Voy tarde')}</button>
+          ${data.can_move ? `<button type="button" class="btn-quiet" id="moveBtn">${S('Change time', 'Cambiar hora')}</button>` : ''}
           <button type="button" class="btn-quiet" id="shareBtn">${S('Share', 'Compartir')}</button>
           <button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">${S('Cancel ride', 'Cancelar viaje')}</button>
         </div><div id="changeMsg"></div>`;
       $('#lateBtn').onclick = late; $('#cancelBtn').onclick = cancel; $('#shareBtn').onclick = shareRide;
+      if ($('#moveBtn')) $('#moveBtn').onclick = moveRide;
     } else if (!data.can_change && open) {
       ch.classList.remove('hidden');
       if (!$('#shareBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-quiet" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
@@ -303,6 +305,33 @@
       try { const r = await api(`/api/public/track/${encodeURIComponent(token)}/late`, { body: { minutes: Number(b.dataset.min) } }); notice = { text: r.message, at: Date.now() }; m.close(); load(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     }; });
+  }
+
+  // Change time: pick a new time from the shuttle hours of the next few open days.
+  async function moveRide() {
+    changeOpen = 'move';
+    let d; try { d = await api(`/api/public/track/${encodeURIComponent(token)}/move`); } catch (err) { changeOpen = null; App.flash($('#changeMsg'), err.message); return; }
+    const cur = new Date(d.current).toISOString();
+    const dayName = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
+    const hhmm = (iso) => new Date(iso).toLocaleTimeString(lang === 'es' ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+    const m = App.modal(`<h2>${S('Pick a new time', 'Elija una nueva hora')}</h2>
+      <p class="muted small">${S(`Now: ${fmtTime(d.current)}. We'll let the ${place()} know.`, `Ahora: ${fmtTime(d.current)}. Le avisaremos al ${place()}.`)}</p>
+      ${d.days.length ? `<div class="move-days">${d.days.map((x, i) => `<button type="button" class="btn-ghost" data-day="${i}" aria-pressed="${i === 0}">${esc(dayName(x.day))}</button>`).join('')}</div>
+      <div class="move-slots" data-slots></div>` : `<div class="empty">${S('No open times in the next few days. Please call us.', 'No hay horas disponibles en los próximos días. Llámenos, por favor.')}</div>`}
+      <div class="msg"></div>
+      <div class="actions"><button type="button" class="btn-ghost" data-close>${S('Never mind', 'No importa')}</button></div>`);
+    m.addEventListener('close', () => { changeOpen = null; });
+    const show = (i) => {
+      m.querySelectorAll('[data-day]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.day) === i)));
+      const box = $('[data-slots]', m); if (!box) return;
+      box.innerHTML = d.days[i].slots.map((s) => `<button type="button" class="btn-ghost" data-at="${s}" ${s === cur ? 'disabled' : ''}>${hhmm(s)}</button>`).join('');
+      box.querySelectorAll('[data-at]').forEach((b) => { b.onclick = async () => {
+        try { const r = await api(`/api/public/track/${encodeURIComponent(token)}/move`, { body: { scheduled_at: b.dataset.at } }); notice = { text: r.message, at: Date.now() }; m.close(); load(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      }; });
+    };
+    m.querySelectorAll('[data-day]').forEach((b) => { b.onclick = () => show(Number(b.dataset.day)); });
+    if (d.days.length) show(0);
   }
 
   function cancel() {

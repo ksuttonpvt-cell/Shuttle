@@ -171,6 +171,7 @@ function createApp(db, opts = {}) {
   const FEATURE_NAMES = Object.fromEntries(require('./businesses').FEATURES.map(([k, label]) => [k, label]));
   const FEATURE_PATHS = [
     ['request', /^\/(request\/?$|api\/public\/rides$|api\/public\/request-qr)/],
+    ['move', /^\/api\/public\/track\/[^/]+\/move$/],
     ['texting', /^\/api\/(rides\/\d+\/(text|call)$|phone|sms)/],
     ['spectate', /^\/(s\/|api\/spectate)/],
     ['breaks', /^\/api\/driver\/break/],
@@ -2582,9 +2583,9 @@ function createApp(db, opts = {}) {
   }
   // The pick-up times offered: today's still to come (at least pick_lead minutes away), and the next
   // open day's, so a customer late in the day can still pick tomorrow morning.
-  function pickSlots(c, now = Date.now()) {
+  function pickSlots(c, now = Date.now(), days = 2) {
     const out = [];
-    for (let i = 0; i < 8 && out.length < 2; i++) {
+    for (let i = 0; i < 8 + days && out.length < days; i++) {
       const date = new Date(now + i * 86400000);
       const day = date.toLocaleDateString('en-CA', { timeZone: tz() });
       const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
@@ -2857,7 +2858,7 @@ function createApp(db, opts = {}) {
         address: ride.address, lat: ride.lat, lng: ride.lng, scheduled_at: ride.scheduled_at,
         driver_name: ride.driver_name ? ride.driver_name.split(' ')[0] : null,
         vehicle: ride.vehicle_name ? { name: ride.vehicle_name, color: ride.vehicle_color, make_model: ride.vehicle_make_model, plate: ride.vehicle_plate } : null,
-        updated_at: ride.updated_at, lang: ride.lang === 'es' ? 'es' : 'en',
+        updated_at: /^\d{4}-\d\d-\d\d \d/.test(String(ride.updated_at)) ? `${String(ride.updated_at).replace(' ', 'T')}Z` : ride.updated_at, lang: ride.lang === 'es' ? 'es' : 'en',
         // When it really happened (the scheduled time can be later, e.g. the drop-off wait).
         onboard_at: ride.onboard_at || null, completed_at: ride.status === 'completed' ? ride.completed_at : null,
       },
@@ -2869,6 +2870,7 @@ function createApp(db, opts = {}) {
       arrive_wait_min: Number(s.arrive_wait_min) || 5,
       customer_reply: ride.arrived_at ? ride.customer_reply : null,
       can_change: s.customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status),
+      can_move: canMove(ride),
       ...managerKit.rateState(ride),
       dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
     });
@@ -2991,6 +2993,42 @@ function createApp(db, opts = {}) {
     q('UPDATE rides SET notes = ?, updated_at = ? WHERE id = ?').run(ride.notes ? `${ride.notes}\n${line}` : line, now(), ride.id);
     tellStaff(ride, `⏰ ${ride.customer_name.split(' ')[0]} is running late`, `Running ${LATE[mins]} late · ${rideLine(ride)}`);
     res.json({ ok: true, message: ride.lang === 'es' ? '¡Gracias! Le avisamos a su conductor.' : 'Thanks! We told your driver.' });
+  }));
+  // "Move my ride": the customer picks a new time inside the shuttle hours (the same hours the lobby
+  // kiosk offers), before the driver has set off. If the driver had it and the time moves more than
+  // half an hour, it goes back in line so it can be offered again. The desk and driver are told.
+  function canMove(ride) {
+    return featureOn('move') && getSettings().customer_actions !== '0' && ['requested', 'assigned'].includes(ride.status) && !ride.arrived_at;
+  }
+  app.get('/api/public/track/:token/move', (req, res) => {
+    const ride = trackedRide(req, res); if (!ride) return;
+    if (!canMove(ride)) return bad(res, 'This ride can’t be moved now. Please call us.', 409);
+    res.json({ days: pickSlots(kioskConfig(), Date.now(), 4), current: ride.scheduled_at });
+  });
+  app.post('/api/public/track/:token/move', atomic((req, res) => {
+    const ride = trackedRide(req, res); if (!ride) return;
+    const es = ride.lang === 'es';
+    if (!canMove(ride)) return bad(res, es ? 'Este viaje ya no se puede cambiar. Llámenos, por favor.' : 'This ride can’t be moved now. Please call us.', 409);
+    const at = new Date(String((req.body && req.body.scheduled_at) || ''));
+    const ok = !Number.isNaN(at.getTime()) && pickSlots(kioskConfig(), Date.now(), 4).some((d) => d.slots.includes(at.toISOString()));
+    if (!ok) return bad(res, es ? 'Elija una de las horas de la lista.' : 'Pick one of the times on the list.');
+    if (at.toISOString() === new Date(ride.scheduled_at).toISOString()) return bad(res, es ? 'Esa ya es la hora de su viaje.' : 'That’s already your ride’s time.');
+    const key = `move|${ride.id}`;
+    if (limits.count(key, 86400000) >= 3) return bad(res, es ? 'Ya cambió este viaje varias veces. Llámenos, por favor.' : 'You’ve moved this ride a few times already. Please call us.', 429);
+    limits.hit(key, 86400000);
+    const { r, error } = cleanRide({ scheduled_at: at.toISOString() }, ride, { forCustomer: true });
+    if (error) return bad(res, error);
+    const from = fmtWhen(ride.scheduled_at);
+    const bigMove = Math.abs(new Date(r.scheduled_at) - new Date(ride.scheduled_at)) > 30 * 60000;
+    const release = ride.driver_id && bigMove;
+    const line = `[${fmtWhen(now())}] Customer moved the ride from ${from} to ${fmtWhen(r.scheduled_at)}.`;
+    q(`UPDATE rides SET scheduled_at = ?, notes = ?, updated_at = ?${release ? ", driver_id = NULL, vehicle_id = NULL, status = 'requested'" : ''} WHERE id = ?`)
+      .run(r.scheduled_at, ride.notes ? `${ride.notes}\n${line}` : line, now(), ride.id);
+    if (release) q("UPDATE ride_offers SET status = 'expired', responded_at = ? WHERE ride_id = ? AND status = 'pending'").run(now(), ride.id);
+    tellStaff(ride, `🕒 ${ride.customer_name.split(' ')[0]} moved their ride`, `Now ${fmtWhen(r.scheduled_at)} (was ${from})${release ? ' · back in line for a driver' : ''} · ${ride.address}`);
+    ridesChanged(); scheduleOfferSweep();
+    const when = es ? fmtWhenEs(r.scheduled_at) : fmtWhen(r.scheduled_at);
+    res.json({ ok: true, scheduled_at: r.scheduled_at, message: es ? `Listo. Su viaje ahora es el ${when}.` : `Done. Your ride is now ${when}.` });
   }));
   const CUSTOMER_CANCEL = ['My plans changed', 'I found another ride', 'I don’t need the shuttle anymore', 'Other'];
   app.post('/api/public/track/:token/cancel', atomic((req, res) => {
