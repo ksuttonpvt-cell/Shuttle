@@ -227,6 +227,14 @@
       <p class="small muted" style="margin-bottom:0"><b>Drive to pick up</b> runs from “on my way” to “I'm here” (or the customer getting in). <b>Wait at pick up</b> runs from “I'm here” to the customer getting in. <b>GPS gaps</b> count times the driver's phone stopped sharing its location for 2+ minutes during a shift.</p></div>
     <div class="card"><h2>Vehicles</h2><div class="table-wrap" id="repVehicles"></div></div>
     <div class="card"><h2>Busiest hours</h2><div id="repHours"></div></div>
+    <div class="card" data-feature="monthly">
+      <div class="card-head"><h2>Monthly one-pager</h2></div>
+      <p class="small muted" style="margin-top:0">The month on one page: rides, on time, ratings, drivers and cost per ride. Good for the GM or the owner.</p>
+      <div class="row" style="align-items:end"><div><label>Month</label><select id="monthPick"></select></div>
+        <div class="actions" style="margin:0"><a class="btn" id="monthPdf" href="#" download>Download PDF</a><a class="btn-ghost btn" id="monthView" href="#" target="_blank" rel="noopener">Open</a></div></div>
+      <label class="check"><input type="checkbox" id="monthEmail"> Email it on the 1st of each month <span class="muted small" id="monthTo"></span></label>
+      <div id="monthMsg"></div>
+    </div>
     <div class="card" data-feature="costs">
       <div class="card-head"><h2>Cost per ride</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="costRates">Rates</button></div></div>
       <div id="repCosts"><div class="empty">Loading…</div></div>
@@ -1936,6 +1944,7 @@
       : '<div class="empty">No rides in this range.</div>';
     loadRideLog();
     if (featureOn('costs')) loadCosts();
+    if (featureOn('monthly')) loadMonthly();
     if (featureOn('ratings')) loadRatings();
     const topCity = Math.max(1, ...report.cities.map((c) => c.rides));
     $('#repCities').innerHTML = statTable(report.cities, (r) => r.name, 'City', cityCols,
@@ -1953,6 +1962,22 @@
   // ---------- Reports: customer ratings (from the tracking link after a ride) ----------
   const starLine = (n) => `<span class="st" aria-label="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
   let fb = null;
+  // Monthly one-pager: pick a month, download or open the PDF; emailed on the 1st if ticked.
+  async function loadMonthly() {
+    const sel = $('#monthPick');
+    if (!sel.options.length) {
+      const d = new Date(); const opts = [];
+      for (let i = 0; i < 13; i++) { const x = new Date(d.getFullYear(), d.getMonth() - i, 15); const v = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; opts.push(`<option value="${v}" ${i === 1 ? 'selected' : ''}>${x.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}${i === 0 ? ' (so far)' : ''}</option>`); }
+      sel.innerHTML = opts.join('');
+      sel.onchange = links;
+    }
+    links();
+    let m; try { m = await api(`/api/reports/month?month=${sel.value}`); } catch (err) { $('#monthMsg').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    $('#monthEmail').checked = m.email;
+    $('#monthTo').textContent = m.email_ready ? (m.sends_to.length ? `to ${m.sends_to.join(', ')}` : '') : '(set up email under Settings → Phone & email first)';
+  }
+  function links() { const v = $('#monthPick').value; $('#monthPdf').href = `/api/reports/month.pdf?month=${v}`; $('#monthView').href = `/api/reports/month.pdf?month=${v}&view=1`; }
+  $('#monthEmail').onchange = async (e) => { try { await api('/api/reports/month/settings', { method: 'PUT', body: { email: e.target.checked } }); App.flash($('#monthMsg'), e.target.checked ? 'It will come on the 1st.' : 'Monthly email off.', true); } catch (err) { App.flash($('#monthMsg'), err.message); } };
   // Cost per ride: miles x the van's cost per mile, plus hours on shift x drivers' pay, plus fuel logged.
   async function loadCosts() {
     let c; try { c = await api(`/api/reports/costs?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); } catch (err) { $('#repCosts').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }

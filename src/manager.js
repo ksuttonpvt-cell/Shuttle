@@ -218,6 +218,9 @@ function mountManager(app, ctx) {
   app.get('/api/reports/costs', requireRole('admin'), (req, res) => {
     const to = isoDay(req.query.to) || localDate(now()); const from = isoDay(req.query.from) || addDays(to, -27);
     if (from > to) return bad(res, 'The start date is after the end date.');
+    res.json(costReport(from, to));
+  });
+  function costReport(from, to) {
     const rates = costRates();
     const [lo] = dayBounds(from); const [, hi] = dayBounds(to);
     const nowIso = now();
@@ -244,8 +247,8 @@ function mountManager(app, ctx) {
     const raw = [...P.values()].sort((a, b) => a.period.localeCompare(b.period)).map((p) => ({ ...p, tracked: p.hours > 0 || p.miles > 0 || p.fuel > 0 }));
     const periods = raw.map((p) => ({ ...cost(p), tracked: p.tracked }));
     const all = cost(raw.filter((p) => p.tracked).reduce((t, p) => ({ period: 'all', rides: t.rides + p.rides, miles: t.miles + p.miles, hours: t.hours + p.hours, fuel: t.fuel + p.fuel }), { period: 'all', rides: 0, miles: 0, hours: 0, fuel: 0 }));
-    res.json({ from, to, by: long ? 'month' : 'week', rates, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, totals: all, periods });
-  });
+    return { from, to, by: long ? 'month' : 'week', rates, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, totals: all, periods };
+  }
 
   // Fuel / charging log: drivers add a fill-up; managers see the list (and a CSV) on Vehicles.
   app.post('/api/driver/fuel', requireRole('driver'), (req, res) => {
@@ -541,10 +544,168 @@ function mountManager(app, ctx) {
     res.json({ ok: true, to: req.user.email });
   });
 
+  // =====================================================================================
+  // Monthly one-pager: the month on one page (PDF), to download any time and emailed on the 1st
+  // =====================================================================================
+  const isMonth = (m) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || '')) ? String(m) : null);
+  const lastMonth = (at = new Date()) => { const d = localDate(at.toISOString()); const [y, m] = d.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+  const monthBefore = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+  const monthDays = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+  const monthName = (ym) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+  function monthStats(ym) {
+    const from = `${ym}-01`; const to = `${ym}-${String(monthDays(ym)).padStart(2, '0')}`;
+    const [lo] = dayBounds(from); const [, hi] = dayBounds(to);
+    const inMonth = (iso) => iso && localDate(iso).slice(0, 7) === ym;
+    const mins = (a, b) => Math.max(0, (Date.parse(b || now()) - Date.parse(a)) / 60000);
+    const rides = q(`${RIDE_SELECT} WHERE r.scheduled_at >= ? AND r.scheduled_at < ?`).all(lo, hi).filter((r) => inMonth(r.scheduled_at));
+    const done = rides.filter((r) => r.status === 'completed');
+    const timed = done.filter((r) => r.onboard_at);
+    const onTime = timed.length ? Math.round((timed.filter((r) => mins(r.scheduled_at, r.onboard_at) <= 10).length / timed.length) * 100) : null;
+    const perDay = Array.from({ length: monthDays(ym) }, () => 0);
+    for (const r of done) perDay[Number(localDate(r.scheduled_at).slice(8, 10)) - 1]++;
+    const byHour = new Map(); const byWeekday = Array(7).fill(0);
+    for (const r of done) {
+      const h = localHM(new Date(r.scheduled_at)).slice(0, 2); byHour.set(h, (byHour.get(h) || 0) + 1);
+      byWeekday[new Date(`${localDate(r.scheduled_at)}T12:00:00Z`).getUTCDay()]++;
+    }
+    const busyHour = [...byHour.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    const busyDay = byWeekday.indexOf(Math.max(...byWeekday));
+    // Drivers: rides done, hours on shift less breaks, GPS miles, rating.
+    const shifts = q('SELECT s.*, u.name FROM shifts s JOIN users u ON u.id = s.driver_id WHERE s.started_at >= ? AND s.started_at < ?').all(lo, hi).filter((s) => inMonth(s.started_at));
+    const brk = q('SELECT b.*, u.name FROM breaks b JOIN users u ON u.id = b.driver_id WHERE b.started_at >= ? AND b.started_at < ?').all(lo, hi).filter((b) => inMonth(b.started_at));
+    const D = new Map(); const get = (n) => { if (!D.has(n)) D.set(n, { name: n, rides: 0, min: 0, miles: 0, rating: null }); return D.get(n); };
+    for (const r of done) if (r.driver_name) get(r.driver_name).rides++;
+    for (const s of shifts) { const d = get(s.name); d.min += mins(s.started_at, s.ended_at); d.miles += s.miles || 0; }
+    for (const b of brk) get(b.name).min -= mins(b.started_at, b.ended_at);
+    const fb = featureOn('ratings') ? feedback(from, to) : null;
+    if (fb) for (const x of fb.drivers) if (D.has(x.name)) D.get(x.name).rating = x.avg;
+    const drivers = [...D.values()].map((d) => ({ ...d, hours: Math.round(Math.max(0, d.min) / 6) / 10, miles: Math.round(d.miles) })).sort((a, b) => b.rides - a.rides || a.name.localeCompare(b.name));
+    const costs = featureOn('costs') ? costReport(from, to) : null;
+    return {
+      month: ym, name: monthName(ym), from, to,
+      rides: rides.length, completed: done.length, people: done.reduce((n, r) => n + (r.passengers || 1), 0),
+      pickups: done.filter((r) => r.type === 'pickup').length, dropoffs: done.filter((r) => r.type === 'dropoff').length,
+      cancelled: rides.filter((r) => r.status === 'cancelled' && !/no-show/i.test(r.cancel_reason || '')).length,
+      no_shows: rides.filter((r) => r.status === 'cancelled' && /no-show/i.test(r.cancel_reason || '')).length,
+      online: rides.filter((r) => ['customer', 'kiosk'].includes(r.source)).length,
+      on_time_pct: onTime, per_day: perDay,
+      busiest_hour: busyHour ? { hour: fmtHM(`${busyHour[0]}:00`), rides: busyHour[1] } : null,
+      busiest_day: done.length ? ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][busyDay] : null,
+      miles: Math.round(shifts.reduce((n, s) => n + (s.miles || 0), 0)),
+      hours: Math.round(drivers.reduce((n, d) => n + d.hours, 0) * 10) / 10,
+      rating: fb ? { avg: fb.avg, count: fb.count } : null,
+      cost: costs && costs.set ? { per_ride: costs.totals.per_ride, total: costs.totals.total } : null,
+      drivers,
+    };
+  }
+  function monthReport(ym) {
+    const m = monthStats(ym); const prev = monthStats(monthBefore(ym));
+    const change = (a, b) => (a == null || b == null || !b ? null : Math.round(((a - b) / b) * 100));
+    return { ...m, dealer: getSettings().dealer_name || 'Shuttle', prev: { name: prev.name, completed: prev.completed, on_time_pct: prev.on_time_pct, per_ride: prev.cost && prev.cost.per_ride },
+      change: { completed: change(m.completed, prev.completed), on_time_pts: m.on_time_pct != null && prev.on_time_pct != null ? m.on_time_pct - prev.on_time_pct : null } };
+  }
+  app.locals.monthReport = monthReport;
+  function monthPdf(r) {
+    const { createPdf } = require('./pdf');
+    const p = createPdf(); const L = 40; const Rt = 572; const full = Rt - L;
+    const ink = '#111827'; const muted = '#6b7280'; const line = '#e5e7eb'; const brand = getSettings().brand_color && /^#[0-9a-f]{6}$/i.test(getSettings().brand_color) ? getSettings().brand_color : '#334e68';
+    const money = (n) => (n == null ? '-' : `$${Number(n).toFixed(2)}`);
+    // Header band.
+    p.rect(0, 0, 612, 92, { fill: brand });
+    p.text(L, 26, r.dealer, { size: 22, bold: true, color: '#ffffff' });
+    p.text(L, 58, `Shuttle month: ${r.name}`, { size: 13, color: '#ffffff' });
+    p.text(Rt, 62, `Made ${new Date().toLocaleDateString('en-US', { timeZone: tz(), month: 'short', day: 'numeric', year: 'numeric' })}`, { size: 9, color: '#ffffff', align: 'right' });
+    // Tiles.
+    const tile = (x, top, w, big, label, sub, subColor) => {
+      p.rect(x, top, w, 74, { fill: '#f8fafc', stroke: line });
+      p.text(x + 12, top + 12, big, { size: 22, bold: true, color: ink });
+      p.text(x + 12, top + 42, label, { size: 9, color: muted });
+      if (sub) p.text(x + 12, top + 56, p.fit(sub, w - 20, 8), { size: 8, bold: true, color: subColor || muted });
+    };
+    const arrow = (n, unit = '%') => (n == null ? '' : n === 0 ? `Same as ${r.prev.name.split(' ')[0]}` : `${n > 0 ? 'Up' : 'Down'} ${Math.abs(n)}${unit} from ${r.prev.name.split(' ')[0]}`);
+    const tw = (full - 3 * 10) / 4; let top = 110;
+    tile(L, top, tw, String(r.completed), 'rides done', arrow(r.change.completed), r.change.completed > 0 ? '#15803d' : r.change.completed < 0 ? '#b45309' : muted);
+    tile(L + (tw + 10), top, tw, String(r.people), 'people carried', `${r.pickups} pick ups · ${r.dropoffs} drop offs`);
+    tile(L + 2 * (tw + 10), top, tw, r.on_time_pct == null ? '-' : `${r.on_time_pct}%`, 'on time (within 10 min)', arrow(r.change.on_time_pts, ' pts'), r.change.on_time_pts > 0 ? '#15803d' : r.change.on_time_pts < 0 ? '#b45309' : muted);
+    tile(L + 3 * (tw + 10), top, tw, r.rating && r.rating.avg != null ? `${r.rating.avg} / 5` : '-', 'customer rating', r.rating ? `${r.rating.count} rating${r.rating.count === 1 ? '' : 's'}` : 'Ratings are off');
+    top += 84;
+    tile(L, top, tw, r.cost ? money(r.cost.per_ride) : '-', 'cost per ride', r.cost ? (r.cost.per_ride == null ? 'No shift time recorded' : `${money(r.cost.total)} in all`) : 'Set rates under Reports');
+    tile(L + (tw + 10), top, tw, r.miles.toLocaleString('en-US'), 'miles driven', 'GPS miles on shift');
+    tile(L + 2 * (tw + 10), top, tw, String(r.hours), 'driver hours', 'On shift, breaks taken out');
+    tile(L + 3 * (tw + 10), top, tw, String(r.no_shows + r.cancelled), 'no-shows and cancels', `${r.no_shows} no-show${r.no_shows === 1 ? '' : 's'} · ${r.cancelled} cancelled`);
+    // Rides per day.
+    top += 98;
+    p.text(L, top, 'Rides each day', { size: 12, bold: true, color: ink }); top += 22;
+    const ch = 110; const max = Math.max(1, ...r.per_day); const bw = full / r.per_day.length;
+    p.line(L, top + ch, Rt, top + ch, { color: '#cbd5e1' });
+    r.per_day.forEach((n, i) => {
+      const h = (n / max) * (ch - 14);
+      if (n) p.rect(L + i * bw + 1.5, top + ch - h, bw - 3, h, { fill: brand });
+      if (n === max && n) p.text(L + i * bw + bw / 2, top + ch - h - 11, String(n), { size: 7, color: muted, align: 'center' });
+      if (i === 0 || (i + 1) % 5 === 0) p.text(L + i * bw + bw / 2, top + ch + 4, String(i + 1), { size: 7, color: muted, align: 'center' });
+    });
+    top += ch + 22;
+    const notes = [r.busiest_day ? `Busiest days: ${r.busiest_day}` : null, r.busiest_hour ? `busiest hour: ${r.busiest_hour.hour} (${r.busiest_hour.rides} rides)` : null,
+      r.online ? `${r.online} booked by customers online or at the kiosk` : null].filter(Boolean).join(' · ');
+    if (notes) { p.text(L, top, p.fit(notes, full, 9), { size: 9, color: muted }); top += 22; }
+    // Drivers.
+    p.text(L, top, 'Drivers', { size: 12, bold: true, color: ink }); top += 22;
+    const cols = [[L, 'Driver', 'left'], [L + 260, 'Rides', 'right'], [L + 340, 'Hours', 'right'], [L + 420, 'Miles', 'right'], [Rt, 'Rating', 'right']];
+    cols.forEach(([x, t, a]) => p.text(x, top, t, { size: 8, bold: true, color: muted, align: a }));
+    top += 14; p.line(L, top, Rt, top);
+    const rows = r.drivers.slice(0, 12);
+    for (const d of rows) {
+      top += 6;
+      p.text(L, top, p.fit(d.name, 230, 10), { size: 10, color: ink });
+      p.text(L + 260, top, String(d.rides), { size: 10, color: ink, align: 'right' });
+      p.text(L + 340, top, String(d.hours), { size: 10, color: ink, align: 'right' });
+      p.text(L + 420, top, d.miles.toLocaleString('en-US'), { size: 10, color: ink, align: 'right' });
+      p.text(Rt, top, d.rating != null ? String(d.rating) : '-', { size: 10, color: ink, align: 'right' });
+      top += 14; p.line(L, top, Rt, top);
+    }
+    if (!rows.length) { top += 6; p.text(L, top, 'Nobody drove this month.', { size: 10, color: muted }); top += 14; }
+    if (r.drivers.length > rows.length) { top += 6; p.text(L, top, `and ${r.drivers.length - rows.length} more`, { size: 9, color: muted }); }
+    p.text(306, 760, `${r.dealer} · shuttle report for ${r.name} · Turas Lubtha`, { size: 8, color: muted, align: 'center' });
+    return p.toBuffer({ title: `${r.dealer} shuttle, ${r.name}` });
+  }
+  app.locals.monthPdf = (ym) => monthPdf(monthReport(ym));
+  const monthlyOn = () => getSettings().monthly_email !== '0';
+  app.get('/api/reports/month', requireRole('admin'), (req, res) => {
+    const ym = isMonth(req.query.month) || lastMonth();
+    res.json({ ...monthReport(ym), email: monthlyOn(), email_ready: !!mailer.configured, sends_to: summaryTo() });
+  });
+  app.get('/api/reports/month.pdf', requireRole('admin'), (req, res) => {
+    const ym = isMonth(req.query.month) || lastMonth();
+    const r = monthReport(ym);
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `${req.query.view ? 'inline' : 'attachment'}; filename="shuttle-${ym}.pdf"`);
+    res.send(monthPdf(r));
+  });
+  app.put('/api/reports/month/settings', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    if (b.email !== undefined) setSetting('monthly_email', b.email ? '1' : '0');
+    res.json({ email: monthlyOn() });
+  });
+  // On the 1st, from 7 AM: email last month's page (once) to whoever gets the daily email.
+  function monthlyTick(at = new Date()) {
+    if (!featureOn('monthly') || !monthlyOn() || !mailer.configured) return null;
+    if (localDate(at.toISOString()).slice(8, 10) !== '01' || localHM(at) < '07:00') return null;
+    const ym = lastMonth(at);
+    if (getSettings().monthly_sent === ym) return null;
+    setSetting('monthly_sent', ym);
+    const r = monthReport(ym); const pdf = monthPdf(r); const to = summaryTo();
+    const text = `${r.dealer} shuttle, ${r.name}\n\n${r.completed} rides done, ${r.people} people carried${r.on_time_pct != null ? `, ${r.on_time_pct}% on time` : ''}${r.rating && r.rating.avg != null ? `, ${r.rating.avg}/5 from customers` : ''}${r.cost ? `, ${`$${Number(r.cost.per_ride || 0).toFixed(2)}`} a ride` : ''}.\n\nThe one-page report is attached.`;
+    for (const addr of to) mailer.send({ to: addr, subject: `${r.dealer} shuttle: ${r.name} on one page`, text, attachments: [{ filename: `shuttle-${ym}.pdf`, contentType: 'application/pdf', content: pdf }] })
+      .catch((e) => console.error(new Date().toLocaleString(), `[monthly] Emailing ${addr} failed: ${e.message}`));
+    return { month: ym, to };
+  }
+  app.locals.monthlyTick = monthlyTick;
+
   if (jobsHere) {
     setInterval(() => {
       if (resting()) return;
       try { summaryTick(); } catch (e) { console.error('Daily summary failed:', e.message); }
+      try { monthlyTick(); } catch (e) { console.error('Monthly report failed:', e.message); }
       try { checkCare(); } catch (e) { console.error('Vehicle care check failed:', e.message); }
     }, 600000).unref();
   }

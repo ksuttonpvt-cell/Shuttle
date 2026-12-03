@@ -196,6 +196,7 @@ function createApp(db, opts = {}) {
     ['checklist', /^\/api\/(driver\/)?checklist$/],
     ['ratings', /^\/api\/(public\/track\/[^/]+\/rate$|reports\/feedback)/],
     ['summary', /^\/api\/summary/],
+    ['monthly', /^\/api\/reports\/month/],
   ];
   app.use((req, res, next) => {
     for (const [k, re] of FEATURE_PATHS) {
