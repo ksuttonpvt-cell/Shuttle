@@ -236,7 +236,7 @@ test('pricing: the new features cost nothing extra and say what they come with; 
   const list = pricing.paidList();
   const sch = list.find((f) => f.key === 'schedule');
   assert.equal(sch.price, 0);
-  assert.deepEqual(sch.includes.length, 3);
+  assert.deepEqual(sch.includes.length, 4);
   assert.equal(list.find((f) => f.key === 'care').includes.length, 1);
   assert.ok(pricing.alwaysIncluded().length >= 4);
   assert.ok(PLAN_PRESETS.find((p) => p.key === 'free').features.includes('incidents'));
@@ -279,4 +279,27 @@ test('breaks: on break means no ride offers and the desks see it; ending the shi
   await off('breaks');
   assert.equal((await c.eli('/api/driver/break', { body: { kind: 'break' } })).status, 403);
   await off('');
+});
+
+test('timesheets: hours on shift next to the plan, breaks taken out, CSV for payroll', async () => {
+  const off = 12 - Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Denver', hour: '2-digit', hourCycle: 'h23' }).format(new Date(`${today()}T12:00:00Z`)));
+  const at = (h, m = 0) => new Date(Date.parse(`${today()}T00:00:00Z`) + ((h + off) * 60 + m) * 60000).toISOString();
+  const eli = ids.eli;
+  db.prepare('DELETE FROM shifts WHERE driver_id = ?').run(eli);
+  db.prepare('DELETE FROM breaks WHERE driver_id = ?').run(eli);
+  db.prepare('INSERT INTO shifts (driver_id, started_at, ended_at) VALUES (?, ?, ?)').run(eli, at(8), at(16, 30));
+  db.prepare('INSERT INTO breaks (driver_id, kind, started_at, ended_at) VALUES (?, ?, ?, ?)').run(eli, 'lunch', at(12), at(12, 30));
+  db.prepare("INSERT OR REPLACE INTO driver_plan (driver_id, day, start, end, updated_at) VALUES (?, ?, '08:00', '16:00', ?)").run(eli, today(), new Date().toISOString());
+  const t = (await admin(`/api/schedule/timesheet?week=${today()}`)).data;
+  const me = t.drivers.find((d) => d.id === eli);
+  const d = me.days.find((x) => x.day === today());
+  assert.equal(d.worked_min, 510); assert.equal(d.break_min, 30); assert.equal(d.paid_min, 480); assert.equal(d.planned_min, 480);
+  assert.equal(d.in, '08:00'); assert.equal(d.out, '16:30');
+  const csv = await admin(`/api/schedule/timesheet?week=${today()}&csv=1`);
+  assert.match(csv.type, /text\/csv/);
+  assert.match(csv.data, /"Eli Brooks","[\d-]+","08:00–16:00","8\.00","08:00","16:30","8\.50","0\.50","8\.00"/);
+  assert.equal((await c.eli('/api/schedule/timesheet')).status, 403); // managers only
+  await admin('/api/settings', { method: 'PATCH', body: { features_off: 'schedule' } });
+  assert.equal((await admin('/api/schedule/timesheet')).status, 403);
+  await admin('/api/settings', { method: 'PATCH', body: { features_off: '' } });
 });

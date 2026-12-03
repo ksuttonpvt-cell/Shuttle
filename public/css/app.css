@@ -1419,3 +1419,5 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .break-card.on-break { border-color: var(--amber, #d97706); background: color-mix(in srgb, var(--amber, #d97706) 10%, var(--card)); }
 .drv-break { color: var(--amber, #d97706); }
 .warn-text { color: var(--amber, #d97706); }
+
+.ts-table td, .ts-table th { white-space: nowrap; vertical-align: top; }

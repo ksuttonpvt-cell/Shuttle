@@ -186,6 +186,7 @@ function createApp(db, opts = {}) {
     ['timeoff', /^\/api\/(driver|schedule)\/time-off/],
     ['swaps', /^\/api\/(driver|schedule)\/swaps/],
     ['staffing', /^\/api\/schedule\/staffing/],
+    ['timesheets', /^\/api\/schedule\/timesheet/],
     ['backup', /^\/api\/backup/],
     ['incidents', /^\/api\/(driver\/)?incidents/],
     ['care', /^\/api\/vehicles\/(care$|\d+\/(care|serviced)$)/],

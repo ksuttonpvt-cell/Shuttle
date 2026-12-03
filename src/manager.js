@@ -223,6 +223,51 @@ function mountManager(app, ctx) {
       vehicles: shuttles().map((v) => ({ id: v.id, name: v.name })) };
   }
   app.get('/api/schedule', requireRole('admin'), (req, res) => res.json(week(isoDay(req.query.week) || localDate(now()))));
+
+  // Timesheets: hours each driver actually worked (shift start to end, from the app or the
+  // driver page) next to the hours planned, breaks taken out. A shift counts on the day it started.
+  function timesheet(day) {
+    const w = monday(day); const end = addDays(w, 7);
+    const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(w, i));
+    const [lo] = dayBounds(w); const [hi] = dayBounds(end);
+    const nowIso = now();
+    const shifts = q(`SELECT s.*, u.name FROM shifts s JOIN users u ON u.id = s.driver_id WHERE s.started_at >= ? AND s.started_at < ? ORDER BY s.started_at`).all(lo, hi);
+    const breaks = q('SELECT * FROM breaks WHERE started_at >= ? AND started_at < ?').all(lo, addDays(end, 1));
+    const plan = planRows(w, end).map(outPlan);
+    const people = new Map(drivers().map((d) => [d.id, { id: d.id, name: d.name, porter: !!d.porter }]));
+    for (const s of shifts) if (!people.has(s.driver_id)) people.set(s.driver_id, { id: s.driver_id, name: s.name, porter: false });
+    const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+    const hhmm = (iso) => new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+    const out = [...people.values()].map((p) => {
+      const perDay = days.map((d) => {
+        const mine = shifts.filter((s) => s.driver_id === p.id && localDate(s.started_at) === d);
+        const worked = mine.reduce((n, s) => n + mins(s.started_at, s.ended_at || nowIso), 0);
+        const brk = mine.reduce((n, s) => n + breaks.filter((b) => b.driver_id === p.id && b.started_at >= s.started_at && b.started_at <= (s.ended_at || nowIso))
+          .reduce((m, b) => m + mins(b.started_at, b.ended_at || s.ended_at || nowIso), 0), 0);
+        const pl = plan.find((x) => x.driver_id === p.id && x.day === d);
+        return {
+          day: d, planned_min: pl ? pl.minutes : 0, planned: pl ? `${pl.start}–${pl.end}` : null,
+          in: mine.length ? hhmm(mine[0].started_at) : null, out: mine.length ? (mine[mine.length - 1].ended_at ? hhmm(mine[mine.length - 1].ended_at) : 'still on') : null,
+          worked_min: worked, break_min: Math.min(brk, worked), paid_min: Math.max(0, worked - brk), shifts: mine.length,
+        };
+      });
+      const sum = (k) => perDay.reduce((n, x) => n + x[k], 0);
+      return { ...p, days: perDay, totals: { planned_min: sum('planned_min'), worked_min: sum('worked_min'), break_min: sum('break_min'), paid_min: sum('paid_min') } };
+    }).filter((p) => p.totals.planned_min || p.totals.worked_min);
+    return { week: w, days, drivers: out };
+  }
+  app.get('/api/schedule/timesheet', requireRole('admin'), (req, res) => {
+    const t = timesheet(isoDay(req.query.week) || localDate(now()));
+    if (!req.query.csv) return res.json(t);
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+    const h = (m) => (m / 60).toFixed(2);
+    const rows = [['Driver', 'Day', 'Scheduled', 'Scheduled hours', 'Clock in', 'Clock out', 'Hours on shift', 'Breaks (hours)', 'Paid hours']];
+    for (const p of t.drivers) {
+      for (const d of p.days) if (d.planned_min || d.worked_min) rows.push([p.name, d.day, d.planned || '', h(d.planned_min), d.in || '', d.out || '', h(d.worked_min), h(d.break_min), h(d.paid_min)]);
+      rows.push([`${p.name} total`, '', '', h(p.totals.planned_min), '', '', h(p.totals.worked_min), h(p.totals.break_min), h(p.totals.paid_min)]);
+    }
+    res.type('text/csv').set('Content-Disposition', `attachment; filename="timesheet-week-of-${t.week}.csv"`).send(rows.map((r) => r.map(cell).join(',')).join('\r\n'));
+  });
   // Save a week: the whole plan for that week (what isn't sent is removed). Drivers whose shifts
   // changed get a push.
   app.put('/api/schedule', requireRole('admin'), atomic((req, res) => {

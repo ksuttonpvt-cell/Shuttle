@@ -100,6 +100,11 @@
       <div class="card" data-feature="backup"><h2>Backup drivers</h2><div id="schBackup"></div></div>
     </div>
     <div class="card"><h2>Today</h2><div id="schToday"></div></div>
+    <div class="card" data-feature="timesheets">
+      <div class="card-head"><h2>Timesheet</h2><div class="actions" style="margin:0"><a class="btn btn-ghost btn-sm" id="tsCsv" href="#" download>Download CSV</a></div></div>
+      <div id="tsBox"><div class="empty">Loading…</div></div>
+      <p class="small muted" style="margin-bottom:0">Hours on shift come from drivers starting and ending their shift (app or driver page). Breaks and lunches are taken out of paid hours. A shift counts on the day it started.</p>
+    </div>
   </section>
 
   <!-- Vehicles -->
@@ -1993,7 +1998,7 @@
   const hmS = (t) => { const [h, mm] = t.split(':').map(Number); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''}${h < 12 ? 'a' : 'p'}`; };
   async function loadSchedule(week) {
     try { sch = await api(`/api/schedule${week ? `?week=${week}` : ''}`); } catch (err) { $('#schGrid').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
-    schWeek = sch.week; paintSchedule(); loadToday(); if (featureOn('staffing')) loadStaffing(); if (featureOn('timeoff') || featureOn('swaps')) loadRequests(); if (featureOn('backup')) loadBackup();
+    schWeek = sch.week; paintSchedule(); loadToday(); if (featureOn('timesheets')) loadTimesheet(); if (featureOn('staffing')) loadStaffing(); if (featureOn('timeoff') || featureOn('swaps')) loadRequests(); if (featureOn('backup')) loadBackup();
   }
   function paintSchedule() {
     const last = addDays(sch.week, 6);
@@ -2041,6 +2046,18 @@
       save([...others(days), ...days.map((x) => ({ ...one, day: x }))]);
     };
     if (s) $('[data-remove]', m).onclick = () => save(others([day]));
+  }
+  async function loadTimesheet() {
+    let t; try { t = await api(`/api/schedule/timesheet?week=${schWeek}`); } catch (err) { $('#tsBox').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    $('#tsCsv').href = `${App.url('/api/schedule/timesheet')}?week=${t.week}&csv=1`;
+    const h = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '—');
+    const dn = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
+    if (!t.drivers.length) { $('#tsBox').innerHTML = '<div class="empty">No shifts planned or worked this week.</div>'; return; }
+    const diff = (p) => { const d = p.totals.paid_min - p.totals.planned_min; return !p.totals.planned_min || Math.abs(d) < 15 ? '' : `<span class="small ${d > 0 ? 'warn-text' : 'muted'}">${d > 0 ? '+' : '−'}${h(Math.abs(d))}</span>`; };
+    $('#tsBox').innerHTML = `<div class="table-wrap"><table class="ts-table"><tr><th>Driver</th>${t.days.map((d) => `<th>${dn(d)}</th>`).join('')}<th>Scheduled</th><th>Paid</th></tr>
+      ${t.drivers.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.porter ? ' <span class="small muted">porter</span>' : ''}</td>
+        ${p.days.map((d) => `<td class="small">${d.worked_min ? `<b>${h(d.paid_min)}</b><br><span class="muted">${esc(d.in)}–${esc(d.out)}${d.break_min ? ` · ${d.break_min}m break` : ''}</span>` : d.planned_min ? `<span class="muted">${esc(d.planned)}<br>not worked</span>` : ''}</td>`).join('')}
+        <td>${h(p.totals.planned_min)}</td><td><b>${h(p.totals.paid_min)}</b> ${diff(p)}</td></tr>`).join('')}</table></div>`;
   }
   async function loadToday() {
     let t; try { t = await api('/api/schedule/today'); } catch { return; }

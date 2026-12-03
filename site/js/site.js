@@ -37,7 +37,7 @@
       paid: [['advisor', 'Front desk page', 'Service advisors or the front desk book rides and follow their customers', [], 'Booking'], ['request', 'Customers book their own rides', 'The ride request page, its link and printable QR codes', [], 'Booking'],
         ['livemap', 'Live maps on the desks', 'Every van moving on the desks, with map mode', [], 'Dispatch'], ['texting', 'Texts & calls from your number', 'Texts, calls and replies through your business number, never a driver’s cell', [], 'Booking'],
         ['offers', 'Ride offers', 'New rides go to the closest free driver first', [], 'Dispatch'], ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the van is', [], 'Booking'], ['spectate', 'Watch-only map links', 'A live map for a TV in the service lane', [], 'Dispatch'],
-        ['schedule', 'Driver schedule', 'Plan the week’s shifts; drivers see theirs in the app', ['Time off requests', 'Shift swaps', 'Staffing suggestions'], 'Team'],
+        ['schedule', 'Driver schedule', 'Plan the week’s shifts; drivers see theirs in the app', ['Time off requests', 'Shift swaps', 'Staffing suggestions', 'Timesheets'], 'Team'],
         ['backup', 'Backup drivers', 'Porters who can drive, and Call in a backup when you’re short', [], 'Team'],
         ['care', 'Van care', 'Miles per van and service reminders', ['Pre-shift checklist'], 'Fleet'],
         ['ratings', 'Customer ratings', 'Customers rate their ride; you hear about the low ones', ['Daily email'], 'Customers']],
