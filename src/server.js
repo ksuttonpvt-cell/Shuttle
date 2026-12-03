@@ -15,6 +15,7 @@ const { createBus, startPrimary, coresWanted } = require('./cluster');
 const http = require('node:http');
 const { createBusinesses } = require('./businesses');
 const { createSite } = require('./frontdoor');
+const takeover = require('./takeover');
 
 const port = Number(process.env.PORT) || 3000;
 const dbFile = path.resolve(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'shuttle.db'));
@@ -27,7 +28,25 @@ const MB_PER_COPY = 192; // the least memory one copy of the site needs
 // Other businesses hosted on this PC live at <name>.BUSINESS_DOMAIN; the shared sign-in is app.BUSINESS_DOMAIN.
 const businessDomain = String(process.env.BUSINESS_DOMAIN || 'turaslubtha.com').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 
-if (cluster.isPrimary) primary(); else worker();
+if (cluster.isPrimary) start(); else worker();
+
+// Takeover (data/takeover.json): this machine may be standing by while the other one runs the
+// shuttle. Then it only keeps a fresh copy of the data, and runs the site once it's in charge.
+async function start() {
+  const tk = takeover.loadConfig(dataDir);
+  if (tk && takeover.ready(tk)) {
+    const log = (m) => console.log(stampNow(), '[takeover]', m);
+    const cf = takeover.createCloudflare({ token: tk.cf_token, zoneId: tk.zone_id });
+    if (await takeover.startRole(tk, { cf, log }) === 'standby') {
+      // Updates still install while standing by (and a licensed backup keeps checking in).
+      const updater = createUpdater({ dataDir });
+      updater.start();
+      await takeover.createStandby({ dataDir, config: tk, cf, port, log, everyMs: (Number(process.env.TAKEOVER_EVERY_SEC) || 60) * 1000 }).start();
+      updater.stop?.();
+    }
+  }
+  primary();
+}
 
 // The main process: gets the database ready, then runs one copy of the site per processor
 // core (Admin → Server → Cores & memory), or the site itself when that's one core.
@@ -123,7 +142,24 @@ function runSite(db, { logbook, bus }) {
     businessOpts: (slug, bdb, file) => ({ router, assetVersion, stats,
       backups: createBackups({ db: bdb, dir: path.join(path.dirname(file), 'backups'), log: (m) => say(`${slug}: ${m}`) }) }),
   });
-  server = http.createServer(site.handler).listen(port, () => {
+  // Takeover: answers the other machine (copies, hand-back) and checks it's still in charge.
+  // Set up or changed on the Server page: picked up within half a minute, without a restart.
+  let active = null; let seen = null;
+  function takeoverCheck() {
+    const tk = takeover.loadConfig(dataDir);
+    const sig = JSON.stringify(tk && takeover.ready(tk) ? tk : null);
+    if (sig === seen) return; seen = sig;
+    if (active) active.stop();
+    active = null;
+    if (sig === 'null') return;
+    const a = takeover.createActive({ dataDir, config: tk, homeName: path.basename(dbFile), restart,
+      cf: takeover.createCloudflare({ token: tk.cf_token, zoneId: tk.zone_id }), log: (m) => console.log(stampNow(), '[takeover]', m) });
+    active = { ...a, handler: a.wrap(site.handler) };
+    if (bus.jobs) a.start();
+  }
+  takeoverCheck(); setInterval(takeoverCheck, 30000).unref();
+  const handler = (req, res) => (active ? active.handler(req, res) : site.handler(req, res));
+  server = http.createServer(handler).listen(port, () => {
     if (!bus.clustered) console.log(`Shuttle app running at http://localhost:${port}`);
     if (bus.jobs) updater.start(); else updater.readVersion(); // one copy checks for updates
     // ...and packs this version for licensed servers (owner's git install only; RELEASES=0 turns it off).

@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.41.0",
+    "date": "2026-12-03",
+    "title": "Backup server: the shuttle keeps running when the PC can't",
+    "changes": [
+      "Backup server (owner's Server page → Backups): a second copy of Turas Lúbtha on a free cloud server (Oracle Cloud Always Free). It copies every business's data from the shuttle PC each minute (only what changed).",
+      "If the PC stops answering for 3 minutes, and the backup's own internet works, the backup moves the web address to itself through Cloudflare and runs every shop from its copy. When the PC is back and caught up for 10 minutes, the backup pauses changes for a moment, the PC takes the last copy and the address moves back by itself. At most about a minute of changes can be lost if the PC dies suddenly.",
+      "Setting it up: paste one Cloudflare API token (it makes the backup's tunnel and each machine's own address, pc. and backup.), then run one install command on the cloud server. The command works once, for an hour."
+    ]
+  },
+  {
     "version": "3.40.0",
     "date": "2026-12-03",
     "title": "Breaks, timesheets, fuel log, cost per ride",

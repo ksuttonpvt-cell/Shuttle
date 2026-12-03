@@ -983,6 +983,26 @@
           <form id="offForm" class="place-form" hidden></form>
         </details>
       </div>
+      <div data-srv="backups" class="card" style="grid-column:1/-1" id="tkCard" hidden>
+        <div class="card-head"><h2>Backup server <span class="badge" id="tkBadge"></span></h2><span class="small muted">Runs the shuttle when this PC can't</span></div>
+        <p class="small muted" style="margin-top:0">A second copy of Turas Lúbtha on a free cloud server. It copies every business's data from this PC each minute. If this PC stops answering for 3 minutes, it moves the web address to itself and keeps every shop running. When the PC is back and caught up, the address moves back by itself. At most about a minute of changes can be lost if the PC dies suddenly.</p>
+        <div id="tkMsg" role="status"></div>
+        <div id="tkState"></div>
+        <ol class="steps-list" id="tkSteps">
+          <li id="tkStep1"><b>Connect Cloudflare.</b> In Cloudflare: your profile → <b>API Tokens</b> → <b>Create Token</b> → <b>Create Custom Token</b>, with these permissions:
+            <span class="small muted">Zone → DNS → Edit · Zone → Zone → Read · Account → Cloudflare Tunnel → Edit</span> (Zone Resources: <span data-tk-domain></span>). Paste it here:
+            <button type="button" class="linkish small" id="tkRedo" hidden>Connected ✓ · use a different token</button>
+            <form id="tkForm" class="lic-add" style="margin-top:.4rem"><div><label for="tkToken">Cloudflare API token</label><input id="tkToken" name="token" autocomplete="off" spellcheck="false" placeholder="Paste the token"></div><div class="lic-btn"><button>Connect</button></div></form>
+          </li>
+          <li id="tkStep2"><b>Get a free cloud server.</b> Sign up for <a href="https://www.oracle.com/cloud/free/" target="_blank" rel="noopener">Oracle Cloud Free Tier</a> (a card is asked to check you're real; Always Free servers aren't charged). Create a <b>VM instance</b> with <b>Ubuntu</b>, shape <b>Ampere A1</b> (1 CPU, 6 GB is plenty; if none are free right now, the AMD <b>E2.1.Micro</b> works too). No ports need opening.</li>
+          <li id="tkStep3"><b>Install it.</b> <button type="button" class="btn-sm" id="tkInstall">Make the install command</button> then paste it into the server's terminal (SSH, or Oracle's Cloud Shell).
+            <div id="tkCmd"></div></li>
+        </ol>
+        <div class="actions" id="tkOpts" hidden>
+          <label class="check"><input type="checkbox" id="tkAuto"> Hand the address back to this PC by itself (after it's been fine for 10 minutes)</label>
+          <button type="button" class="btn-sm btn-ghost" id="tkOff"></button>
+        </div>
+      </div>
     </div>
     <div data-srv="danger" class="card danger-card">
       <div class="card-head"><h2>Remove all staff</h2><button type="button" class="btn-sm btn-dark" id="wipeBtn">Remove all staff…</button></div>
@@ -3286,6 +3306,54 @@
     } catch (err) { App.flash($('#licMsg'), err.message, false); }
   });
 
+  // ---------- Backup server (takeover) ----------
+  async function loadTakeover() {
+    let d; try { d = await api('/api/server/takeover'); } catch { $('#tkCard').hidden = true; return; }
+    $('#tkCard').hidden = !d.available; if (!d.available) return;
+    document.querySelectorAll('[data-tk-domain]').forEach((x) => { x.textContent = d.domain; });
+    const b = d.backup;
+    const ago = (iso) => { const s = Math.round((Date.now() - Date.parse(iso)) / 1000); return s < 90 ? `${s} seconds ago` : `${Math.round(s / 60)} minutes ago`; };
+    let badge = ['Not set up', ''];
+    if (d.set_up && !d.on) badge = ['Off', ''];
+    else if (d.set_up && b && b.role === 'standby') badge = ['Standing by', 'b-ok'];
+    else if (d.set_up && b && b.role === 'active') badge = ['Backup is running the shuttle', 'b-warn'];
+    else if (d.set_up) badge = ['Waiting for the backup server', 'b-warn'];
+    $('#tkBadge').textContent = badge[0]; $('#tkBadge').className = `badge ${badge[1]}`;
+    $('#tkState').innerHTML = d.set_up ? `<div class="small" style="margin:.2rem 0 .6rem">This PC: <b>${esc(d.home)}</b> · Backup: <b>${esc(d.cloud)}</b><br>
+        ${b && b.role === 'standby' ? `Last copy: <b>${b.synced_at ? esc(ago(b.synced_at)) : 'not yet'}</b>${b.files ? ` (${b.files} database${b.files === 1 ? '' : 's'})` : ''}${b.last_error ? ` · <span class="late">${esc(b.last_error)}</span>` : ''}`
+          : b && b.error ? `<span class="muted">Backup server: ${esc(b.error)}</span>` : ''}
+        ${d.join && d.join.used ? `<br><span class="muted">Installed ${esc(new Date(d.join.used).toLocaleString())}.</span>` : ''}</div>
+        ${(d.warnings || []).map((w) => `<div class="alert alert-warn small">${esc(w)}</div>`).join('')}` : '';
+    $('#tkStep1').classList.toggle('done', d.set_up);
+    $('#tkRedo').hidden = !d.set_up; $('#tkForm').hidden = d.set_up;
+    $('#tkInstall').disabled = !d.set_up;
+    $('#tkOpts').hidden = !d.set_up;
+    $('#tkAuto').checked = d.auto_handback;
+    $('#tkOff').textContent = d.on ? 'Turn the backup off' : 'Turn the backup on';
+    $('#tkOff').dataset.on = d.on ? '1' : '';
+  }
+  $('#tkForm').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target; const btn = $('button', f);
+    btn.disabled = true; App.flash($('#tkMsg'), 'Setting up Cloudflare…', true);
+    try { await api('/api/server/takeover/setup', { body: { token: f.elements.token.value } }); f.reset(); App.flash($('#tkMsg'), 'Cloudflare is ready ✓ Next: get the free server, then make the install command.', true); await loadTakeover(); }
+    catch (err) { App.flash($('#tkMsg'), err.message, false); } finally { btn.disabled = false; }
+  };
+  $('#tkInstall').onclick = async () => {
+    try {
+      const r = await api('/api/server/takeover/install', { body: {} });
+      $('#tkCmd').innerHTML = `<code class="copy-code">${esc(r.command)}</code><div class="small muted">Works once, for the next ${r.expires_in_min} minutes. It installs everything and starts the backup; this card shows <b>Standing by</b> within a couple of minutes.</div>
+        <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-sm" data-copy>Copy</button></div>`;
+      $('#tkCmd [data-copy]').onclick = () => navigator.clipboard.writeText(r.command).then(() => App.flash($('#tkMsg'), 'Copied.', true), () => prompt('Copy this:', r.command));
+    } catch (err) { App.flash($('#tkMsg'), err.message, false); }
+  };
+  $('#tkRedo').onclick = () => { $('#tkForm').hidden = false; $('#tkRedo').hidden = true; $('#tkToken').focus(); };
+  $('#tkAuto').onchange = async (e) => { try { await api('/api/server/takeover', { method: 'PUT', body: { auto_handback: e.target.checked } }); } catch (err) { App.flash($('#tkMsg'), err.message, false); } };
+  $('#tkOff').onclick = async (e) => {
+    const on = !e.target.dataset.on;
+    if (!on && !confirm('Turn the backup off? This PC stops sharing copies, and nothing takes over if it goes down.')) return;
+    try { await api('/api/server/takeover', { method: 'PUT', body: { on } }); await loadTakeover(); } catch (err) { App.flash($('#tkMsg'), err.message, false); }
+  };
+
   // ---------- Messages from businesses ("Message Turas Lúbtha") ----------
   const SUP_KIND = { help: '🙋 Help', idea: '💡 Idea', problem: '🐞 Problem' };
   async function loadSupport() {
@@ -3364,7 +3432,7 @@
     } catch (err) { App.flash($('#demoMsg'), err.message); }
   });
 
-  loaders.server = () => { loadPayments().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  loaders.server = () => { loadPayments().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 
