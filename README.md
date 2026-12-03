@@ -55,6 +55,9 @@ One script installs it, sets it up as a system service (starts on boot, restarts
   Their server then checks turaslubtha.com every 5 minutes for a new **signed release**: the hash and Ed25519 signature are checked before anything is installed, the old version is saved first and put back automatically if the new one won't run, and `data/` and `.env` are never touched. Releases are made from the version running on your server each time it updates (Server → Own-server licenses shows the latest; *Make it again now* forces one). Switching a license off stops its updates; the server keeps the version it has.
 - Day to day: `sudo journalctl -u turas-lubtha -f` (log), `sudo systemctl restart turas-lubtha`. Shuttle Control listens on the server only (port 3001): `ssh -L 3001:127.0.0.1:3001 you@server`, then open http://127.0.0.1:3001 to paste the Cloudflare tunnel token (it downloads cloudflared for Linux) and see status. Options: `--dir`, `--user`, `--port`, `--branch`, `--no-service`.
 
+### A backup server that takes over (free)
+On the owner's PC: **Admin → Server → Backups → Backup server**. Paste a Cloudflare API token (Zone DNS edit, Zone read, Cloudflare Tunnel edit), get an Oracle Cloud Always Free Ubuntu server, and run the one-line command the card gives you on it. The backup copies every database each minute, takes the web address when the PC has been quiet for 3 minutes, and hands it back when the PC has been fine for 10. How it works: `src/takeover.js`.
+
 ### In the cloud
 - **Render:** New → Blueprint → this repository (`render.yaml`). Render asks for the first admin's email, name and password. Sign in, and Setup opens for the business details.
 - **Docker:** a `Dockerfile` is included. Mount a volume for `/data` and serve it over HTTPS.

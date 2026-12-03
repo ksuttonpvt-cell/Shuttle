@@ -16,12 +16,14 @@
 #   --branch main             (git) which branch to follow
 #   --no-service              install only; don't set up the systemd service (tests, containers)
 #   --no-node-install         don't install Node.js automatically if it's missing or too old
+#   --takeover CODE           (license) this is the backup server: picks up its settings from the
+#                             shuttle PC with the one-time code from Admin → Server → Backup server
 #
 # Running it again updates the code and keeps data/ and .env.
 set -euo pipefail
 
 DIR=/opt/turas-lubtha; RUN_USER=turas; PORT=3000; BRANCH=main
-MODE=""; GIT_URL=""; LICENSE=""; FROM=""; SERVICE=1; NODE_INSTALL=1
+MODE=""; GIT_URL=""; LICENSE=""; FROM=""; SERVICE=1; NODE_INSTALL=1; TAKEOVER=""
 say()  { printf '\n  %s\n' "$*"; }
 fail() { printf '\n  PROBLEM: %s\n\n' "$*" >&2; exit 1; }
 
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
     --branch) BRANCH="${2:-}"; shift 2 ;;
     --no-service) SERVICE=0; shift ;;
     --no-node-install) NODE_INSTALL=0; shift ;;
+    --takeover) TAKEOVER="${2:-}"; shift 2 ;;
     -h|--help) sed -n '2,24p' "$0" 2>/dev/null || true; exit 0 ;;
     *) fail "Unknown option: $1 (see --help)" ;;
   esac
@@ -44,6 +47,8 @@ done
 [ -n "$MODE" ] || fail "Use --git <repository URL> (the owner's server) or --license <key> --from <address> (a business's own server)."
 [ "$MODE" != license ] || { [ -n "$LICENSE" ] && [ -n "$FROM" ]; } || fail "--license needs the key and --from https://turaslubtha.com"
 [[ "$PORT" =~ ^[0-9]+$ ]] || fail "--port must be a number."
+[ -z "$TAKEOVER" ] || [ "$MODE" = license ] || fail "--takeover goes with --license and --from (copy the whole command from the Server page)."
+[[ -z "$TAKEOVER" || "$TAKEOVER" =~ ^[A-Za-z0-9_-]{8,64}$ ]] || fail "That --takeover code doesn't look right. Copy the whole command again from the Server page."
 AS_ROOT=0; [ "$(id -u)" = 0 ] && AS_ROOT=1
 [ "$SERVICE" = 0 ] || [ "$AS_ROOT" = 1 ] || fail "Run it with sudo (it sets up a system service), or add --no-service."
 
@@ -125,6 +130,25 @@ elif [ "$MODE" = license ]; then
   done
 fi
 chmod 600 .env
+
+# ---------- the backup server (takeover) ----------
+if [ -n "$TAKEOVER" ]; then
+  say "Picking up the backup server's settings from the shuttle PC..."
+  tk="$(mktemp)"
+  code=$(curl -sS -o "$tk" -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"code\":\"$TAKEOVER\"}" "$FROM/_takeover/join") || fail "Couldn't reach $FROM."
+  [ "$code" = 200 ] || { msg=$(cat "$tk"); rm -f "$tk"; fail "The shuttle PC said no ($code): $msg"; }
+  node - "$tk" "$DIR" <<'NODE' || { rm -f "$tk"; fail "The settings from the shuttle PC didn't look right."; }
+const fs = require('fs'); const [file, dir] = process.argv.slice(2);
+const got = JSON.parse(fs.readFileSync(file, 'utf8'));
+if (!got.config || got.config.me !== 'cloud' || !/^eyJ/.test(got.tunnel_token || '')) process.exit(1);
+fs.writeFileSync(`${dir}/data/takeover.json`, JSON.stringify(got.config, null, 2), { mode: 0o600 });
+const env = fs.readFileSync(`${dir}/.env`, 'utf8').split('\n').filter((l) => l && !/^CLOUDFLARE_TUNNEL_TOKEN=/.test(l));
+env.push(`CLOUDFLARE_TUNNEL_TOKEN=${got.tunnel_token}`);
+fs.writeFileSync(`${dir}/.env`, `${env.join('\n')}\n`, { mode: 0o600 });
+NODE
+  rm -f "$tk"
+  say "This is the backup server: it keeps a copy of the shuttle and takes over if the PC goes down."
+fi
 
 say "Installing the app's parts (a minute or two)..."
 npm install --omit=dev --no-audit --no-fund --loglevel=error >/dev/null

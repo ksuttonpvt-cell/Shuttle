@@ -1434,3 +1434,6 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .move-slots button { min-height: 48px; }
 
 .ready-wait { color: var(--blue); font-weight: 600; }
+/* Backup server setup: finished steps are ticked */
+#tkSteps li.done::marker { content: '✓  '; color: var(--green, #15803d); }
+#tkSteps li.done > b:first-child { color: var(--green, #15803d); }

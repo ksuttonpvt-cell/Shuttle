@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const { createStats } = require('./serverstats');
 const { createLive } = require('./live');
 const tunnelKit = require('./tunnel');
+const takeover = require('./takeover');
 const { readSheet } = require('./sheets');
 const { parseFleet, FUELS } = require('./fleet');
 const { createLogbook } = require('./logbook');
@@ -4173,6 +4174,61 @@ function createApp(db, opts = {}) {
     if (!bizzes.licenses.remove(Number(req.params.id))) return bad(res, 'Not found.', 404);
     res.json({ ok: true });
   });
+  // ---------- Takeover: a free backup server that runs the shuttle when this PC can't ----------
+  // See src/takeover.js. Set up here: a Cloudflare key makes the backup's tunnel and addresses,
+  // then a one-line command (with a license and a one-time code) installs the backup server.
+  const tkDir = opts.takeoverDir || dataDir;
+  const tkFetch = opts.takeoverFetch || fetch;
+  const tkRaw = () => (tkDir && (() => { try { return JSON.parse(fs.readFileSync(path.join(tkDir, takeover.CONFIG), 'utf8')); } catch { return null; } })()) || null;
+  const tkSave = (raw) => takeover.saveConfig(tkDir, raw);
+  async function tkStatus() {
+    const raw = tkRaw(); const c = tkDir ? takeover.loadConfig(tkDir) : null;
+    const out = { available: !!tkDir && relAvailable(), set_up: !!(c && takeover.ready({ ...c, on: true })), on: !!(c && c.on), auto_handback: c ? c.auto_handback : true,
+      home: c && c.home.name, cloud: c && c.cloud.name, domain: bizDomain, warnings: (raw && raw.warnings) || [], backup: null,
+      join: raw && raw.join ? { expires: raw.join.expires, used: raw.join.used || null } : null };
+    if (out.set_up && c.cloud.url) {
+      try {
+        const r = await tkFetch(`${c.cloud.url}/_takeover/status`, { signal: AbortSignal.timeout(5000) });
+        out.backup = r.ok ? await r.json() : { error: `It answered ${r.status}${r.status === 530 || r.status === 502 ? ' (not installed or not running yet)' : ''}.` };
+      } catch (e) { out.backup = { error: `Couldn't reach it (${e.message}).` }; }
+    }
+    return out;
+  }
+  const needTk = (res) => { if (!tkDir || !relAvailable()) { bad(res, 'The backup server is set up from the owner’s shuttle PC (the one installed with git).'); return false; } return true; };
+  app.get('/api/server/takeover', requireRole('admin'), async (req, res) => { if (!needTk(res)) return; res.json(await tkStatus()); });
+  app.post('/api/server/takeover/setup', requireRole('admin'), async (req, res) => {
+    if (!needTk(res)) return;
+    const token = str(req.body.token, 200).trim();
+    if (!/^[A-Za-z0-9_-]{30,200}$/.test(token)) return bad(res, 'Paste the Cloudflare API token (a long code of letters and numbers).');
+    let made;
+    try { made = await takeover.setupCloudflare({ token, domain: bizDomain, fetchImpl: tkFetch }); }
+    catch (e) { return bad(res, e.message, 502); }
+    const old = tkRaw() || {};
+    tkSave({ ...old, on: true, me: 'home', key: old.key || crypto.randomBytes(24).toString('hex'), cf_token: token,
+      zone: made.zone, zone_id: made.zone_id, public_name: made.public_name, home: made.home, cloud: made.cloud,
+      cloud_tunnel_token: made.cloud_tunnel_token, warnings: made.warnings, auto_handback: old.auto_handback !== false,
+      down_after_min: old.down_after_min || 3, back_after_min: old.back_after_min || 10 });
+    res.json(await tkStatus());
+  });
+  // The command for the backup server: a license (for its updates) and a code good for an hour.
+  app.post('/api/server/takeover/install', requireRole('admin'), (req, res) => {
+    if (!needTk(res)) return;
+    const raw = tkRaw();
+    if (!raw || !raw.cloud_tunnel_token) return bad(res, 'Connect Cloudflare first (step 1).');
+    if (raw.license_id) bizzes.licenses.remove(raw.license_id); // one license for the backup, the newest
+    const lic = bizzes.licenses.create('Backup server (takeover)', 'Made by the takeover setup on the Server page.');
+    const code = crypto.randomBytes(9).toString('base64url');
+    tkSave({ ...raw, license_id: lic.license.id, join: { hash: crypto.createHash('sha256').update(code).digest('hex'), expires: new Date(Date.now() + 3600000).toISOString() } });
+    res.json({ command: `curl -fsSL ${siteBase(req)}/api/releases/install.sh | sudo bash -s -- --license ${lic.key} --from ${siteBase(req)} --takeover ${code}`, expires_in_min: 60 });
+  });
+  app.put('/api/server/takeover', requireRole('admin'), async (req, res) => {
+    if (!needTk(res)) return;
+    const raw = tkRaw(); if (!raw) return bad(res, 'Set it up first.');
+    if (req.body.on != null) raw.on = !!req.body.on;
+    if (req.body.auto_handback != null) raw.auto_handback = !!req.body.auto_handback;
+    tkSave(raw); res.json(await tkStatus());
+  });
+
   app.post('/api/server/releases/build', requireRole('admin'), async (req, res) => {
     if (!relAvailable()) return bad(res, 'Releases are made on the git install only.');
     try { res.json({ latest: relOut(await rel.build()) }); } catch (e) { bad(res, `Couldn't make the release: ${e.message}`); }
