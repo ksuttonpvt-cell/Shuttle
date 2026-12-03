@@ -202,6 +202,51 @@ function mountManager(app, ctx) {
     const done = vid ? !!q('SELECT 1 FROM vehicle_checks WHERE vehicle_id = ? AND driver_id = ? AND at >= ?').get(vid, req.user.id, lo) : false;
     res.json({ on: checklistOn(), items: checklist(), done_today: done });
   });
+  // Cost per ride: the van's cost per mile and drivers' pay per hour (managers only: kept out of
+  // the settings everyone's page gets), then miles x rate + hours on shift x pay (+ fuel logged).
+  const costRates = () => { const s = getSettings(); const n = (v) => (v === undefined || v === null || v === '' ? null : Number(v)); return { per_mile: n(s.cost_per_mile), hourly: n(s.cost_hourly) }; };
+  app.put('/api/reports/costs/rates', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    for (const [k, key, max] of [['per_mile', 'cost_per_mile', 20], ['hourly', 'cost_hourly', 500]]) {
+      if (b[k] === undefined) continue;
+      if (b[k] === '' || b[k] === null) { setSetting(key, ''); continue; }
+      const v = Number(b[k]); if (!(v >= 0 && v <= max)) return bad(res, k === 'per_mile' ? 'Cost per mile is $0 to $20.' : 'Pay per hour is $0 to $500.');
+      setSetting(key, String(Math.round(v * 100) / 100));
+    }
+    res.json({ rates: costRates() });
+  });
+  app.get('/api/reports/costs', requireRole('admin'), (req, res) => {
+    const to = isoDay(req.query.to) || localDate(now()); const from = isoDay(req.query.from) || addDays(to, -27);
+    if (from > to) return bad(res, 'The start date is after the end date.');
+    const rates = costRates();
+    const [lo] = dayBounds(from); const [, hi] = dayBounds(to);
+    const nowIso = now();
+    const shifts = q('SELECT started_at, ended_at, miles FROM shifts WHERE started_at >= ? AND started_at < ?').all(lo, hi);
+    const breaks = q('SELECT started_at, ended_at FROM breaks WHERE started_at >= ? AND started_at < ?').all(lo, hi);
+    const rides = q("SELECT scheduled_at FROM rides WHERE status = 'completed' AND scheduled_at >= ? AND scheduled_at < ?").all(lo, hi);
+    const fuel = featureOn('fuel') ? q('SELECT at, cost FROM fuel_log WHERE at >= ? AND at < ?').all(lo, hi) : [];
+    const long = (Date.parse(to) - Date.parse(from)) / 86400000 > 62;
+    const periodOf = (iso) => { const d = localDate(iso); return long ? d.slice(0, 7) : monday(d); };
+    const mins = (a, b) => Math.max(0, (Date.parse(b || nowIso) - Date.parse(a)) / 60000);
+    const P = new Map();
+    const get = (k) => { if (!P.has(k)) P.set(k, { period: k, rides: 0, miles: 0, hours: 0, fuel: 0 }); return P.get(k); };
+    for (const s of shifts) { const p = get(periodOf(s.started_at)); p.miles += s.miles || 0; p.hours += mins(s.started_at, s.ended_at) / 60; }
+    for (const b of breaks) get(periodOf(b.started_at)).hours -= mins(b.started_at, b.ended_at) / 60;
+    for (const r of rides) get(periodOf(r.scheduled_at)).rides++;
+    for (const f of fuel) get(periodOf(f.at)).fuel += f.cost || 0;
+    const money = (n) => Math.round(n * 100) / 100;
+    const cost = (p) => {
+      const van = rates.per_mile != null ? p.miles * rates.per_mile : 0; const pay = rates.hourly != null ? Math.max(0, p.hours) * rates.hourly : 0;
+      const total = van + pay + p.fuel;
+      return { ...p, miles: Math.round(p.miles * 10) / 10, hours: Math.round(Math.max(0, p.hours) * 10) / 10, fuel: money(p.fuel), van: money(van), pay: money(pay), total: money(total), per_ride: p.rides ? money(total / p.rides) : null };
+    };
+    // Weeks (or months) with no shift time or fuel have nothing to divide: shown, but left out of the totals.
+    const raw = [...P.values()].sort((a, b) => a.period.localeCompare(b.period)).map((p) => ({ ...p, tracked: p.hours > 0 || p.miles > 0 || p.fuel > 0 }));
+    const periods = raw.map((p) => ({ ...cost(p), tracked: p.tracked }));
+    const all = cost(raw.filter((p) => p.tracked).reduce((t, p) => ({ period: 'all', rides: t.rides + p.rides, miles: t.miles + p.miles, hours: t.hours + p.hours, fuel: t.fuel + p.fuel }), { period: 'all', rides: 0, miles: 0, hours: 0, fuel: 0 }));
+    res.json({ from, to, by: long ? 'month' : 'week', rates, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, totals: all, periods });
+  });
+
   // Fuel / charging log: drivers add a fill-up; managers see the list (and a CSV) on Vehicles.
   app.post('/api/driver/fuel', requireRole('driver'), (req, res) => {
     const b = req.body || {};
@@ -304,7 +349,7 @@ function mountManager(app, ctx) {
       const sum = (k) => perDay.reduce((n, x) => n + x[k], 0);
       return { ...p, days: perDay, totals: { planned_min: sum('planned_min'), worked_min: sum('worked_min'), break_min: sum('break_min'), paid_min: sum('paid_min') } };
     }).filter((p) => p.totals.planned_min || p.totals.worked_min);
-    return { week: w, days, drivers: out };
+    return { week: w, days, today: localDate(nowIso), drivers: out };
   }
   app.get('/api/schedule/timesheet', requireRole('admin'), (req, res) => {
     const t = timesheet(isoDay(req.query.week) || localDate(now()));

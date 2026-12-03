@@ -48,6 +48,7 @@ const FEATURES = [
   ['fuel', 'Fuel and charging log', 'Drivers log fill-ups and charges; cost and miles per gallon per van', 'fleet'],
   ['ratings', 'Customer ratings', 'Customers rate their ride; low ratings alert managers', 'customers'],
   ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads', 'reports'],
+  ['costs', 'Cost per ride', 'Your cost per mile and drivers’ pay give a cost per ride, by week or month', 'reports'],
   ['summary', 'Daily email', 'The day’s rides, ratings and anything that needs a look, every evening or morning', 'reports'],
   ['parts', 'Parts runs', 'The parts counter: deliveries to shops on timed runs, photo proof, and a link for each shop', 'extras'],
   ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff', 'extras'],
@@ -57,7 +58,7 @@ const FEATURES = [
 // How the switches are grouped on Settings → Features, the plan editor and the website.
 const CATEGORIES = [['booking', 'Booking'], ['dispatch', 'Dispatch'], ['team', 'Team'], ['fleet', 'Fleet'], ['customers', 'Customers'], ['reports', 'Reports'], ['extras', 'Extras']];
 // Parts of a bigger feature: off when the feature they belong to is off.
-const DEPENDS = { timeoff: 'schedule', swaps: 'schedule', staffing: 'schedule', timesheets: 'schedule', fuel: 'care' };
+const DEPENDS = { timeoff: 'schedule', swaps: 'schedule', staffing: 'schedule', timesheets: 'schedule', fuel: 'care', costs: 'reports' };
 const LIMITS = [['max_drivers', 'Most drivers'], ['max_vans', 'Most vans']];
 const FEATURE_KEYS = FEATURES.map(([k]) => k);
 // Add-ons: not part of any plan's feature list. Paid for one at a time (each lobby kiosk is a monthly
@@ -74,11 +75,11 @@ const kioskCount = (v, d = 0) => { const n = Math.floor(Number(v)); return Numbe
 const PLAN_PRESETS = [
   // Free always has reports, the busy meter and your own logo; everything else is paid.
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
-    features: ['reports', 'busy', 'branding', 'incidents', 'breaks'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
+    features: ['reports', 'costs', 'busy', 'branding', 'incidents', 'breaks'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'summary'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
+    features: ['reports', 'costs', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'summary'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
-    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'summary'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
+    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'costs', 'qr', 'branding', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'summary'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS.filter((k) => !ADDONS.includes(k)), limits: { max_vans: 15, max_drivers: 0 }, kiosks: 1, parts: 'bundle' },
 ];

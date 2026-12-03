@@ -188,6 +188,7 @@ function createApp(db, opts = {}) {
     ['staffing', /^\/api\/schedule\/staffing/],
     ['timesheets', /^\/api\/schedule\/timesheet/],
     ['fuel', /^\/api\/(driver|vehicles)\/fuel/],
+    ['costs', /^\/api\/reports\/costs/],
     ['backup', /^\/api\/backup/],
     ['incidents', /^\/api\/(driver\/)?incidents/],
     ['care', /^\/api\/vehicles\/(care$|\d+\/(care|serviced)$)/],

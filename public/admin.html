@@ -227,6 +227,10 @@
       <p class="small muted" style="margin-bottom:0"><b>Drive to pick up</b> runs from “on my way” to “I'm here” (or the customer getting in). <b>Wait at pick up</b> runs from “I'm here” to the customer getting in. <b>GPS gaps</b> count times the driver's phone stopped sharing its location for 2+ minutes during a shift.</p></div>
     <div class="card"><h2>Vehicles</h2><div class="table-wrap" id="repVehicles"></div></div>
     <div class="card"><h2>Busiest hours</h2><div id="repHours"></div></div>
+    <div class="card" data-feature="costs">
+      <div class="card-head"><h2>Cost per ride</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="costRates">Rates</button></div></div>
+      <div id="repCosts"><div class="empty">Loading…</div></div>
+    </div>
     <div class="card">
       <div class="card-head"><h2>Ride log</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="logCsv">Download ride log (CSV)</button></div></div>
       <p class="small muted" style="margin-top:-.4rem">Every ride in the range with its times. Customer names are cleared once a ride is older than the Privacy setting.</p>
@@ -1931,6 +1935,7 @@
         <b>${h.pickups + h.dropoffs}</b></div>`).join('') + '<div class="chart-legend small"><span><i class="sw sw-up"></i>Pick ups</span><span><i class="sw sw-down"></i>Drop offs</span></div>'
       : '<div class="empty">No rides in this range.</div>';
     loadRideLog();
+    if (featureOn('costs')) loadCosts();
     if (featureOn('ratings')) loadRatings();
     const topCity = Math.max(1, ...report.cities.map((c) => c.rides));
     $('#repCities').innerHTML = statTable(report.cities, (r) => r.name, 'City', cityCols,
@@ -1948,6 +1953,32 @@
   // ---------- Reports: customer ratings (from the tracking link after a ride) ----------
   const starLine = (n) => `<span class="st" aria-label="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
   let fb = null;
+  // Cost per ride: miles x the van's cost per mile, plus hours on shift x drivers' pay, plus fuel logged.
+  async function loadCosts() {
+    let c; try { c = await api(`/api/reports/costs?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); } catch (err) { $('#repCosts').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    const $m = (n) => (n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    if (!c.set && !c.fuel_logged) { $('#repCosts').innerHTML = '<div class="empty">Add your van’s cost per mile and drivers’ pay per hour (Rates) to see what each ride costs.</div>'; return; }
+    const t = c.totals;
+    const label = (p) => (c.by === 'month' ? new Date(`${p}-15T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `Week of ${new Date(`${p}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}`);
+    $('#repCosts').innerHTML = `<div class="stats" style="margin-bottom:.8rem"><div class="stat"><b>${$m(t.per_ride)}</b><span>per ride</span></div><div class="stat"><b>${$m(t.total)}</b><span>total</span></div><div class="stat"><b>${t.rides}</b><span>rides done</span></div></div>
+      <div class="table-wrap"><table><tr><th>${c.by === 'month' ? 'Month' : 'Week'}</th><th>Rides</th><th>Miles</th><th>Hours</th><th>Van</th><th>Pay</th>${c.fuel_logged ? '<th>Fuel</th>' : ''}<th>Total</th><th>Per ride</th></tr>
+        ${c.periods.map((p) => p.tracked ? `<tr><td>${label(p.period)}</td><td>${p.rides}</td><td>${p.miles}</td><td>${p.hours}</td><td>${$m(p.van)}</td><td>${$m(p.pay)}</td>${c.fuel_logged ? `<td>${$m(p.fuel)}</td>` : ''}<td><b>${$m(p.total)}</b></td><td>${$m(p.per_ride)}</td></tr>`
+          : `<tr class="muted"><td>${label(p.period)}</td><td>${p.rides}</td><td colspan="${c.fuel_logged ? 7 : 6}" class="small">No shifts or fuel recorded, so it's left out of the totals</td></tr>`).join('')}</table></div>
+      <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · plus fuel drivers logged' : ''}. Miles are GPS miles on shift; hours are time on shift less breaks.</p>`;
+  }
+  $('#costRates').onclick = async () => {
+    let c; try { c = await api('/api/reports/costs'); } catch (err) { return alert(err.message); }
+    const m = App.modal(`<h2>Cost per ride: rates</h2>
+      <label>Van cost per mile ($)</label><input type="number" min="0" max="20" step="0.01" inputmode="decimal" data-mile value="${c.rates.per_mile ?? ''}" placeholder="For example 0.35">
+      <p class="small muted" style="margin-top:0">Insurance, payments, wear and service. ${featureOn('fuel') ? 'Leave fuel out if drivers log it: logged fuel is added on top.' : 'Include fuel.'}</p>
+      <label>Driver pay per hour ($)</label><input type="number" min="0" max="500" step="0.01" inputmode="decimal" data-hour value="${c.rates.hourly ?? ''}" placeholder="For example 18">
+      <p class="small muted" style="margin-top:0">Only managers see these.</p>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    $('[data-save]', m).onclick = async () => {
+      try { await api('/api/reports/costs/rates', { method: 'PUT', body: { per_mile: $('[data-mile]', m).value, hourly: $('[data-hour]', m).value } }); m.close(); loadCosts(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  };
   async function loadRatings() {
     try { fb = await api(`/api/reports/feedback?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); }
     catch (err) { $('#fbBox').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
@@ -2053,10 +2084,12 @@
     const h = (m) => (m ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '—');
     const dn = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
     if (!t.drivers.length) { $('#tsBox').innerHTML = '<div class="empty">No shifts planned or worked this week.</div>'; return; }
-    const diff = (p) => { const d = p.totals.paid_min - p.totals.planned_min; return !p.totals.planned_min || Math.abs(d) < 15 ? '' : `<span class="small ${d > 0 ? 'warn-text' : 'muted'}">${d > 0 ? '+' : '−'}${h(Math.abs(d))}</span>`; };
+    // Over or under the plan so far (days up to today; today only once they've started).
+    const diff = (p) => { const planned = p.days.filter((x) => x.day < t.today || (x.day === t.today && x.shifts)).reduce((n, x) => n + x.planned_min, 0);
+      const d = p.totals.paid_min - planned; return !planned || Math.abs(d) < 15 ? '' : `<span class="small ${d > 0 ? 'warn-text' : 'muted'}">${d > 0 ? '+' : '−'}${h(Math.abs(d))}</span>`; };
     $('#tsBox').innerHTML = `<div class="table-wrap"><table class="ts-table"><tr><th>Driver</th>${t.days.map((d) => `<th>${dn(d)}</th>`).join('')}<th>Scheduled</th><th>Paid</th></tr>
       ${t.drivers.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.porter ? ' <span class="small muted">porter</span>' : ''}</td>
-        ${p.days.map((d) => `<td class="small">${d.worked_min ? `<b>${h(d.paid_min)}</b><br><span class="muted">${esc(d.in)}–${esc(d.out)}${d.break_min ? ` · ${d.break_min}m break` : ''}</span>` : d.planned_min ? `<span class="muted">${esc(d.planned)}<br>not worked</span>` : ''}</td>`).join('')}
+        ${p.days.map((d) => `<td class="small">${d.shifts ? `<b>${h(d.paid_min) === '—' ? '0:00' : h(d.paid_min)}</b><br><span class="muted">${esc(d.in)}–${esc(d.out)}${d.break_min ? ` · ${d.break_min}m break` : ''}</span>` : d.planned_min ? `<span class="muted">${esc(d.planned)}${d.day < t.today ? '<br><span class="warn-text">not worked</span>' : ''}</span>` : ''}</td>`).join('')}
         <td>${h(p.totals.planned_min)}</td><td><b>${h(p.totals.paid_min)}</b> ${diff(p)}</td></tr>`).join('')}</table></div>`;
   }
   async function loadToday() {

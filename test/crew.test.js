@@ -321,3 +321,27 @@ test('fuel log: drivers add fill-ups, the van shows cost and miles per gallon, C
   assert.equal((await c.dana('/api/driver/fuel', { body: { vehicle_id: v.id, amount: 1 } })).status, 403);
   await admin('/api/settings', { method: 'PATCH', body: { features_off: '' } });
 });
+
+test('cost per ride: rates are managers-only, miles x rate + hours x pay + fuel, by week', async () => {
+  assert.equal((await c.dana('/api/reports/costs')).status, 403);
+  const none = (await admin('/api/reports/costs')).data;
+  assert.equal(none.set, false);
+  assert.equal((await admin('/api/reports/costs/rates', { method: 'PUT', body: { per_mile: 99 } })).status, 400);
+  const r = await admin('/api/reports/costs/rates', { method: 'PUT', body: { per_mile: 0.5, hourly: 20 } });
+  assert.deepEqual(r.data.rates, { per_mile: 0.5, hourly: 20 });
+  assert.equal((await admin('/api/me')).data.settings.cost_hourly, undefined); // not sent with the settings everyone gets
+  db.prepare('DELETE FROM shifts').run(); db.prepare('DELETE FROM breaks').run(); db.prepare('DELETE FROM fuel_log').run();
+  const t0 = new Date(Date.now() - 3 * 3600000).toISOString(); const t1 = new Date(Date.now() - 3600000).toISOString();
+  db.prepare('INSERT INTO shifts (driver_id, started_at, ended_at, miles) VALUES (?, ?, ?, ?)').run(ids.dana, t0, t1, 40);
+  const v = db.prepare('SELECT id FROM vehicles LIMIT 1').get();
+  db.prepare("INSERT INTO fuel_log (vehicle_id, at, kind, cost) VALUES (?, ?, 'fuel', 30)").run(v.id, t1);
+  const c2 = (await admin('/api/reports/costs')).data;
+  assert.equal(c2.by, 'week');
+  assert.equal(c2.totals.van, 20); assert.equal(c2.totals.pay, 40); assert.equal(c2.totals.fuel, 30); assert.equal(c2.totals.total, 90);
+  if (c2.totals.rides) assert.equal(c2.totals.per_ride, Math.round((90 / c2.totals.rides) * 100) / 100);
+  const long = (await admin('/api/reports/costs?from=2026-01-01&to=2026-12-31')).data;
+  assert.equal(long.by, 'month');
+  await admin('/api/settings', { method: 'PATCH', body: { features_off: 'costs' } });
+  assert.equal((await admin('/api/reports/costs')).status, 403);
+  await admin('/api/settings', { method: 'PATCH', body: { features_off: '' } });
+});

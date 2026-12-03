@@ -1421,3 +1421,4 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .warn-text { color: var(--amber, #d97706); }
 
 .ts-table td, .ts-table th { white-space: nowrap; vertical-align: top; }
+
