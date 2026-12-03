@@ -13,7 +13,14 @@ site="${1:-https://turaslubtha.com}"; site="${site%/}"
 last="${2:-unknown}"
 tries="${WATCH_TRIES:-3}"; gap="${WATCH_GAP:-20}"
 
-check() { curl -fsS --max-time 15 "$site/healthz" 2>/dev/null | grep -q '"ok":true'; }
+# One try. On a miss, says why in the log (the HTTP code, or curl's error like "timed out").
+check() {
+  local out code
+  out=$(curl -sS --max-time 15 -w '\n%{http_code}' "$site/healthz" 2>&1); code=$(printf '%s' "$out" | tail -n1)
+  if [ "$code" = 200 ] && printf '%s' "$out" | grep -q '"ok":true'; then return 0; fi
+  echo "Try $i: HTTP $code · $(printf '%s' "$out" | head -n1 | cut -c1-160)" >&2
+  return 1
+}
 
 now=down
 for i in $(seq 1 "$tries"); do
