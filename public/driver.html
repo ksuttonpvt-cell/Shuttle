@@ -23,6 +23,7 @@
   <div id="gpsBar" class="gps-bar" role="status" aria-live="polite" data-views="today me"></div>
   <a class="card drv-parts" id="partsBanner" href="/driver/parts" data-views="today" hidden></a>
   <section class="card backup-banner hidden" id="backupCard" data-views="today me" aria-live="polite"></section>
+  <section class="card break-card hidden" id="breakCard" data-views="today me" aria-live="polite"></section>
   <section class="card hidden" id="startCard" data-views="today"></section>
   <div class="drv-label hidden" id="nextLabel" data-views="today"></div>
   <section class="card next-card hidden" id="nextCard" data-views="today"></section>
@@ -271,6 +272,7 @@
       } catch (err) { App.flash($('#photoMsg'), err.message); }
     };
     if ($('#photoDel')) $('#photoDel').onclick = async () => { ({ user: me } = await api('/api/me/photo', { method: 'DELETE' })); drawShift(); };
+    drawBreak();
     if (me.on_duty) {
       $('#endShift').onclick = async () => { ({ user: me } = await api('/api/driver/shift', { body: { on_duty: false } })); wake.update(); drawShift(); route.clearLocal(); refresh(); };
       if ($('#wakeBtn')) $('#wakeBtn').onclick = () => { wake.set(!wake.wanted); drawShift(); };
@@ -286,6 +288,30 @@
           applyGps(); drawShift(); refresh();
         } catch (err) { App.flash($('#shiftMsg'), err.message); }
       };
+    }
+  }
+
+  // Breaks and lunch: no rides are offered meanwhile, and the desks see when they're back.
+  function drawBreak() {
+    const el = $('#breakCard');
+    if (!App.featureOn('breaks') || !me.on_duty) { el.classList.add('hidden'); return; }
+    el.classList.remove('hidden');
+    const b = me.on_break;
+    const say = async (path, body) => {
+      try { ({ user: me } = await api(path, { body: body || {} })); drawShift(); refresh(); } catch (err) { App.flash($('#breakMsg'), err.message); }
+    };
+    if (b) {
+      const late = b.back && Date.parse(b.back) < Date.now();
+      el.classList.add('on-break');
+      el.innerHTML = `<div class="break-row"><span class="break-ico" aria-hidden="true">${b.kind === 'lunch' ? '🥪' : '☕'}</span>
+        <div><b>On ${b.kind}</b><div class="small ${late ? 'warn-text' : 'muted'}">Since ${App.fmtTime(b.at)}${b.back ? ` · back ${late ? 'was due' : 'about'} ${App.fmtTime(b.back)}` : ''}. No rides are offered to you.</div></div>
+        <button type="button" class="btn-sm" id="breakEnd">I'm back</button></div><div id="breakMsg"></div>`;
+      $('#breakEnd').onclick = () => say('/api/driver/break/end');
+    } else {
+      el.classList.remove('on-break');
+      el.innerHTML = `<div class="break-row"><span class="break-ico" aria-hidden="true">☕</span><div><b>Need a break?</b><div class="small muted">Rides stop coming to you until you're back.</div></div>
+        <div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" data-brk="break" data-min="15">Break · 15 min</button><button type="button" class="btn-ghost btn-sm" data-brk="lunch" data-min="30">Lunch · 30 min</button></div></div><div id="breakMsg"></div>`;
+      el.querySelectorAll('[data-brk]').forEach((x) => { x.onclick = () => say('/api/driver/break', { kind: x.dataset.brk, minutes: Number(x.dataset.min) }); });
     }
   }
 
@@ -955,7 +981,7 @@
   ], (v) => { if (v === 'map') { setTimeout(() => map.invalidateSize(), 50); loadTeam().catch(() => {}); } });
 
   // Team: who else is on shift, where, and a button to call them (or the shuttle's own line).
-  const DOING = { free: 'Free', to_pickup: 'On the way to a pick up', to_dropoff: 'On the way to a drop off', with_customer: 'With a customer', has_rides: 'Has rides lined up' };
+  const DOING = { free: 'Free', to_pickup: 'On the way to a pick up', to_dropoff: 'On the way to a drop off', with_customer: 'With a customer', has_rides: 'Has rides lined up', on_break: 'On a break' };
   const PHONE_ICO = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
   async function loadTeam() {
     const t = await api('/api/driver/team');

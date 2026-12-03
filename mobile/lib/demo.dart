@@ -26,6 +26,8 @@ class FakeShuttle {
   /// Features the business switched off in Settings → Features.
   final Set<String> off = {};
   bool onDuty;
+  /// On a break: {'kind': 'break'|'lunch', 'at': iso, 'back': iso}.
+  Map<String, dynamic>? onBreak;
   String role; // driver | admin | advisor
   int? vehicleId;
   bool signedIn = false;
@@ -98,7 +100,7 @@ class FakeShuttle {
           'id': 7, 'name': role == 'admin' ? 'Mia Manager' : role == 'advisor' ? 'Ava Advisor' : 'Dana Driver', 'role': role, 'roles': [role],
           // A manager can do everything; an advisor books and assigns; a driver drives.
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
-          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId,
+          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null,
         },
         'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'features': {'parts': parts, for (final k in off) k: false}},
       });
@@ -117,6 +119,17 @@ class FakeShuttle {
       final b = body();
       onDuty = b['on_duty'] == true;
       vehicleId = onDuty ? b['vehicle_id'] as int? : null;
+      if (!onDuty) onBreak = null;
+      return json({'ok': true});
+    }
+    if (api == '/api/driver/break') {
+      final b = body();
+      final n = DateTime.now();
+      onBreak = {'kind': b['kind'], 'at': n.toIso8601String(), 'back': n.add(Duration(minutes: (b['minutes'] as num).toInt())).toIso8601String()};
+      return json({'ok': true});
+    }
+    if (api == '/api/driver/break/end') {
+      onBreak = null;
       return json({'ok': true});
     }
     if (api == '/api/driver/checklist' && req.method == 'GET') {

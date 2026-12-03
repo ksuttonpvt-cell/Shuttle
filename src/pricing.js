@@ -25,7 +25,7 @@ const PAID = [
 // What each feature comes with (included, and each can still be switched off on its own).
 const COMES_WITH = { request: ['qr'], schedule: ['timeoff', 'swaps', 'staffing'], care: ['checklist'], ratings: ['summary'] };
 // Always on, on every plan (never charged). Problem reports are here so even the free plan can report damage.
-const FREE = ['reports', 'busy', 'branding', 'help', 'incidents'];
+const FREE = ['reports', 'busy', 'branding', 'help', 'incidents', 'breaks'];
 
 const DEFAULTS = {
   van: 15, free_vans: 1, driver: 5, free_drivers: 2,

@@ -1422,7 +1422,7 @@
       : `<div class="empty">${openRides.length ? 'No rides of this type right now.' : 'No open rides.'}</div>`;
     $('#driverTable').innerHTML = drivers.length ? `<div class="table-wrap"><table>
       <tr><th>Driver</th><th>Status</th><th>Vehicle</th><th>Open rides</th><th>Last location</th></tr>
-      ${drivers.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
+      ${drivers.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.on_break ? `<span class="badge s-assigned">On ${x.on_break.kind}</span>` : x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
         <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td><td class="small">${x.last_loc_at ? fmtTime(x.last_loc_at) : '—'}</td></tr>`).join('')}
       </table></div>` : '<div class="empty">No drivers yet — add them under “Staff &amp; logins”.</div>';
     draw(shownOpen, []); // drivers are drawn live below

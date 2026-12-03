@@ -413,6 +413,19 @@ function openDb(file) {
       data        TEXT NOT NULL,
       created_at  TEXT NOT NULL
     );`);
+  // Breaks and lunches while on shift: no ride offers meanwhile; timesheets take them out.
+  db.exec(`CREATE TABLE IF NOT EXISTS breaks (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      driver_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind        TEXT NOT NULL,                -- break | lunch
+      started_at  TEXT NOT NULL,
+      back_at     TEXT,                         -- when they said they'd be back
+      ended_at    TEXT
+    );
+    CREATE INDEX IF NOT EXISTS breaks_driver ON breaks(driver_id, started_at);`);
+  addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
+  addColumn('users', 'break_at', 'TEXT');
+  addColumn('users', 'break_back', 'TEXT');
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

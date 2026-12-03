@@ -35,6 +35,7 @@ const FEATURES = [
   ['livemap', 'Live maps on the desks', 'Vans and rides on a map on Overview, the advisor desk and Customer calls', 'dispatch'],
   ['busy', 'Busy meter and wait times', 'How long a new ride would wait, on the desks and the request page', 'dispatch'],
   ['spectate', 'Watch-only map links', 'Live map links managers can share', 'dispatch'],
+  ['breaks', 'Breaks and lunch', 'Drivers tap On break: no rides are offered, and the desks see when they’re back', 'dispatch'],
   ['schedule', 'Driver schedule', 'A week of shifts, My shifts for drivers, and who’s on today at the front desk', 'team'],
   ['timeoff', 'Time off requests', 'Drivers ask for days off; a manager approves with one tap', 'team'],
   ['swaps', 'Shift swaps', 'Drivers offer a shift they can’t make; someone else takes it', 'team'],
@@ -71,11 +72,11 @@ const kioskCount = (v, d = 0) => { const n = Math.floor(Number(v)); return Numbe
 const PLAN_PRESETS = [
   // Free always has reports, the busy meter and your own logo; everything else is paid.
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
-    features: ['reports', 'busy', 'branding', 'incidents'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
+    features: ['reports', 'busy', 'branding', 'incidents', 'breaks'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help', 'incidents', 'schedule', 'timeoff', 'swaps', 'staffing', 'backup', 'care', 'checklist', 'ratings', 'summary'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
+    features: ['reports', 'busy', 'branding', 'advisor', 'request', 'texting', 'livemap', 'qr', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'backup', 'care', 'checklist', 'ratings', 'summary'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
-    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help', 'incidents', 'schedule', 'timeoff', 'swaps', 'staffing', 'backup', 'care', 'checklist', 'ratings', 'summary'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
+    features: ['advisor', 'bdc', 'request', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'qr', 'branding', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'backup', 'care', 'checklist', 'ratings', 'summary'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS.filter((k) => !ADDONS.includes(k)), limits: { max_vans: 15, max_drivers: 0 }, kiosks: 1, parts: 'bundle' },
 ];

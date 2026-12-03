@@ -144,6 +144,9 @@ class Api {
 
   Future<void> startShift(int vehicleId) => post('/api/driver/shift', {'on_duty': true, 'vehicle_id': vehicleId});
   Future<void> endShift() => post('/api/driver/shift', {'on_duty': false});
+  /// On a break (or lunch) for about [minutes]: no rides are offered until I'm back.
+  Future<void> startBreak(String kind, int minutes) => post('/api/driver/break', {'kind': kind, 'minutes': minutes});
+  Future<void> endBreak() => post('/api/driver/break/end', {});
   /// The pre-shift checklist for a van (and whether I already did it today).
   Future<Checklist> checklist(int vehicleId) async => Checklist.fromJson(await get('/api/driver/checklist?vehicle_id=$vehicleId'));
   Future<void> sendChecklist(int vehicleId, Map<String, bool> items, {String? note, int? odometer}) => post('/api/driver/checklist', {

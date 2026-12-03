@@ -76,19 +76,20 @@ const App = (() => {
       const ds = data.drivers;
       el.innerHTML = ds.length ? ds.map((d) => {
         const v = d.vehicle ? ([d.vehicle.color, d.vehicle.make_model].filter(Boolean).join(' ') || d.vehicle.name) + (d.vehicle.plate ? ` · ${d.vehicle.plate}` : '') : 'No van picked';
-        const doing = !d.doing ? '<span class="drv-free">Free</span>'
+        const doing = !d.doing && d.on_break ? `<b class="drv-break">On ${d.on_break.kind}</b>${d.on_break.back ? ` <span class="muted small">back about ${esc(clock(d.on_break.back))}</span>` : ''}`
+          : !d.doing ? '<span class="drv-free">Free</span>'
           : d.doing.status === 'en_route' && d.doing.arrived ? `<b>Waiting for ${esc(d.doing.customer)}</b>`
           : d.doing.status === 'onboard' ? `<b>Riding with ${esc(d.on_board.join(', '))}</b>`
           : `<b>${d.doing.status === 'en_route' ? 'Heading to' : 'Next:'} ${esc(d.doing.customer)}</b> <span class="muted small">(${d.doing.type === 'pickup' ? 'pick up' : 'drop off'})</span>`;
         const stale = d.location_age_min != null && d.location_age_min > 10 ? `<div class="small bad-text">Location not updated for ${d.location_age_min} min</div>` : '';
-        return `<div class="drv-row${d.doing ? '' : ' is-free'}"><div class="drv-top">${vanSvg(vanColor(d.id), 24, `${d.name}${d.doing ? ', busy' : ', free'}`)}<b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
+        return `<div class="drv-row${d.doing || d.on_break ? '' : ' is-free'}"><div class="drv-top">${vanSvg(vanColor(d.id), 24, `${d.name}${d.doing ? ', busy' : ', free'}`)}<b>${esc(d.name)}</b>${d.phone ? ` <a class="small" href="${telLink(d.phone)}">Call</a>` : ''}</div>
           <div class="small muted">${esc(v)}</div>
           <div>${doing}</div>
           ${d.next_stop ? `<div class="small">Next stop: ${esc(d.next_stop.label)} · ${esc(clock(d.next_stop.eta))}</div>` : ''}
           ${d.free_at && d.rides ? `<div class="small muted">${d.rides} ride${d.rides === 1 ? '' : 's'} · free about ${esc(clock(d.free_at))}</div>` : ''}${stale}</div>`;
       }).join('') : '<div class="empty small">Nobody on shift right now. Rides booked now wait for the next driver.</div>';
       const head = el.closest('.card') && el.closest('.card').querySelector('[data-board-count]');
-      if (head) { const free = ds.filter((d) => !d.doing).length; head.textContent = ds.length ? `${ds.length} on shift · ${free} free` : ''; }
+      if (head) { const free = ds.filter((d) => !d.doing && !d.on_break).length; head.textContent = ds.length ? `${ds.length} on shift · ${free} free` : ''; }
     }
     async function refresh() { data = await api('/api/desk/board'); render(); return data; }
     setInterval(render, 60000); // "free about…" stays current between updates

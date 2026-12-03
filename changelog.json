@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.40.0",
+    "date": "2026-12-03",
+    "title": "Breaks, timesheets, fuel log, cost per ride",
+    "changes": [
+      "Breaks and lunch: drivers tap Break or Lunch on the driver page or the app. No rides are offered to them until they tap I'm back, wait times count them as free when they're due back, and the desks show \"On lunch · back about 12:30\". Ending the shift ends the break. It's on every plan and can be switched off under Settings → Features → Dispatch."
+    ]
+  },
+  {
     "version": "3.39.0",
     "date": "2026-12-03",
     "title": "Crew: porters as backup drivers, time off, shift swaps, staffing, problem reports — every part switchable",

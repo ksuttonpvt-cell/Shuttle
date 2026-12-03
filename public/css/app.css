@@ -1412,3 +1412,10 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .feat-cat + .feat-row { border-top: 0; }
 .feat-row.feat-sub { padding-left: 2.2rem; }
 .feat-row.feat-dim { opacity: .45; }
+
+.break-row { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.break-row > div:not(.actions) { flex: 1; min-width: 12rem; }
+.break-ico { font-size: 1.6rem; }
+.break-card.on-break { border-color: var(--amber, #d97706); background: color-mix(in srgb, var(--amber, #d97706) 10%, var(--card)); }
+.drv-break { color: var(--amber, #d97706); }
+.warn-text { color: var(--amber, #d97706); }

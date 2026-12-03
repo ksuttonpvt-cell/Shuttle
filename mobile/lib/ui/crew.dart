@@ -24,6 +24,64 @@ void _say(BuildContext context, String text) => ScaffoldMessenger.of(context).sh
 
 // ---------- backup call ----------
 
+/// Break / lunch: a button on Today while on shift; while on one, a banner with I'm back.
+class BreakCard extends StatelessWidget {
+  const BreakCard({super.key, required this.driver});
+  final Driver driver;
+
+  String _clock(DateTime t) {
+    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    return '$h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  Future<void> _go(BuildContext context, Future<String?> Function() f) async {
+    final err = await f();
+    if (err != null && context.mounted) _say(context, err);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = driver.me!;
+    final b = me.onBreak;
+    final t = Theme.of(context).textTheme;
+    if (b != null) {
+      final late = b.back != null && b.back!.isBefore(DateTime.now());
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Card(
+          color: _amber.withValues(alpha: .14),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+            child: Row(children: [
+              Text(b.lunch ? '🥪' : '☕', style: const TextStyle(fontSize: 26)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('On ${b.kind}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  Text([
+                    if (b.at != null) 'Since ${_clock(b.at!)}',
+                    if (b.back != null) '${late ? 'back was due' : 'back about'} ${_clock(b.back!)}',
+                  ].join(' · '), style: TextStyle(color: late ? _amber : null)),
+                  const Text('No rides are offered to you.'),
+                ]),
+              ),
+              FilledButton(style: _compact, onPressed: driver.busy ? null : () => _go(context, driver.endBreak), child: const Text('I’m back')),
+            ]),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(children: [
+        Expanded(child: OutlinedButton.icon(onPressed: driver.busy ? null : () => _go(context, () => driver.startBreak('break', 15)), icon: const Icon(Icons.coffee_outlined, size: 18), label: const Text('Break · 15 min'))),
+        const SizedBox(width: 10),
+        Expanded(child: OutlinedButton.icon(onPressed: driver.busy ? null : () => _go(context, () => driver.startBreak('lunch', 30)), icon: const Icon(Icons.lunch_dining_outlined, size: 18), label: const Text('Lunch · 30 min'))),
+      ]),
+    );
+  }
+}
+
 class BackupCallCard extends StatefulWidget {
   const BackupCallCard({super.key, required this.driver});
   final Driver driver;

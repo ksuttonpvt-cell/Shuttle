@@ -173,6 +173,7 @@ function createApp(db, opts = {}) {
     ['request', /^\/(request\/?$|api\/public\/rides$|api\/public\/request-qr)/],
     ['texting', /^\/api\/(rides\/\d+\/(text|call)$|phone|sms)/],
     ['spectate', /^\/(s\/|api\/spectate)/],
+    ['breaks', /^\/api\/driver\/break/],
     ['reports', /^\/api\/reports/],
     ['bdc', /^\/bdc\/?$/],
     ['advisor', /^\/advisor\/?$/],
@@ -412,9 +413,10 @@ function createApp(db, opts = {}) {
     if (req.secure && /^http:\/\//i.test(base)) base = `https://${base.slice(7)}`;
     return base;
   }
+  const breakOf = (u) => (u && u.on_duty && u.break_kind ? { kind: u.break_kind, at: u.break_at, back: u.break_back || null } : null);
   const publicUser = (u) => u && ({
     id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, active: !!u.active,
-    on_duty: !!u.on_duty, vehicle_id: u.vehicle_id, last_lat: u.last_lat, last_lng: u.last_lng,
+    on_duty: !!u.on_duty, on_break: breakOf(u), vehicle_id: u.vehicle_id, last_lat: u.last_lat, last_lng: u.last_lng,
     last_loc_at: u.last_loc_at, created_at: u.created_at, reset_requested_at: u.reset_requested_at || null,
     signup_at: u.signup_at || null, signup_note: u.signup_note || null,
     team: u.team || null, home: homeOf(u), roles: rolesOf(u), can: canList(u), start_page: u.start_page || null,
@@ -1168,7 +1170,8 @@ function createApp(db, opts = {}) {
     const free = vans.map((d) => {
       const open = q("SELECT COUNT(*) AS n FROM rides WHERE driver_id = ? AND status IN ('assigned','en_route','onboard')").get(d.id).n;
       const rt = open ? liveRoute(d) : null;
-      const t = rt && rt.finish_at ? Math.max(t0, new Date(rt.finish_at).getTime()) : t0 + open * AVG_RIDE_MS;
+      let t = rt && rt.finish_at ? Math.max(t0, new Date(rt.finish_at).getTime()) : t0 + open * AVG_RIDE_MS;
+      if (d.break_kind) t = Math.max(t, d.break_back ? Date.parse(d.break_back) : t0 + 15 * 60000);
       // A free van counts from where it is, unless that's over an hour from the base: then it's
       // almost always a phone signed in somewhere else (testing, a wrong location), not a real van.
       const spot = open ? null : freshSpot(d);
@@ -1353,8 +1356,36 @@ function createApp(db, opts = {}) {
     q('INSERT INTO shifts (driver_id, vehicle_id, vehicle_name, started_at) VALUES (?, ?, ?, ?)').run(userId, vehicleId || null, v ? v.name : null, now());
   }
   function closeShifts(where, args, by) {
+    // A break ends with the shift.
+    const ids = q(`SELECT driver_id FROM shifts WHERE ended_at IS NULL AND ${where}`).all(...args).map((r) => r.driver_id);
+    for (const id of ids) endBreak(id);
     return q(`UPDATE shifts SET ended_at = ?, ended_by = ? WHERE ended_at IS NULL AND ${where}`).run(now(), by, ...args).changes;
   }
+
+  function endBreak(userId) {
+    q('UPDATE breaks SET ended_at = ? WHERE driver_id = ? AND ended_at IS NULL').run(now(), userId);
+    return q('UPDATE users SET break_kind = NULL, break_at = NULL, break_back = NULL WHERE id = ? AND break_kind IS NOT NULL').run(userId).changes;
+  }
+  // On break / lunch: no ride offers until they're back. minutes is how long they expect (optional).
+  app.post('/api/driver/break', requireRole('driver'), (req, res) => {
+    const me = q('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (!me.on_duty) return bad(res, 'Start your shift first.');
+    const kind = req.body.kind === 'lunch' ? 'lunch' : 'break';
+    const min = Math.round(num(req.body.minutes) || 0);
+    if (min && (min < 1 || min > 240)) return bad(res, 'Pick between 1 and 240 minutes.');
+    endBreak(me.id);
+    const at = now(); const back = min ? new Date(Date.now() + min * 60000).toISOString() : null;
+    q('INSERT INTO breaks (driver_id, kind, started_at, back_at) VALUES (?, ?, ?, ?)').run(me.id, kind, at, back);
+    q('UPDATE users SET break_kind = ?, break_at = ?, break_back = ? WHERE id = ?').run(kind, at, back, me.id);
+    q("UPDATE ride_offers SET status = 'expired', responded_at = ? WHERE driver_id = ? AND status = 'pending'").run(now(), me.id);
+    ridesChanged(); live.soon('drivers', 300); scheduleOfferSweep();
+    res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(me.id)) });
+  });
+  app.post('/api/driver/break/end', requireRole('driver'), (req, res) => {
+    endBreak(req.user.id);
+    ridesChanged(); live.soon('drivers', 300); scheduleOfferSweep();
+    res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
+  });
 
   app.post('/api/driver/location', requireRole('driver'), (req, res) => {
     const lat = num(req.body.lat); const lng = num(req.body.lng);
@@ -1469,11 +1500,13 @@ function createApp(db, opts = {}) {
   // Drivers see who else is on shift: where they are, roughly what they're doing (no customer
   // names), and a number to call them, plus the shuttle's own line.
   app.get('/api/driver/team', requireRole('driver'), (req, res) => {
-    const rows = q(`SELECT u.id, u.name, u.phone, u.last_lat, u.last_lng, u.last_loc_at, v.name AS vehicle_name FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id
+    const rows = q(`SELECT u.id, u.name, u.phone, u.last_lat, u.last_lng, u.last_loc_at, u.break_kind, v.name AS vehicle_name FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id
                     WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.removed_at IS NULL ORDER BY u.name`).all();
     const busy = q(`SELECT driver_id, status, type FROM rides WHERE status IN ('en_route','onboard','assigned') AND driver_id IS NOT NULL`).all();
+    const onBreak = new Set(rows.filter((r) => r.break_kind).map((r) => r.id));
     const doing = (id) => {
       const mine = busy.filter((r) => r.driver_id === id);
+      if (!mine.length && onBreak.has(id)) return 'on_break';
       if (mine.some((r) => r.status === 'onboard')) return 'with_customer';
       if (mine.some((r) => r.status === 'en_route')) return mine.find((r) => r.status === 'en_route').type === 'pickup' ? 'to_pickup' : 'to_dropoff';
       return mine.length ? 'has_rides' : 'free';
@@ -1518,7 +1551,7 @@ function createApp(db, opts = {}) {
     let drivers = q(`SELECT u.*, (SELECT COUNT(*) FROM rides r WHERE r.driver_id = u.id AND r.status IN ('assigned','en_route','onboard')) AS load,
                        (SELECT COALESCE(SUM(r.passengers), 0) FROM rides r WHERE r.driver_id = u.id AND r.status = 'onboard') AS riding,
                        (SELECT v.seats FROM vehicles v WHERE v.id = u.vehicle_id) AS seats
-                     FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL AND u.last_loc_at >= ?
+                     FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.break_kind IS NULL AND u.last_lat IS NOT NULL AND u.last_loc_at >= ?
                      AND u.id NOT IN (SELECT driver_id FROM ride_offers WHERE status = 'pending')`)
       .all(new Date(at.getTime() - 10 * 60000).toISOString());
     const dealer = dealerOrigin();
@@ -2750,7 +2783,7 @@ function createApp(db, opts = {}) {
       const stops = route ? route.stops : [];
       const onboard = mine.filter((r) => r.status === 'onboard');
       return {
-        id: u.id, name: u.name, first: first(u.name), phone: u.phone || '',
+        id: u.id, name: u.name, first: first(u.name), phone: u.phone || '', on_break: breakOf(u),
         vehicle: u.vehicle_name ? { name: u.vehicle_name, color: u.vehicle_color, make_model: u.vehicle_make_model, plate: u.vehicle_plate } : null,
         location_age_min: u.last_loc_at ? Math.round((nowMs - new Date(u.last_loc_at)) / 60000) : null,
         doing: now1 ? { status: now1.status, ride_id: now1.id, customer: first(now1.customer_name), type: now1.type, arrived: !!now1.arrived_at } : null,

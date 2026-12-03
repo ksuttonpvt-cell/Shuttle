@@ -248,3 +248,35 @@ test('pricing: the new features cost nothing extra and say what they come with; 
   assert.equal(plan.features.backup, false);
   assert.equal(pricing.quote({ features: ['schedule', 'care', 'ratings'] }).total, pricing.quote({ features: [] }).total);
 });
+
+test('breaks: on break means no ride offers and the desks see it; ending the shift ends the break', async () => {
+  const off = (v) => admin('/api/settings', { method: 'PATCH', body: { features_off: v } });
+  await off('');
+  const vans = (await admin('/api/vehicles')).data.vehicles.filter((v) => v.status === 'available' && v.use !== 'loaner');
+  await c.eli('/api/driver/shift', { body: { on_duty: false } });
+  assert.equal((await c.eli('/api/driver/break', { body: { kind: 'lunch', minutes: 30 } })).status, 400); // not on shift
+  const v = vans.find((x) => !x.driver_name) || vans[vans.length - 1];
+  const on = await c.eli('/api/driver/shift', { body: { on_duty: true, vehicle_id: v.id } });
+  assert.equal(on.status, 200, JSON.stringify(on.data));
+  const r = await c.eli('/api/driver/break', { body: { kind: 'lunch', minutes: 30 } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.user.on_break.kind, 'lunch');
+  assert.ok(Date.parse(r.data.user.on_break.back) > Date.now() + 25 * 60000);
+  const list = (await admin('/api/drivers')).data.drivers;
+  assert.equal(list.find((d) => d.id === ids.eli).on_break.kind, 'lunch');
+  const board = (await c.ava('/api/desk/board')).data;
+  assert.equal(board.drivers.find((d) => d.id === ids.eli).on_break.kind, 'lunch');
+  assert.equal((await c.eli('/api/driver/break', { body: { kind: 'break', minutes: 999 } })).status, 400);
+  // Back.
+  const back = await c.eli('/api/driver/break/end', { body: {} });
+  assert.equal(back.data.user.on_break, null);
+  // Ending the shift ends a break too.
+  await c.eli('/api/driver/break', { body: { kind: 'break', minutes: 15 } });
+  await c.eli('/api/driver/shift', { body: { on_duty: false } });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM breaks WHERE driver_id = ? AND ended_at IS NULL').get(ids.eli).n, 0);
+  assert.equal(db.prepare('SELECT break_kind FROM users WHERE id = ?').get(ids.eli).break_kind, null);
+  // Switched off.
+  await off('breaks');
+  assert.equal((await c.eli('/api/driver/break', { body: { kind: 'break' } })).status, 403);
+  await off('');
+});

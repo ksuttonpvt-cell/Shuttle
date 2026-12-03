@@ -755,5 +755,27 @@ void main() {
       expect(find.text('My shifts'), findsNothing);
       d.dispose();
     });
+
+    testWidgets('break and lunch: on Today while on shift, then I’m back', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Lunch · 30 min'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.onBreak!['kind'], 'lunch');
+      expect(find.text('On lunch'), findsOneWidget);
+      expect(find.text('No rides are offered to you.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'I’m back'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.onBreak, isNull);
+      expect(find.text('Break · 15 min'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('breaks switched off: no break buttons', (tester) async {
+      final (_, d) = await signedIn(tester, parts: false, off: {'breaks'});
+      expect(find.text('Break · 15 min'), findsNothing);
+      d.dispose();
+    });
   });
 }

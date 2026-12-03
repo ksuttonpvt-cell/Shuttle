@@ -6,7 +6,7 @@ String? _s(Object? v) => v?.toString();
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
 
 class Me {
-  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings});
+  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak});
   final int id;
   final String name;
   final List<String> roles;
@@ -16,6 +16,7 @@ class Me {
   final bool onDuty;
   final int? vehicleId;
   final Settings settings;
+  final OnBreak? onBreak; // on a break or lunch: no rides are offered
 
   bool get isManager => role == 'admin';
   /// Drivers, and managers (who can drive too).
@@ -38,9 +39,20 @@ class Me {
       home: _s(u['home']) ?? '',
       onDuty: u['on_duty'] == true,
       vehicleId: _i(u['vehicle_id']),
+      onBreak: u['on_break'] is Map ? OnBreak.fromJson((u['on_break'] as Map).cast<String, dynamic>()) : null,
       settings: Settings.fromJson((j['settings'] as Map?)?.cast<String, dynamic>() ?? const {}),
     );
   }
+}
+
+/// A break or lunch the driver is on.
+class OnBreak {
+  OnBreak({required this.kind, this.at, this.back});
+  final String kind; // break | lunch
+  final DateTime? at;
+  final DateTime? back; // when they said they'd be back
+  bool get lunch => kind == 'lunch';
+  factory OnBreak.fromJson(Map<String, dynamic> j) => OnBreak(kind: _s(j['kind']) ?? 'break', at: _t(j['at']), back: _t(j['back']));
 }
 
 /// The business: its name, where it is, and how calls and texts to customers go.
