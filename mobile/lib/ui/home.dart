@@ -411,6 +411,7 @@ class MeTab extends StatelessWidget {
           ]),
         ),
       ),
+      if (me.onDuty && me.settings.on('fuel')) FuelButton(driver: d),
       if (me.settings.on('schedule')) MyShiftsCard(driver: d),
       if (me.settings.on('incidents')) ProblemCard(driver: d),
       const SizedBox(height: 12),

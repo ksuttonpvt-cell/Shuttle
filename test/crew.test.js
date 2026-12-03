@@ -237,7 +237,7 @@ test('pricing: the new features cost nothing extra and say what they come with; 
   const sch = list.find((f) => f.key === 'schedule');
   assert.equal(sch.price, 0);
   assert.deepEqual(sch.includes.length, 4);
-  assert.equal(list.find((f) => f.key === 'care').includes.length, 1);
+  assert.equal(list.find((f) => f.key === 'care').includes.length, 2);
   assert.ok(pricing.alwaysIncluded().length >= 4);
   assert.ok(PLAN_PRESETS.find((p) => p.key === 'free').features.includes('incidents'));
   assert.ok(!PLAN_PRESETS.find((p) => p.key === 'free').features.includes('schedule'));
@@ -301,5 +301,23 @@ test('timesheets: hours on shift next to the plan, breaks taken out, CSV for pay
   assert.equal((await c.eli('/api/schedule/timesheet')).status, 403); // managers only
   await admin('/api/settings', { method: 'PATCH', body: { features_off: 'schedule' } });
   assert.equal((await admin('/api/schedule/timesheet')).status, 403);
+  await admin('/api/settings', { method: 'PATCH', body: { features_off: '' } });
+});
+
+test('fuel log: drivers add fill-ups, the van shows cost and miles per gallon, CSV, switch', async () => {
+  const v = (await admin('/api/vehicles')).data.vehicles.find((x) => x.use !== 'loaner');
+  db.prepare('DELETE FROM fuel_log').run();
+  assert.equal((await c.dana('/api/driver/fuel', { body: { vehicle_id: v.id, kind: 'fuel' } })).status, 400);
+  assert.equal((await c.dana('/api/driver/fuel', { body: { vehicle_id: v.id, kind: 'fuel', amount: 12, cost: 40, odometer: 20000 } })).status, 201);
+  assert.equal((await c.dana('/api/driver/fuel', { body: { vehicle_id: v.id, kind: 'fuel', amount: 15, cost: 51.5, odometer: 20300 } })).status, 201);
+  const care = (await admin('/api/vehicles/care')).data.vehicles.find((x) => x.id === v.id);
+  assert.equal(care.fuel.cost, 91.5); assert.equal(care.fuel.per_unit, 20); assert.equal(care.fuel.unit, 'gal');
+  assert.equal(care.miles, 20300); // the odometer updates the van's miles
+  const list = (await admin('/api/vehicles/fuel')).data;
+  assert.equal(list.entries.length, 2); assert.equal(list.total_cost, 91.5);
+  const csv = await admin('/api/vehicles/fuel?csv=1');
+  assert.match(csv.data, /"fuel","15","gal","51.5","20300"/);
+  await admin('/api/settings', { method: 'PATCH', body: { features_off: 'care' } }); // fuel is part of van care
+  assert.equal((await c.dana('/api/driver/fuel', { body: { vehicle_id: v.id, amount: 1 } })).status, 403);
   await admin('/api/settings', { method: 'PATCH', body: { features_off: '' } });
 });

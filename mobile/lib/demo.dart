@@ -19,6 +19,7 @@ class FakeShuttle {
   final List<int> swapsTaken = [];
   final List<Map<String, dynamic>> backupAnswers = [];
   final List<Map<String, dynamic>> problemsSent = [];
+  final List<Map<String, dynamic>> fuelSent = [];
   Map<String, dynamic>? backupCall;
   static const sampleBackupCall = {'id': 4, 'by': 'Ann', 'note': 'Line is long, two vans out', 'answer': null};
   bool swapsNeedOk = true;
@@ -127,6 +128,10 @@ class FakeShuttle {
       final n = DateTime.now();
       onBreak = {'kind': b['kind'], 'at': n.toIso8601String(), 'back': n.add(Duration(minutes: (b['minutes'] as num).toInt())).toIso8601String()};
       return json({'ok': true});
+    }
+    if (api == '/api/driver/fuel') {
+      fuelSent.add(body());
+      return json({'entry': {'id': fuelSent.length}}, 201);
     }
     if (api == '/api/driver/break/end') {
       onBreak = null;

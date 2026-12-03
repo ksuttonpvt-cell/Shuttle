@@ -39,7 +39,7 @@
         ['offers', 'Ride offers', 'New rides go to the closest free driver first', [], 'Dispatch'], ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the van is', [], 'Booking'], ['spectate', 'Watch-only map links', 'A live map for a TV in the service lane', [], 'Dispatch'],
         ['schedule', 'Driver schedule', 'Plan the week’s shifts; drivers see theirs in the app', ['Time off requests', 'Shift swaps', 'Staffing suggestions', 'Timesheets'], 'Team'],
         ['backup', 'Backup drivers', 'Porters who can drive, and Call in a backup when you’re short', [], 'Team'],
-        ['care', 'Van care', 'Miles per van and service reminders', ['Pre-shift checklist'], 'Fleet'],
+        ['care', 'Van care', 'Miles per van and service reminders', ['Pre-shift checklist', 'Fuel and charging log'], 'Fleet'],
         ['ratings', 'Customer ratings', 'Customers rate their ride; you hear about the low ones', ['Daily email'], 'Customers']],
       always: ['Reports', 'Busy meter and wait times', 'Your own logo, icon and banner', 'Help & suggestions button', 'Problem reports'],
       quick: [{ key: 'small', name: 'A small shop', vans: 2, drivers: 4, kiosks: 0, parts: false, features: ['advisor', 'request', 'schedule', 'care'] }, { key: 'dealer', name: 'A busy dealership', vans: 4, drivers: 10, kiosks: 1, parts: false, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc', 'schedule', 'backup', 'care', 'ratings'] },

@@ -423,6 +423,19 @@ function openDb(file) {
       ended_at    TEXT
     );
     CREATE INDEX IF NOT EXISTS breaks_driver ON breaks(driver_id, started_at);`);
+  // Fuel and charging: what each van took, what it cost, the odometer then.
+  db.exec(`CREATE TABLE IF NOT EXISTS fuel_log (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      vehicle_id  INTEGER NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+      driver_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      at          TEXT NOT NULL,
+      kind        TEXT NOT NULL,                -- fuel | charge
+      amount      REAL,                         -- gallons (fuel) or kWh (charge)
+      cost        REAL,                         -- dollars
+      odometer    INTEGER,
+      note        TEXT
+    );
+    CREATE INDEX IF NOT EXISTS fuel_log_at ON fuel_log(vehicle_id, at);`);
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');
   addColumn('users', 'break_back', 'TEXT');

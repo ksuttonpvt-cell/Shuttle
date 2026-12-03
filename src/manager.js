@@ -117,9 +117,27 @@ function mountManager(app, ctx) {
     const last = q(`SELECT c.*, u.name AS driver_name FROM vehicle_checks c LEFT JOIN users u ON u.id = c.driver_id
                     WHERE c.vehicle_id = ? ORDER BY c.at DESC LIMIT 1`).get(v.id);
     return { id: v.id, name: v.name, make_model: v.make_model, status: v.status, miles, service_every: every, next_due: due, miles_left: due == null ? null : due - miles, state,
-      open_problems: crew.openIncidents(v.id),
+      open_problems: crew.openIncidents(v.id), fuel: featureOn('fuel') ? fuel30(v.id) : null,
       serviced_at: v.serviced_at, serviced_miles: v.serviced_miles,
       last_check: last ? { at: last.at, driver: last.driver_name, problems: last.problems, note: last.note, items: JSON.parse(last.items || '[]').filter((i) => !i.ok).map((i) => i.item) } : null };
+  }
+  // Fuel and charging in the last 30 days for a van, and miles per gallon (or per kWh) when two
+  // fill-ups have odometer readings.
+  function fuel30(vid) {
+    const since = new Date(Date.now() - 30 * 86400000).toISOString();
+    const rows = q('SELECT * FROM fuel_log WHERE vehicle_id = ? AND at >= ? ORDER BY at').all(vid, since);
+    if (!rows.length) return null;
+    const odo = rows.filter((r) => r.odometer != null);
+    let per = null;
+    if (odo.length >= 2) {
+      const used = odo.slice(1).reduce((n, r) => n + (r.amount || 0), 0);
+      const miles = odo[odo.length - 1].odometer - odo[0].odometer;
+      if (used > 0 && miles > 0) per = Math.round((miles / used) * 10) / 10;
+    }
+    const kind = rows[rows.length - 1].kind;
+    return { count: rows.length, cost: Math.round(rows.reduce((n, r) => n + (r.cost || 0), 0) * 100) / 100,
+      amount: Math.round(rows.reduce((n, r) => n + (r.amount || 0), 0) * 10) / 10, unit: kind === 'charge' ? 'kWh' : 'gal',
+      per_unit: per, last_at: rows[rows.length - 1].at };
   }
   const shuttles = () => q("SELECT * FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') = 'shuttle' ORDER BY name").all();
   app.get('/api/vehicles/care', requireRole('admin'), (req, res) => {
@@ -184,6 +202,38 @@ function mountManager(app, ctx) {
     const done = vid ? !!q('SELECT 1 FROM vehicle_checks WHERE vehicle_id = ? AND driver_id = ? AND at >= ?').get(vid, req.user.id, lo) : false;
     res.json({ on: checklistOn(), items: checklist(), done_today: done });
   });
+  // Fuel / charging log: drivers add a fill-up; managers see the list (and a CSV) on Vehicles.
+  app.post('/api/driver/fuel', requireRole('driver'), (req, res) => {
+    const b = req.body || {};
+    const me = q('SELECT vehicle_id FROM users WHERE id = ?').get(req.user.id);
+    const v = q('SELECT * FROM vehicles WHERE id = ?').get(num(b.vehicle_id) || me.vehicle_id); if (!v) return bad(res, 'Pick the vehicle.');
+    const kind = b.kind === 'charge' ? 'charge' : 'fuel';
+    const amount = num(b.amount); const cost = num(b.cost); const odo = num(b.odometer);
+    if (amount == null && cost == null) return bad(res, kind === 'charge' ? 'Enter the kWh or what it cost.' : 'Enter the gallons or what it cost.');
+    if (amount != null && (amount <= 0 || amount > 500)) return bad(res, 'That amount doesn’t look right.');
+    if (cost != null && (cost < 0 || cost > 5000)) return bad(res, 'That cost doesn’t look right.');
+    if (odo != null && (odo < 0 || odo > 2000000)) return bad(res, 'That odometer reading doesn’t look right.');
+    const r = q('INSERT INTO fuel_log (vehicle_id, driver_id, at, kind, amount, cost, odometer, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(v.id, req.user.id, now(), kind, amount, cost, odo != null ? Math.round(odo) : null, str(b.note, 200) || null);
+    if (odo != null) q('UPDATE vehicles SET mileage = ?, mileage_at = ? WHERE id = ?').run(Math.round(odo), now(), v.id);
+    res.status(201).json({ entry: q('SELECT * FROM fuel_log WHERE id = ?').get(r.lastInsertRowid) });
+  });
+  app.get('/api/vehicles/fuel', requireRole('admin'), (req, res) => {
+    const from = isoDay(req.query.from) || addDays(localDate(now()), -30); const to = isoDay(req.query.to) || localDate(now());
+    const [lo] = dayBounds(from); const [, hi] = dayBounds(to);
+    const rows = q(`SELECT f.*, v.name AS vehicle_name, u.name AS driver_name FROM fuel_log f LEFT JOIN vehicles v ON v.id = f.vehicle_id
+                    LEFT JOIN users u ON u.id = f.driver_id WHERE f.at >= ? AND f.at < ? ORDER BY f.at DESC`).all(lo, hi);
+    if (!req.query.csv) return res.json({ from, to, entries: rows.slice(0, 500), total_cost: Math.round(rows.reduce((n, r) => n + (r.cost || 0), 0) * 100) / 100 });
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+    const out = [['Date', 'Vehicle', 'Driver', 'Type', 'Amount', 'Unit', 'Cost', 'Odometer', 'Note'],
+      ...rows.map((r) => [localDate(r.at), r.vehicle_name, r.driver_name, r.kind, r.amount ?? '', r.kind === 'charge' ? 'kWh' : 'gal', r.cost ?? '', r.odometer ?? '', r.note || ''])];
+    res.type('text/csv').set('Content-Disposition', `attachment; filename="fuel-${from}-to-${to}.csv"`).send(out.map((r) => r.map(cell).join(',')).join('\r\n'));
+  });
+  app.delete('/api/vehicles/fuel/:id', requireRole('admin'), (req, res) => {
+    q('DELETE FROM fuel_log WHERE id = ?').run(Number(req.params.id));
+    res.json({ ok: true });
+  });
+
   app.post('/api/driver/checklist', requireRole('driver'), (req, res) => {
     const b = req.body || {};
     const v = q('SELECT * FROM vehicles WHERE id = ?').get(num(b.vehicle_id)); if (!v) return bad(res, 'Pick the vehicle you are driving.');

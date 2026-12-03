@@ -110,7 +110,7 @@
   <!-- Vehicles -->
   <section data-pane="vehicles" class="grid cols-2 hidden">
     <div class="card" style="grid-column:1/-1" data-feature="care">
-      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="chkEdit" data-feature="checklist">Pre-shift checklist</button></div></div>
+      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fuelLog" data-feature="fuel">Fuel log</button><button type="button" class="btn-ghost btn-sm" id="chkEdit" data-feature="checklist">Pre-shift checklist</button></div></div>
       <div class="care-list" id="careList"><div class="empty">Loading…</div></div>
       <div id="careChecks"></div>
       <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service to start the count again.</p>
@@ -2137,6 +2137,18 @@
 
   // ---------- Vehicles: service due and the pre-shift checklist ----------
   let careData = null;
+  $('#fuelLog').onclick = async () => {
+    let r; try { r = await api('/api/vehicles/fuel'); } catch (err) { return alert(err.message); }
+    const money = (n) => (n == null ? '—' : `$${Number(n).toFixed(2)}`);
+    const m = App.modal(`<h2>Fuel and charging · last 30 days</h2>
+      <p class="small muted">${r.entries.length} fill-up${r.entries.length === 1 ? '' : 's'} · ${money(r.total_cost)} total</p>
+      ${r.entries.length ? `<div class="table-wrap" style="max-height:55vh"><table><tr><th>When</th><th>Van</th><th>Driver</th><th>Amount</th><th>Cost</th><th>Odometer</th><th></th></tr>
+        ${r.entries.map((e) => `<tr><td class="small">${fmtTime(e.at)}</td><td>${esc(e.vehicle_name || '')}</td><td>${esc(e.driver_name || '')}</td>
+          <td>${e.amount != null ? `${e.amount} ${e.kind === 'charge' ? 'kWh' : 'gal'}` : '—'}</td><td>${money(e.cost)}</td><td>${e.odometer != null ? e.odometer.toLocaleString() : '—'}</td>
+          <td><button type="button" class="linkish small" data-fdel="${e.id}">Remove</button></td></tr>`).join('')}</table></div>` : '<div class="empty">Nothing logged yet. Drivers log fill-ups from the driver page or the app.</div>'}
+      <div class="actions"><a class="btn btn-ghost" href="${App.url('/api/vehicles/fuel')}?csv=1" download>Download CSV</a><button type="button" data-close>Close</button></div>`);
+    m.querySelectorAll('[data-fdel]').forEach((b) => { b.onclick = async () => { if (!confirm('Remove this entry?')) return; await api(`/api/vehicles/fuel/${b.dataset.fdel}`, { method: 'DELETE' }); m.close(); $('#fuelLog').click(); loadCare(); }; });
+  };
   async function loadCare() {
     try { careData = await api('/api/vehicles/care'); } catch (err) { $('#careList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
     const PILL = { ok: 'OK', soon: 'Service soon', due: 'Service due', unknown: 'Add mileage' };
@@ -2148,6 +2160,7 @@
         <div class="care-bar" aria-hidden="true"><i style="width:${done}%"></i></div>
         <div class="care-meta">${v.miles != null ? `<b>${v.miles.toLocaleString()} mi</b> · next service at ${v.next_due.toLocaleString()} (${v.miles_left > 0 ? `${v.miles_left.toLocaleString()} to go` : `${(-v.miles_left).toLocaleString()} over`})` : 'No mileage yet. Add it with Edit.'}
           ${v.serviced_at ? ` · last service ${new Date(v.serviced_at).toLocaleDateString()}` : ''}
+          ${v.fuel ? ` · ⛽ $${v.fuel.cost.toFixed(2)} in 30 days${v.fuel.per_unit ? ` · ${v.fuel.per_unit} mi/${v.fuel.unit === 'kWh' ? 'kWh' : 'gal'}` : ''}` : ''}
           ${v.open_problems && featureOn('incidents') ? ` · <b style="color:var(--red)">⚠️ ${v.open_problems} problem${v.open_problems === 1 ? '' : 's'} reported</b>` : ''}
           ${chk ? ` · checked ${App.fmtTime(chk.at)} by ${esc(chk.driver || '—')}${chk.items.length || chk.note ? `: <b style="color:var(--red)">${esc([chk.items.join(', '), chk.note].filter(Boolean).join(' · '))}</b>` : ' ✓'}` : ''}</div></div>`;
     }).join('') : '<div class="empty">No shuttles yet.</div>';

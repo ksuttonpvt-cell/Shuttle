@@ -251,6 +251,8 @@
       </div>
       ${vehLine ? `<div class="muted small" style="margin-top:.4rem">${vehLine}</div>` : ''}
       <div class="set-list">
+        ${App.featureOn('fuel') ? `<div class="set-row"><div><b>Fuel or charge</b><div class="small muted">Log a fill-up or a charge for ${veh ? esc(veh.name) : 'your van'}.</div></div>
+          <button class="btn-ghost btn-sm" id="fuelBtn">Log it</button></div>` : ''}
         <div class="set-row"><div><b>New-ride alerts</b><div class="small muted">A beep, a buzz and a banner when a ride comes in.</div></div>
           <button class="btn-ghost btn-sm" id="alertBtn">${alerts.on ? 'Turn off' : 'Turn on'}</button></div>
         ${mayToggle() ? `<div class="set-row"><div><b>Keep screen on</b><div class="small muted">So your location keeps sharing during the shift.</div></div>
@@ -275,6 +277,7 @@
     drawBreak();
     if (me.on_duty) {
       $('#endShift').onclick = async () => { ({ user: me } = await api('/api/driver/shift', { body: { on_duty: false } })); wake.update(); drawShift(); route.clearLocal(); refresh(); };
+      if ($('#fuelBtn')) $('#fuelBtn').onclick = logFuel;
       if ($('#wakeBtn')) $('#wakeBtn').onclick = () => { wake.set(!wake.wanted); drawShift(); };
       $('#alertBtn').onclick = () => { alerts.set(!alerts.on); drawShift(); };
     } else {
@@ -289,6 +292,24 @@
         } catch (err) { App.flash($('#shiftMsg'), err.message); }
       };
     }
+  }
+
+  // Fuel or charge for the van I'm driving.
+  function logFuel() {
+    const m = App.modal(`<h2>Fuel or charge</h2>
+      <div class="seg" role="radiogroup" aria-label="Fuel or charge"><input type="radio" name="fk" id="fkFuel" value="fuel" checked><label for="fkFuel">Fuel</label><input type="radio" name="fk" id="fkCharge" value="charge"><label for="fkCharge">Charge</label></div>
+      <div class="pe-row"><div><label data-unit>Gallons</label><input type="number" inputmode="decimal" min="0" step="0.01" data-amount></div>
+        <div><label>Cost ($)</label><input type="number" inputmode="decimal" min="0" step="0.01" data-cost></div></div>
+      <label>Odometer (optional)</label><input type="number" inputmode="numeric" min="0" data-odo>
+      <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+    m.querySelectorAll('[name=fk]').forEach((x) => { x.onchange = () => { $('[data-unit]', m).textContent = $('[name=fk]:checked', m).value === 'charge' ? 'kWh' : 'Gallons'; }; });
+    $('[data-save]', m).onclick = async () => {
+      const n = (sel) => { const v = $(sel, m).value; return v === '' ? null : Number(v); };
+      try {
+        await api('/api/driver/fuel', { body: { kind: $('[name=fk]:checked', m).value, amount: n('[data-amount]'), cost: n('[data-cost]'), odometer: n('[data-odo]') } });
+        m.close(); App.modal('<h2>Saved ✓</h2><p>Thanks. It’s on the van’s record.</p><div class="actions"><button data-close>OK</button></div>');
+      } catch (err) { App.flash($('.msg', m), err.message); }
+    };
   }
 
   // Breaks and lunch: no rides are offered meanwhile, and the desks see when they're back.

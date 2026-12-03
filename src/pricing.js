@@ -23,7 +23,7 @@ const PAID = [
   ['ratings', 'Customer ratings', 'Customers rate their ride; you hear about the low ones', 0],
 ];
 // What each feature comes with (included, and each can still be switched off on its own).
-const COMES_WITH = { request: ['qr'], schedule: ['timeoff', 'swaps', 'staffing', 'timesheets'], care: ['checklist'], ratings: ['summary'] };
+const COMES_WITH = { request: ['qr'], schedule: ['timeoff', 'swaps', 'staffing', 'timesheets'], care: ['checklist', 'fuel'], ratings: ['summary'] };
 // Always on, on every plan (never charged). Problem reports are here so even the free plan can report damage.
 const FREE = ['reports', 'busy', 'branding', 'help', 'incidents', 'breaks'];
 

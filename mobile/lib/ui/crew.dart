@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../api.dart';
 import '../driver.dart';
 import '../models.dart';
 import 'theme.dart';
@@ -80,6 +81,62 @@ class BreakCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Fuel or charge: a button on Me while on shift, and a short form.
+class FuelButton extends StatelessWidget {
+  const FuelButton({super.key, required this.driver});
+  final Driver driver;
+
+  Future<void> _open(BuildContext context) async {
+    final amount = TextEditingController();
+    final cost = TextEditingController();
+    final odo = TextEditingController();
+    var kind = 'fuel';
+    String? err;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: const Text('Fuel or charge'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Wrap(spacing: 8, children: [
+                ChoiceChip(label: const Text('Fuel'), selected: kind == 'fuel', onSelected: (_) => setS(() => kind = 'fuel')),
+                ChoiceChip(label: const Text('Charge'), selected: kind == 'charge', onSelected: (_) => setS(() => kind = 'charge')),
+              ]),
+              TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: kind == 'charge' ? 'kWh' : 'Gallons')),
+              TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cost (\$)')),
+              TextField(controller: odo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Odometer (optional)')),
+              if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: Colors.red))),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              style: _compact,
+              onPressed: () async {
+                try {
+                  await driver.api.logFuel(kind: kind, amount: double.tryParse(amount.text.trim()), cost: double.tryParse(cost.text.trim()), odometer: int.tryParse(odo.text.trim()));
+                  if (ctx.mounted) Navigator.pop(ctx, true);
+                } on ApiError catch (e) {
+                  setS(() => err = e.message);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved == true && context.mounted) _say(context, 'Saved. It’s on the van’s record.');
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: OutlinedButton.icon(onPressed: () => _open(context), icon: const Icon(Icons.local_gas_station_outlined), label: const Text('Log fuel or charge')),
+      );
 }
 
 class BackupCallCard extends StatefulWidget {

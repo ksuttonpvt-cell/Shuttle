@@ -777,5 +777,23 @@ void main() {
       expect(find.text('Break · 15 min'), findsNothing);
       d.dispose();
     });
+
+    testWidgets('fuel or charge: logged from Me while on shift', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log fuel or charge'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Gallons'), '14.2');
+      await tester.enterText(find.widgetWithText(TextField, r'Cost ($)'), '48.30');
+      await tester.enterText(find.widgetWithText(TextField, 'Odometer (optional)'), '24800');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.fuelSent.single, {'kind': 'fuel', 'amount': 14.2, 'cost': 48.3, 'odometer': 24800});
+      expect(find.text('Saved. It’s on the van’s record.'), findsOneWidget);
+      d.dispose();
+    });
   });
 }
