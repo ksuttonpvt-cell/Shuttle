@@ -172,7 +172,7 @@ function createApp(db, opts = {}) {
   const FEATURE_PATHS = [
     ['request', /^\/(request\/?$|api\/public\/rides$|api\/public\/request-qr)/],
     ['move', /^\/api\/public\/track\/[^/]+\/move$/],
-    ['texting', /^\/api\/(rides\/\d+\/(text|call)$|phone|sms)/],
+    ['texting', /^\/api\/(rides\/\d+\/(text|call|ready-ask)$|phone|sms)/],
     ['spectate', /^\/(s\/|api\/spectate)/],
     ['breaks', /^\/api\/driver\/break/],
     ['reports', /^\/api\/reports/],
@@ -602,6 +602,8 @@ function createApp(db, opts = {}) {
       return `${dealer}: ${driver} is on the way${veh ? ` in a ${veh}` : ''}${ride.vehicle_plate ? ` (plate ${ride.vehicle_plate})` : ''}. Track: ${trackUrl}`;
     }
     if (event === 'cancelled') return `${dealer}: your shuttle ride for ${fmtWhen(ride.scheduled_at)} has been cancelled.${call}`;
+    if (event === 'ready_ask') return `Hi ${first}, your car is ready at ${dealer}! Reply READY when you'd like the shuttle to pick you up at ${String(ride.address || '').split(',')[0]}.${call}`;
+    if (event === 'ready_booked') return `Got it, ${first}! The shuttle will pick you up at ${String(ride.address || '').split(',')[0]} around ${fmtWhen(ride.scheduled_at)}. Track your driver: ${trackUrl}`;
     if (event === 'car_ready') return `Hi ${first}, your car is ready at ${dealer}! The shuttle will pick you up at ${String(ride.address || '').split(',')[0]} around ${fmtWhen(ride.scheduled_at)}. Track your driver: ${trackUrl}`;
     if (event === 'arrived') {
       const veh = [ride.vehicle_color, ride.vehicle_make_model].filter(Boolean).join(' ') || ride.vehicle_name;
@@ -626,6 +628,8 @@ function createApp(db, opts = {}) {
     if (event === 'booked') return `Hola ${first}, su ${what} con ${dealer} está reservado para ${when}. Siga a su conductor aquí: ${trackUrl}`;
     if (event === 'en_route') return `${dealer}: ${driver} va en camino${veh ? ` en un ${veh}` : ''}${plate}. Siga el viaje: ${trackUrl}`;
     if (event === 'cancelled') return `${dealer}: su viaje en el shuttle para ${when} fue cancelado.${call}`;
+    if (event === 'ready_ask') return `Hola ${first}, ¡su carro está listo en ${dealer}! Responda LISTO cuando quiera que el shuttle lo recoja en ${String(ride.address || '').split(',')[0]}.${call}`;
+    if (event === 'ready_booked') return `¡Listo, ${first}! El shuttle lo recogerá en ${String(ride.address || '').split(',')[0]} alrededor de ${when}. Siga a su conductor: ${trackUrl}`;
     if (event === 'car_ready') return `Hola ${first}, ¡su carro está listo en ${dealer}! El shuttle lo recogerá en ${String(ride.address || '').split(',')[0]} alrededor de ${when}. Siga a su conductor: ${trackUrl}`;
     if (event === 'arrived') return `${dealer}: ${driver} ${ride.type === 'pickup' ? 'ya llegó' : `lo espera afuera del ${place}`}${veh ? ` en el ${veh}` : ''}${plate}. Avísenos cuando salga: ${trackUrl}`;
     return null;
@@ -2011,6 +2015,44 @@ function createApp(db, opts = {}) {
     return 'sent';
   }
 
+  // "Car ready, reply READY": text a customer we dropped off that their car is done, and book the
+  // pick up back only when they answer READY (or LISTO). Nothing is booked until they do.
+  app.post('/api/rides/:id/ready-ask', requireRole('advisor'), (req, res) => {
+    const ride = q(`${RIDE_SELECT} WHERE r.id = ?`).get(Number(req.params.id));
+    if (!ride) return bad(res, 'Ride not found.', 404);
+    if (ride.type !== 'dropoff' || ride.status !== 'completed') return bad(res, 'This works for customers we dropped off.');
+    if (q("SELECT id FROM rides WHERE return_of = ? AND status <> 'cancelled'").get(ride.id)) return bad(res, 'A pick up is already booked to bring this customer back.');
+    const to = toE164(ride.customer_phone || '');
+    if (!to) return res.json({ status: 'no_phone' });
+    if (!sms.configured || phonePolicy().texts !== 'dealership') return res.json({ status: 'no_texting', message: smsMessage('ready_ask', ride).replace(/Reply READY when/, 'Text us when').replace(/Responda LISTO cuando/, 'Envíenos un texto cuando') });
+    const body = smsMessage('ready_ask', ride);
+    q('UPDATE rides SET ready_asked_at = ?, updated_at = ? WHERE id = ?').run(now(), now(), ride.id);
+    Promise.resolve().then(() => sms.send(to, body)).then(() => smsLog(ride.id, 'ready_ask', to, body, 'sent'))
+      .catch((e) => { smsLog(ride.id, 'ready_ask', to, body, 'failed', e.message); console.error('Text failed:', e.message); });
+    ridesChanged(); live.soon('rides', 300);
+    res.json({ status: 'sent', message: body });
+  });
+  // The drop off waiting on a READY from this phone (asked in the last day, nobody booked yet).
+  function waitingForReady(phone) {
+    const d = digits10(phone); if (d.length < 10) return null;
+    const since = new Date(Date.now() - 24 * 3600000).toISOString();
+    return q(`${RIDE_SELECT} WHERE r.ready_asked_at >= ? AND r.type = 'dropoff' AND r.customer_phone IS NOT NULL ORDER BY r.ready_asked_at DESC`).all(since)
+      .find((r) => digits10(r.customer_phone) === d && !q("SELECT id FROM rides WHERE return_of = ? AND status <> 'cancelled'").get(r.id)) || null;
+  }
+  function bookFromReady(from, base) {
+    const r = {}; for (const f of RIDE_FIELDS) r[f] = from[f] ?? null;
+    Object.assign(r, { type: 'pickup', priority: 'normal', urgent_reason: null, notes: null, scheduled_at: new Date(Date.now() + 15 * 60000).toISOString() });
+    const ride = insertRide(r, { source: 'customer', advisor_id: from.advisor_id, return_of: from.id });
+    const to = toE164(ride.customer_phone || '');
+    const body = smsMessage('ready_booked', ride, `${base}/t/${ride.track_token}`);
+    if (to) Promise.resolve().then(() => sms.send(to, body)).then(() => smsLog(ride.id, 'ready_booked', to, body, 'sent'))
+      .catch((e) => { smsLog(ride.id, 'ready_booked', to, body, 'failed', e.message); });
+    pushNewRide(ride.id);
+    if (from.advisor_id) quietly(push.notifyUsers([from.advisor_id], { title: `🚐 ${ride.customer_name.split(' ')[0]} is ready for the shuttle`, body: `They replied to "car ready". Pick up booked · ${rideLine(ride)}`, tag: `ride-${ride.id}`, url: '/advisor' }));
+    ridesChanged(); scheduleOfferSweep();
+    return ride;
+  }
+
   // ---------- returning customers (faster booking) ----------
   // Type part of a phone number or name: past customers, their usual places and their last ride.
   app.get('/api/customers/lookup', requireRole('advisor'), (req, res) => {
@@ -2125,7 +2167,7 @@ function createApp(db, opts = {}) {
     const ride = q('SELECT id, customer_name, customer_phone, driver_id FROM rides WHERE id = ?').get(Number(req.params.id));
     if (!ride) return bad(res, 'Ride not found.', 404);
     if (!canAct(req.user, 'advisor') && ride.driver_id !== req.user.id) return bad(res, 'That ride isn’t yours.', 403);
-    const label = { booked: 'Booking text', en_route: 'On the way', arrived: 'Driver is here', cancelled: 'Cancelled', car_ready: 'Car ready', staff: 'From staff', 'incoming-text': 'Customer' };
+    const label = { booked: 'Booking text', en_route: 'On the way', arrived: 'Driver is here', cancelled: 'Cancelled', car_ready: 'Car ready', ready_ask: 'Car ready, reply READY', ready_booked: 'Booked from READY', staff: 'From staff', 'incoming-text': 'Customer' };
     const texts = q("SELECT event, body, status, error, created_at FROM sms_log WHERE ride_id = ? AND event NOT IN ('call', 'incoming-call', 'test', 'test-call') ORDER BY id").all(ride.id)
       .map((t) => ({ from: t.event === 'incoming-text' ? 'customer' : 'us', kind: label[t.event] || t.event, body: t.body, ok: t.status === 'sent', error: t.status === 'sent' ? null : (t.error || t.status), at: /Z$/.test(t.created_at) ? t.created_at : `${String(t.created_at).replace(' ', 'T')}Z` }));
     res.json({ texts, can_send: phonePolicy().texts === 'dealership' && sms.configured });
@@ -3798,6 +3840,13 @@ function createApp(db, opts = {}) {
   app.post('/api/phone/incoming/sms', (req, res) => {
     if (!twilioOk(req, res)) return;
     const from = req.body.From; const body = String(req.body.Body || '').slice(0, 600);
+    // "READY" / "LISTO" to the car-ready text: book the pick up back.
+    const asked = /^\s*(ready|listo|lista)\b/i.test(body) ? waitingForReady(from) : null;
+    if (asked) {
+      const booked = bookFromReady(asked, baseUrl(req));
+      smsLog(booked.id, 'incoming-text', toE164(from) || String(from || '').slice(0, 20), body, 'sent');
+      return res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+    }
     const ride = openRideFor(from);
     if (ride) {
       const line = `[${fmtWhen(now())}] Customer texted: ${body}`;

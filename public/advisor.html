@@ -212,8 +212,10 @@
       <div class="ride" data-out="${x.id}">
         <div class="ride-top"><span class="ride-name">${esc(x.customer_name)}</span><span class="small muted">dropped off ${App.fmtTime(x.completed_at)}</span></div>
         <div class="ride-meta"><div>📍 ${esc(x.address)}</div>${x.customer_phone ? `<div><a href="${App.telLink(x.customer_phone)}" data-call-ride="${x.id}">${esc(x.customer_phone)}</a></div>` : ''}
-          <div>Front desk: ${esc(x.advisor_name || '—')}</div></div>
+          <div>Front desk: ${esc(x.advisor_name || '—')}</div>
+          ${x.ready_asked_at ? `<div class="ready-wait">💬 Texted “car ready” ${App.fmtTime(/Z$/.test(x.ready_asked_at) ? x.ready_asked_at : `${x.ready_asked_at}Z`)} · waiting for them to reply READY</div>` : ''}</div>
         <div class="actions"><button class="btn-green" data-carready>Car ready · bring them back</button>
+          ${x.customer_phone && App.featureOn('texting') ? `<button class="btn-ghost" data-readyask title="They reply READY when they want the shuttle, and the pick up books itself">${x.ready_asked_at ? 'Text again' : 'Text: car ready, reply READY'}</button>` : ''}
           <button class="btn-ghost btn-sm" data-noreturn title="They're getting back on their own">No ride back needed</button></div>
       </div>`).join('') : '<div class="empty">Nobody is out waiting for their car right now.</div>';
     $$('[data-page-view="ready"] span').forEach((el) => { el.textContent = `At the ${App.place()}${readyRides.length + outRides.length ? ` (${readyRides.length + outRides.length})` : ''}`; });
@@ -261,6 +263,16 @@
     const host = e.target.closest('[data-out]'); if (!host) return;
     const d = outRides.find((x) => x.id === Number(host.dataset.out)); if (!d) return;
     if (e.target.closest('[data-noreturn]')) { await api(`/api/rides/${d.id}`, { method: 'PATCH', body: { no_return: true } }); return refresh(); }
+    if (e.target.closest('[data-readyask]')) {
+      const first = d.customer_name.split(' ')[0];
+      try {
+        const r = await api(`/api/rides/${d.id}/ready-ask`, { body: {} });
+        if (r.status === 'sent') { App.modal(`<h2>${esc(first)} was texted</h2><p>“${esc(r.message)}”</p><p class="small muted">When they reply READY (or LISTO), the pick up books itself for about 15 minutes out and you get a notice.</p><div class="actions"><button data-close>OK</button></div>`); refresh(); }
+        else if (r.status === 'no_texting') App.share({ title: `Tell ${first} their car is ready`, phone: d.customer_phone, email: d.customer_email, message: r.message });
+        else alert('There’s no phone number on this ride.');
+      } catch (err) { alert(err.message); }
+      return;
+    }
     if (!e.target.closest('[data-carready]')) return;
     const prefill = { id: `back${d.id}`, type: 'pickup', customer_name: d.customer_name, customer_phone: d.customer_phone, customer_email: d.customer_email,
       address: d.address, lat: d.lat, lng: d.lng, passengers: d.passengers, scheduled_at: new Date(Date.now() + 20 * 60000).toISOString() };
