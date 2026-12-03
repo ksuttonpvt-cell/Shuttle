@@ -4217,6 +4217,57 @@ function createApp(db, opts = {}) {
       Promise.all(jobs).then(() => bizzes.support.markSent(m.id, went.join(', ') || 'Server page only')).catch(() => {});
     });
   }
+  // ---------- Site-down watch: own-server businesses that stop checking in ----------
+  // Licensed servers check for updates every 5 minutes. If one is quiet for 20, the owner hears about
+  // it (phone notice, email, Discord) and so does the business's contact (email and text), once;
+  // and again when it's back. Runs on the owner's server only.
+  const DOWN_AFTER_MIN = 20;
+  async function licenseAlert(l, up) {
+    const when = new Date(l.last_seen).toLocaleString('en-US', { timeZone: tz(), month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const title = up ? `✅ ${l.name}'s shuttle site is back` : `🔴 ${l.name}'s shuttle site looks down`;
+    const body = up ? `It checked in again at ${when}.` : `Its server hasn't checked in since ${when}. It may be off, asleep or offline.`;
+    const owners = q("SELECT * FROM users WHERE owner = 1 AND role = 'admin' AND active = 1").all();
+    const went = [];
+    quietly(push.notifyUsers(owners.map((u) => u.id), { title, body, tag: `license-${l.id}`, url: '/admin#server' }));
+    const jobs = [];
+    if (mailer.configured) {
+      const to = [...new Set([...owners.map((u) => u.email), l.alert_email].filter(Boolean))];
+      const advice = up ? '' : '\n\nWorth checking: is the computer on and awake, is it online, and is the Turas Lúbtha service running? Restarting the computer fixes most of these.';
+      for (const addr of to) jobs.push(mailer.send({ to: addr, subject: title.replace(/^\S+\s/, ''), text: `${body}${advice}\n\nTuras Lúbtha` }).then(() => went.push(`email ${addr}`)).catch((e) => went.push(`email failed: ${e.message}`)));
+    }
+    const phone = toE164(l.alert_phone || '');
+    if (phone && sms.configured) jobs.push(Promise.resolve().then(() => sms.send(phone, `Turas Lúbtha: ${title.replace(/^\S+\s/, '')}. ${body}`)).then(() => went.push('text')).catch((e) => went.push(`text failed: ${e.message}`)));
+    const cfg = bizzes.support && bizzes.support.config();
+    if (cfg && cfg.webhook) {
+      jobs.push((opts.discordFetch || fetch)(cfg.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({ content: cfg.ping && !up ? (/^\d+$/.test(cfg.ping) ? `<@${cfg.ping}>` : cfg.ping.startsWith('role:') ? `<@&${cfg.ping.slice(5)}>` : `@${cfg.ping}`) : '', embeds: [{ title, description: body, color: up ? 0x15803d : 0xb91c1c, timestamp: new Date().toISOString() }] }) })
+        .then((r) => { if (!r.ok) throw new Error(`Discord answered ${r.status}`); went.push('Discord'); }).catch((e) => went.push(`Discord failed: ${e.message}`)));
+    }
+    await Promise.all(jobs);
+    return went;
+  }
+  async function licenseWatch(at = Date.now()) {
+    if (!relAvailable()) return { down: [], back: [] };
+    const out = { down: [], back: [] };
+    for (const l of bizzes.licenses.back()) { bizzes.licenses.setDown(l.id, null); out.back.push({ id: l.id, name: l.name, sent: await licenseAlert(l, true) }); }
+    for (const l of bizzes.licenses.quiet(new Date(at - DOWN_AFTER_MIN * 60000).toISOString())) {
+      bizzes.licenses.setDown(l.id, l.last_seen); // quiet since: any check-in after this means it's back
+      out.down.push({ id: l.id, name: l.name, sent: await licenseAlert(l, false) });
+    }
+    return out;
+  }
+  app.locals.licenseWatch = licenseWatch;
+  if (jobsHere && !hosted && bizzes && bizzes.licenses) {
+    setInterval(() => { licenseWatch().catch((e) => console.error('Site-down watch failed:', e.message)); }, 5 * 60000).unref();
+  }
+  app.put('/api/server/licenses/:id/contact', requireRole('admin'), (req, res) => {
+    if (!relAvailable()) return bad(res, 'Licenses aren’t available on this server.');
+    const email = str(req.body.email, 200) || null; const phone = str(req.body.phone, 40) || null;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad(res, 'That email address doesn’t look right.');
+    if (phone && !toE164(phone)) return bad(res, 'That phone number doesn’t look right.');
+    if (!bizzes.licenses.setContact(Number(req.params.id), { email, phone })) return bad(res, 'Not found.', 404);
+    res.json({ license: bizzes.licenses.get(Number(req.params.id)) });
+  });
   const needSupport = (res) => { if (!bizzes || !bizzes.support) { bad(res, 'Messages aren’t available on this site.'); return false; } return true; };
   const supportCfgOut = () => { const c = bizzes.support.config(); return { webhook_set: !!c.webhook, webhook_hint: c.webhook ? `…/${c.webhook.split('/').pop().slice(-4)}` : null, ping: c.ping, invite: c.invite, email: c.email !== false, email_ready: !!mailer.configured }; };
   app.get('/api/server/support', requireRole('admin'), (req, res) => {

@@ -3231,6 +3231,7 @@
   $('#payHookCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#payHook').textContent); App.flash($('#payMsg'), 'Copied.', true); } catch { prompt('Copy this:', $('#payHook').textContent); } };
 
   // ---------- Own-server licenses (signed updates for businesses on their own server) ----------
+  let licRows = [];
   async function loadLicenses() {
     const d = await api('/api/server/licenses');
     $('#licCard').hidden = !d.available; if (!d.available) return;
@@ -3238,11 +3239,14 @@
     $('#relState').innerHTML = r ? `Latest release: <b>${esc(r.version)}</b> (${esc(r.commit.slice(0, 7))}, ${Math.round(r.size / 1024)} KB, made ${esc(new Date(r.built_at).toLocaleString())}) · <button type="button" class="linkish" id="relBuild">Make it again now</button>`
       : 'No release yet. <button type="button" class="linkish" id="relBuild">Make one now</button>';
     $('#relBuild').onclick = async () => { try { await api('/api/server/releases/build', { body: {} }); await loadLicenses(); } catch (err) { App.flash($('#licMsg'), err.message, false); } };
+    licRows = d.licenses;
     const seen = (l) => (l.last_seen ? `${esc(new Date(l.last_seen).toLocaleString())}${l.last_version ? ` · runs ${esc(l.last_version)}` : ''}` : '<span class="muted">Not yet</span>');
     $('#licList').innerHTML = d.licenses.length ? `<table><thead><tr><th>Business</th><th>Key</th><th>Last check-in</th><th>Status</th><th></th></tr></thead><tbody>${d.licenses.map((l) => `<tr>
         <td><b>${esc(l.name)}</b>${l.note ? `<div class="small muted">${esc(l.note)}</div>` : ''}</td><td class="small">…${esc(l.key_hint)}</td><td class="small">${seen(l)}</td>
-        <td>${l.active ? '<span class="badge b-ok">On</span>' : '<span class="badge">Off</span>'}</td>
-        <td class="actions" style="margin:0">${l.active ? `<button class="btn-sm btn-ghost" data-lic-off="${l.id}">Switch off</button>` : `<button class="btn-sm" data-lic-on="${l.id}">Switch on</button>`}<button class="btn-sm btn-ghost" data-lic-del="${l.id}">Delete</button></td></tr>`).join('')}</tbody></table>`
+        <td>${!l.active ? '<span class="badge">Off</span>' : l.down_at ? '<span class="badge b-urgent" title="It stopped checking in. You were told; you\'ll hear again when it\'s back.">Site down</span>' : '<span class="badge b-ok">On</span>'}
+          <div class="small muted">${l.alert_email || l.alert_phone ? `Alerts also to ${esc([l.alert_email, l.alert_phone].filter(Boolean).join(', '))}` : ''}</div></td>
+        <td class="actions" style="margin:0"><button class="btn-sm btn-ghost" data-lic-alert="${l.id}">Alerts</button>${l.active ? `<button class="btn-sm btn-ghost" data-lic-off="${l.id}">Switch off</button>` : `<button class="btn-sm" data-lic-on="${l.id}">Switch on</button>`}<button class="btn-sm btn-ghost" data-lic-del="${l.id}">Delete</button></td></tr>`).join('')}</tbody></table>
+        <p class="small muted">If a server stops checking in for 20 minutes, you get a phone notice, an email and a Discord message (if set up under Messages), and so does the business contact under Alerts. You hear again when it’s back.</p>`
       : '<p class="small muted">No licenses yet.</p>';
   }
   $('#licForm').onsubmit = async (e) => {
@@ -3261,6 +3265,19 @@
   };
   $('#licList').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.licAlert) {
+      const l = licRows.find((x) => x.id === Number(b.dataset.licAlert)); if (!l) return;
+      const m = App.modal(`<h2>Site-down alerts: ${esc(l.name)}</h2>
+        <p class="small muted">Who at the business hears when their server stops checking in (you always do).</p>
+        <label>Email</label><input type="email" data-em value="${esc(l.alert_email || '')}" placeholder="it@business.com">
+        <label>Mobile for a text</label><input type="tel" data-ph value="${esc(l.alert_phone || '')}" placeholder="(303) 555-0100">
+        <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      $('[data-save]', m).onclick = async () => {
+        try { await api(`/api/server/licenses/${l.id}/contact`, { method: 'PUT', body: { email: $('[data-em]', m).value, phone: $('[data-ph]', m).value } }); m.close(); loadLicenses(); }
+        catch (err) { App.flash($('.msg', m), err.message); }
+      };
+      return;
+    }
     try {
       if (b.dataset.licOff) { if (!confirm('Switch this license off? That server stops getting updates (it keeps running the version it has).')) return; await api(`/api/server/licenses/${b.dataset.licOff}`, { body: { active: false } }); }
       else if (b.dataset.licOn) await api(`/api/server/licenses/${b.dataset.licOn}`, { body: { active: true } });

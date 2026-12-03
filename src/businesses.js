@@ -411,6 +411,11 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   };
 
   // ---------- Licenses: businesses on their own server get updates with a key ----------
+  // Site-down watch: when a server stops checking in, down_at is set to its last check-in (cleared when it's back);
+  // alert_email / alert_phone: who at that business hears about it, as well as the owner.
+  for (const [c, t] of [['down_at', 'TEXT'], ['alert_email', 'TEXT'], ['alert_phone', 'TEXT']]) {
+    if (!dir.prepare('PRAGMA table_info(licenses)').all().some((x) => x.name === c)) dir.exec(`ALTER TABLE licenses ADD COLUMN ${c} ${t}`);
+  }
   const licHash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
   const licenses = {
     create(name, note = '') {
@@ -420,8 +425,13 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       log(`License made for ${name}.`);
       return { license: licenses.get(id), key }; // the key is shown once
     },
-    get: (id) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip FROM licenses WHERE id = ?').get(id) || null,
-    list: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip FROM licenses ORDER BY id DESC').all(),
+    get: (id) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses WHERE id = ?').get(id) || null,
+    list: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses ORDER BY id DESC').all(),
+    setContact: (id, { email = null, phone = null }) => dir.prepare('UPDATE licenses SET alert_email = ?, alert_phone = ? WHERE id = ?').run(email, phone, id).changes > 0,
+    // Servers that went quiet (switched-on licenses that have checked in before), and ones back after being down.
+    quiet: (beforeIso) => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses WHERE active = 1 AND last_seen IS NOT NULL AND last_seen < ? AND down_at IS NULL').all(beforeIso),
+    back: () => dir.prepare('SELECT id, name, key_hint, note, active, created_at, last_seen, last_version, last_ip, down_at, alert_email, alert_phone FROM licenses WHERE down_at IS NOT NULL AND last_seen > down_at').all(),
+    setDown: (id, at) => dir.prepare('UPDATE licenses SET down_at = ? WHERE id = ?').run(at, id),
     setActive: (id, on) => dir.prepare('UPDATE licenses SET active = ? WHERE id = ?').run(on ? 1 : 0, id).changes > 0,
     remove: (id) => dir.prepare('DELETE FROM licenses WHERE id = ?').run(id).changes > 0,
     // A server checking in: { name } if the key is good and on; { error: 'missing' | 'off' } otherwise.
