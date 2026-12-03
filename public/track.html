@@ -23,11 +23,20 @@
 <script src="/js/common.js"></script>
 <script>
 (async () => {
-  const { $, api, esc, fmtTime } = App;
+  const { $, api, esc } = App;
   const token = location.pathname.split('/').pop();
   const link = `${location.origin}/t/${token}`;
   let map = null; let car = null; let fitted = false; let last = null; let changeOpen = null; let notice = null;
-  const STEPS = [['requested', 'Requested'], ['assigned', 'Driver assigned'], ['en_route', 'On the way'], ['onboard', 'On board'], ['completed', 'Done']];
+  // English or Español: the ride remembers it (texts follow it too); this phone remembers it until the ride loads.
+  let lang = (() => { try { return localStorage.getItem('shuttle.lang') === 'es' ? 'es' : 'en'; } catch { return 'en'; } })();
+  const S = (en, es) => (lang === 'es' ? es : en);
+  const fmtTime = (iso) => {
+    if (lang !== 'es') return App.fmtTime(iso);
+    const d = new Date(iso); const t = d.toLocaleTimeString('es-US', { hour: 'numeric', minute: '2-digit' });
+    return new Date().toDateString() === d.toDateString() ? t : `${d.toLocaleDateString('es-US', { weekday: 'short', month: 'short', day: 'numeric' })} ${t}`;
+  };
+  const place = () => (lang === 'es' ? (App.place() === 'dealership' ? 'concesionario' : App.place()) : App.place());
+  const STEPS = () => [['requested', S('Requested', 'Solicitado')], ['assigned', S('Driver assigned', 'Conductor asignado')], ['en_route', S('On the way', 'En camino')], ['onboard', S('On board', 'A bordo')], ['completed', S('Done', 'Listo')]];
   const minsUntil = (iso) => Math.round((new Date(iso) - Date.now()) / 60000);
   const smsLink = (phone, text) => `sms:${phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(text)}`;
 
@@ -36,25 +45,25 @@
   function timeLine(ride) {
     const at = (iso) => `<b>${fmtTime(iso)}</b>`;
     if (ride.onboard_at && ['onboard', 'completed'].includes(ride.status)) {
-      const start = ride.type === 'pickup' ? `Picked up ${at(ride.onboard_at)}` : `Left the ${App.place()} ${at(ride.onboard_at)}`;
+      const start = ride.type === 'pickup' ? `${S('Picked up', 'Recogido')} ${at(ride.onboard_at)}` : `${S(`Left the ${place()}`, `Salió del ${place()}`)} ${at(ride.onboard_at)}`;
       if (ride.status !== 'completed' || !ride.completed_at) return start;
-      return `${start} · ${ride.type === 'pickup' ? `At the ${App.place()}` : 'Dropped off'} ${at(ride.completed_at)}`;
+      return `${start} · ${ride.type === 'pickup' ? S(`At the ${place()}`, `En el ${place()}`) : S('Dropped off', 'Dejado')} ${at(ride.completed_at)}`;
     }
-    if (ride.status === 'completed' && ride.completed_at) return `Done ${at(ride.completed_at)}`;
-    return `${ride.type === 'pickup' ? 'Pick up' : 'Leaving'} ${fmtTime(ride.scheduled_at)}`;
+    if (ride.status === 'completed' && ride.completed_at) return `${S('Done', 'Listo')} ${at(ride.completed_at)}`;
+    return `${ride.type === 'pickup' ? S('Pick up', 'Recogida') : S('Leaving', 'Sale')} ${fmtTime(ride.scheduled_at)}`;
   }
 
   // The big line at the top: what's happening, in plain words, with a countdown when we have one.
   function bigLine(ride, eta, estimated) {
     if (ride.status === 'en_route' && eta) {
       const m = minsUntil(eta);
-      return m <= 1 ? 'Your driver is almost there' : `Arriving in ${estimated ? 'about ' : ''}${m} min`;
+      return m <= 1 ? S('Your driver is almost there', 'Su conductor ya casi llega') : S(`Arriving in ${estimated ? 'about ' : ''}${m} min`, `Llega en ${estimated ? 'unos ' : ''}${m} min`);
     }
-    if (ride.status === 'onboard' && eta) { const m = minsUntil(eta); return m <= 1 ? 'Almost there' : `About ${m} min to go`; }
+    if (ride.status === 'onboard' && eta) { const m = minsUntil(eta); return m <= 1 ? S('Almost there', 'Ya casi llega') : S(`About ${m} min to go`, `Faltan unos ${m} min`); }
     if ((ride.status === 'requested' || ride.status === 'assigned') && ride.scheduled_at) {
       const m = minsUntil(ride.scheduled_at);
-      if (m > 90) return `Scheduled for ${fmtTime(ride.scheduled_at)}`;
-      if (m > 1) return `Scheduled in ${m} min`;
+      if (m > 90) return S(`Scheduled for ${fmtTime(ride.scheduled_at)}`, `Programado para ${fmtTime(ride.scheduled_at)}`);
+      if (m > 1) return S(`Scheduled in ${m} min`, `Programado en ${m} min`);
     }
     return null;
   }
@@ -64,24 +73,25 @@
     $('#dealer').textContent = dealer.name;
     if (!document.querySelector('[data-brand] *')) App.applyBrand(dealer.name);
     const first = ride.customer_first_name;
-    $('#title').textContent = ride.status === 'cancelled' ? `Hi ${first}, your ride is cancelled`
-      : ride.status === 'completed' ? `Thanks, ${first}!`
-        : ride.type === 'pickup' ? `Hi ${first}, we're coming to get you` : `Hi ${first}, your ride home`;
-    document.title = `${ride.type === 'pickup' ? 'Shuttle pick up' : 'Your ride home'} · ${dealer.name}`;
+    document.documentElement.lang = lang;
+    $('#title').textContent = ride.status === 'cancelled' ? S(`Hi ${first}, your ride is cancelled`, `Hola ${first}, su viaje fue cancelado`)
+      : ride.status === 'completed' ? S(`Thanks, ${first}!`, `¡Gracias, ${first}!`)
+        : ride.type === 'pickup' ? S(`Hi ${first}, we're coming to get you`, `Hola ${first}, vamos por usted`) : S(`Hi ${first}, your ride home`, `Hola ${first}, su viaje a casa`);
+    document.title = `${ride.type === 'pickup' ? S('Shuttle pick up', 'Recogida en el shuttle') : S('Your ride home', 'Su viaje a casa')} · ${dealer.name}`;
     const open = ['requested', 'assigned', 'en_route', 'onboard'].includes(ride.status);
 
     let body;
-    if (ride.status === 'cancelled') body = `<h2>This ride was cancelled</h2><p class="muted">${dealer.phone ? `Questions? Call ${esc(dealer.phone)}.` : 'Questions? Call us.'}</p>`;
+    if (ride.status === 'cancelled') body = `<h2>${S('This ride was cancelled', 'Este viaje fue cancelado')}</h2><p class="muted">${dealer.phone ? S(`Questions? Call ${esc(dealer.phone)}.`, `¿Preguntas? Llame al ${esc(dealer.phone)}.`) : S('Questions? Call us.', '¿Preguntas? Llámenos.')}</p>`;
     else {
-      const idx = STEPS.findIndex(([st]) => st === ride.status);
-      const steps = STEPS.map(([, label], i) => `<div class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${label}</div>`).join('');
-      const driver = esc(ride.driver_name || 'Your driver');
+      const idx = STEPS().findIndex(([st]) => st === ride.status);
+      const steps = STEPS().map(([, label], i) => `<div class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${label}</div>`).join('');
+      const driver = esc(ride.driver_name || S('Your driver', 'Su conductor'));
       const headline = {
-        requested: 'We got your request. A driver will be assigned shortly.',
-        assigned: `${driver} will be your driver.`,
-        en_route: `${driver} is on the way!`,
-        onboard: ride.type === 'pickup' ? `Heading to the ${App.place()}.` : "You're on your way home.",
-        completed: 'Ride complete. Thanks for choosing us!',
+        requested: S('We got your request. A driver will be assigned shortly.', 'recibimos su solicitud. Pronto le asignaremos un conductor.'),
+        assigned: S(`${driver} will be your driver.`, `${driver} será su conductor.`),
+        en_route: S(`${driver} is on the way!`, `¡${driver} va en camino!`),
+        onboard: ride.type === 'pickup' ? S(`Heading to the ${place()}.`, `vamos rumbo al ${place()}.`) : S("You're on your way home.", 'va camino a casa.'),
+        completed: S('Ride complete. Thanks for choosing us!', 'viaje completo. ¡Gracias por elegirnos!'),
       }[ride.status];
       const big = bigLine(ride, eta, est);
       const veh = ride.vehicle;
@@ -90,25 +100,25 @@
         <div class="drv-card">
           ${data.driver_photo ? `<img class="drv-photo" src="${esc(data.driver_photo)}" alt="${esc(ride.driver_name)}">` : `<div class="drv-photo drv-initial" aria-hidden="true">${esc(ride.driver_name[0])}</div>`}
           <div class="drv-who"><b>${esc(ride.driver_name)}</b>${veh ? `<span>${esc([veh.color, veh.make_model].filter(Boolean).join(' ') || veh.name)}${veh.name && (veh.color || veh.make_model) ? ` · ${esc(veh.name)}` : ''}</span>` : ''}</div>
-          ${veh && veh.plate ? `<div class="drv-plate" title="License plate">${esc(veh.plate)}</div>` : ''}
+          ${veh && veh.plate ? `<div class="drv-plate" title="${S('License plate', 'Placa')}">${esc(veh.plate)}</div>` : ''}
         </div>` : '';
       // How many stops the driver makes first.
       const n = data.stops_before;
       const stopsLine = n == null || data.arrived_at ? '' : n === 0
-        ? (['assigned', 'en_route'].includes(ride.status) ? `<div class="stops-line"><b>You're next!</b></div>` : '')
+        ? (['assigned', 'en_route'].includes(ride.status) ? `<div class="stops-line"><b>${S("You're next!", '¡Usted sigue!')}</b></div>` : '')
         : `<div class="stops-line"><div class="stops-dots" aria-hidden="true">${'<i></i>'.repeat(Math.min(n, 6))}<i class="you"></i></div>
-           <span><b>${esc(ride.driver_name || 'Your driver')}</b> has ${n} stop${n === 1 ? '' : 's'} before ${ride.status === 'onboard' ? 'yours' : 'you'}</span></div>`;
+           <span>${S(`<b>${esc(ride.driver_name || 'Your driver')}</b> has ${n} stop${n === 1 ? '' : 's'} before ${ride.status === 'onboard' ? 'yours' : 'you'}`, `<b>${esc(ride.driver_name || 'Su conductor')}</b> tiene ${n} parada${n === 1 ? '' : 's'} antes de ${ride.status === 'onboard' ? 'la suya' : 'usted'}`)}</span></div>`;
       const lower = /^(We|You|Your|Heading|Ride)\b/.test(headline) ? headline.charAt(0).toLowerCase() + headline.slice(1) : headline;
-      body = `<div class="cust-hello">Hi ${esc(first)}, ${lower}</div>
+      body = `<div class="cust-hello">${S('Hi', 'Hola')} ${esc(first)}, ${lower}</div>
         ${big && !data.arrived_at ? `<div class="cust-big">${esc(big)}</div>` : ''}
         ${stopsLine}
         ${driverCard}
         <div class="ride-meta cust-meta">
           <div>🕒 ${timeLine(ride)}</div>
-          <div>📍 ${ride.type === 'pickup' ? 'From' : 'To'} ${esc(ride.address)}</div>
-          ${veh && !driverCard && ride.status !== 'completed' ? `<div>🚐 Look for: <b>${esc([veh.color, veh.make_model].filter(Boolean).join(' ') || veh.name)}</b>${veh.plate ? ` · plate <b class="nowrap">${esc(veh.plate)}</b>` : ''}</div>` : ''}
-          ${eta && open ? `<div>⏱ ${ride.status === 'onboard' ? 'Arriving' : ride.type === 'pickup' ? 'Driver expected' : 'Arriving'} around <b>${fmtTime(eta)}</b>${est ? ' (estimate)' : ''}</div>` : ''}
-          ${pos && data.stops_before == null ? `<div>📋 You're #${pos} in the shuttle line</div>` : ''}
+          <div>📍 ${ride.type === 'pickup' ? S('From', 'Desde') : S('To', 'A')} ${esc(ride.address)}</div>
+          ${veh && !driverCard && ride.status !== 'completed' ? `<div>🚐 ${S('Look for', 'Busque')}: <b>${esc([veh.color, veh.make_model].filter(Boolean).join(' ') || veh.name)}</b>${veh.plate ? ` · ${S('plate', 'placa')} <b class="nowrap">${esc(veh.plate)}</b>` : ''}</div>` : ''}
+          ${eta && open ? `<div>⏱ ${ride.status === 'onboard' ? S('Arriving', 'Llega') : ride.type === 'pickup' ? S('Driver expected', 'El conductor llega') : S('Arriving', 'Llega')} ${S('around', 'alrededor de las')} <b>${fmtTime(eta)}</b>${est ? S(' (estimate)', ' (aprox.)') : ''}</div>` : ''}
+          ${pos && data.stops_before == null ? `<div>📋 ${S(`You're #${pos} in the shuttle line`, `Usted es el #${pos} en la fila del shuttle`)}</div>` : ''}
         </div>
         <div class="status-steps status-steps-sm">${steps}</div>`;
     }
@@ -119,11 +129,11 @@
     // One-tap buttons.
     const buttons = [];
     if (dealer.phone) {
-      buttons.push(`<a class="cust-btn" href="${App.telLink(dealer.phone)}">Call us</a>`);
-      buttons.push(`<a class="cust-btn" href="${smsLink(dealer.phone, `Hi, this is ${ride.customer_first_name} about my shuttle ride (${link}). `)}">Text us</a>`);
+      buttons.push(`<a class="cust-btn" href="${App.telLink(dealer.phone)}">${S('Call us', 'Llámenos')}</a>`);
+      buttons.push(`<a class="cust-btn" href="${smsLink(dealer.phone, S(`Hi, this is ${ride.customer_first_name} about my shuttle ride (${link}). `, `Hola, soy ${ride.customer_first_name}, sobre mi viaje en el shuttle (${link}). `))}">${S('Text us', 'Envíenos un texto')}</a>`);
     }
     if (open && minsUntil(ride.scheduled_at) > 20 && ['requested', 'assigned'].includes(ride.status)) {
-      buttons.push(`<a class="cust-btn" href="/api/public/track/${encodeURIComponent(token)}/calendar">Add to calendar</a>`);
+      buttons.push(`<a class="cust-btn" href="/api/public/track/${encodeURIComponent(token)}/calendar">${S('Add to calendar', 'Agregar al calendario')}</a>`);
     }
 
     $('#actions').innerHTML = buttons.join('');
@@ -134,20 +144,22 @@
     ch.classList.toggle('hidden', !data.can_change && !open);
     if (data.can_change && !changeOpen) {
       ch.innerHTML = `<div class="cust-links">
-          <button type="button" class="btn-quiet" id="lateBtn">I'm running late</button>
-          <button type="button" class="btn-quiet" id="shareBtn">Share</button>
-          <button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">Cancel ride</button>
+          <button type="button" class="btn-quiet" id="lateBtn">${S("I'm running late", 'Voy tarde')}</button>
+          <button type="button" class="btn-quiet" id="shareBtn">${S('Share', 'Compartir')}</button>
+          <button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">${S('Cancel ride', 'Cancelar viaje')}</button>
         </div><div id="changeMsg"></div>`;
       $('#lateBtn').onclick = late; $('#cancelBtn').onclick = cancel; $('#shareBtn').onclick = shareRide;
     } else if (!data.can_change && open) {
       ch.classList.remove('hidden');
-      if (!$('#shareBtn', ch)) { ch.innerHTML = '<div class="cust-links"><button type="button" class="btn-quiet" id="shareBtn">Share</button></div><div id="changeMsg"></div>'; $('#shareBtn').onclick = shareRide; }
+      if (!$('#shareBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-quiet" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
     }
 
     const mapWasHidden = $('#mapCard').classList.contains('hidden');
     $('#mapCard').classList.toggle('hidden', !open);
     if (map && open && mapWasHidden) map.invalidateSize();
-    $('#foot').innerHTML = `${esc(dealer.name)} · ${esc(dealer.address)}<br>This page updates on its own. Last change ${fmtTime(ride.updated_at)}.`;
+    $('#foot').innerHTML = `<div class="lang-pick" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="${lang === 'en'}">English</button><button type="button" data-lang="es" aria-pressed="${lang === 'es'}">Español</button></div>
+      ${esc(dealer.name)} · ${esc(dealer.address)}<br>${S('This page updates on its own. Last change', 'Esta página se actualiza sola. Último cambio:')} ${fmtTime(ride.updated_at).replace(/\.$/, '')}.`;
+    $('#foot').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
     // A thank-you stays on screen for a minute, even as the page updates itself.
     if (notice && Date.now() - notice.at < 60000) {
       const box = data.can_change ? $('#changeMsg') : $('#status');
@@ -159,11 +171,11 @@
         App.settings = { dealer_name: dealer.name, dealer_address: dealer.address, dealer_lat: dealer.lat, dealer_lng: dealer.lng };
         map = App.makeMap($('#map'), dealer, 12);
         App.dealerMarker(map, App.settings);
-        if (ride.lat != null) L.marker([ride.lat, ride.lng], { icon: App.pinIcon(ride.type, '★') }).bindPopup('You').addTo(map);
+        if (ride.lat != null) L.marker([ride.lat, ride.lng], { icon: App.pinIcon(ride.type, '★') }).bindPopup(S('You', 'Usted')).addTo(map);
       }
       if (loc) {
         if (car) App.glide(car, [loc.lat, loc.lng]);
-        else car = L.marker([loc.lat, loc.lng], { icon: App.carIcon() }).bindPopup('Your shuttle').addTo(map);
+        else car = L.marker([loc.lat, loc.lng], { icon: App.carIcon() }).bindPopup(S('Your shuttle', 'Su shuttle')).addTo(map);
       } else if (car) { car.remove(); car = null; }
       if (!fitted || (loc && !fitted.withCar)) {
         const pts = [[dealer.lat, dealer.lng]];
@@ -179,23 +191,23 @@
   // the page updating itself).
   function drawRate(data) {
     const box = $('#rate');
-    const key = data.rating ? `done|${data.rating.stars}` : data.can_rate ? 'ask' : '';
+    const key = data.rating ? `done|${data.rating.stars}|${lang}` : data.can_rate ? `ask|${lang}` : '';
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.classList.toggle('hidden', !key);
     if (!key) { box.innerHTML = ''; return; }
-    const driver = data.ride.driver_name ? esc(data.ride.driver_name) : 'your driver';
+    const driver = data.ride.driver_name ? esc(data.ride.driver_name) : S('your driver', 'su conductor');
     if (data.rating) {
-      box.innerHTML = `<h2>Thanks for the feedback!</h2><div class="rate-stars rate-done" aria-label="${data.rating.stars} of 5 stars">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= data.rating.stars ? 'on' : ''}">★</span>`).join('')}</div>
-        ${data.rating.stars <= 2 ? `<p class="small muted">We're sorry it wasn't better. A manager will see this${data.dealer.phone ? `, or call us at ${esc(data.dealer.phone)}` : ''}.</p>` : ''}`;
+      box.innerHTML = `<h2>${S('Thanks for the feedback!', '¡Gracias por sus comentarios!')}</h2><div class="rate-stars rate-done" aria-label="${data.rating.stars} ${S('of 5 stars', 'de 5 estrellas')}">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= data.rating.stars ? 'on' : ''}">★</span>`).join('')}</div>
+        ${data.rating.stars <= 2 ? `<p class="small muted">${S(`We're sorry it wasn't better. A manager will see this${data.dealer.phone ? `, or call us at ${esc(data.dealer.phone)}` : ''}.`, `Lamentamos que no fuera mejor. Un gerente lo verá${data.dealer.phone ? `, o llámenos al ${esc(data.dealer.phone)}` : ''}.`)}</p>` : ''}`;
       return;
     }
     let stars = 0;
-    box.innerHTML = `<h2>How was your ride with ${driver}?</h2>
-      <div class="rate-stars" role="radiogroup" aria-label="Rate your ride">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" aria-label="${n} star${n === 1 ? '' : 's'}" data-star="${n}">★</button>`).join('')}</div>
-      <div class="rate-more hidden"><label for="rateNote" class="small">Anything to add? <span class="muted">(optional)</span></label>
-        <textarea id="rateNote" maxlength="600" rows="3" placeholder="What went well, or what we could do better"></textarea>
-        <button type="button" class="btn-lg" id="rateSend">Send</button></div>
+    box.innerHTML = `<h2>${S(`How was your ride with ${driver}?`, `¿Cómo fue su viaje con ${driver}?`)}</h2>
+      <div class="rate-stars" role="radiogroup" aria-label="${S('Rate your ride', 'Califique su viaje')}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" aria-label="${n} ${S(n === 1 ? 'star' : 'stars', n === 1 ? 'estrella' : 'estrellas')}" data-star="${n}">★</button>`).join('')}</div>
+      <div class="rate-more hidden"><label for="rateNote" class="small">${S('Anything to add?', '¿Algo más?')} <span class="muted">${S('(optional)', '(opcional)')}</span></label>
+        <textarea id="rateNote" maxlength="600" rows="3" placeholder="${S('What went well, or what we could do better', 'Qué salió bien, o qué podríamos mejorar')}"></textarea>
+        <button type="button" class="btn-lg" id="rateSend">${S('Send', 'Enviar')}</button></div>
       <div id="rateMsg"></div>`;
     const paint = (n) => box.querySelectorAll('[data-star]').forEach((b) => { const on = Number(b.dataset.star) <= n; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(Number(b.dataset.star) === stars)); });
     box.querySelectorAll('[data-star]').forEach((b) => {
@@ -215,19 +227,19 @@
   function drawHere(data) {
     const box = $('#here'); const r = data.ride;
     if (!data.arrived_at || !['assigned', 'en_route'].includes(r.status)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-    const veh = r.vehicle; const who = esc(r.driver_name || 'Your driver');
-    const look = veh ? `${esc([veh.color, veh.make_model].filter(Boolean).join(' ') || veh.name)}${veh.plate ? `, plate <b class="nowrap">${esc(veh.plate)}</b>` : ''}` : '';
+    const veh = r.vehicle; const who = esc(r.driver_name || S('Your driver', 'Su conductor'));
+    const look = veh ? `${esc([veh.color, veh.make_model].filter(Boolean).join(' ') || veh.name)}${veh.plate ? `, ${S('plate', 'placa')} <b class="nowrap">${esc(veh.plate)}</b>` : ''}` : '';
     const replied = data.customer_reply;
     const canAnswer = data.can_change && !replied;
-    const key = `${data.arrived_at}|${replied}|${data.can_change}`;
+    const key = `${data.arrived_at}|${replied}|${data.can_change}|${lang}`;
     if (box.dataset.key !== key) {
       box.dataset.key = key;
-      box.innerHTML = `<div class="here-top"><span class="here-pill">${r.type === 'pickup' ? 'Your shuttle is here' : 'Your shuttle is out front'}</span><span class="here-timer" data-here-timer></span></div>
-        <h2>${who} is ${r.type === 'pickup' ? 'outside' : `waiting at the ${App.place()}`}</h2>
-        ${look ? `<p>Look for the ${look}.</p>` : ''}
+      box.innerHTML = `<div class="here-top"><span class="here-pill">${r.type === 'pickup' ? S('Your shuttle is here', 'Su shuttle ya llegó') : S('Your shuttle is out front', 'Su shuttle está afuera')}</span><span class="here-timer" data-here-timer></span></div>
+        <h2>${r.type === 'pickup' ? S(`${who} is outside`, `${who} está afuera`) : S(`${who} is waiting at the ${place()}`, `${who} lo espera en el ${place()}`)}</h2>
+        ${look ? `<p>${S('Look for the', 'Busque el')} ${look}.</p>` : ''}
         <p class="small muted" data-here-note></p>
-        ${replied ? `<div class="alert alert-ok">${replied === 'coming' ? `${who} knows you're coming out.` : `${who} knows you need 5 more minutes.`}</div>` : ''}
-        ${canAnswer ? `<div class="here-actions"><button type="button" class="btn-lg" data-reply="coming">I'm coming out</button><button type="button" class="btn-ghost" data-reply="need5">I need 5 more minutes</button></div>` : ''}
+        ${replied ? `<div class="alert alert-ok">${replied === 'coming' ? S(`${who} knows you're coming out.`, `${who} sabe que ya sale.`) : S(`${who} knows you need 5 more minutes.`, `${who} sabe que necesita 5 minutos más.`)}</div>` : ''}
+        ${canAnswer ? `<div class="here-actions"><button type="button" class="btn-lg" data-reply="coming">${S("I'm coming out", 'Ya salgo')}</button><button type="button" class="btn-ghost" data-reply="need5">${S('I need 5 more minutes', 'Necesito 5 minutos más')}</button></div>` : ''}
         <div data-here-msg></div>`;
       box.querySelectorAll('[data-reply]').forEach((b) => { b.onclick = async () => {
         box.querySelectorAll('[data-reply]').forEach((x) => { x.disabled = true; });
@@ -243,13 +255,13 @@
     const left = Math.round((new Date(last.arrived_at).getTime() + (last.arrive_wait_min || 5) * 60000 - Date.now()) / 1000);
     const t = $('[data-here-timer]', box); const note = $('[data-here-note]', box);
     if (!t) return;
-    const who = last.ride.driver_name || 'Your driver';
+    const who = last.ride.driver_name || S('Your driver', 'Su conductor');
     if (left > 0) {
       t.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      note.textContent = `${who} can wait about ${last.arrive_wait_min || 5} minutes.`;
+      note.textContent = S(`${who} can wait about ${last.arrive_wait_min || 5} minutes.`, `${who} puede esperar unos ${last.arrive_wait_min || 5} minutos.`);
     } else {
       t.textContent = '0:00';
-      note.textContent = last.dealer.phone ? `Please come out now, or call us at ${last.dealer.phone}.` : 'Please come out now, or call us.';
+      note.textContent = last.dealer.phone ? S(`Please come out now, or call us at ${last.dealer.phone}.`, `Por favor salga ahora, o llámenos al ${last.dealer.phone}.`) : S('Please come out now, or call us.', 'Por favor salga ahora, o llámenos.');
     }
   }
   setInterval(tickHere, 1000);
@@ -259,26 +271,33 @@
     try { data = await api(`/api/public/track/${encodeURIComponent(token)}`); }
     catch (err) {
       if (last) return; // keep showing the last good view; it retries by itself
-      $('#status').innerHTML = `<h2>We couldn't find that ride</h2><p>${esc(err.message)}</p>`;
+      $('#status').innerHTML = `<h2>${S("We couldn't find that ride", 'No encontramos ese viaje')}</h2><p>${esc(err.message)}</p>`;
       $('#mapCard').classList.add('hidden');
       return;
     }
+    if (!last && data.ride.lang) { lang = data.ride.lang; remember(); }
     last = data; render(data);
+  }
+  const remember = () => { try { localStorage.setItem('shuttle.lang', lang); } catch { /* private mode */ } };
+  async function setLang(l) {
+    lang = l === 'es' ? 'es' : 'en'; remember();
+    if (last) { last.ride.lang = lang; render(last); }
+    api(`/api/public/track/${encodeURIComponent(token)}/lang`, { body: { lang } }).catch(() => {});
   }
 
   async function shareRide() {
-    const text = `Follow my shuttle ride from ${last ? last.dealer.name : `the ${App.place()}`}: ${link}`;
-    if (navigator.share) { try { await navigator.share({ title: 'Shuttle ride', text, url: link }); return; } catch { return; } }
-    try { await navigator.clipboard.writeText(link); App.flash($('#changeMsg') || $('#foot'), 'Link copied.', true); } catch { prompt('Copy this link:', link); }
+    const text = S(`Follow my shuttle ride from ${last ? last.dealer.name : `the ${place()}`}: ${link}`, `Siga mi viaje en el shuttle de ${last ? last.dealer.name : `el ${place()}`}: ${link}`);
+    if (navigator.share) { try { await navigator.share({ title: S('Shuttle ride', 'Viaje en el shuttle'), text, url: link }); return; } catch { return; } }
+    try { await navigator.clipboard.writeText(link); App.flash($('#changeMsg') || $('#foot'), S('Link copied.', 'Enlace copiado.'), true); } catch { prompt(S('Copy this link:', 'Copie este enlace:'), link); }
   }
 
   function late() {
     changeOpen = 'late';
-    const m = App.modal(`<h2>How late will you be?</h2>
-      <p class="muted small">We'll let your driver know right away.</p>
+    const m = App.modal(`<h2>${S('How late will you be?', '¿Qué tan tarde va a llegar?')}</h2>
+      <p class="muted small">${S("We'll let your driver know right away.", 'Le avisaremos a su conductor de inmediato.')}</p>
       <div class="cust-late">${[[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20+ min']].map(([v, l]) => `<button type="button" class="btn-ghost" data-min="${v}">${l}</button>`).join('')}</div>
       <div class="msg"></div>
-      <div class="actions"><button type="button" class="btn-ghost" data-close>Never mind</button></div>`);
+      <div class="actions"><button type="button" class="btn-ghost" data-close>${S('Never mind', 'No importa')}</button></div>`);
     m.addEventListener('close', () => { changeOpen = null; });
     m.querySelectorAll('[data-min]').forEach((b) => { b.onclick = async () => {
       try { const r = await api(`/api/public/track/${encodeURIComponent(token)}/late`, { body: { minutes: Number(b.dataset.min) } }); notice = { text: r.message, at: Date.now() }; m.close(); load(); }
@@ -288,14 +307,15 @@
 
   function cancel() {
     changeOpen = 'cancel';
-    const reasons = ['My plans changed', 'I found another ride', 'I don’t need the shuttle anymore', 'Other'];
-    const m = App.modal(`<h2>Cancel your shuttle ride?</h2>
+    // The reasons go to the shop in English; the customer reads them in their language.
+    const reasons = [['My plans changed', 'Mis planes cambiaron'], ['I found another ride', 'Encontré otro transporte'], ['I don’t need the shuttle anymore', 'Ya no necesito el shuttle'], ['Other', 'Otro']];
+    const m = App.modal(`<h2>${S('Cancel your shuttle ride?', '¿Cancelar su viaje en el shuttle?')}</h2>
       <form>
-        <div class="reasons">${reasons.map((r, i) => `<label class="check"><input type="radio" name="reason" value="${esc(r)}" ${i === 0 ? 'required' : ''}> ${esc(r)}</label>`).join('')}</div>
-        <label>Anything we should know? <span class="muted">(needed for “Other”)</span></label>
+        <div class="reasons">${reasons.map(([en, es], i) => `<label class="check"><input type="radio" name="reason" value="${esc(en)}" ${i === 0 ? 'required' : ''}> ${esc(S(en, es))}</label>`).join('')}</div>
+        <label>${S('Anything we should know?', '¿Algo que debamos saber?')} <span class="muted">${S('(needed for “Other”)', '(necesario para “Otro”)')}</span></label>
         <textarea name="details" maxlength="200" rows="2"></textarea>
         <div class="msg"></div>
-        <div class="actions"><button class="btn-dark">Cancel my ride</button><button type="button" class="btn-ghost" data-close>Keep my ride</button></div>
+        <div class="actions"><button class="btn-dark">${S('Cancel my ride', 'Cancelar mi viaje')}</button><button type="button" class="btn-ghost" data-close>${S('Keep my ride', 'Mantener mi viaje')}</button></div>
       </form>`);
     m.addEventListener('close', () => { changeOpen = null; });
     $('form', m).onsubmit = async (e) => {

@@ -8,7 +8,8 @@
       "Timesheets (Schedule page): hours each driver was on shift next to the hours planned, breaks and lunches taken out, clock in and out per day, and a CSV for payroll. Comes with Driver schedule at no extra charge and has its own switch.",
       "Fuel and charging log: drivers log a fill-up or charge (gallons or kWh, cost, odometer) from the driver page or the app. Each van on Vehicles shows its fuel cost for the last 30 days and miles per gallon (or per kWh); Fuel log lists every entry with a CSV. Comes with Van care at no extra charge.",
       "Cost per ride (Reports): set your van's cost per mile and drivers' pay per hour (only managers see them), and the report shows what each ride costs by week, or by month for long ranges: GPS miles on shift, hours on shift less breaks, plus any fuel drivers logged. On every plan, with its own switch.",
-      "The timesheet only says \"not worked\" for days that have passed, and over/under counts days so far."
+      "The timesheet only says \"not worked\" for days that have passed, and over/under counts days so far.",
+      "Spanish for customers: pick English or Español when booking (front desk, request page or kiosk), and the booking, on-the-way, here, car-ready and cancel texts, the booking email and the whole tracking page come in Spanish. Customers can switch with the English / Español button at the bottom of the tracking page, and texts after that follow. A ride home booked from a pick up keeps the same language."
     ]
   },
   {

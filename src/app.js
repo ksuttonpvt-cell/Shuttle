@@ -507,6 +507,8 @@ function createApp(db, opts = {}) {
     const zone = getSettings().timezone || 'America/Denver';
     try { new Intl.DateTimeFormat('en-US', { timeZone: zone }); return zone; } catch { return 'America/Denver'; }
   }
+  // Spanish dates for customers who picked Español ("jue., 3 de dic., 9:30 a.m.").
+  const fmtWhenEs = (iso) => new Date(iso).toLocaleString('es-US', { timeZone: tz(), weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const fmtWhen = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: tz(), weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const localDate = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: tz() }).format(new Date(iso)); // YYYY-MM-DD
   // Midnight at the start of a local day (YYYY-MM-DD) in the business's time zone, as a Date.
@@ -586,6 +588,7 @@ function createApp(db, opts = {}) {
     scheduleOfferSweep();
   }
   function smsMessage(event, ride, trackUrl) {
+    if (ride.lang === 'es') return smsMessageEs(event, ride, trackUrl);
     const s = getSettings();
     const first = (ride.customer_name || '').split(' ')[0] || 'there';
     const dealer = s.dealer_name;
@@ -605,6 +608,25 @@ function createApp(db, opts = {}) {
       const where = ride.type === 'pickup' ? 'is here' : `is out front at the ${placeWord()}`;
       return `${dealer}: ${driver} ${where}${veh ? ` in the ${veh}` : ''}${ride.vehicle_plate ? ` (plate ${ride.vehicle_plate})` : ''}. Tap when you're coming out: ${trackUrl}`;
     }
+    return null;
+  }
+  // The same texts in Spanish.
+  function smsMessageEs(event, ride, trackUrl) {
+    const s = getSettings();
+    const first = (ride.customer_name || '').split(' ')[0] || '';
+    const dealer = s.dealer_name;
+    const call = contactPhone() ? ` ¿Preguntas? Llame al ${contactPhone()}.` : '';
+    const place = placeWord() === 'dealership' ? 'concesionario' : placeWord();
+    const what = ride.type === 'pickup' ? 'recogida en el shuttle' : `viaje en el shuttle desde el ${place}`;
+    const when = fmtWhenEs(ride.scheduled_at);
+    const veh = [ride.vehicle_color, ride.vehicle_make_model].filter(Boolean).join(' ') || ride.vehicle_name;
+    const driver = ride.driver_name ? ride.driver_name.split(' ')[0] : 'Su conductor';
+    const plate = ride.vehicle_plate ? ` (placa ${ride.vehicle_plate})` : '';
+    if (event === 'booked') return `Hola ${first}, su ${what} con ${dealer} está reservado para ${when}. Siga a su conductor aquí: ${trackUrl}`;
+    if (event === 'en_route') return `${dealer}: ${driver} va en camino${veh ? ` en un ${veh}` : ''}${plate}. Siga el viaje: ${trackUrl}`;
+    if (event === 'cancelled') return `${dealer}: su viaje en el shuttle para ${when} fue cancelado.${call}`;
+    if (event === 'car_ready') return `Hola ${first}, ¡su carro está listo en ${dealer}! El shuttle lo recogerá en ${String(ride.address || '').split(',')[0]} alrededor de ${when}. Siga a su conductor: ${trackUrl}`;
+    if (event === 'arrived') return `${dealer}: ${driver} ${ride.type === 'pickup' ? 'ya llegó' : `lo espera afuera del ${place}`}${veh ? ` en el ${veh}` : ''}${plate}. Avísenos cuando salga: ${trackUrl}`;
     return null;
   }
   const smsLog = (rideId, event, to, body, status, error) =>
@@ -784,6 +806,14 @@ function createApp(db, opts = {}) {
     if (!ride || !ride.customer_email || !ADDR_RE.test(ride.customer_email)) return;
     const s = getSettings(); const first = ride.customer_name.split(' ')[0];
     const what = ride.type === 'pickup' ? 'shuttle pick up' : `shuttle ride from the ${placeWord()}`;
+    if (ride.lang === 'es') {
+      const place = placeWord() === 'dealership' ? 'concesionario' : placeWord();
+      const que = ride.type === 'pickup' ? 'recogida en el shuttle' : `viaje en el shuttle desde el ${place}`;
+      mailer.send({ to: ride.customer_email, subject: `Su ${que} con ${s.dealer_name} está reservado`,
+        text: `Hola ${first},\n\nSu ${que} está reservado para ${fmtWhenEs(ride.scheduled_at)}.\n\nSiga a su conductor aquí:\n${trackBase}/t/${ride.track_token}\n\n${contactPhone() ? `¿Preguntas? Llame al ${contactPhone()}.\n\n` : ''}${s.dealer_name}` })
+        .catch((e) => console.error(new Date().toLocaleString(), `[email] Booking email for ride ${ride.id} failed: ${e.message}`));
+      return;
+    }
     mailer.send({ to: ride.customer_email, subject: `Your ${s.dealer_name} ${what} is booked`,
       text: `Hi ${first},\n\nYour ${what} is booked for ${fmtWhen(ride.scheduled_at)}.\n\nFollow your driver here:\n${trackBase}/t/${ride.track_token}\n\n${contactPhone() ? `Questions? Call ${contactPhone()}.\n\n` : ''}${s.dealer_name}` })
       .then(() => console.log(new Date().toLocaleString(), `[email] Booking email sent for ride ${ride.id}.`))
@@ -1787,6 +1817,7 @@ function createApp(db, opts = {}) {
     set('passengers', num(b.passengers));
     set('customer_vehicle', str(b.customer_vehicle, 120));
     set('notes', str(b.notes, 1000));
+    if (b.lang !== undefined) r.lang = b.lang === 'es' ? 'es' : null;
     set('urgent_reason', str(b.urgent_reason, 300));
     if (b.scheduled_at !== undefined) {
       const d = new Date(b.scheduled_at);
@@ -1829,7 +1860,7 @@ function createApp(db, opts = {}) {
   }
 
   const RIDE_FIELDS = ['type', 'customer_name', 'customer_phone', 'customer_email', 'address', 'lat', 'lng',
-    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes'];
+    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang'];
 
   // City and estimated miles for reports (kept when customer details are cleared).
   function stampPlace(id) {
@@ -1941,8 +1972,9 @@ function createApp(db, opts = {}) {
     // pick up) and "Car ready" (a pick up to bring them back after a drop off).
     let returnOf = null;
     if (req.body.return_of != null) {
-      const from = q('SELECT id, type FROM rides WHERE id = ?').get(num(req.body.return_of));
+      const from = q('SELECT id, type, lang FROM rides WHERE id = ?').get(num(req.body.return_of));
       if (!from) return bad(res, 'That ride was not found.');
+      if (req.body.lang === undefined) r.lang = from.lang || null; // the ride back speaks the same language
       if (from.type === r.type) return bad(res, from.type === 'pickup' ? 'The ride back from a pick up is a drop off.' : 'The ride back from a drop off is a pick up.');
       const existing = q("SELECT id FROM rides WHERE return_of = ? AND status <> 'cancelled'").get(from.id);
       if (existing) return bad(res, from.type === 'pickup' ? 'A drop off is already booked for this customer.' : 'A pick up is already booked to bring this customer back.');
@@ -2529,7 +2561,7 @@ function createApp(db, opts = {}) {
     }
     const notes = [later && !pickAt ? 'Pick up when their car is ready: please confirm the time with the customer.' : '', later && pickAt ? 'Pick-up time chosen at the kiosk.' : '', b.lang === 'es' ? 'Booked at the kiosk in Spanish.' : ''].filter(Boolean).join(' ') || null;
     const { r, error } = cleanRide({ type, customer_name: b.customer_name, customer_phone: b.customer_phone, address: b.address, lat: b.lat, lng: b.lng,
-      passengers: people, priority: 'normal', notes, scheduled_at: pickAt || new Date(Date.now() + (later ? 2 * 3600000 : 60000)).toISOString() }, {}, { forCustomer: true });
+      passengers: people, priority: 'normal', notes, lang: b.lang, scheduled_at: pickAt || new Date(Date.now() + (later ? 2 * 3600000 : 60000)).toISOString() }, {}, { forCustomer: true });
     if (error) return bad(res, error);
     if (serviceRadius() > 0 && (r.lat == null || r.lng == null)) return bad(res, 'Please pick the address from the list so we can check it’s in our shuttle area.');
     limits.hit(key, 3600000);
@@ -2825,7 +2857,7 @@ function createApp(db, opts = {}) {
         address: ride.address, lat: ride.lat, lng: ride.lng, scheduled_at: ride.scheduled_at,
         driver_name: ride.driver_name ? ride.driver_name.split(' ')[0] : null,
         vehicle: ride.vehicle_name ? { name: ride.vehicle_name, color: ride.vehicle_color, make_model: ride.vehicle_make_model, plate: ride.vehicle_plate } : null,
-        updated_at: ride.updated_at,
+        updated_at: ride.updated_at, lang: ride.lang === 'es' ? 'es' : 'en',
         // When it really happened (the scheduled time can be later, e.g. the drop-off wait).
         onboard_at: ride.onboard_at || null, completed_at: ride.status === 'completed' ? ride.completed_at : null,
       },
@@ -2928,8 +2960,16 @@ function createApp(db, opts = {}) {
     q('UPDATE rides SET customer_reply = ?, customer_reply_at = ?, updated_at = ? WHERE id = ?').run(answer, now(), now(), ride.id);
     const first = ride.customer_name.split(' ')[0];
     tellStaff(ride, answer === 'coming' ? `👋 ${first} is coming out` : `⏳ ${first} needs 5 more minutes`, rideLine(ride));
-    res.json({ ok: true, message: answer === 'coming' ? 'Thanks! Your driver knows you’re on your way out.' : 'Thanks! We told your driver you need 5 more minutes.' });
+    const es = ride.lang === 'es';
+    res.json({ ok: true, message: answer === 'coming' ? (es ? '¡Gracias! Su conductor sabe que ya sale.' : 'Thanks! Your driver knows you’re on your way out.') : (es ? '¡Gracias! Le dijimos a su conductor que necesita 5 minutos más.' : 'Thanks! We told your driver you need 5 more minutes.') });
   }));
+  // English or Español on the tracking page: texts after this follow it too.
+  app.post('/api/public/track/:token/lang', (req, res) => {
+    const ride = trackedRide(req, res); if (!ride) return;
+    const lang = req.body && req.body.lang === 'es' ? 'es' : null;
+    q('UPDATE rides SET lang = ? WHERE id = ?').run(lang, ride.id);
+    res.json({ ok: true, lang: lang || 'en' });
+  });
   // The driver's photo for the customer, only while the ride is open.
   app.get('/api/public/track/:token/photo', (req, res) => {
     const ride = trackedRide(req, res); if (!ride) return;
@@ -2950,7 +2990,7 @@ function createApp(db, opts = {}) {
     const line = `[${fmtWhen(now())}] Customer: running ${LATE[mins]} late.`;
     q('UPDATE rides SET notes = ?, updated_at = ? WHERE id = ?').run(ride.notes ? `${ride.notes}\n${line}` : line, now(), ride.id);
     tellStaff(ride, `⏰ ${ride.customer_name.split(' ')[0]} is running late`, `Running ${LATE[mins]} late · ${rideLine(ride)}`);
-    res.json({ ok: true, message: 'Thanks! We told your driver.' });
+    res.json({ ok: true, message: ride.lang === 'es' ? '¡Gracias! Le avisamos a su conductor.' : 'Thanks! We told your driver.' });
   }));
   const CUSTOMER_CANCEL = ['My plans changed', 'I found another ride', 'I don’t need the shuttle anymore', 'Other'];
   app.post('/api/public/track/:token/cancel', atomic((req, res) => {
@@ -2966,7 +3006,7 @@ function createApp(db, opts = {}) {
     if (!done) return bad(res, 'This ride can’t be cancelled now. Please call us.', 409);
     q("UPDATE ride_offers SET status = 'expired', responded_at = ? WHERE ride_id = ? AND status = 'pending'").run(now(), ride.id);
     tellStaff(ride, `❌ ${ride.customer_name.split(' ')[0]} cancelled their ride`, `${text} · ${rideLine(ride)}`);
-    res.json({ ok: true, message: 'Your ride is cancelled. Thanks for letting us know.' });
+    res.json({ ok: true, message: ride.lang === 'es' ? 'Su viaje fue cancelado. Gracias por avisarnos.' : 'Your ride is cancelled. Thanks for letting us know.' });
   }));
   // "Add to calendar": a one-event calendar file for the ride.
   app.get('/api/public/track/:token/calendar', (req, res) => {
