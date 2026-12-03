@@ -287,7 +287,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return {
       payments_on: !!cfg().secret, subscribed: !!(b && b.subscription), status: b ? b.status : null, interval: (b && b.interval) || 'month',
       trial_end: b && b.trial_end, ends_at: b && b.ends_at, collect: (b && b.collect) || 'card', email: b && b.email, choice: q.choice, quote: q,
-      prices: P, paid: PAID.map(([key, name, about]) => ({ key, name, about, price: P.features[key] })), trial_days: trialDays(),
+      prices: P, paid: require('./pricing').paidList(P), always: require('./pricing').alwaysIncluded(), trial_days: trialDays(),
     };
   }
   // The business picks new vans, drivers or features. With a subscription, Stripe's price changes

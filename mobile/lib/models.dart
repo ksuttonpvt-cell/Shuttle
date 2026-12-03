@@ -46,7 +46,7 @@ class Me {
 /// The business: its name, where it is, and how calls and texts to customers go.
 class Settings {
   Settings({required this.businessName, required this.place, this.lat, this.lng, this.address = '', this.arriveWaitMin = 5,
-      this.callMode = 'personal', this.textMode = 'personal', this.brandColor, this.dropoffWaitMin = 0, this.partsOn = false});
+      this.callMode = 'personal', this.textMode = 'personal', this.brandColor, this.dropoffWaitMin = 0, this.partsOn = false, this.features = const {}});
   final String businessName;
   final String place; // "dealership", "hotel", "office"…
   final double? lat;
@@ -62,6 +62,9 @@ class Settings {
   final String? brandColor;
   final int dropoffWaitMin; // drop offs leave at least this long after booking (0 = no wait)
   final bool partsOn; // this business has parts runs (drivers can get parts stops)
+  /// What the business has switched on. A feature the server doesn't mention counts as on (older servers).
+  final Map<String, bool> features;
+  bool on(String key) => features[key] ?? true;
 
   factory Settings.fromJson(Map<String, dynamic> s) => Settings(
         businessName: _s(s['dealer_name']) ?? 'Your shuttle',
@@ -75,6 +78,7 @@ class Settings {
         textMode: _s(s['phone_texts']) ?? 'personal',
         brandColor: _s(s['brand_color']),
         dropoffWaitMin: _i(s['dropoff_wait_min']) ?? 0,
+        features: s['features'] is Map ? {for (final e in (s['features'] as Map).entries) '${e.key}': e.value == true} : const {},
       );
 }
 
@@ -530,12 +534,14 @@ class CrewMate {
 
 /// Everything on "My shifts" besides the shifts: time off, offered shifts, shifts up for grabs.
 class CrewRequests {
-  CrewRequests({this.timeOff = const [], this.mySwaps = const [], this.openSwaps = const [], this.people = const [], this.swapsNeedOk = true});
+  CrewRequests({this.timeOff = const [], this.mySwaps = const [], this.openSwaps = const [], this.people = const [], this.swapsNeedOk = true, this.timeOffOn = true, this.swapsOn = true});
   final List<TimeOff> timeOff;
   final List<ShiftSwap> mySwaps;
   final List<ShiftSwap> openSwaps;
   final List<CrewMate> people;
   final bool swapsNeedOk;
+  final bool timeOffOn; // the business can switch time off requests off
+  final bool swapsOn; // ...and shift swaps
   factory CrewRequests.fromJson(Map<String, dynamic> j) {
     List<Map<String, dynamic>> l(String k) => (j[k] as List? ?? const []).cast<Map<String, dynamic>>();
     return CrewRequests(
@@ -544,6 +550,8 @@ class CrewRequests {
       openSwaps: l('open_swaps').map(ShiftSwap.fromJson).toList(),
       people: l('people').map((p) => CrewMate(_i(p['id'])!, _s(p['name']) ?? '')).toList(),
       swapsNeedOk: j['swaps_need_ok'] != false,
+      timeOffOn: j['time_off_on'] != false,
+      swapsOn: j['swaps_on'] != false,
     );
   }
   /// My offer for that day that's still out (open or taken).

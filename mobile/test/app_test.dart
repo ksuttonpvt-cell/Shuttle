@@ -543,11 +543,11 @@ void main() {
   });
 
   group('parts and shifts in the app', () {
-    Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, {bool parts = true}) async {
+    Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, {bool parts = true, Set<String> off = const {}}) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
       addTearDown(tester.view.reset);
-      final f = FakeShuttle(onDuty: true, parts: parts)..signedIn = true;
+      final f = FakeShuttle(onDuty: true, parts: parts)..signedIn = true..off.addAll(off);
       final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
       final d = Driver(api: Api(client: f.client), store: store, local: MemoryLocal());
       await tester.pumpWidget(TurasDriverApp(driver: d));
@@ -731,6 +731,28 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pumpAndSettle();
       expect(find.text('Sent. The managers have it.'), findsOneWidget);
+      d.dispose();
+    });
+
+    testWidgets('switched off in Settings → Features: swaps and problem reports are gone, the rest stays', (tester) async {
+      final (_, d) = await signedIn(tester, parts: false, off: {'swaps', 'incidents'});
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.text('My shifts'), findsOneWidget);
+      expect(find.text('Time off'), findsOneWidget); // time off is still on
+      expect(find.text('UP FOR GRABS'), findsNothing);
+      expect(find.text('Can’t make it'), findsNothing);
+      expect(find.text('Report a problem'), findsNothing);
+      d.dispose();
+    });
+
+    testWidgets('driver schedule switched off: no My shifts at all', (tester) async {
+      final (_, d) = await signedIn(tester, parts: false, off: {'schedule'});
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.text('My shifts'), findsNothing);
       d.dispose();
     });
   });

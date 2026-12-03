@@ -33,14 +33,19 @@
   var bp = document.getElementById('bp');
   if (bp) {
     var D = { alc: { van: 15, free_vans: 1, driver: 5, free_drivers: 2, kiosk: 19, parts: 49, multi_at: 4, multi_off: 10, year_months: 10, max_vans: 50, max_drivers: 200, max_kiosks: 20,
-      features: { advisor: 10, request: 10, livemap: 10, texting: 15, offers: 10, bdc: 20, spectate: 5 } },
-      paid: [['advisor', 'Front desk page', 'Service advisors or the front desk book rides and follow their customers'], ['request', 'Customers book their own rides', 'The ride request page, its link and printable QR codes'],
-        ['livemap', 'Live maps on the desks', 'Every van moving on the desks, with map mode'], ['texting', 'Texts & calls from your number', 'Texts, calls and replies through your business number, never a driver’s cell'],
-        ['offers', 'Ride offers', 'New rides go to the closest free driver first'], ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the van is'], ['spectate', 'Watch-only map links', 'A live map for a TV in the service lane']],
-      quick: [{ key: 'small', name: 'A small shop', vans: 2, drivers: 4, kiosks: 0, parts: false, features: ['advisor', 'request'] }, { key: 'dealer', name: 'A busy dealership', vans: 4, drivers: 10, kiosks: 1, parts: false, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc'] },
-        { key: 'group', name: 'A big group', vans: 12, drivers: 30, kiosks: 3, parts: true, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc', 'spectate'] }, { key: 'free', name: 'Just the basics', vans: 1, drivers: 2, kiosks: 0, parts: false, features: [] }],
+      features: { advisor: 10, request: 10, livemap: 10, texting: 15, offers: 10, bdc: 20, spectate: 5, schedule: 0, backup: 0, care: 0, ratings: 0 } },
+      paid: [['advisor', 'Front desk page', 'Service advisors or the front desk book rides and follow their customers', [], 'Booking'], ['request', 'Customers book their own rides', 'The ride request page, its link and printable QR codes', [], 'Booking'],
+        ['livemap', 'Live maps on the desks', 'Every van moving on the desks, with map mode', [], 'Dispatch'], ['texting', 'Texts & calls from your number', 'Texts, calls and replies through your business number, never a driver’s cell', [], 'Booking'],
+        ['offers', 'Ride offers', 'New rides go to the closest free driver first', [], 'Dispatch'], ['bdc', 'Customer calls desk (BDC)', 'A page for a phone team: find a customer, tell them where the van is', [], 'Booking'], ['spectate', 'Watch-only map links', 'A live map for a TV in the service lane', [], 'Dispatch'],
+        ['schedule', 'Driver schedule', 'Plan the week’s shifts; drivers see theirs in the app', ['Time off requests', 'Shift swaps', 'Staffing suggestions'], 'Team'],
+        ['backup', 'Backup drivers', 'Porters who can drive, and Call in a backup when you’re short', [], 'Team'],
+        ['care', 'Van care', 'Miles per van and service reminders', ['Pre-shift checklist'], 'Fleet'],
+        ['ratings', 'Customer ratings', 'Customers rate their ride; you hear about the low ones', ['Daily email'], 'Customers']],
+      always: ['Reports', 'Busy meter and wait times', 'Your own logo, icon and banner', 'Help & suggestions button', 'Problem reports'],
+      quick: [{ key: 'small', name: 'A small shop', vans: 2, drivers: 4, kiosks: 0, parts: false, features: ['advisor', 'request', 'schedule', 'care'] }, { key: 'dealer', name: 'A busy dealership', vans: 4, drivers: 10, kiosks: 1, parts: false, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc', 'schedule', 'backup', 'care', 'ratings'] },
+        { key: 'group', name: 'A big group', vans: 12, drivers: 30, kiosks: 3, parts: true, features: ['advisor', 'request', 'livemap', 'texting', 'offers', 'bdc', 'spectate', 'schedule', 'backup', 'care', 'ratings'] }, { key: 'free', name: 'Just the basics', vans: 1, drivers: 2, kiosks: 0, parts: false, features: [] }],
       show: true, payments: false, trial: 14 };
-    var P = D.alc; var PAID = D.paid; var QUICK = D.quick; var show = true; var payments = false; var trial = 14;
+    var P = D.alc; var PAID = D.paid; var QUICK = D.quick; var ALWAYS = D.always; var show = true; var payments = false; var trial = 14;
     var S = { vans: 4, drivers: 10, kiosks: 1, parts: false, on: {}, bill: 'month' };
     var $ = function (id) { return document.getElementById(id); };
     var money = function (n) { n = Math.round(n * 100) / 100; return '$' + (n % 1 ? n.toFixed(2) : n.toLocaleString()); };
@@ -48,7 +53,15 @@
     var pick = function (q) { S.vans = q.vans; S.drivers = q.drivers; S.kiosks = q.kiosks; S.parts = !!q.parts; S.on = {}; q.features.forEach(function (k) { S.on[k] = true; }); };
     function build() {
       $('bpQuick').innerHTML = QUICK.map(function (q, i) { return '<button type="button" data-quick="' + i + '" aria-pressed="' + (q.key === 'dealer') + '">' + esc(q.name) + '</button>'; }).join('');
-      $('bpFeats').innerHTML = PAID.map(function (f) { return '<label class="bp-feat"><input type="checkbox" data-f="' + f[0] + '"><div><b>' + esc(f[1]) + '</b><span>' + esc(f[2]) + '</span></div><span class="bp-price" data-fp="' + f[0] + '"></span></label>'; }).join('');
+      // Grouped (Booking & dispatch, Team, Fleet…); each shows what it comes with at no extra charge.
+      var groups = []; PAID.forEach(function (f) { var g = f[4] || 'Features'; var x = groups.find(function (y) { return y.name === g; }); if (!x) groups.push(x = { name: g, list: [] }); x.list.push(f); });
+      $('bpFeats').innerHTML = groups.map(function (g) {
+        return '<div class="bp-group">' + esc(g.name) + '</div>' + g.list.map(function (f) {
+          return '<label class="bp-feat"><input type="checkbox" data-f="' + f[0] + '"><div><b>' + esc(f[1]) + '</b><span>' + esc(f[2]) + '</span>'
+            + (f[3] && f[3].length ? '<span class="bp-comes">Comes with: ' + f[3].map(esc).join(' · ') + '</span>' : '') + '</div><span class="bp-price" data-fp="' + f[0] + '"></span></label>';
+        }).join('');
+      }).join('') + (ALWAYS && ALWAYS.length ? '<p class="bp-always"><b>Every plan, even free:</b> ' + ALWAYS.map(esc).join(' · ') + '</p>' : '')
+        + '<p class="bp-always">Anything you pick can be switched off part by part in Settings → Features, any time.</p>';
       $('bpVansR').max = Math.min(P.max_vans, 50); $('bpDriversR').max = Math.min(P.max_drivers, 80);
       document.querySelectorAll('[data-trial-days]').forEach(function (el) { el.textContent = trial; });
     }
@@ -58,7 +71,7 @@
       lines.push([s(S.vans, 'van') + (pv ? ' (' + pv + ' × $' + P.van + ')' : ' (free)'), pv * P.van]);
       lines.push([s(S.drivers, 'driver') + (pd ? ' (' + pd + ' × $' + P.driver + ')' : ' (free)'), pd * P.driver]);
       var n = 0; var sum = 0;
-      PAID.forEach(function (f) { if (S.on[f[0]]) { n++; sum += P.features[f[0]]; lines.push([f[1], P.features[f[0]]]); } });
+      PAID.forEach(function (f) { if (S.on[f[0]]) { var pr = P.features[f[0]] || 0; if (pr > 0) n++; sum += pr; lines.push([f[1], pr, true]); } });
       var multi = P.multi_at > 0 && n >= P.multi_at;
       if (multi && P.multi_off) lines.push([n + ' features: ' + P.multi_off + '% off', -Math.round(sum * P.multi_off) / 100]);
       if (S.kiosks) lines.push([s(S.kiosks, 'lobby kiosk'), S.kiosks * P.kiosk]);
@@ -69,7 +82,7 @@
     function draw() {
       $('bpVans').textContent = S.vans; $('bpVansR').value = S.vans; $('bpDrivers').textContent = S.drivers; $('bpDriversR').value = S.drivers; $('bpKiosks').textContent = S.kiosks; $('bpParts').checked = S.parts;
       document.querySelectorAll('[data-f]').forEach(function (c) { c.checked = !!S.on[c.dataset.f]; });
-      document.querySelectorAll('[data-fp]').forEach(function (el) { el.textContent = show ? '$' + P.features[el.dataset.fp] : ''; });
+      document.querySelectorAll('[data-fp]').forEach(function (el) { var pr = P.features[el.dataset.fp] || 0; el.textContent = !show ? '' : pr ? '$' + pr : 'No extra charge'; el.classList.toggle('bp-nocharge', !pr); });
       $('bpVanNote').textContent = show ? (P.free_vans ? P.free_vans + ' free, then ' : '') + '$' + P.van + ' a month each' : '';
       $('bpDrvNote').textContent = show ? (P.free_drivers ? P.free_drivers + ' free, then ' : '') + '$' + P.driver + ' a month each' : '';
       $('bpKioskNote').textContent = 'A tablet where customers book their own ride' + (show ? ' · $' + P.kiosk + ' a month each' : '');
@@ -83,7 +96,7 @@
       }
       $('bpTotal').innerHTML = money(yr ? q.year : q.month) + '<small>/' + (yr ? 'yr' : 'mo') + '</small>';
       $('bpYear').textContent = q.month === 0 ? 'Free for as long as you like.' : yr ? 'That’s ' + money(q.year / 12) + ' a month: ' + (12 - P.year_months) + ' months free' : 'Or ' + money(q.year) + ' a year (' + (12 - P.year_months) + ' months free)';
-      $('bpLines').innerHTML = q.lines.map(function (l) { return '<li class="' + (l[1] < 0 ? 'save' : '') + '"><span>' + esc(l[0]) + '</span><span>' + (l[1] < 0 ? '−' + money(-l[1]) : l[1] ? money(l[1]) : 'Free') + '</span></li>'; }).join('');
+      $('bpLines').innerHTML = q.lines.map(function (l) { return '<li class="' + (l[1] < 0 ? 'save' : '') + '"><span>' + esc(l[0]) + '</span><span>' + (l[1] < 0 ? '−' + money(-l[1]) : l[1] ? money(l[1]) : l[2] ? 'Included' : 'Free') + '</span></li>'; }).join('');
       $('bpCta').textContent = q.month === 0 ? 'Start for free' : 'Start your ' + trial + '-day free trial';
       $('bpGo').textContent = q.month === 0 ? 'Create my shuttle' : payments ? 'Continue to secure payment' : 'Continue';
     }
@@ -127,7 +140,8 @@
       fetch('/api/frontdoor/pricing', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d || !d.alc) return;
         P = d.alc; show = d.show !== false; payments = !!d.payments_on; trial = d.trial_days || 0;
-        if (d.paid) PAID = d.paid.map(function (f) { return [f.key, f.name, f.about]; });
+        if (d.paid) PAID = d.paid.map(function (f) { return [f.key, f.name, f.about, f.includes || [], f.category || '']; });
+        if (d.always) ALWAYS = d.always;
         if (d.quick) QUICK = d.quick;
         if (!trial) $('bpFine').textContent = 'Cancel or change any time in Settings → Billing. Payments are handled by Stripe. Texts and calls are billed by your phone provider.';
         build(); pick(QUICK.find(function (q) { return q.key === 'dealer'; }) || QUICK[0]); draw();

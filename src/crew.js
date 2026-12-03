@@ -18,7 +18,7 @@ const KINDS = { damage: 'Damage', accident: 'Accident', breakdown: 'Breakdown', 
 const BACKUP_HOURS = 4; // an unanswered backup call ends after this long
 
 function mountCrew(app, ctx) {
-  const { q, express, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, atomic,
+  const { featureOn, q, express, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, atomic,
     IS_DRIVER, IS_PORTER, live } = ctx;
   const managers = () => q("SELECT id FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all().map((u) => u.id);
   const tell = (ids, msg) => { const list = [...new Set(ids.filter(Boolean))]; if (list.length) quietly(push.notifyUsers(list, msg)); };
@@ -155,7 +155,8 @@ function mountCrew(app, ctx) {
       .filter((s) => !planOf(me, s.day) && !offOn(me, s.day)).map(outSwap);
     const taking = q("SELECT * FROM shift_swaps WHERE taker_id = ? AND status = 'taken' AND day >= ?").all(me, today).map(outSwap);
     const people = q(`SELECT u.id, u.name FROM users u WHERE u.active = 1 AND ${IS_DRIVER('u')} AND u.id <> ? AND u.role <> 'admin' ORDER BY u.name`).all(me);
-    res.json({ time_off: offs, my_swaps: mine, open_swaps: forMe, taking, swaps_need_ok: swapNeedsOk(), people });
+    const sw = featureOn('swaps'); const to = featureOn('timeoff');
+    res.json({ time_off: to ? offs : [], my_swaps: sw ? mine : [], open_swaps: sw ? forMe : [], taking: sw ? taking : [], swaps_need_ok: swapNeedsOk(), people: sw ? people : [], time_off_on: to, swaps_on: sw });
   });
   // Managers: what's waiting for them.
   app.get('/api/schedule/requests', requireRole('admin'), (req, res) => {
@@ -163,7 +164,7 @@ function mountCrew(app, ctx) {
     const offs = q(`SELECT t.*, u.name FROM time_off t JOIN users u ON u.id = t.driver_id WHERE t.status = 'pending' ORDER BY t.from_day`).all().map((t) => ({ ...outOff(t),
       shifts: q('SELECT COUNT(*) AS n FROM driver_plan WHERE driver_id = ? AND day >= ? AND day <= ?').get(t.driver_id, t.from_day, t.to_day).n }));
     const swaps = q("SELECT * FROM shift_swaps WHERE status IN ('taken', 'open') AND day >= ? ORDER BY day").all(today).map(outSwap);
-    res.json({ time_off: offs, swaps, swaps_need_ok: swapNeedsOk() });
+    res.json({ time_off: featureOn('timeoff') ? offs : [], swaps: featureOn('swaps') ? swaps : [], swaps_need_ok: swapNeedsOk() });
   });
   app.put('/api/schedule/settings', requireRole('admin'), (req, res) => {
     const b = req.body || {};

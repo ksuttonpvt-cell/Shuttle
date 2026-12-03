@@ -191,3 +191,60 @@ test('problem reports: photos, can’t be driven takes the van out, managers tol
   assert.equal((await admin('/api/incidents')).data.incidents.length, 0);
   assert.equal((await c.jay('/api/driver/incidents')).data.incidents[0].status, 'fixed');
 });
+
+test('every part can be switched off on its own: its pages answer 403, the rest keep working', async () => {
+  const off = (v) => admin('/api/settings', { method: 'PATCH', body: { features_off: v } });
+  assert.equal((await off('swaps,incidents')).status, 200);
+  assert.equal((await c.dana('/api/driver/swaps', { body: { day: addDays(today(), 1) } })).status, 403);
+  assert.equal((await c.dana('/api/driver/incidents')).status, 403);
+  assert.equal((await admin('/api/incidents')).status, 403);
+  const req = await c.dana('/api/driver/requests');
+  assert.equal(req.status, 200); assert.equal(req.data.swaps_on, false); assert.equal(req.data.time_off_on, true);
+  assert.deepEqual(req.data.open_swaps, []);
+  assert.equal((await c.dana('/api/driver/schedule')).status, 200);
+  const s = (await admin('/api/me')).data.settings;
+  assert.equal(s.features.swaps, false); assert.equal(s.features.timeoff, true);
+  const sw = s.feature_list.find((f) => f.key === 'swaps');
+  assert.equal(sw.part_of, 'schedule'); assert.equal(sw.category, 'team');
+  assert.ok(s.feature_categories.some((x) => x.key === 'fleet'));
+
+  // Turning off the whole schedule turns off its parts too.
+  assert.equal((await off('schedule')).status, 200);
+  for (const p of ['/api/driver/schedule', '/api/driver/requests', '/api/schedule/staffing', '/api/driver/time-off']) {
+    assert.equal((await (p.includes('driver') ? c.dana : admin)(p)).status, 403, p);
+  }
+  const s2 = (await admin('/api/me')).data.settings;
+  assert.equal(s2.features.timeoff, false); assert.equal(s2.features.staffing, false);
+
+  // No backup drivers: no backup calls, and nobody can be made a porter.
+  assert.equal((await off('backup,care,checklist,ratings,summary')).status, 200);
+  assert.equal((await admin('/api/backup')).status, 403);
+  assert.equal((await admin('/api/vehicles/care')).status, 403);
+  assert.equal((await c.dana('/api/driver/checklist')).status, 403);
+  assert.equal((await admin('/api/reports/feedback')).status, 403);
+  const p = await admin('/api/users', { body: { first_name: 'Pat', last_name: 'Porter', email: 'pat@test.local', roles: ['porter'], password: 'pass12345678' } });
+  assert.equal(p.status, 400);
+  assert.equal((await admin('/api/schedule')).status, 200); // schedule itself is back on
+
+  assert.equal((await off('')).status, 200);
+  assert.equal((await admin('/api/backup')).status, 200);
+});
+
+test('pricing: the new features cost nothing extra and say what they come with; problem reports are on every plan', () => {
+  const pricing = require('../src/pricing');
+  const { PLAN_PRESETS } = require('../src/businesses');
+  const list = pricing.paidList();
+  const sch = list.find((f) => f.key === 'schedule');
+  assert.equal(sch.price, 0);
+  assert.deepEqual(sch.includes.length, 3);
+  assert.equal(list.find((f) => f.key === 'care').includes.length, 1);
+  assert.ok(pricing.alwaysIncluded().length >= 4);
+  assert.ok(PLAN_PRESETS.find((p) => p.key === 'free').features.includes('incidents'));
+  assert.ok(!PLAN_PRESETS.find((p) => p.key === 'free').features.includes('schedule'));
+  // Free extras don't count toward the multi-feature discount.
+  const { FEATURES } = require('../src/businesses');
+  const plan = pricing.planFromChoice({ features: ['schedule', 'care'] }, FEATURES.map(([k]) => k));
+  for (const k of ['schedule', 'timeoff', 'swaps', 'staffing', 'care', 'checklist', 'incidents']) assert.equal(plan.features[k], true, k);
+  assert.equal(plan.features.backup, false);
+  assert.equal(pricing.quote({ features: ['schedule', 'care', 'ratings'] }).total, pricing.quote({ features: [] }).total);
+});

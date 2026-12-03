@@ -96,21 +96,21 @@
       <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. They can ask for time off or offer a shift to someone else from there too. Porters are your backup drivers: they don't count toward your driver limit.</p>
     </div>
     <div class="grid cols-2">
-      <div class="card"><h2>Is the week covered?</h2><div id="schStaff"><div class="empty">Loading…</div></div></div>
-      <div class="card"><h2>Backup drivers</h2><div id="schBackup"></div></div>
+      <div class="card" data-feature="staffing"><h2>Is the week covered?</h2><div id="schStaff"><div class="empty">Loading…</div></div></div>
+      <div class="card" data-feature="backup"><h2>Backup drivers</h2><div id="schBackup"></div></div>
     </div>
     <div class="card"><h2>Today</h2><div id="schToday"></div></div>
   </section>
 
   <!-- Vehicles -->
   <section data-pane="vehicles" class="grid cols-2 hidden">
-    <div class="card" style="grid-column:1/-1">
-      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="chkEdit">Pre-shift checklist</button></div></div>
+    <div class="card" style="grid-column:1/-1" data-feature="care">
+      <div class="card-head"><h2>Service &amp; checks</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="chkEdit" data-feature="checklist">Pre-shift checklist</button></div></div>
       <div class="care-list" id="careList"><div class="empty">Loading…</div></div>
       <div id="careChecks"></div>
       <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service to start the count again.</p>
     </div>
-    <div class="card" style="grid-column:1/-1">
+    <div class="card" style="grid-column:1/-1" data-feature="incidents">
       <div class="card-head"><h2>Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label></div></div>
       <div class="prob-list" id="probList"><div class="empty">Loading…</div></div>
       <p class="small muted" style="margin-bottom:0">Drivers report damage, accidents and breakdowns from the driver page or the app, with photos. If they say it can't be driven, the van comes off the road until you mark it fixed.</p>
@@ -201,9 +201,9 @@
     </div>
     <div class="stats" id="repStats"></div>
     <div class="grid cols-even">
-      <div class="card"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
+      <div class="card" data-feature="ratings"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
         <div id="fbBox"><div class="empty">Loading…</div></div></div>
-      <div class="card"><h2>Daily email summary</h2>
+      <div class="card" data-feature="summary"><h2>Daily email summary</h2>
         <div class="seg seg-3" role="radiogroup" aria-label="Daily email summary" id="sumMode">
           <input type="radio" name="sum_mode" value="off" id="sumOff"><label for="sumOff">Off</label>
           <input type="radio" name="sum_mode" value="evening" id="sumEve"><label for="sumEve">Evening</label>
@@ -1009,7 +1009,7 @@
   const ROLE_HELP = { advisor: 'Front desk (service advisors, hotel front desk)', bdc: 'BDC (books rides by phone, has its own page)', driver: 'Shuttle driver', parts: 'Parts counter (parts deliveries, its own page)', porter: 'Porter (backup driver: can drive the shuttle when needed)', admin: 'Manager (full access)' };
   const PAGE_NAME_OF = { advisor: 'Front desk', bdc: 'BDC page', driver: 'Driver page', parts: 'Parts page', porter: 'Driver page', admin: 'Manager page' };
   function rolePicker(selected = ['advisor'], { start = '', compact = false, lockAdmin = false } = {}) {
-    const boxes = ['advisor', 'bdc', 'driver', 'porter', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
+    const boxes = ['advisor', 'bdc', 'driver', 'porter', 'parts', 'admin'].filter((k) => (k !== 'bdc' || featureOn('bdc') || selected.includes('bdc')) && (k !== 'advisor' || featureOn('advisor') || selected.includes('advisor')) && (k !== 'parts' || featureOn('parts') || selected.includes('parts')) && (k !== 'porter' || featureOn('backup') || selected.includes('porter'))).map((k) => `<label class="check${compact ? ' role-chip' : ''}"><input type="checkbox" name="roles" value="${k}" ${selected.includes(k) ? 'checked' : ''} ${lockAdmin && k === 'admin' ? 'disabled title="You can\'t remove your own manager access"' : ''}> ${compact ? ROLE[k] : ROLE_HELP[k]}</label>`).join('');
     if (compact) return `<span class="role-pick role-pick-compact">${boxes}</span>`;
     return `<div class="role-pick" data-role-pick data-start="${esc(start || '')}">${boxes}
       <div data-start-wrap hidden><label>Opens to</label><select name="start_page"></select>
@@ -1260,8 +1260,9 @@
         <div class="bill-qty"><label>Drivers</label><div class="bill-step"><button type="button" data-bq="drivers" data-d="-1" aria-label="One driver fewer">−</button><output id="bqDrivers"></output><button type="button" data-bq="drivers" data-d="1" aria-label="One driver more">+</button></div><small>${bill.prices.free_drivers} free, then ${usd(bill.prices.driver)} each</small></div>
         <div class="bill-qty"><label>Lobby kiosks</label><div class="bill-step"><button type="button" data-bq="kiosks" data-d="-1" aria-label="One kiosk fewer">−</button><output id="bqKiosks"></output><button type="button" data-bq="kiosks" data-d="1" aria-label="One kiosk more">+</button></div><small>${usd(bill.prices.kiosk)} each</small></div>
       </div>
-      <fieldset class="opt-group"><legend>Features</legend>${bill.paid.map((f) => `<label class="check"><input type="checkbox" data-bf="${f.key}"> <span><b>${esc(f.name)}</b> <span class="small muted">${usd(f.price)}/mo · ${esc(f.about)}</span></span></label>`).join('')}
+      <fieldset class="opt-group"><legend>Features</legend>${bill.paid.map((f) => `<label class="check"><input type="checkbox" data-bf="${f.key}"> <span><b>${esc(f.name)}</b> <span class="small muted">${f.price ? `${usd(f.price)}/mo` : 'No extra charge'} · ${esc(f.about)}</span>${f.includes && f.includes.length ? `<span class="small" style="display:block;color:var(--accent)">Comes with: ${f.includes.map(esc).join(' · ')}</span>` : ''}</span></label>`).join('')}
         <label class="check"><input type="checkbox" id="bfParts"> <span><b>Parts runs</b> <span class="small muted">${usd(bill.prices.parts)}/mo · deliveries to shops on timed runs</span></span></label></fieldset>
+      ${bill.always && bill.always.length ? `<p class="small muted" style="margin:.2rem 0 0">Always included: ${bill.always.map(esc).join(' · ')}. Switch off any part you don't use under <a href="#settings/features">Features</a>.</p>` : ''}
       <div class="bill-new"><div><span class="small muted">New price</span><div class="bill-total" id="bqTotal"></div><div class="small muted" id="bqDiff"></div></div>
         <button type="button" id="billSave" disabled>Save changes</button></div>
       <ul class="bill-lines" id="bqLines"></ul>
@@ -1356,13 +1357,27 @@
   function loadFeatures() {
     const list = App.settings.feature_list || []; const allowed = App.settings.plan_features; // null = everything
     const off = new Set(String(App.settings.features_off || '').split(',').filter(Boolean));
-    $('#featList').innerHTML = list.filter((f) => f.key !== 'parts').map((f) => { // parts runs: Settings → Parts runs
+    // Grouped by category; parts of a bigger feature (Time off is part of Driver schedule) sit under it.
+    const row = (f) => {
       const inPlan = !allowed || allowed[f.key] !== false;
-      return `<label class="feat-row${inPlan ? '' : ' feat-locked'}">
+      const parent = f.part_of ? list.find((x) => x.key === f.part_of) : null;
+      return `<label class="feat-row${inPlan ? '' : ' feat-locked'}${parent ? ' feat-sub' : ''}" ${parent ? `data-part-of="${parent.key}"` : ''}>
         <span class="switch"><input type="checkbox" data-feat="${f.key}" ${inPlan && !off.has(f.key) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
-        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}</span>
+        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}${parent ? ` · part of ${esc(parent.label)}` : ''}</span>
         ${inPlan ? '' : `<span class="small feat-plan">${f.addon ? 'Add-on · ask for it under <a href="#settings/plan">Your plan</a>' : `Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}`}</span>`}</span></label>`;
+    };
+    const cats = App.settings.feature_categories || [{ key: '', label: '' }];
+    const shown = list.filter((f) => f.key !== 'parts'); // parts runs: Settings → Parts runs
+    $('#featList').innerHTML = cats.map((c) => {
+      const mine = shown.filter((f) => (f.category || '') === c.key && !f.part_of);
+      if (!mine.length) return '';
+      return `<div class="feat-cat">${esc(c.label)}</div>${mine.map((f) => row(f) + shown.filter((x) => x.part_of === f.key).map(row).join('')).join('')}`;
     }).join('');
+    // A part can't be on without the feature it belongs to: it dims while that one is off.
+    const sync = () => document.querySelectorAll('#featList [data-part-of]').forEach((r) => {
+      const main = $(`#featList [data-feat="${r.dataset.partOf}"]`); r.classList.toggle('feat-dim', !!main && !main.checked);
+    });
+    document.querySelectorAll('#featList [data-feat]').forEach((x) => { x.onchange = sync; }); sync();
   }
   $('#featSave').onclick = async () => {
     const offNow = $$('#featList [data-feat]').filter((x) => !x.checked && !x.disabled).map((x) => x.dataset.feat);
@@ -1704,7 +1719,7 @@
     };
     reader.readAsDataURL(file);
   };
-  loaders.vehicles = () => { loadVehicles(); loadCare(); loadProblems(); };
+  loaders.vehicles = () => { loadVehicles(); if (featureOn('care')) loadCare(); if (featureOn('incidents')) loadProblems(); };
   vf.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(vf));
@@ -1911,7 +1926,7 @@
         <b>${h.pickups + h.dropoffs}</b></div>`).join('') + '<div class="chart-legend small"><span><i class="sw sw-up"></i>Pick ups</span><span><i class="sw sw-down"></i>Drop offs</span></div>'
       : '<div class="empty">No rides in this range.</div>';
     loadRideLog();
-    loadRatings();
+    if (featureOn('ratings')) loadRatings();
     const topCity = Math.max(1, ...report.cities.map((c) => c.rides));
     $('#repCities').innerHTML = statTable(report.cities, (r) => r.name, 'City', cityCols,
       (r) => `<div class="mini-bar" aria-hidden="true"><i class="mb-up" style="width:${(r.pickups / topCity) * 100}%"></i><i class="mb-down" style="width:${(r.dropoffs / topCity) * 100}%"></i></div>`)
@@ -1978,7 +1993,7 @@
   const hmS = (t) => { const [h, mm] = t.split(':').map(Number); return `${h % 12 || 12}${mm ? `:${String(mm).padStart(2, '0')}` : ''}${h < 12 ? 'a' : 'p'}`; };
   async function loadSchedule(week) {
     try { sch = await api(`/api/schedule${week ? `?week=${week}` : ''}`); } catch (err) { $('#schGrid').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
-    schWeek = sch.week; paintSchedule(); loadToday(); loadStaffing(); loadRequests(); loadBackup();
+    schWeek = sch.week; paintSchedule(); loadToday(); if (featureOn('staffing')) loadStaffing(); if (featureOn('timeoff') || featureOn('swaps')) loadRequests(); if (featureOn('backup')) loadBackup();
   }
   function paintSchedule() {
     const last = addDays(sch.week, 6);
@@ -2016,7 +2031,7 @@
       <div class="actions"><button data-save>Save</button>${s ? '<button type="button" class="btn-ghost btn-danger-text" data-remove>Remove shift</button>' : ''}<button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     m.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { const [a, z] = b.dataset.pick.split('-'); $('[data-start]', m).value = a; $('[data-end]', m).value = z; }; });
     const save = async (shifts) => {
-      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); loadStaffing(); }
+      try { sch = await api('/api/schedule', { method: 'PUT', body: { week: sch.week, shifts } }); m.close(); paintSchedule(); loadToday(); if (featureOn('staffing')) loadStaffing(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };
     const others = (days) => sch.shifts.filter((x) => !(x.driver_id === driverId && days.includes(x.day)));
@@ -2085,10 +2100,10 @@
   $('#schSet').onclick = async () => {
     let r; try { r = await api('/api/schedule/requests'); } catch (err) { return alert(err.message); }
     const m = App.modal(`<h2>Schedule settings</h2>
-      <label class="check"><input type="checkbox" data-ok ${r.swaps_need_ok ? 'checked' : ''}> A manager approves shift swaps</label>
-      <p class="small muted" style="margin-top:0">Off: when someone takes a shift a driver offered, it moves to them right away.</p>
-      <label>Rides one driver handles in an hour</label><input type="number" min="0.5" max="8" step="0.5" data-rate value="${staff && staff.rate_set ? staff.rides_per_hour : ''}" placeholder="${staff ? `Automatic (${staff.rides_per_hour})` : 'Automatic'}">
-      <p class="small muted">Used to work out how many drivers each hour needs. Leave it empty to work it out from your shifts.</p>
+      <div ${featureOn('swaps') ? '' : 'hidden'}><label class="check"><input type="checkbox" data-ok ${r.swaps_need_ok ? 'checked' : ''}> A manager approves shift swaps</label>
+      <p class="small muted" style="margin-top:0">Off: when someone takes a shift a driver offered, it moves to them right away.</p></div>
+      <div ${featureOn('staffing') ? '' : 'hidden'}><label>Rides one driver handles in an hour</label><input type="number" min="0.5" max="8" step="0.5" data-rate value="${staff && staff.rate_set ? staff.rides_per_hour : ''}" placeholder="${staff ? `Automatic (${staff.rides_per_hour})` : 'Automatic'}">
+      <p class="small muted">Used to work out how many drivers each hour needs. Leave it empty to work it out from your shifts.</p></div>
       <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     $('[data-save]', m).onclick = async () => {
       try { await api('/api/schedule/settings', { method: 'PUT', body: { swaps_need_ok: $('[data-ok]', m).checked, rides_per_hour: $('[data-rate]', m).value } }); m.close(); loadStaffing(); }
@@ -2116,7 +2131,7 @@
         <div class="care-bar" aria-hidden="true"><i style="width:${done}%"></i></div>
         <div class="care-meta">${v.miles != null ? `<b>${v.miles.toLocaleString()} mi</b> · next service at ${v.next_due.toLocaleString()} (${v.miles_left > 0 ? `${v.miles_left.toLocaleString()} to go` : `${(-v.miles_left).toLocaleString()} over`})` : 'No mileage yet. Add it with Edit.'}
           ${v.serviced_at ? ` · last service ${new Date(v.serviced_at).toLocaleDateString()}` : ''}
-          ${v.open_problems ? ` · <b style="color:var(--red)">⚠️ ${v.open_problems} problem${v.open_problems === 1 ? '' : 's'} reported</b>` : ''}
+          ${v.open_problems && featureOn('incidents') ? ` · <b style="color:var(--red)">⚠️ ${v.open_problems} problem${v.open_problems === 1 ? '' : 's'} reported</b>` : ''}
           ${chk ? ` · checked ${App.fmtTime(chk.at)} by ${esc(chk.driver || '—')}${chk.items.length || chk.note ? `: <b style="color:var(--red)">${esc([chk.items.join(', '), chk.note].filter(Boolean).join(' · '))}</b>` : ' ✓'}` : ''}</div></div>`;
     }).join('') : '<div class="empty">No shuttles yet.</div>';
     const probs = careData.checks.filter((c) => c.problems || c.note).slice(0, 8);
@@ -3035,7 +3050,11 @@
       <div class="pe-row"><div><label>Kiosks included</label><input name="kiosks" type="number" min="0" max="${planOptions.max_kiosks || 20}" inputmode="numeric" value="${p.kiosks || 0}"></div><div class="small muted" style="align-self:end;padding-bottom:.5rem">More are add-ons</div></div>
       ${p.trial_can ? `<label class="check"><input type="checkbox" name="trial" ${p.trial ? 'checked' : ''}> New businesses get the free trial</label>` : ''}
       <details><summary>Includes ${p.features.length} of ${planOptions.features.length} features</summary>
-        ${planOptions.features.map((x) => `<label class="check"><input type="checkbox" name="f_${x.key}" ${p.features.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`).join('')}</details>
+        ${(planOptions.categories || [{ key: '', label: '' }]).map((c) => {
+          const box = (x) => `<label class="check"${x.part_of ? ' style="margin-left:1.6rem"' : ''}><input type="checkbox" name="f_${x.key}" ${p.features.includes(x.key) ? 'checked' : ''}> ${esc(x.label)}</label>`;
+          const mine = planOptions.features.filter((x) => (x.category || '') === c.key && !x.part_of);
+          return mine.length ? `<div class="feat-cat">${esc(c.label)}</div>${mine.map((x) => box(x) + planOptions.features.filter((y) => y.part_of === x.key).map(box).join('')).join('')}` : '';
+        }).join('')}</details>
       <button type="button" class="linkish small" data-plan-reset="${p.key}">Back to how it came</button>
     </fieldset>`).join('');
   }
@@ -3643,7 +3662,7 @@
   if (!me.owner) $('#serverNote').hidden = true; // only the owner has the Server page
   App.pageNav('Manager', [
     { id: 'dash', label: 'Overview', icon: 'manager' }, { id: 'history', label: 'Rides', icon: 'list' },
-    ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' }, { id: 'schedule', label: 'Schedule', icon: 'today' },
+    ...(featureOn('reports') ? [{ id: 'reports', label: 'Reports', icon: 'chart' }] : []), { id: 'users', label: 'People', icon: 'people' }, ...(featureOn('schedule') ? [{ id: 'schedule', label: 'Schedule', icon: 'today' }] : []),
     { id: 'vehicles', label: 'Vehicles', icon: 'driver' }, ...(featureOn('qr') ? [{ id: 'links', label: 'QR codes & links', icon: 'qr' }] : []),
     { id: 'settings', label: 'Settings', icon: 'gear' },
     ...(me.owner ? [{ id: 'server', label: 'Server', icon: 'server' }] : []),

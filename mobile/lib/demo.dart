@@ -23,6 +23,8 @@ class FakeShuttle {
   static const sampleBackupCall = {'id': 4, 'by': 'Ann', 'note': 'Line is long, two vans out', 'answer': null};
   bool swapsNeedOk = true;
   bool parts; // the business has parts runs (a parts stop is out with Dana)
+  /// Features the business switched off in Settings → Features.
+  final Set<String> off = {};
   bool onDuty;
   String role; // driver | admin | advisor
   int? vehicleId;
@@ -98,7 +100,7 @@ class FakeShuttle {
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
           'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId,
         },
-        'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'features': {'parts': parts}},
+        'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'features': {'parts': parts, for (final k in off) k: false}},
       });
     }
     if (api == '/api/logout') {
@@ -136,6 +138,8 @@ class FakeShuttle {
     if (api == '/api/driver/requests') {
       String day(int n) => now.add(Duration(days: n)).toIso8601String().substring(0, 10);
       return json({
+        'time_off_on': !off.contains('timeoff'),
+        'swaps_on': !off.contains('swaps'),
         'time_off': [
           for (final (i, t) in timeOffSent.indexed) {'id': 10 + i, 'from': t['from'], 'to': t['to'], 'note': t['note'] ?? '', 'status': 'pending', 'answer': ''},
           {'id': 2, 'from': day(9), 'to': day(10), 'note': '', 'status': 'approved', 'answer': 'Enjoy!'},

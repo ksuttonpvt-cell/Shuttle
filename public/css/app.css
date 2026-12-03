@@ -1406,3 +1406,9 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .sched tr:first-child th:first-child { width: 8.5rem; }
 .sched tr:first-child th.sched-total { width: 3.2rem; }
 .sched td.who { overflow: hidden; text-overflow: ellipsis; }
+
+.feat-cat { margin: 1rem 0 .1rem; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.feat-cat:first-child { margin-top: 0; }
+.feat-cat + .feat-row { border-top: 0; }
+.feat-row.feat-sub { padding-left: 2.2rem; }
+.feat-row.feat-dim { opacity: .45; }

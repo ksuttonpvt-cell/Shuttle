@@ -344,6 +344,7 @@
   App.poll(refresh, 15000);
   // The manager's schedule: who's on today, who's late, and who comes on next.
   async function loadOnToday() {
+    if (!App.featureOn('schedule')) return;
     let t; try { t = await api('/api/schedule/today'); } catch { return; }
     $('#onToday').classList.toggle('hidden', !t.shifts.length);
     const STATE = { on: ['on', 'on shift'], late: ['late', 'late · was due'], later: ['', 'starts'], due: ['', 'starting'], done: ['', 'done'] };
@@ -353,6 +354,7 @@
   loadOnToday(); App.poll(loadOnToday, 60000);
   // Short a driver: call in a backup (porters, and drivers who are off).
   async function loadBackup() {
+    if (!App.featureOn('backup')) return;
     let b; try { b = await api('/api/backup'); } catch { return; }
     $('#bkBox').classList.toggle('hidden', !b.porters && !b.open && !b.last);
     $('#bkBody').innerHTML = App.backupHtml(b);

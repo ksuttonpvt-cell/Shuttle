@@ -247,9 +247,9 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
               Expanded(child: Text('My shifts', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
-              if (_hasRequests) TextButton.icon(onPressed: () => _timeOff(p.today), icon: const Icon(Icons.beach_access_outlined, size: 18), label: const Text('Time off')),
+              if (_hasRequests && _reqs.timeOffOn) TextButton.icon(onPressed: () => _timeOff(p.today), icon: const Icon(Icons.beach_access_outlined, size: 18), label: const Text('Time off')),
             ]),
-            if (_reqs.openSwaps.isNotEmpty) ...[
+            if (_reqs.swapsOn && _reqs.openSwaps.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text('UP FOR GRABS', style: label),
               for (final s in _reqs.openSwaps)
@@ -285,7 +285,7 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
                     if (o != null) '↪ ${o.statusText}${o.takerName != null ? ' (${o.takerName})' : ''}',
                   ].join('\n')),
                   isThreeLine: s.note != null || o != null,
-                  trailing: !_hasRequests
+                  trailing: !_hasRequests || !_reqs.swapsOn
                       ? null
                       : o != null
                           ? TextButton(style: _compact, onPressed: () => _run(() => api.keepShift(o.id)), child: const Text('Keep it'))

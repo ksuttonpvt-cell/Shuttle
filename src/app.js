@@ -162,7 +162,9 @@ function createApp(db, opts = {}) {
   // ...and the business can switch off anything it doesn't need (Settings → Features).
   // Parts runs on the PC's own shuttle are off until a manager switches them on (Settings → Parts).
   const switchedOff = (k) => String(getSettings().features_off || '').split(',').includes(k) || (k === 'parts' && !plan() && getSettings().parts_on !== '1');
-  const featureOn = (k) => planAllows(k) && !switchedOff(k);
+  // Parts of a bigger feature (time off is part of the schedule) go off with it.
+  const DEPENDS = require('./businesses').DEPENDS;
+  const featureOn = (k) => planAllows(k) && !switchedOff(k) && (!DEPENDS[k] || featureOn(DEPENDS[k]));
   const limitOf = (k) => { const p = plan(); return p ? p.limits[k] || 0 : 0; };
   // Lobby kiosks are an add-on: the plan says how many (the PC's own shuttle: up to 20).
   const kioskLimit = () => { const p = plan(); return p ? p.kiosks || 0 : 20; };
@@ -179,6 +181,16 @@ function createApp(db, opts = {}) {
     ['help', /^\/api\/feedback$/],
     ['kiosk', /^\/(kiosk(\/|$)|api\/kiosk)/],
     ['parts', /^\/(parts(\/reports)?\/?$|p\/|driver\/parts\/?$|api\/parts)/],
+    ['schedule', /^\/api\/(schedule(\/(copy|today|settings|requests))?$|driver\/(schedule|requests)$)/],
+    ['timeoff', /^\/api\/(driver|schedule)\/time-off/],
+    ['swaps', /^\/api\/(driver|schedule)\/swaps/],
+    ['staffing', /^\/api\/schedule\/staffing/],
+    ['backup', /^\/api\/backup/],
+    ['incidents', /^\/api\/(driver\/)?incidents/],
+    ['care', /^\/api\/vehicles\/(care$|\d+\/(care|serviced)$)/],
+    ['checklist', /^\/api\/(driver\/)?checklist$/],
+    ['ratings', /^\/api\/(public\/track\/[^/]+\/rate$|reports\/feedback)/],
+    ['summary', /^\/api\/summary/],
   ];
   app.use((req, res, next) => {
     for (const [k, re] of FEATURE_PATHS) {
@@ -359,7 +371,9 @@ function createApp(db, opts = {}) {
     out.plan_features = pl ? pl.features : null; out.plan_tier = pl ? pl.tier : null; out.limits = pl ? pl.limits : null;
     const { FEATURES, freshPlans } = require('./businesses');
     const { ADDONS } = require('./businesses');
-    out.feature_list = FEATURES.map(([key, label, note]) => ({ key, label, note, addon: ADDONS.includes(key), from: ADDONS.includes(key) ? '' : (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
+    const { CATEGORIES, DEPENDS: PART_OF } = require('./businesses');
+    out.feature_list = FEATURES.map(([key, label, note, cat]) => ({ key, label, note, category: cat, part_of: PART_OF[key] || null, addon: ADDONS.includes(key), from: ADDONS.includes(key) ? '' : (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
+    out.feature_categories = CATEGORIES.map(([key, label]) => ({ key, label }));
     out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
     // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
     const sup = ownerSupport(); out.support_on = !!sup; out.support_invite = sup ? sup.config().invite || '' : '';
@@ -447,6 +461,7 @@ function createApp(db, opts = {}) {
     if (!set.length || set.some((r) => !STAFF_ROLES.includes(r))) return { error: 'Pick at least one role.' };
     if (set.includes('bdc') && !featureOn('bdc')) return { error: 'The BDC desk isn\u2019t turned on for this business.' };
     if (set.includes('parts') && !featureOn('parts')) return { error: 'Parts runs aren\u2019t turned on for this business.' };
+    if (set.includes('porter') && !featureOn('backup')) return { error: 'Backup drivers (porters) aren\u2019t turned on for this business (Settings → Features).' };
     const main = ['admin', 'advisor', 'bdc', 'driver', 'parts', 'porter'].find((r) => set.includes(r)); // the strongest one
     const rr = asRole(main);
     const extras = ROLE_ORDER.filter((r) => set.includes(r) && r !== main);
@@ -2626,10 +2641,10 @@ function createApp(db, opts = {}) {
   });
   // ---------- the manager side: feedback, daily summary, schedule, vehicle care (src/manager.js) ----------
   const crew = require('./crew').mountCrew(app, {
-    q, express, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, atomic, IS_DRIVER, IS_PORTER, live,
+    featureOn, q, express, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, atomic, IS_DRIVER, IS_PORTER, live,
   });
   const managerKit = require('./manager').mountManager(app, {
-    q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer, jobsHere, resting, atomic,
+    featureOn, q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer, jobsHere, resting, atomic,
     trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew,
   });
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
@@ -4155,9 +4170,9 @@ function createApp(db, opts = {}) {
     res.json({ url: `${bizUrl(req, slug)}/auth/handoff?t=${encodeURIComponent(token)}` });
   });
   app.get('/api/server/plan-options', requireRole('admin'), (req, res) => {
-    const { FEATURES, LIMITS, PLAN_PRESETS, ADDONS, MAX_KIOSKS } = require('./businesses');
+    const { FEATURES, LIMITS, PLAN_PRESETS, ADDONS, MAX_KIOSKS, CATEGORIES, DEPENDS } = require('./businesses');
     const pr = bizzes ? bizzes.pricing() : null;
-    res.json({ features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label, note]) => ({ key, label, note })), limits: LIMITS.map(([key, label]) => ({ key, label })), max_kiosks: MAX_KIOSKS,
+    res.json({ features: FEATURES.filter(([key]) => !ADDONS.includes(key)).map(([key, label, note, category]) => ({ key, label, note, category, part_of: DEPENDS[key] || null })), categories: CATEGORIES.map(([key, label]) => ({ key, label })), limits: LIMITS.map(([key, label]) => ({ key, label })), max_kiosks: MAX_KIOSKS,
       presets: PLAN_PRESETS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb, price: pr ? pr.prices[p.key] : p.price, features: p.features, limits: p.limits, kiosks: p.kiosks || 0, parts: p.parts || 'off' })),
       pricing: pr });
   });

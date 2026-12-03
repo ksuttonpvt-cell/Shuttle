@@ -19,7 +19,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 
 function mountManager(app, ctx) {
   const { q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer,
-    jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew } = ctx;
+    featureOn, jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew } = ctx;
   const managers = () => q("SELECT id, name, email FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all();
   const tellManagers = (msg) => quietly(push.notifyUsers(managers().map((u) => u.id), msg));
   const first = (name) => String(name || '').split(' ')[0];
@@ -44,7 +44,7 @@ function mountManager(app, ctx) {
     const r = q('SELECT stars, comment FROM ride_ratings WHERE ride_id = ?').get(ride.id);
     if (r) return { rating: r, can_rate: false };
     const fresh = ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000;
-    return { rating: null, can_rate: feedbackOn() && ride.status === 'completed' && !!fresh };
+    return { rating: null, can_rate: featureOn('ratings') && feedbackOn() && ride.status === 'completed' && !!fresh };
   };
   app.post('/api/public/track/:token/rate', (req, res) => {
     const key = `rate|${clientIp(req)}`;
@@ -148,6 +148,7 @@ function mountManager(app, ctx) {
   // Tell managers once when a van becomes due.
   function checkCare() {
     const out = [];
+    if (!featureOn('care')) return out;
     for (const v of shuttles()) {
       const c = care(v);
       if (c.state !== 'due' || v.care_warned === c.next_due) continue;
@@ -317,11 +318,12 @@ function mountManager(app, ctx) {
     const busiest = [...byHour.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
     const late = rides.filter((r) => r.status === 'completed' && r.onboard_at && (Date.parse(r.onboard_at) - Date.parse(r.scheduled_at)) / 60000 > 10);
     const noShows = rides.filter((r) => r.status === 'cancelled' && /no-show/i.test(r.cancel_reason || ''));
-    const fb = feedback(day, day);
-    const care_ = shuttles().map(care);
+    const on = featureOn;
+    const fb = on('ratings') ? feedback(day, day) : { recent: [], count: 0 };
+    const care_ = on('care') ? shuttles().map(care) : [];
     const checks = q(`SELECT c.*, v.name AS vehicle_name, u.name AS driver_name FROM vehicle_checks c JOIN vehicles v ON v.id = c.vehicle_id
-                      LEFT JOIN users u ON u.id = c.driver_id WHERE c.at >= ? AND c.at < ? AND (c.problems > 0 OR c.note IS NOT NULL)`).all(lo, hi);
-    const planned = q('SELECT p.*, u.name FROM driver_plan p JOIN users u ON u.id = p.driver_id WHERE p.day = ?').all(day);
+                      LEFT JOIN users u ON u.id = c.driver_id WHERE c.at >= ? AND c.at < ? AND (c.problems > 0 OR c.note IS NOT NULL)`).all(lo, hi).filter(() => on('checklist'));
+    const planned = on('schedule') ? q('SELECT p.*, u.name FROM driver_plan p JOIN users u ON u.id = p.driver_id WHERE p.day = ?').all(day) : [];
     const isToday = day === localDate(now()); const nowHM = localHM();
     const missed = planned.filter((p) => !(isToday && nowHM < p.start) && !q('SELECT 1 FROM shifts WHERE driver_id = ? AND started_at >= ? AND started_at < ?').get(p.driver_id, lo, hi));
     const h = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
@@ -333,16 +335,17 @@ function mountManager(app, ctx) {
       ...care_.filter((c) => c.state === 'due').map((c) => `${c.name} is due for service (${c.miles.toLocaleString()} mi)`),
       ...care_.filter((c) => c.state === 'soon').map((c) => `${c.name} needs service soon (${c.miles_left.toLocaleString()} mi left)`),
       ...(d.still_open ? [`${d.still_open} ride${d.still_open === 1 ? ' is' : 's are'} still open`] : []),
-      ...crew.incidentsOn(lo, hi).map((i) => `${i.kind_name}${i.vehicle_name ? ` · ${i.vehicle_name}` : ''} reported by ${first(i.driver)}${i.cant_drive ? ' (can’t be driven)' : ''}${i.note ? `: ${i.note.slice(0, 100)}` : ''}`),
+      ...(on('incidents') ? crew.incidentsOn(lo, hi) : []).map((i) => `${i.kind_name}${i.vehicle_name ? ` · ${i.vehicle_name}` : ''} reported by ${first(i.driver)}${i.cant_drive ? ' (can’t be driven)' : ''}${i.note ? `: ${i.note.slice(0, 100)}` : ''}`),
       ...(() => { // the next day's schedule looks short
+        if (!on('staffing')) return [];
         const next = addDays(day, 1); const st = crew.staffing(next);
         if (!st.enough) return [];
         const dd = st.days.find((x) => x.day === next);
         return dd && dd.short.length ? [`${new Date(`${next}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })} looks short: ${dd.short.map((s) => s.text).join('; ')}`] : [];
       })(),
       ...(() => {
-        const offs = q("SELECT COUNT(*) AS n FROM time_off WHERE status = 'pending'").get().n;
-        const sw = q("SELECT COUNT(*) AS n FROM shift_swaps WHERE status = 'taken'").get().n;
+        const offs = on('timeoff') ? q("SELECT COUNT(*) AS n FROM time_off WHERE status = 'pending'").get().n : 0;
+        const sw = on('swaps') ? q("SELECT COUNT(*) AS n FROM shift_swaps WHERE status = 'taken'").get().n : 0;
         return offs + sw ? [`Waiting for you: ${[offs ? `${offs} time off request${offs === 1 ? '' : 's'}` : '', sw ? `${sw} shift swap${sw === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} (Schedule page)`] : [];
       })(),
     ];
@@ -351,7 +354,7 @@ function mountManager(app, ctx) {
       `RIDES: ${d.completed} done of ${d.rides} (${d.pickups} pick ups, ${d.dropoffs} drop offs) · ${d.people} people`,
       `On time: ${d.on_time_pct == null ? '—' : `${d.on_time_pct}%`} · late (10+ min): ${late.length} · no-shows: ${d.no_shows} · cancelled: ${d.cancelled - d.no_shows}`,
       `Busiest hour: ${busiest ? `${fmtHM(`${busiest[0]}:00`)} (${busiest[1]} ride${busiest[1] === 1 ? '' : 's'})` : '—'}`,
-      `Ratings: ${fb.count ? `${fb.avg} ★ average from ${fb.count} customer${fb.count === 1 ? '' : 's'}` : 'none today'}`,
+      ...(on('ratings') ? [`Ratings: ${fb.count ? `${fb.avg} ★ average from ${fb.count} customer${fb.count === 1 ? '' : 's'}` : 'none today'}`] : []),
       '', 'DRIVERS',
       ...(d.drivers.length ? d.drivers.map((x) => `  ${x.name}: ${x.rides} ride${x.rides === 1 ? '' : 's'}${x.shift_min != null ? `, ${h(x.shift_min)} on shift` : ''}${x.miles != null ? `, ${x.miles} mi` : ''}`) : ['  Nobody drove.']),
       '', 'NEEDS A LOOK',
@@ -363,7 +366,7 @@ function mountManager(app, ctx) {
   const coveredDay = (mode, at = new Date()) => (mode === 'morning' ? addDays(localDate(at.toISOString()), -1) : localDate(at.toISOString()));
   // Every 10 minutes: once the time has come, send the day's summary (once).
   function summaryTick(at = new Date()) {
-    const mode = summaryMode(); if (mode === 'off' || !mailer.configured) return null;
+    const mode = summaryMode(); if (mode === 'off' || !mailer.configured || !featureOn('summary')) return null;
     if (localHM(at) < SEND_AT[mode]) return null;
     const day = coveredDay(mode, at);
     if (getSettings().summary_sent_day === day) return null;

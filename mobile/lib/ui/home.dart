@@ -136,7 +136,7 @@ class TodayTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () => d.refresh(quiet: true),
       child: ListView(padding: const EdgeInsets.all(14), children: [
-        BackupCallCard(driver: d),
+        if (me.settings.on('backup')) BackupCallCard(driver: d),
         if (!me.onDuty) StartShiftCard(driver: d),
         if (me.settings.partsOn) PartsBanner(driver: d),
         if (d.offer != null) ...[OfferCard(driver: d, offer: d.offer!), const SizedBox(height: 12)],
@@ -410,8 +410,8 @@ class MeTab extends StatelessWidget {
           ]),
         ),
       ),
-      MyShiftsCard(driver: d),
-      ProblemCard(driver: d),
+      if (me.settings.on('schedule')) MyShiftsCard(driver: d),
+      if (me.settings.on('incidents')) ProblemCard(driver: d),
       const SizedBox(height: 12),
       Card(
         child: Column(children: [
