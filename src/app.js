@@ -2579,7 +2579,8 @@ function createApp(db, opts = {}) {
     });
   });
   app.get('/api/kiosk/geocode', async (req, res) => {
-    if (!needKiosk(req, res)) return;
+    // A tablet, or a manager trying the preview (Settings → Kiosk), which looks up addresses too.
+    if (!kioskOf(req) && !(req.user && canAct(req.user, 'admin')) && !needKiosk(req, res)) return;
     const key = `kgeo|${clientIp(req)}`;
     if (limits.count(key, 3600000) >= 300) return bad(res, 'Too many lookups. Try again later.', 429);
     limits.hit(key, 3600000);

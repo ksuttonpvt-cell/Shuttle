@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.41.1",
+    "date": "2026-12-06",
+    "title": "Kiosk preview: typing an address works",
+    "changes": [
+      "Settings → Kiosk preview: typing a street address now shows suggestions like on a real tablet. Before, the preview couldn't look addresses up, sent itself to the sign-in page and came back on the welcome screen."
+    ]
+  },
+  {
     "version": "3.41.0",
     "date": "2026-12-03",
     "title": "Backup server: the shuttle keeps running when the PC can't",
