@@ -93,7 +93,8 @@ test('schedule: plan a week, drivers see theirs (and get told), copy it, the des
   await new Promise((res) => setTimeout(res, 50));
   assert.ok(pushes.some((p) => /Your shifts changed/.test(p.title)));
   const mine = (await driver('/api/driver/schedule')).data;
-  assert.ok(mine.shifts.length >= 1 && mine.shifts.every((s) => s.day >= today()));
+  assert.ok(mine.shifts.every((s) => s.day >= today()), 'only shifts from today on');
+  if (days.slice(0, 6).some((d) => d >= today())) assert.ok(mine.shifts.length >= 1); // on a Sunday this week's shifts are all past
   assert.equal((await driver('/api/schedule')).status, 403);
   // Copy onto next week.
   const copy = await admin('/api/schedule/copy', { body: { from: w, to: addDays(w, 7) } });
