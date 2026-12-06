@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.42.2",
+    "date": "2026-12-06",
+    "title": "Live demo: a real, messy day",
+    "changes": [
+      "Rushes: now and then it gets busier than normal. More bookings come in, and the wait time on every screen and the kiosk goes up by itself.",
+      "Cancellations: customers cancel by text, from their tracking link or by calling. The ride shows as cancelled in the queue and the driver's next stop moves up.",
+      "Running behind: a driver hits traffic and falls a few minutes behind. The customer gets a text with the new time, the queue and map show it, and the driver's next ride goes to someone with room.",
+      "Breaks and lunch: drivers ask for a break or lunch. They finish their ride, get no new ones, park at the dealership and come back on time. Every screen shows who's on break until when."
+    ]
+  },
+  {
     "version": "3.42.1",
     "date": "2026-12-06",
     "title": "Live demo on a real city map",

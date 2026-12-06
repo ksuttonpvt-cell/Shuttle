@@ -112,6 +112,9 @@ button.row:hover{background:#18202c}
 .ev:first-child{border-top:0}
 .ev time{color:var(--mut);font-variant-numeric:tabular-nums}
 .ev.fresh{animation:flash 1.6s}
+.ev.warn,.ev.cancel,.ev.info,.ev.good{padding-left:8px}.ev.warn{box-shadow:inset 3px 0 #f59e0b}.ev.cancel{box-shadow:inset 3px 0 #ef4444}.ev.info{box-shadow:inset 3px 0 #60a5fa}.ev.good{box-shadow:inset 3px 0 #22c55e}
+.s-cancelled{background:#3a1d24;color:#fda4af}.s-behind{background:#3b2a0b;color:#fcd34d}.s-break{background:#1e2a4a;color:#93c5fd}
+.row.gone{opacity:.55}.row.gone b{text-decoration:line-through}
 .who{font-weight:700}
 .detail .big{font-size:24px}
 .facts{display:grid;gap:6px;margin:10px 0;font-size:14px}
@@ -367,11 +370,11 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // ---------- the simulation ----------
   const MILE = (wx(1) - wx(0)) * SC / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // map units in a mile
   const SPEED = Math.round(MILE * 1.25); // map units per shuttle minute: the demo's usual pace (it runs quicker than real life)
-  const vans = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b']].map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0 }));
+  const vans = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b']].map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0, behind: 0, slowUntil: 0, breakDue: null, onBreak: null, breakKind: '' }));
   let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
   let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
   const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`; };
-  const say = (html) => { feed.unshift({ at: t, html, id: Math.random() }); feed = feed.slice(0, 9); };
+  const say = (html, kind = '') => { feed.unshift({ at: t, html, kind, id: Math.random() }); feed = feed.slice(0, 9); };
   const randomNode = () => { let n; do { n = { c: Math.floor(rnd() * XS.length), r: Math.floor(rnd() * YS.length) }; } while (Math.abs(n.c - BASE.c) + Math.abs(n.r - BASE.r) < 2); return n; };
 
   function book({ you = false, name, type, node, src } = {}) {
@@ -390,7 +393,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 
   function dispatch() {
     for (const r of rides.filter((x) => x.status === 'requested').sort((a, b) => a.due - b.due)) {
-      const free = vans.filter((v) => v.jobs.length < 2); if (!free.length) return;
+      const free = vans.filter((v) => v.jobs.length < 2 && !v.breakDue && !v.onBreak); if (!free.length) return;
       const p = pt(r.node);
       free.sort((a, b) => (a.jobs.length - b.jobs.length) || ((Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y))));
       const v = free[0]; v.jobs.push(r); r.van = v.id; r.status = 'assigned'; flashIds.add(r.id);
@@ -399,9 +402,10 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   }
   const tap = (v) => { if (v.id === 1) tapAt = performance.now(); };
   function stepVan(v, dt) {
+    if (v.onBreak) return;
     if (v.wait > 0) { v.wait -= dt; return; }
     if (v.path.length) {
-      let move = SPEED * dt;
+      let move = SPEED * dt * (t < v.slowUntil ? 0.45 : 1);
       while (move > 0 && v.path.length) {
         const p = v.path[0]; const dx = p.x - v.x; const dy = p.y - v.y; const d = Math.abs(dx) + Math.abs(dy);
         if (d <= move) { v.x = p.x; v.y = p.y; v.path.shift(); move -= d; } else { if (dx !== 0) v.x += Math.sign(dx) * Math.min(move, Math.abs(dx)); else v.y += Math.sign(dy) * move; move = 0; }
@@ -425,11 +429,67 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     r.status = 'completed'; r.doneAt = t; v.jobs.shift(); doneToday++; tap(v);
     past.unshift(r); past = past.slice(0, 30);
     say(`<span class="who">${esc(v.first)}</span> finished ${esc(r.name)}'s ${r.type === 'pickup' ? 'pick up' : 'drop off'}`);
+    if (v.behind) { v.behind = Math.max(0, v.behind - 4); if (!v.behind) say(`<span class="who">${esc(v.first)}</span> is back on schedule`, 'good'); }
+  }
+
+  // ---------- a real day: rushes, cancellations, traffic, breaks ----------
+  const SHOW = t + 55; // the page opens about 55 minutes in (the warm-up at the bottom)
+  let rush = null; let nextRush = SHOW + 18; let nextCancel = SHOW + 3; let nextSlow = SHOW + 9;
+  let cancelledToday = 2; let gone = [];
+  // Each driver gets a break or lunch; it comes round again two hours later.
+  const breakPlan = [[2, 6, 15, 'break'], [1, 45, 30, 'lunch'], [0, 90, 15, 'break']].map(([i, after, len, kind]) => ({ v: vans[i], at: SHOW + after, len, kind }));
+  const breakName = (b) => (b.kind === 'lunch' ? `lunch (${b.len} min)` : `a ${b.len}-minute break`);
+  function cancel(r, how) {
+    const v = vanOf(r); if (v) v.jobs = v.jobs.filter((x) => x !== r);
+    rides = rides.filter((x) => x !== r); r.status = 'cancelled'; r.van = null; gone.unshift({ r, at: t }); gone = gone.slice(0, 3); cancelledToday++;
+    say(`${esc(r.name)} ${how}${v && v.jobs.length ? ` · <span class="who">${esc(v.first)}</span>'s next stop moved up` : ''}`, 'cancel');
+  }
+  function events() {
+    // Busier than normal for a while: more bookings, longer waits everywhere.
+    if (!rush && t >= nextRush) {
+      const h = Math.floor(t / 60) % 24;
+      rush = { until: t + 16 + rnd() * 8, name: h < 11 ? 'Morning rush' : h < 14 ? 'Lunch-hour rush' : 'After-work rush' };
+      say(`<b>${rush.name}:</b> busier than normal. The wait time on every screen and the kiosk goes up by itself.`, 'warn'); nextBooking = t;
+    }
+    if (rush && t >= rush.until) { rush = null; nextRush = t + 45 + rnd() * 25; say('The rush is over. Wait times are back to normal.', 'good'); }
+    // Customers cancel.
+    if (t >= nextCancel) {
+      nextCancel = t + 14 + rnd() * 10;
+      const can = rides.filter((r) => !r.you && (r.status === 'requested' || r.status === 'assigned') && t - r.booked > 2);
+      if (can.length) cancel(pick(can), pick(['cancelled by texting CANCEL', 'cancelled from their tracking link', 'called the BDC to cancel: their car was ready early', 'cancelled on the phone: a friend is picking them up']));
+    }
+    // Traffic: a driver falls behind. The customer is told, and the next ride goes to a free driver.
+    if (t >= nextSlow) {
+      nextSlow = t + 18 + rnd() * 12;
+      const can = vans.filter((v) => !v.onBreak && v.jobs.length && v.path.length && !v.behind);
+      if (can.length) {
+        const v = pick(can); const len = 6 + rnd() * 4; const road = pick([...ROW_ST, ...COL_ST]);
+        v.slowUntil = t + len; v.behind = Math.round(len * 0.55) + 2;
+        const r = v.jobs[0]; for (const x of v.jobs) x.toldLate = v.behind;
+        say(`<span class="who">${esc(v.first)}</span> is running about ${v.behind} min behind (${pick([`heavy traffic on ${road}`, `road work on ${road}`, `a crash on ${road}`, 'a train at the crossing'])}). ${esc(r.name)} got a text with the new time.`, 'warn');
+        const next = v.jobs[1]; const o = vans.filter((x) => x !== v && !x.onBreak && !x.breakDue && x.jobs.length < 2).sort((a, b) => a.jobs.length - b.jobs.length)[0];
+        if (next && o) { v.jobs = v.jobs.filter((x) => x !== next); o.jobs.push(next); next.van = o.id; next.toldLate = 0; flashIds.add(next.id); say(`Moved ${esc(next.name)} from ${esc(v.first)} to <span class="who">${esc(o.first)}</span> so it stays on time`, 'good'); }
+      }
+    }
+    // Breaks and lunch: no new rides once asked; it starts back at the dealership.
+    for (const b of breakPlan) {
+      const v = b.v;
+      if (!v.breakDue && !v.onBreak && t >= b.at) { v.breakDue = b; say(`<span class="who">${esc(v.first)}</span> asked for ${breakName(b)}. ${v.jobs.length ? 'After this ride, no' : 'No'} new rides go to ${esc(v.first)}; the others pick them up.`, 'info'); }
+    }
+    for (const v of vans) {
+      if (v.breakDue && !v.jobs.length && !v.path.length && at(v, BASE)) {
+        const b = v.breakDue; v.onBreak = t + b.len; v.breakKind = b.kind; b.at += 120; v.breakDue = null;
+        say(`<span class="who">${esc(v.first)}</span> started ${breakName(b)} · back at ${clock(v.onBreak)}`, 'info');
+      }
+      if (v.onBreak && t >= v.onBreak) { v.onBreak = null; say(`<span class="who">${esc(v.first)}</span> is back from ${v.breakKind} and taking rides`, 'good'); }
+    }
+    gone = gone.filter((g) => t - g.at < 3);
   }
   let nextBooking = 0;
   function tick(dt) {
     t += dt;
-    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed').length < 9) { book(); nextBooking = t + 1.5 + rnd() * 3; }
+    if (t >= SHOW) events();
+    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed').length < (rush ? 14 : 9)) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3); }
     dispatch();
     for (const v of vans) stepVan(v, dt);
     rides = rides.filter((r) => r.status !== 'completed' || t - r.doneAt < (r.id === tracked ? 3 : 0.01));
@@ -453,32 +513,35 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     $('#routes').innerHTML = vans.filter((v) => v.path.length).map((v) => `<polyline points="${[{ x: v.x, y: v.y }, ...v.path].map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${v.color}" stroke-width="4" stroke-opacity=".55" stroke-dasharray="8 7" stroke-linecap="round"/>`).join('');
     $('#vans').innerHTML = vans.map((v) => {
       const p = v.path[0]; const flip = p && p.x < v.x - .5 ? -1 : 1;
-      return `<g transform="translate(${v.x} ${v.y})"><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#eef2f7" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(v.first)}</text></g>`;
+      const off = v.onBreak ? ` · ${v.breakKind}` : ''; const lbl = 'text-anchor="middle" font-size="12" font-weight="700" style="paint-order:stroke;stroke:#101722;stroke-width:4px"';
+      const bp = pt(BASE); const px = v.onBreak ? bp.x + 82 : v.x, py = v.onBreak ? bp.y - 10 : v.y; // on a break: parked beside the dealership
+      return `<g transform="translate(${px} ${py})"${v.onBreak ? ' opacity=".7"' : ''}><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" ${lbl} fill="#eef2f7">${esc(v.first + off)}</text>${v.behind ? `<text y="41" ${lbl} fill="#fcd34d">+${v.behind} min</text>` : ''}</g>`;
     }).join('');
   }
   const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === 3 ? 6 : 0) + 3)); };
   function meters() {
-    const est = estimate(); const busy = est > 20 ? 'Shuttle is busy' : est > 10 ? 'Shuttle is steady' : 'Shuttle is quiet';
+    const est = estimate(); const busy = rush ? `${rush.name}: busier than normal` : est > 20 ? 'Shuttle is busy' : est > 10 ? 'Shuttle is steady' : 'Shuttle is quiet';
     const html = `<b>${busy}: about ${est} min</b><div class="k">A pick up booked now would start in about ${est} minutes.</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
     $$('[data-meter]').forEach((m) => { m.innerHTML = html; });
   }
   const late = (r) => r.status === 'requested' && r.due < t;
+  const doing = (v) => (v.onBreak ? `On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'} until ${clock(v.onBreak)}` : '') || (v.breakDue && !v.jobs.length ? 'Heading back for a break' : '');
   function queueRows(list, { clickable = false, selected = null } = {}) {
     return list.map((r, i) => {
       const v = vanOf(r); const mins = Math.round(r.due - t); const tag = clickable ? 'button' : 'div';
       return `<${tag} class="row${flashIds.has(r.id) ? ' new' : ''}${selected === r.id ? ' on' : ''}" ${clickable ? `data-ride="${r.id}"` : ''}><span class="rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div>
         <div class="when">${clock(r.due)}<small>${mins > 0 ? `in ${mins} min` : mins === 0 ? 'now' : `${-mins} min late`}</small></div>
-        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(r.src)}</span></div></${tag}>`;
-    }).join('') || '<p class="k">All caught up.</p>';
+        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<span class="pill s-behind">${v.behind} min behind</span>` : ''}${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(r.src)}</span></div></${tag}>`;
+    }).join('') + gone.map(({ r }) => `<div class="row gone"><span class="rank">–</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div><div class="when">${clock(r.due)}</div><div class="tags"><span class="pill s-cancelled">Cancelled</span></div></div>`).join('') || '<p class="k">All caught up.</p>';
   }
-  function feeds() { const html = feed.map((e, i) => `<div class="ev${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM)/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
+  function feeds() { const html = feed.map((e, i) => `<div class="ev${e.kind ? ` ${e.kind}` : ''}${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM)/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
 
   // ---------- the driver's phone ----------
   const BTN = { assigned: "Start · I'm on my way", en_route: "I'm here", arrived: 'Customer is on board', onboard: 'Ride complete' };
   let dTab = 'today';
   function driverScreen(withNav) {
     const v = vans[0]; const r = v.jobs[0];
-    const head = `<div class="st"><span>${clock(t)}</span><span>PINE VALLEY AUTO</span></div>`;
+    const head = `<div class="st"><span>${clock(t)}</span><span>${esc(DEALER.toUpperCase())}</span></div>`;
     const nav = withNav ? `<div class="navb" role="tablist">${[['today', 'Today'], ['rides', 'Rides'], ['team', 'Team'], ['me', 'Me']].map(([k, l]) => `<button role="tab" data-dtab="${k}" aria-selected="${dTab === k}">${l}</button>`).join('')}</div>` : '';
     if (withNav && dTab === 'rides') {
       const mine = v.jobs; const waiting = order().filter((x) => x.status === 'requested');
@@ -486,9 +549,10 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
         <div class="k" style="font-weight:700;margin-top:6px">WAITING FOR A DRIVER (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">None right now.</div>'}</div>${nav}`;
     }
     if (withNav && dTab === 'team') {
-      return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${o.jobs.length ? (o.jobs[0].status === 'onboard' ? 'With a customer' : 'On the way to a ' + (o.jobs[0].type === 'pickup' ? 'pick up' : 'drop off')) : 'Free'}</small></div><span class="callb" aria-label="Call">${phoneIco}</span></div>`).join('')}<div class="k">Please only call when you're parked.</div></div>${nav}`;
+      return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${doing(o) || (o.jobs.length ? (o.jobs[0].status === 'onboard' ? 'With a customer' : 'On the way to a ' + (o.jobs[0].type === 'pickup' ? 'pick up' : 'drop off')) + (o.behind ? ` · ${o.behind} min behind` : '') : 'Free')}</small></div><span class="callb" aria-label="Call">${phoneIco}</span></div>`).join('')}<div class="k">Please only call when you're parked.</div></div>${nav}`;
     }
     if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">On shift since 7:02 AM · Van 1 · white Ford Transit · ${CITY.plate}-101</div></div><div class="sc"><b>${doneToday - 24} rides today</b><div class="k">Sharing your location · battery 82%</div></div><div class="bigbtn" style="background:#2a3446">End shift</div></div>${nav}`;
+    if (v.onBreak) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'}</div><div class="k">Back at ${clock(v.onBreak)}. No new rides until then.</div></div><div class="bigbtn" style="background:#2a3446">End break early</div></div>${nav}`;
     if (!r) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">All caught up</div><div class="k">Back at the base. New rides pop up here with a beep.</div></div></div>${nav}`;
     const after = v.jobs[1]; const tapped = performance.now() - tapAt < 450;
     const mins = Math.max(1, Math.round(remaining(v) / SPEED));
@@ -499,7 +563,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
         <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → the dealership` : `The dealership → ${esc(r.addr)}`}${v.path.length ? ` · ${mins} min away` : ''}</div>
         <div class="three" style="margin-top:10px"><span>Navigate</span><span>Call</span><span>Text</span></div></div>
       <div class="bigbtn${tapped ? ' tap' : ''}">${BTN[r.status] || 'Ride complete'}</div>
-      ${after ? `<div class="next">After that: ${esc(after.name)} · ${after.type === 'pickup' ? 'pick up' : 'drop off'}</div>` : '<div class="next">Nothing else lined up</div>'}</div>${nav}`;
+      ${v.behind ? `<div class="next" style="color:#fcd34d">Running ${v.behind} min behind · the customer was texted</div>` : ''}
+      ${v.breakDue ? '<div class="next">Break after this ride</div>' : after ? `<div class="next">After that: ${esc(after.name)} · ${after.type === 'pickup' ? 'pick up' : 'drop off'}</div>` : '<div class="next">Nothing else lined up</div>'}</div>${nav}`;
   }
   const phoneIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
 
@@ -522,6 +587,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       <div class="sc"><div class="k">Hi ${esc(r.name.split(' ')[0])}, ${r.type === 'pickup' ? 'your pick up' : 'your ride'}</div>
         <div class="big" style="color:#5b21b6">${big}</div>
         ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · white ${esc(v.name)} · plate ${CITY.plate}-10${v.id}</div>` : ''}
+        ${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<div class="k" style="color:#b45309;font-weight:700">Running about ${v.behind} min late because of traffic. Sorry!</div>` : ''}
         <div class="steps">${[1, 2, 3, 4].map((i) => `<i class="${step >= i ? 'on' : ''}"></i>`).join('')}</div>
         <div class="slbl"><span>Booked</span><span>On the way</span><span>Here</span><span>Riding</span></div></div>
       <div class="sc"><div class="k">${r.type === 'pickup' ? 'Pick up at' : 'Going to'}</div><b>${esc(r.addr)}</b></div>
@@ -532,6 +598,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (!r) return `${head}<div class="sms"><div class="k">No texts yet.</div></div>`;
     const v = vanOf(r); const code = (r.id * 7919).toString(36).toUpperCase().slice(-4);
     const msgs = [`${esc(DEALER)}: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>turaslubtha.com/t/${code}</a>`];
+    if (r.toldLate) msgs.push(`Sorry, your driver is running about ${r.toldLate} min behind because of traffic. New time: about ${clock(r.due + r.toldLate)}.`);
     if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(`${esc(v.first)} is on the way in ${esc(v.name)} (plate ${CITY.plate}-10${v.id}).`);
     if (['arrived', 'onboard', 'completed'].includes(r.status)) msgs.push(`Your shuttle is here! ${esc(v.first)} can wait about 5 minutes.`);
     if (r.status === 'completed') msgs.push(`Thanks for riding with ${esc(DEALER)}.`);
@@ -568,7 +635,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const b = e.target.closest('[data-act]'); if (!b) return;
     const r = rides.find((x) => x.id === selected); if (!r) return;
     if (b.dataset.act === 'link') { $('#fToast').textContent = `Texted ${r.name.split(' ')[0]} the tracking link (demo).`; return; }
-    if (b.dataset.act === 'cancel') { const v = vanOf(r); if (v) v.jobs = v.jobs.filter((x) => x !== r); rides = rides.filter((x) => x !== r); say(`<span class="who">Front desk</span> cancelled ${esc(r.name)}'s ride`); selected = null; render(true); return; }
+    if (b.dataset.act === 'cancel') { cancel(r, 'was cancelled by the front desk'); selected = null; render(true); return; }
     $('#fToast').textContent = 'In the real app this opens the ride to change the time, address or notes.';
   });
 
@@ -618,7 +685,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 
   // ---------- views ----------
   const INTRO = {
-    manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now.',
+    manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now. Watch for rushes, cancellations, a driver stuck in traffic and lunch breaks.',
     front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride.',
     bdc: 'A customer calls: “Where’s my shuttle?” Type their name and the answer is right there, with the van on the map.',
     driver: 'The driver app on Sam’s phone. It moves on its own as Sam drives.',
@@ -657,7 +724,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const list = order();
     if (view === 'manager') {
       const out = vans.filter((v) => v.jobs.length || v.path.length).length; const avg = Math.round(waits.reduce((a, b) => a + b, 0) / waits.length);
-      $('#stats').innerHTML = [[doneToday, 'rides done today'], [list.length, 'open right now'], [`${out} of 3`, 'vans out'], [`${avg} min`, 'average wait']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+      $('#stats').innerHTML = [[doneToday, `rides done today · ${cancelledToday} cancelled`], [list.length, rush ? 'open right now · rush' : 'open right now'], [`${out} of 3`, vans.some((v) => v.onBreak) ? `vans out · ${vans.filter((v) => v.onBreak).length} on break` : 'vans out'], [`${avg} min`, 'average wait']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
       $('#mQueue').innerHTML = queueRows(list);
       $('[data-v="manager"] [data-driverscreen]').innerHTML = driverScreen(false);
     }
@@ -669,7 +736,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
       const attn = list.filter((r) => r.status === 'requested' || late(r));
       $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? `${Math.round(t - r.due)} min late` : `no driver yet · ${clock(r.due)}`}</span>`).join('') || '<span style="background:#123622;color:#86efac">Nothing right now</span>';
-      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}` : 'Free at the dealership'}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
+      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? ' · break after this' : ''}${v.behind ? ` · <span style="color:#fcd34d">${v.behind} min behind</span>` : ''}` : 'Free at the dealership')}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
     }
     if (view === 'driver') $('#dPhone').innerHTML = driverScreen(true);
     if (view === 'customer') $('#cSms').innerHTML = smsScreen();
