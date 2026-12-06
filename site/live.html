@@ -79,6 +79,9 @@ button.row:hover{background:#18202c}
 .you{background:var(--brand);color:#fff}
 .mapbox{position:relative;background:#101722;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:1000/640}
 .mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+#tiles{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.6)} /* a dark map to match the page */
+.osm{position:absolute;right:8px;bottom:6px;font-size:10px;color:#8a96a6;background:rgba(11,15,23,.7);padding:1px 6px;border-radius:6px;text-decoration:none}
+.osm:hover{color:#eef2f7}
 .legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;flex-wrap:wrap;background:rgba(11,15,23,.82);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--mut)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .phone{background:#1d232c;border-radius:34px;padding:9px;max-width:320px;margin:0 auto;width:100%}
@@ -169,7 +172,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   <div class="cta"><a href="./#pricing">Pricing</a><a class="btn main" href="demo.html">Book a real demo</a></div></div>
 <div class="band"><div class="wrap">
   <div class="top">
-    <div class="brand"><div class="logo">P</div><div><b>Pine Valley Auto</b><span>Turas Lúbtha · <span class="live"><i></i>Live demo</span></span></div></div>
+    <div class="brand"><div class="logo" id="dLogo">P</div><div><b id="dName">Pine Valley Auto</b><span><span id="dCity"></span> · <span class="live"><i></i>Live demo</span></span></div></div>
     <div class="controls">
       <span class="clock" id="clock">9:12 AM</span>
       <button class="btn" id="play" aria-pressed="false">Pause</button>
@@ -189,8 +192,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   <p class="intro" id="intro"></p>
 
   <!-- the one live map: it moves into whichever screen is showing -->
-  <div id="mapHome" hidden><div class="mapbox" id="mapbox"><svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A map of the town with the shuttle vans driving to numbered stops"><g id="town"></g><g id="routes"></g><g id="pins"></g><g id="vans"></g></svg>
-    <div class="legend"><span><i style="background:var(--blue)"></i>Pick up</span><span><i style="background:var(--amber)"></i>Drop off</span><span><i style="background:var(--brand)"></i>Base</span></div></div></div>
+  <div id="mapHome" hidden><div class="mapbox" id="mapbox"><svg id="tiles" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A real street map with the shuttle vans driving to numbered stops"><g id="town"></g><g id="routes"></g><g id="pins"></g><g id="vans"></g></svg>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Pick up</span><span><i style="background:var(--amber)"></i>Drop off</span><span><i style="background:var(--brand)"></i>Base</span></div><a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div></div>
 
   <!-- Manager: everything at once -->
   <section data-v="manager">
@@ -273,16 +276,58 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     </div>
   </section>
 
-  <p class="note">Everything here is simulated: a made-up business, drivers, customers and town. Times run faster than real life.</p>
+  <p class="note" id="dNote">Everything here is simulated: a made-up business, drivers, customers and town. Times run faster than real life.</p>
 </div></div>
 
 <script>
 {
-  // ---------- the town: a grid of streets, the base in the middle ----------
-  const XS = [70, 190, 310, 430, 550, 670, 790, 910], YS = [70, 180, 290, 400, 510, 600];
-  const ROW_ST = ['Pine St', 'Walnut St', 'Arapahoe Ave', 'Canyon Blvd', 'Birch Ln', 'Mesa Rd'];
-  const COL_ST = ['1st St', 'Oak Ave', 'Elm Ct', 'Broadway', 'Aspen Way', '28th St', 'Cedar Dr', 'Valmont Rd'];
-  const BASE = { c: 3, r: 2 };
+  // ---------- the town: a real city's grid of main roads ----------
+  // Each visit shows another US city (the next one on every refresh). The streets and the map are
+  // real; the dealership, drivers, customers and house numbers are made up.
+  // Roads: [name, longitude] for the north-south ones, [name, latitude] for the east-west ones.
+  const CITIES = [
+    { id: 'phoenix', city: 'Phoenix, AZ', dealer: 'Copper Mesa Motors', logo: 'C', plate: 'CMM', area: '602', base: [3, 2],
+      cols: [['51st Ave', -112.16921], ['43rd Ave', -112.1517], ['35th Ave', -112.13436], ['27th Ave', -112.11737], ['19th Ave', -112.09986], ['7th Ave', -112.08303], ['7th St', -112.06501], ['16th St', -112.04802]],
+      rows: [['Northern Ave', 33.55327], ['Glendale Ave', 33.53825], ['Bethany Home Rd', 33.52422], ['Camelback Rd', 33.50948], ['Indian School Rd', 33.49488], ['Thomas Rd', 33.48028]],
+      places: [['Grand Canyon University', 3, 3], ['Light rail · 19th Ave & Northern', 4, 0], ['Light rail · 7th Ave & Camelback', 5, 3]] },
+    { id: 'tulsa', city: 'Tulsa, OK', dealer: 'Redbud Auto Center', logo: 'R', plate: 'RAC', area: '918', base: [4, 2],
+      cols: [['Peoria Ave', -95.97553], ['Lewis Ave', -95.95819], ['Harvard Ave', -95.94051], ['Yale Ave', -95.92232], ['Sheridan Rd', -95.90464], ['Memorial Dr', -95.88644], ['Mingo Rd', -95.86876], ['Garnett Rd', -95.85108]],
+      rows: [['E 21st St', 36.13344], ['E 31st St', 36.11916], ['E 41st St', 36.1046], ['E 51st St', 36.08962], ['E 61st St', 36.0756], ['E 71st St', 36.06117]],
+      places: [['Woodland Hills Mall', 5, 5], ['LaFortune Park', 3, 3], ['Park & Ride', 1, 0]] },
+    { id: 'boise', city: 'Boise, ID', dealer: 'Sawtooth Valley Auto', logo: 'S', plate: 'SVA', area: '208', base: [4, 2],
+      cols: [['Linder Rd', -116.41388], ['Meridian Rd', -116.3938], ['Locust Grove Rd', -116.37457], ['Eagle Rd', -116.35466], ['Cloverdale Rd', -116.33474], ['Five Mile Rd', -116.31466], ['Maple Grove Rd', -116.2944], ['Cole Rd', -116.27398]],
+      rows: [['McMillan Rd', 43.64837], ['Ustick Rd', 43.63396], ['Fairview Ave', 43.61942], ['Franklin Rd', 43.60488], ['Overland Rd', 43.59009], ['Victory Rd', 43.57567]],
+      places: [['The Village at Meridian', 3, 2], ['Downtown Meridian', 1, 3], ['Park & Ride', 6, 4]] },
+    { id: 'lasvegas', city: 'Las Vegas, NV', dealer: 'Desert Star Motors', logo: 'D', plate: 'DSM', area: '702', base: [3, 2],
+      cols: [['Fort Apache Rd', -115.29722], ['Durango Dr', -115.27903], ['Buffalo Dr', -115.26066], ['Rainbow Blvd', -115.24281], ['Jones Blvd', -115.22461], ['Decatur Blvd', -115.20796], ['Valley View Blvd', -115.19028]],
+      rows: [['Charleston Blvd', 36.15894], ['Sahara Ave', 36.14425], ['Desert Inn Rd', 36.12969], ['Flamingo Rd', 36.11514], ['Tropicana Ave', 36.10057]],
+      places: [['Sahara Pavilion', 5, 1], ['The Lakes', 0, 1], ['Park & Ride', 1, 3]] },
+    { id: 'fresno', city: 'Fresno, CA', dealer: 'Orchard Valley Auto', logo: 'O', plate: 'OVA', area: '559', base: [2, 2],
+      cols: [['Marks Ave', -119.84436], ['West Ave', -119.82651], ['Palm Ave', -119.80848], ['Blackstone Ave', -119.79097], ['First St', -119.77261], ['Cedar Ave', -119.75441]],
+      rows: [['Herndon Ave', 36.83732], ['Bullard Ave', 36.82289], ['Shaw Ave', 36.80846], ['Ashlan Ave', 36.79403], ['Shields Ave', 36.77973]],
+      places: [['Fashion Fair Mall', 4, 2], ['Fresno State', 5, 2], ['River Park', 3, 0]] },
+  ];
+  const CITY = (() => {
+    const asked = new URLSearchParams(location.search).get('city');
+    let i = CITIES.findIndex((c) => c.id === asked);
+    if (i < 0) {
+      try { const last = localStorage.getItem('turas.liveCity'); const j = CITIES.findIndex((c) => c.id === last); i = j >= 0 ? (j + 1) % CITIES.length : -1; } catch { /* no storage: pick one */ }
+      if (i < 0) i = Math.floor(Math.random() * CITIES.length);
+    }
+    try { localStorage.setItem('turas.liveCity', CITIES[i].id); } catch { /* fine */ }
+    return CITIES[i];
+  })();
+  // Web map math (zoom 13 pixels), fitted into the 1000 × 640 picture.
+  const wx = (lng) => (lng + 180) / 360 * 256 * 8192;
+  const wy = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 8192; };
+  const CX = CITY.cols.map((c) => wx(c[1])), CY = CITY.rows.map((r) => wy(r[1]));
+  const SC = Math.min(840 / (CX[CX.length - 1] - CX[0]), 520 / (CY[CY.length - 1] - CY[0]));
+  const OX = 500 - (CX[0] + CX[CX.length - 1]) / 2 * SC, OY = 335 - (CY[0] + CY[CY.length - 1]) / 2 * SC;
+  const XS = CX.map((x) => x * SC + OX), YS = CY.map((y) => y * SC + OY);
+  const ROW_ST = CITY.rows.map((r) => r[0]); const COL_ST = CITY.cols.map((c) => c[0]);
+  const LASTC = XS.length - 1, LASTR = YS.length - 1;
+  const BASE = { c: CITY.base[0], r: CITY.base[1] };
+  const DEALER = CITY.dealer;
   const pt = (n) => ({ x: XS[n.c], y: YS[n.r] });
   const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -291,30 +336,37 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const NAMES = ['Kai Near', 'Ana Ruiz', 'Lee Park', 'Pat Quinn', 'Jo Martin', 'Rae Collins', 'Sky Patel', 'Morgan Lee', 'Drew Kim', 'Avery Cole', 'Jordan Fox', 'Riley Hart', 'Casey Ng', 'Quinn Ortiz', 'Taylor Brooks', 'Robin Shaw', 'Jamie Lin', 'Alex Reyes', 'Dana Wells', 'Noah Bell'];
   const SOURCES = [['Front desk', 4], ['Kiosk', 2], ['BDC call', 2], ['Customer link', 2]];
   const source = () => { const t = SOURCES.reduce((s, x) => s + x[1], 0); let r = rnd() * t; for (const [n, w] of SOURCES) { if ((r -= w) < 0) return n; } return 'Front desk'; };
-  const addrOf = (n) => `${(n.c + 1) * 100 + 10 + n.r * 4} ${ROW_ST[n.r]}`;
-  const PLACES = [['Downtown · Pearl St', { c: 1, r: 0 }], ['University', { c: 6, r: 4 }], ['Park & Ride', { c: 7, r: 1 }]];
+  const addrOf = (n) => `${(n.c + 1) * 700 + 15 + n.r * 6} ${ROW_ST[n.r]}`; // made-up house numbers on the real road
+  const PLACES = CITY.places.map(([name, c, r]) => [name, { c, r }]);
+  const phone = (n) => `(${CITY.area}) 555-${String(n).padStart(4, '0')}`;
 
   function drawTown() {
-    const out = [];
-    for (let c = 0; c < XS.length - 1; c++) for (let r = 0; r < YS.length - 1; r++) {
-      const park = (c === 5 && r === 0) || (c === 1 && r === 3);
-      out.push(`<rect x="${XS[c] + 9}" y="${YS[r] + 9}" width="${XS[c + 1] - XS[c] - 18}" height="${YS[r + 1] - YS[r] - 18}" rx="8" fill="${park ? '#13301f' : '#161e2b'}"/>`);
-      if (!park) for (let i = 0; i < 3; i++) out.push(`<rect x="${XS[c] + 20 + i * 32}" y="${YS[r] + 22}" width="22" height="${16 + ((c * 7 + r * 3 + i) % 4) * 8}" rx="3" fill="#1d2636"/>`);
+    // The real map: OpenStreetMap pictures, sharper ones on high-resolution screens.
+    const z = (window.devicePixelRatio || 1) > 1.3 ? 14 : 13; const k = 2 ** (z - 13); const size = 256 / k * SC;
+    const x0 = Math.floor((-OX / SC) * k / 256) - 1, x1 = Math.floor(((1000 - OX) / SC) * k / 256) + 1;
+    const y0 = Math.floor((-OY / SC) * k / 256) - 1, y1 = Math.floor(((640 - OY) / SC) * k / 256) + 1;
+    const imgs = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      imgs.push(`<image href="https://tile.openstreetmap.org/${z}/${x}/${y}.png" x="${(x * 256 / k * SC + OX).toFixed(2)}" y="${(y * 256 / k * SC + OY).toFixed(2)}" width="${(size + 0.6).toFixed(2)}" height="${(size + 0.6).toFixed(2)}"/>`);
     }
-    const river = '<path d="M-10 560 C 120 520, 200 640, 330 600 S 520 520, 640 640" fill="none" stroke="#123049" stroke-width="26" stroke-linecap="round"/>';
-    const roads = [...XS.map((x) => `<line x1="${x}" y1="${YS[0] - 30}" x2="${x}" y2="${YS[5] + 30}" stroke="#2a3446" stroke-width="10" stroke-linecap="round"/>`),
-      ...YS.map((y) => `<line x1="${XS[0] - 40}" y1="${y}" x2="${XS[7] + 40}" y2="${y}" stroke="#2a3446" stroke-width="10" stroke-linecap="round"/>`)];
-    const labels = [...ROW_ST.map((n, r) => `<text x="${XS[7] + 20}" y="${YS[r] - 9}" text-anchor="end" font-size="12" fill="#6b7789">${n}</text>`),
-      ...COL_ST.map((n, c) => `<text x="${XS[c] + 7}" y="${YS[0] - 32}" font-size="12" fill="#6b7789">${n}</text>`)];
+    $('#tiles').innerHTML = imgs.join('');
+    // The main roads the vans use, and their names.
+    const roads = [...XS.map((x) => `<line x1="${x}" y1="${YS[0] - 30}" x2="${x}" y2="${YS[LASTR] + 30}"/>`), ...YS.map((y) => `<line x1="${XS[0] - 40}" y1="${y}" x2="${XS[LASTC] + 40}" y2="${y}"/>`)];
+    const lbl = 'font-size="12" font-weight="600" fill="#a9b4c2" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px"';
+    const labels = [...ROW_ST.map((n, r) => `<text x="${XS[LASTC] + 20}" y="${YS[r] - 7}" text-anchor="end" ${lbl}>${esc(n)}</text>`),
+      ...COL_ST.map((n, c) => `<text transform="translate(${XS[c] - 6} ${YS[0] - 34}) rotate(-90)" ${lbl}>${esc(n)}</text>`)];
     const b = pt(BASE);
-    const base = `<circle cx="${b.x}" cy="${b.y}" r="60" fill="rgba(124,58,237,.08)" stroke="rgba(124,58,237,.35)" stroke-dasharray="5 6"/>
-      <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">P</text>
-      <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">Pine Valley Auto</text>`;
-    $('#town').innerHTML = river + out.join('') + roads.join('') + labels.join('') + base;
+    const base = `<circle cx="${b.x}" cy="${b.y}" r="60" fill="rgba(124,58,237,.12)" stroke="rgba(167,139,250,.5)" stroke-dasharray="5 6"/>
+      <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${esc(CITY.logo)}</text>
+      <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(DEALER)}</text>`;
+    $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="4" stroke-linecap="round">${roads.join('')}</g>${labels.join('')}${base}`;
+    $('#dName').textContent = DEALER; $('#dLogo').textContent = CITY.logo; $('#dCity').textContent = CITY.city;
+    $('#dNote').textContent = `Everything here is simulated on a real map of ${CITY.city}: the dealership, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`;
   }
 
   // ---------- the simulation ----------
-  const SPEED = 150; // map units per minute of shuttle time (about a block a minute)
+  const MILE = (wx(1) - wx(0)) * SC / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // map units in a mile
+  const SPEED = Math.round(MILE * 1.25); // map units per shuttle minute: the demo's usual pace (it runs quicker than real life)
   const vans = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b']].map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0 }));
   let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
   let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
@@ -436,7 +488,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (withNav && dTab === 'team') {
       return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${o.jobs.length ? (o.jobs[0].status === 'onboard' ? 'With a customer' : 'On the way to a ' + (o.jobs[0].type === 'pickup' ? 'pick up' : 'drop off')) : 'Free'}</small></div><span class="callb" aria-label="Call">${phoneIco}</span></div>`).join('')}<div class="k">Please only call when you're parked.</div></div>${nav}`;
     }
-    if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">On shift since 7:02 AM · Van 1 · white Ford Transit · PVA-101</div></div><div class="sc"><b>${doneToday - 24} rides today</b><div class="k">Sharing your location · battery 82%</div></div><div class="bigbtn" style="background:#2a3446">End shift</div></div>${nav}`;
+    if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">On shift since 7:02 AM · Van 1 · white Ford Transit · ${CITY.plate}-101</div></div><div class="sc"><b>${doneToday - 24} rides today</b><div class="k">Sharing your location · battery 82%</div></div><div class="bigbtn" style="background:#2a3446">End shift</div></div>${nav}`;
     if (!r) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">All caught up</div><div class="k">Back at the base. New rides pop up here with a beep.</div></div></div>${nav}`;
     const after = v.jobs[1]; const tapped = performance.now() - tapAt < 450;
     const mins = Math.max(1, Math.round(remaining(v) / SPEED));
@@ -459,7 +511,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   }
   function customerScreen() {
     const r = trackedRide();
-    const head = `<div class="st"><span>${clock(t)}</span><span>Pine Valley Auto</span></div>`;
+    const head = `<div class="st"><span>${clock(t)}</span><span>${esc(DEALER)}</span></div>`;
     if (!r) return `${head}<div class="sb"><div class="sc"><div class="big" style="color:#5b21b6">Waiting for the next ride…</div></div></div>`;
     const v = vanOf(r);
     const step = { requested: 1, assigned: 1, en_route: 2, arrived: 3, onboard: 4, completed: 4 }[r.status];
@@ -469,7 +521,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     return `${head}<div class="sb">
       <div class="sc"><div class="k">Hi ${esc(r.name.split(' ')[0])}, ${r.type === 'pickup' ? 'your pick up' : 'your ride'}</div>
         <div class="big" style="color:#5b21b6">${big}</div>
-        ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · white ${esc(v.name)} · plate PVA-10${v.id}</div>` : ''}
+        ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · white ${esc(v.name)} · plate ${CITY.plate}-10${v.id}</div>` : ''}
         <div class="steps">${[1, 2, 3, 4].map((i) => `<i class="${step >= i ? 'on' : ''}"></i>`).join('')}</div>
         <div class="slbl"><span>Booked</span><span>On the way</span><span>Here</span><span>Riding</span></div></div>
       <div class="sc"><div class="k">${r.type === 'pickup' ? 'Pick up at' : 'Going to'}</div><b>${esc(r.addr)}</b></div>
@@ -479,16 +531,16 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const r = trackedRide(); const head = `<div class="st"><span>${clock(t)}</span><span>Messages</span></div>`;
     if (!r) return `${head}<div class="sms"><div class="k">No texts yet.</div></div>`;
     const v = vanOf(r); const code = (r.id * 7919).toString(36).toUpperCase().slice(-4);
-    const msgs = [`Pine Valley Auto: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>pva.link/t/${code}</a>`];
-    if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(`${esc(v.first)} is on the way in ${esc(v.name)} (plate PVA-10${v.id}).`);
+    const msgs = [`${esc(DEALER)}: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>turaslubtha.com/t/${code}</a>`];
+    if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(`${esc(v.first)} is on the way in ${esc(v.name)} (plate ${CITY.plate}-10${v.id}).`);
     if (['arrived', 'onboard', 'completed'].includes(r.status)) msgs.push(`Your shuttle is here! ${esc(v.first)} can wait about 5 minutes.`);
-    if (r.status === 'completed') msgs.push('Thanks for riding with Pine Valley Auto.');
-    return `${head}<div class="k" style="text-align:center">(303) 555-0100</div><div class="sms">${msgs.map((m) => `<div class="bub">${m}</div>`).join('')}</div>`;
+    if (r.status === 'completed') msgs.push(`Thanks for riding with ${esc(DEALER)}.`);
+    return `${head}<div class="k" style="text-align:center">${phone(100)}</div><div class="sms">${msgs.map((m) => `<div class="bub">${m}</div>`).join('')}</div>`;
   }
 
   // ---------- front desk ----------
   let selected = null;
-  $('#nrWhere').innerHTML = [...PLACES.map(([n, node]) => `<option value="${node.c},${node.r}">${esc(n)}</option>`), ...[[2, 1], [5, 3], [0, 4], [7, 5]].map(([c, r]) => `<option value="${c},${r}">${esc(addrOf({ c, r }))}</option>`)].join('');
+  $('#nrWhere').innerHTML = [...PLACES.map(([n, node]) => `<option value="${node.c},${node.r}">${esc(n)}</option>`), ...[[2, 1], [LASTC - 2, 3], [0, LASTR - 1], [LASTC, LASTR]].map(([c, r]) => `<option value="${c},${r}">${esc(addrOf({ c, r }))}</option>`)].join('');
   $('#newRideBtn').onclick = () => { $('#newRide').hidden = !$('#newRide').hidden; };
   $('#nrCancel').onclick = () => { $('#newRide').hidden = true; };
   $('#newRide').onsubmit = (e) => {
@@ -505,7 +557,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const m = minsAway(r);
     return `<div class="k">#${i + 1} in line · ${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc({ 'Front desk': 'booked at the front desk', Kiosk: 'booked on the lobby kiosk', 'BDC call': 'booked by the BDC on a call', 'Customer link': 'the customer booked it from their link' }[r.src] || '')}</div>
       <div class="big">${esc(r.name)} <span class="pill s-${r.status}" style="vertical-align:4px">${LABEL[r.status]}</span></div>
-      <div class="facts"><div><span>When</span> ${clock(r.due)}</div><div><span>Where</span> ${esc(r.addr)}</div><div><span>Phone</span> (303) 555-0${100 + (r.id * 37) % 800}</div>
+      <div class="facts"><div><span>When</span> ${clock(r.due)}</div><div><span>Where</span> ${esc(r.addr)}</div><div><span>Phone</span> ${phone(100 + (r.id * 37) % 800)}</div>
       <div><span>Driver</span> ${v ? `${esc(v.driver)} in ${esc(v.name)}${m && ['assigned', 'en_route'].includes(r.status) ? ` · about ${m} min away` : ''}` : 'Waiting for a driver'}</div></div>
       <div class="acts"><button class="btn sm main" data-act="link">Send link / QR</button><button class="btn sm" data-act="edit">Edit</button><button class="btn sm" data-act="cancel">Cancel ride</button></div>
       <div class="toast" id="fToast" role="status"></div>
@@ -540,13 +592,13 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // ---------- kiosk ----------
   let kStep = 'start'; let kRide = null; let kTimer = null; let kPlace = null; let kType = 'dropoff';
   function kiosk() {
-    const top = `<div class="kio-top"><div class="logo">P</div><div><b>Pine Valley Auto</b><div style="font-size:13px;color:#57534e">Free shuttle for our customers</div></div></div>`;
+    const top = `<div class="kio-top"><div class="logo">${esc(CITY.logo)}</div><div><b>${esc(DEALER)}</b><div style="font-size:13px;color:#57534e">Free shuttle for our customers</div></div></div>`;
     if (kStep === 'start') return `${top}<div class="kio-body"><div class="kbanner">Holiday hours: closed Thursday</div><div style="color:#57534e;font-weight:600">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
       <h3>Need a ride?<br>We'll take you there.</h3><span class="kio-wait">${vanIcon('#7c3aed', 26)} Shuttle leaves in about ${estimate()} min</span>
       <button class="kbtn" data-k="drop">Take me somewhere<small>Home or work while you wait</small></button><button class="kbtn alt" data-k="pick">Pick me up later<small>When your car is ready</small></button>
       <div class="slide"><small>ASK US ABOUT</small><b>Free coffee and Wi-Fi in the lounge</b></div></div>`;
     if (kStep === 'where') return `${top}<div class="kio-body"><h3>Where to?</h3>${PLACES.map(([n], i) => `<button class="kbtn alt" data-place="${i}">${esc(n)}</button>`).join('')}<button class="kbtn alt" data-place="any">Somewhere else<small>Type the address</small></button><button class="btn" data-k="back">Back</button></div>`;
-    if (kStep === 'who') return `${top}<div class="kio-body"><h3>Who's riding?</h3><input id="kName" value="Jordan" aria-label="Your name" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="(303) 555-0177" aria-label="Mobile number" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">Book my ride</button><button class="btn" data-k="back">Back</button></div>`;
+    if (kStep === 'who') return `${top}<div class="kio-body"><h3>Who's riding?</h3><input id="kName" value="Jordan" aria-label="Your name" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="${phone(177)}" aria-label="Mobile number" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">Book my ride</button><button class="btn" data-k="back">Back</button></div>`;
     const r = rides.find((x) => x.id === kRide);
     return `${top}<div class="kio-body kdone"><div class="big">You're booked!</div><p style="font-size:17px">${r ? `${r.type === 'pickup' ? 'Pick up' : 'Drop off'} to ${esc(r.addr)} · ${clock(r.due)}` : ''}</p><p style="color:#57534e">We texted you a link to follow the van. Have a seat, we'll call your name.</p><p style="color:#57534e">How was your visit? ★★★★★</p></div>`;
   }
