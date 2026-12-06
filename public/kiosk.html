@@ -111,6 +111,15 @@
       <div class="k-extra k-coupon" id="kCoupon" hidden></div>
       <button type="button" class="k-btn" data-go="home" data-t="done"></button>
     </main>
+    <!-- The shuttle server can't be reached: book on your own phone instead -->
+    <main class="k-screen k-panel k-done k-offline" data-screen="offline" hidden>
+      <h1 data-t="offT"></h1>
+      <p id="kOffText"></p>
+      <div class="k-off-qr" id="kOffQr" hidden><img alt="" width="300" height="300"></div>
+      <p class="k-off-url" id="kOffUrl"></p>
+      <p class="k-off-call" id="kOffCall"></p>
+    </main>
+    <div class="k-net" id="kNet" role="status" hidden><span class="k-net-dot" aria-hidden="true"></span><span data-t="reconnecting"></span></div>
     <span class="k-tag" id="kTag"></span>
   </div>
 </div>

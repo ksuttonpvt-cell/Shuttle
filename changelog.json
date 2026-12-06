@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.42.0",
+    "date": "2026-12-06",
+    "title": "Kiosks keep working when they lose the connection",
+    "changes": [
+      "A short drop only shows a small \u201cReconnecting\u2026\u201d note in the corner; the kiosk keeps its screen and catches up by itself.",
+      "After about a minute without a connection (or right away if a booking can't go through), the kiosk shows \u201cBook from your phone\u201d: a QR code for your ride request page, the link written out, and the front desk's number. It's kept on the tablet, so it works with no connection at all.",
+      "A kiosk that restarts while offline still opens, straight to that screen, and goes back to normal as soon as the connection returns."
+    ]
+  },
+  {
     "version": "3.41.1",
     "date": "2026-12-06",
     "title": "Kiosk preview: typing an address works",

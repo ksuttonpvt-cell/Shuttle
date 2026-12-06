@@ -2563,7 +2563,19 @@ function createApp(db, opts = {}) {
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }).send(img.bytes);
   });
   // Everything the kiosk shows. Managers can see it too (the preview), with ?preview=1.
-  app.get('/api/kiosk/state', (req, res) => {
+  // When the tablet loses the shuttle server: customers book on their own phone instead. The
+  // tablet keeps this (the request page's QR code, its link, the desk's number) to show offline.
+  const fallbackQr = new Map();
+  async function kioskFallback(req) {
+    const url = featureOn('request') && getSettings().public_requests === '1' ? `${baseUrl(req)}/request` : null;
+    let qr = null;
+    if (url) {
+      qr = fallbackQr.get(url);
+      if (!qr) { qr = await QRCode.toDataURL(qrText(url), { width: 360, margin: 2 }).catch(() => null); fallbackQr.clear(); if (qr) fallbackQr.set(url, qr); }
+    }
+    return { url, qr, phone: contactPhone() || null };
+  }
+  app.get('/api/kiosk/state', async (req, res) => {
     const k = kioskOf(req); const preview = !k && req.user && canAct(req.user, 'admin');
     if (!k && !preview) return bad(res, 'This tablet isn’t set up as a kiosk (or it was switched off). Ask a manager.', 401);
     const c = kioskConfig(); const s = getSettings();
@@ -2574,6 +2586,7 @@ function createApp(db, opts = {}) {
       pick_slots: c.pickup && c.pick_time ? pickSlots(c) : null,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
       business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius(), tz: tz() },
+      fallback: await kioskFallback(req),
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
       vans: vans.map((v) => ({ id: v.id, lat: v.lat, lng: v.lng, name: c.show_van_names ? (v.van || 'Shuttle') : '' })),
     });
