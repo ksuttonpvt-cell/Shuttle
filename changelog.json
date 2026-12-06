@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.42.1",
+    "date": "2026-12-06",
+    "title": "Live demo on a real city map",
+    "changes": [
+      "The live demo now runs on a real street map of a US city: Phoenix, Tulsa, Boise, Las Vegas or Fresno. The vans drive the city's real main roads, and every refresh moves to the next city.",
+      "Each city gets its own made-up dealership name, phone area code and plates. The drivers, customers and house numbers are still made up."
+    ]
+  },
+  {
     "version": "3.42.0",
     "date": "2026-12-06",
     "title": "Kiosks keep working when they lose the connection",
