@@ -144,7 +144,7 @@
     const b = e.target.closest('[data-place]'); if (!b) return;
     const p = st.config.places[Number(b.dataset.place)];
     if (p.lat != null && p.lng != null) return pickSpot({ label: p.address, lat: p.lat, lng: p.lng, name: p.name });
-    try { const r = await api(`/api/kiosk/geocode?q=${encodeURIComponent(p.address)}`); const f = (r.results || r)[0]; pickSpot(f ? { ...f, label: p.address, name: p.name } : { label: p.address, lat: null, lng: null, name: p.name }); }
+    try { const r = await api(`/api/kiosk/geocode?q=${encodeURIComponent(p.address)}`, { allow401: true }); const f = (r.results || r)[0]; pickSpot(f ? { ...f, label: p.address, name: p.name } : { label: p.address, lat: null, lng: null, name: p.name }); }
     catch { pickSpot({ label: p.address, lat: null, lng: null, name: p.name }); }
   });
   let geoTimer = null;
@@ -153,7 +153,7 @@
     if (qv.length < 4) { $('#kSugs').innerHTML = ''; return; }
     geoTimer = setTimeout(async () => {
       try {
-        const r = await api(`/api/kiosk/geocode?q=${encodeURIComponent(qv)}`); const list = (r.results || r || []).slice(0, 4);
+        const r = await api(`/api/kiosk/geocode?q=${encodeURIComponent(qv)}`, { allow401: true }); const list = (r.results || r || []).slice(0, 4);
         $('#kSugs').innerHTML = list.map((x, i) => `<button type="button" role="option" class="k-sug" data-sug="${i}">${esc(x.label)}</button>`).join('');
         $('#kSugs')._list = list;
       } catch { $('#kSugs').innerHTML = ''; }
