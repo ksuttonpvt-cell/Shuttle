@@ -37,15 +37,15 @@ const App = (() => {
       });
     } catch {
       connection(false);
-      throw new Error(OFFLINE);
+      throw Object.assign(new Error(OFFLINE), { offline: true });
     } finally { clearTimeout(timer); if (slow) slowNote(false); }
     let data = {};
     try { data = await res.json(); } catch { /* not json (e.g. a Cloudflare error page) */ }
     // 502/503/504/530 come from Cloudflare when the shuttle server itself is off or unreachable.
-    if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status)) { connection(false); throw new Error("The shuttle server isn't responding right now. It may be restarting. Try again in a minute."); }
+    if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status)) { connection(false); throw Object.assign(new Error("The shuttle server isn't responding right now. It may be restarting. Try again in a minute."), { offline: true, status: res.status }); }
     connection(true);
     if (res.status === 401 && !opts.allow401) { go('/login?next=' + encodeURIComponent(location.pathname)); throw new Error('Please sign in.'); }
-    if (!res.ok) throw new Error(data.error || `Something went wrong (${res.status}). Please try again.`);
+    if (!res.ok) throw Object.assign(new Error(data.error || `Something went wrong (${res.status}). Please try again.`), { status: res.status });
     return data;
   }
   let offlineSince = null;

@@ -23,6 +23,8 @@
       doneP: (w, p) => `We’ll pick you up ${w}.${p ? ` We texted ${p} a link to follow the shuttle.` : ''}`,
       boardT: 'Shuttle board', next: (m) => `Next shuttle in about ${m} min`, noShift: 'No shuttle on the road right now', onRoad: (n) => `${n} shuttle${n === 1 ? '' : 's'} on the road`,
       sWaiting: 'Waiting for a driver', sAssigned: (v) => (v ? `${v} is coming for you` : 'Driver assigned'), sComing: 'Driver on the way', sHere: 'Your shuttle is here!', lobby: 'In the lobby', nobody: 'Nobody waiting. Book a ride!',
+      reconnecting: 'Reconnecting…', offT: 'Book from your phone', offS: 'This screen can’t reach the shuttle right now. Scan this with your phone’s camera to book your ride:',
+      offDesk: 'This screen can’t reach the shuttle right now. Please ask the front desk for a ride.', offOr: 'Or open', offCall: (p) => `Or call the front desk: ${p}`,
     },
     es: {
       touch: 'Toque aquí para pedir transporte', ask: 'Pregúntenos', wait1: 'Mientras espera', wait2: 'Antes de irse',
@@ -42,6 +44,8 @@
       doneP: (w, p) => `Lo recogemos ${w}.${p ? ` Le enviamos un enlace al ${p} para seguir el transporte.` : ''}`,
       boardT: 'Transporte', next: (m) => `Próximo transporte en unos ${m} min`, noShift: 'No hay transporte en servicio ahora', onRoad: (n) => `${n} vehículo${n === 1 ? '' : 's'} en servicio`,
       sWaiting: 'Esperando conductor', sAssigned: (v) => (v ? `${v} viene por usted` : 'Conductor asignado'), sComing: 'Conductor en camino', sHere: '¡Su transporte llegó!', lobby: 'En la sala', nobody: 'Nadie esperando. ¡Reserve!',
+      reconnecting: 'Reconectando…', offT: 'Reserve desde su teléfono', offS: 'Esta pantalla no puede conectarse ahora. Escanee esto con la cámara de su teléfono para reservar:',
+      offDesk: 'Esta pantalla no puede conectarse ahora. Pida su transporte en recepción.', offOr: 'O abra', offCall: (p) => `O llame a recepción: ${p}`,
     },
   };
   let lang = 'en'; let st = null; let screen = 'idle'; let kind = 'dropoff'; let spot = null; let people = 1; let booked = null;
@@ -62,7 +66,7 @@
     $('#kWait').hidden = !c.show_wait;
     $('#kWait').innerHTML = `${App.vanSvg(st.business.brand, 40)}<b>${esc(shift ? t('waitLine')(w.wait_min) : t('waitNone'))}</b>`;
     if (hereMarker) hereMarker.setTooltipContent(t('here'));
-    paintSlide(); paintBoard();
+    paintSlide(); paintBoard(); paintOffline();
   }
 
   // ---------- the ride board (welcome screen) ----------
@@ -86,13 +90,14 @@
   function show(name) {
     screen = name;
     $$('[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== name; });
-    const n = { idle: 0, start: 1, where: 2, when: 2, who: 3, done: 3, checkin: 2, checked: 3 }[name];
+    const n = { idle: 0, start: 1, where: 2, when: 2, who: 3, done: 3, checkin: 2, checked: 3, offline: 0 }[name];
     $$('.k-progress i').forEach((el, i) => el.classList.toggle('on', i < n));
     root.dataset.step = name;
     if (name === 'where') { $('#kWhereTitle').textContent = kind === 'dropoff' ? t('whereD') : t('whereP'); setTimeout(() => $('#kAddr').focus(), 60); }
     if (name === 'who') { setTimeout(() => $('#kNameIn').focus(), 60); paintSummary(); }
     if (name === 'checkin') setTimeout(() => $('#kCheckPhone').focus(), 60);
     if (name === 'when') paintSlots();
+    if (name === 'offline') paintOffline();
     poke();
   }
   function home() {
@@ -101,12 +106,12 @@
     $('#kCheckPhone').value = ''; $('#kCheckList').innerHTML = '';
     $$('.k-msg').forEach((m) => { m.textContent = ''; }); paintPeople();
     lang = 'en'; paintWords();
-    show(idleOn() ? 'idle' : 'start');
+    show(offline() ? 'offline' : idleOn() ? 'idle' : 'start');
   }
   // Start over when nobody has touched the screen for a while (privacy).
   function poke() {
     clearTimeout(idleTimer);
-    if (screen === 'idle' || !st) return;
+    if (screen === 'idle' || screen === 'offline' || !st) return;
     const secs = screen === 'done' || screen === 'checked' ? 30 : st.config.reset_after;
     idleTimer = setTimeout(home, secs * 1000);
   }
@@ -202,7 +207,7 @@
     try {
       const r = await api('/api/kiosk/ride', { body: { type: kind, address: spot.label, lat: spot.lat, lng: spot.lng, customer_name: name, customer_phone: phone, passengers: people, lang, pickup_at: kind === 'pickup' ? pickAt : undefined } });
       booked = { ...r, name, phone }; doneScreen();
-    } catch (err) { $('#kWhoMsg').textContent = err.message; }
+    } catch (err) { if (err.offline) { lost(true); return; } $('#kWhoMsg').textContent = err.message; }
     finally { btn.disabled = false; btn.textContent = t('book'); }
   };
 
@@ -242,7 +247,7 @@
       const when = (iso) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
       $('#kCheckList').innerHTML = `<p class="k-label">${esc(t('pickRide'))}</p>` + r.rides.map((x) => `<button type="button" class="k-place" data-ride="${x.id}" ${x.checked_in ? 'aria-disabled="true"' : ''}>
         <b>${esc(x.name)} · ${esc(t('at'))} ${esc(when(x.at))}</b><span>${x.address ? `${esc(t('to'))} ${esc(x.address)}` : ''}${x.checked_in ? ` · ${esc(t('already'))}` : ''}</span></button>`).join('');
-    } catch (err) { $('#kCheckMsg').textContent = err.message; }
+    } catch (err) { if (err.offline) { lost(true); return; } $('#kCheckMsg').textContent = err.message; }
     finally { btn.disabled = false; btn.textContent = t('find'); }
   };
   $('#kCheckPhone').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#kFind').click(); });
@@ -324,17 +329,73 @@
     paintPlaces();
   }
 
+  // ---------- when the shuttle server can't be reached ----------
+  // A short drop changes nothing but a small "Reconnecting…" note. After a minute (or right away
+  // when a booking fails), the tablet shows "Book from your phone": the request page's QR code,
+  // its link and the desk's number, kept on the tablet from the last time it was online.
+  // A tablet that restarts offline opens from what it kept. Back online: back to normal.
+  const SAVE_KEY = `shuttle.kiosk:${location.pathname}`;
+  const OFF_AFTER = 60000;
+  let lostAt = null; let broken = false; let lostTimer = null;
+  const offline = () => !!lostAt && Date.now() - lostAt >= OFF_AFTER;
+  const CAN_LEAVE = ['idle', 'start', 'checkin'];
+  function save() {
+    if (st.preview) return;
+    // No customers' names: the board and the vans aren't kept.
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...st, board: null, vans: [], pick_slots: null, on_shift: 0, saved_at: Date.now() })); } catch { /* storage full or off */ }
+  }
+  function kept() { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; } }
+  function lost(now = false) {
+    if (!lostAt) lostAt = Date.now() - (now ? OFF_AFTER : 0);
+    else if (now) lostAt = Math.min(lostAt, Date.now() - OFF_AFTER);
+    $('#kNet').hidden = false;
+    if (offline() && (now || CAN_LEAVE.includes(screen))) show('offline');
+    else if (!offline()) { clearTimeout(lostTimer); lostTimer = setTimeout(() => { if (lostAt) lost(); }, OFF_AFTER - (Date.now() - lostAt) + 50); }
+  }
+  function found() {
+    if (!lostAt) return;
+    lostAt = null; $('#kNet').hidden = true;
+    if (screen === 'offline') home();
+  }
+  function paintOffline() {
+    if (!st || !$('#kOffText')) return;
+    const f = st.fallback || {};
+    $('#kOffQr').hidden = !f.qr; if (f.qr) $('#kOffQr img').src = f.qr;
+    $('#kOffText').textContent = f.qr ? t('offS') : t('offDesk');
+    $('#kOffUrl').textContent = f.url ? `${t('offOr')} ${f.url.replace(/^https?:\/\//, '')}` : '';
+    $('#kOffCall').textContent = f.phone ? t('offCall')(f.phone) : '';
+  }
+  // Ask the background helper (sw.js) to keep this screen and its files on the tablet.
+  function keepScreen() {
+    if (st.preview || !navigator.serviceWorker) return;
+    const urls = [location.pathname, ...[...document.querySelectorAll('script[src], link[rel=stylesheet][href]')].map((e) => e.getAttribute('src') || e.getAttribute('href'))];
+    navigator.serviceWorker.ready.then((r) => r.active && r.active.postMessage({ type: 'shuttle-keep', urls })).catch(() => {});
+  }
+  function start() { applyLook(); paintWords(); try { drawMap(); } catch (e) { /* the kiosk works without its map */ } runSlides(); }
+
   async function load(first = false) {
-    try { st = await api('/api/kiosk/state'); }
+    let fresh;
+    try { fresh = await api('/api/kiosk/state', { allow401: true }); }
     catch (err) {
-      root.innerHTML = `<div class="k-off"><h1>This tablet isn’t a kiosk yet</h1><p>${esc(err.message)}</p></div>`; return;
+      if (err.offline && !broken) {
+        // Started without a connection (a restart during an outage): straight to "Book from your phone".
+        if (!st) { const k = kept(); if (k) { st = k; start(); paintPeople(); home(); lost(true); return; } }
+        if (st) { lost(); return; }
+      }
+      broken = true;
+      root.innerHTML = err.offline ? `<div class="k-off"><h1>Can’t reach the shuttle</h1><p>This tablet will keep trying by itself. Please ask the front desk for a ride.</p></div>`
+        : `<div class="k-off"><h1>This tablet isn’t a kiosk yet</h1><p>${esc(err.message)}</p></div>`;
+      return;
     }
-    applyLook(); paintWords(); try { drawMap(); } catch (e) { /* the kiosk works without its map */ } runSlides();
+    if (broken) { location.reload(); return; } // it was showing a message instead of the kiosk
+    st = fresh; save(); start(); found();
+    if (first) keepScreen();
     if (first) { paintPeople(); home(); ping(); }
     else if (screen === 'idle' && !idleOn()) show('start');
   }
   load(true);
   App.poll(() => load(false), 30000, { background: true });
+  setInterval(() => { if (lostAt || broken) load(false); }, 10000); // offline: try more often
   setInterval(ping, 60000);
   document.addEventListener('visibilitychange', ping);
 })();

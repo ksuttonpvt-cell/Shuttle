@@ -67,6 +67,9 @@ test('a manager sets the kiosk up and a tablet joins with the one-time link', as
   assert.deepEqual(st.config.slides.map((x) => x.text), ['Tire special'], 'only slides showing today');
   assert.equal(st.config.banner.text, 'Closed Thursday');
   assert.equal(st.business.name, 'Corwin Toyota of Boulder');
+  // Kept on the tablet for when the shuttle can't be reached: book on your phone instead.
+  assert.match(st.fallback.url, /\/request$/);
+  assert.match(st.fallback.qr, /^data:image\/png;base64,/);
   // A kiosk can't do anything staff do.
   assert.equal((await tablet('/api/rides?scope=open')).status, 401);
   assert.equal((await tablet('/api/kiosk/admin')).status, 401);

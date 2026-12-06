@@ -21,7 +21,7 @@ function screenKey(url) {
   let path = url.pathname.toLowerCase(); // QR codes use capitals (/T/K7M2Q9XA, /REQUEST)
   if (BASE) { if (!path.startsWith(`${BASE.toLowerCase()}/`)) return null; path = path.slice(BASE.length); }
   // Saved screens are kept apart per business (they share one web address).
-  if (['/admin', '/advisor', '/bdc', '/driver', '/login', '/request'].includes(path)) return url.origin + BASE + path;
+  if (['/admin', '/advisor', '/bdc', '/driver', '/login', '/request', '/kiosk'].includes(path)) return url.origin + BASE + path;
   if (/^\/t\/[^/]+$/.test(path)) return `${url.origin}${BASE}/t/`;
   if (/^\/s\/[^/]+$/.test(path)) return `${url.origin}${BASE}/s/`;
   return null;
@@ -75,6 +75,23 @@ self.addEventListener('message', (event) => {
     if (changed) updates.delete(key);
     event.ports[0].postMessage({ updated: !!changed });
   }));
+});
+// A kiosk tablet asks for its screen and files to be kept right away, so a restart without
+// a connection still opens it (the first visit isn't saved otherwise: it came before this was running).
+self.addEventListener('message', (event) => {
+  if (!event.data || event.data.type !== 'shuttle-keep' || !Array.isArray(event.data.urls)) return;
+  event.waitUntil(Promise.all(event.data.urls.slice(0, 40).map(async (u) => {
+    const url = new URL(u, self.location.origin);
+    if (url.origin !== self.location.origin) return;
+    const key = screenKey(url);
+    if (key) {
+      const res = await fetch(url.href, { credentials: 'same-origin' });
+      if (res.ok && !res.redirected && (res.headers.get('content-type') || '').includes('text/html')) await (await caches.open(SCREENS)).put(key, res);
+      return;
+    }
+    const own = BASE ? (url.pathname.startsWith(`${BASE}/`) ? url.pathname.slice(BASE.length) : '') : url.pathname;
+    if (/^\/(js|css|vendor|icons)\//.test(own)) await file(new Request(url.href));
+  })).catch(() => {}));
 });
 // Settings like the brand color are written into each page; small changes there don't count as an update.
 const strip = (html) => html.replace(/<html[^>]*>/, '');
