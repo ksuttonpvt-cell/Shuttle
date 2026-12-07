@@ -178,7 +178,7 @@ function createApp(db, opts = {}) {
     ['spectate', /^\/(s\/|api\/spectate)/],
     ['breaks', /^\/api\/driver\/break/],
     ['reports', /^\/api\/reports/],
-    ['bdc', /^\/bdc\/?$/],
+    ['bdc', /^\/(bdc\/?$|api\/bdc\/)/],
     ['advisor', /^\/advisor\/?$/],
     ['busy', /^\/api\/(public\/)?wait$/],
     ['branding', /^\/api\/brand\//],
