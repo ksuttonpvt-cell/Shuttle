@@ -268,6 +268,7 @@ test('the owner sets each business up: starting settings, features and limits', 
   assert.equal((await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.features.reports, false);
   assert.equal((await call(SITE, '/harbor/api/reports', { cookie: hal })).status, 403);
   assert.equal((await call(SITE, '/harbor/bdc')).status, 404);
+  assert.equal((await call(SITE, '/harbor/api/bdc/stats', { cookie: hal })).status, 403, 'the BDC numbers go with the BDC page');
   assert.equal((await call(SITE, '/harbor/api/users', { cookie: hal, body: { first_name: 'Bea', last_name: 'Desk', email: 'bea@harbor.test', roles: ['bdc'], password: 'password123' } })).status, 400);
   assert.equal((await call(SITE, '/harbor/request')).status, 200, 'what is on stays on');
   // Limits: one driver, one van.

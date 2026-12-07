@@ -734,7 +734,7 @@ html[data-banner] .center-page { background: linear-gradient(rgba(0,0,0,.5), rgb
 .next-where { font-size: 1.02rem; color: var(--ink); margin-bottom: .15rem; }
 .next-note { margin-top: .5rem; padding: .55rem .7rem; border-radius: 10px; background: var(--subtle); font-size: .92rem; }
 .next-tools { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; margin: 1rem 0 .7rem; }
-.next-tools .btn { min-height: 48px; }
+.next-tools .btn { min-height: 48px; white-space: normal; text-align: center; line-height: 1.2; padding-inline: .5rem; } /* "To the dealership" wraps instead of spilling out on a phone */
 .main-step { min-height: 60px; font-size: 1.12rem; font-weight: 700; border-radius: 14px; }
 .next-then { text-align: center; font-size: .8rem; color: var(--muted); margin-top: .5rem; }
 .next-more { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin-top: .7rem; }
