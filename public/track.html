@@ -130,7 +130,7 @@
     const buttons = [];
     if (dealer.phone) {
       buttons.push(`<a class="cust-btn" href="${App.telLink(dealer.phone)}">${S('Call us', 'Llámenos')}</a>`);
-      buttons.push(`<a class="cust-btn" href="${smsLink(dealer.phone, S(`Hi, this is ${ride.customer_first_name} about my shuttle ride (${link}). `, `Hola, soy ${ride.customer_first_name}, sobre mi viaje en el shuttle (${link}). `))}">${S('Text us', 'Envíenos un texto')}</a>`);
+      if (dealer.can_text) buttons.push(`<a class="cust-btn" href="${smsLink(dealer.phone, S(`Hi, this is ${ride.customer_first_name} about my shuttle ride (${link}). `, `Hola, soy ${ride.customer_first_name}, sobre mi viaje en el shuttle (${link}). `))}">${S('Text us', 'Envíenos un texto')}</a>`);
     }
     if (open && minsUntil(ride.scheduled_at) > 20 && ['requested', 'assigned'].includes(ride.status)) {
       buttons.push(`<a class="cust-btn" href="/api/public/track/${encodeURIComponent(token)}/calendar">${S('Add to calendar', 'Agregar al calendario')}</a>`);

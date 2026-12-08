@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.42.4",
+    "date": "2026-12-08",
+    "title": "Call and Text only when they are set up",
+    "changes": [
+      "Call and Text buttons for customers stay hidden on every staff screen until a manager picks how calls and texts work in Admin → Phone & email.",
+      "Customer tracking page: Text us only shows when the number customers see can take texts (your business texting line, Google Voice or Zoom). A plain desk number shows Call us only."
+    ]
+  },
+  {
     "version": "3.42.3",
     "date": "2026-12-08",
     "title": "Easier to read, easier to tap",

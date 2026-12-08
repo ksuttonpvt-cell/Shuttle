@@ -386,6 +386,8 @@ function createApp(db, opts = {}) {
     // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
     const sup = ownerSupport(); out.support_on = !!sup; out.support_invite = sup ? sup.config().invite || '' : '';
     const p = phonePolicy(); out.phone_calls = p.calls; out.phone_texts = p.texts; // how staff call and text customers
+    // Call / Text buttons only show once a manager has picked how calls and texts work (Admin → Phone & email).
+    { const s = getSettings(); out.can_call = !!s.phone_calls; out.can_text = !!s.phone_texts; }
     return out;
   }
   // Minutes a drop off waits after booking before the shuttle leaves (0 = none).
@@ -2932,7 +2934,7 @@ function createApp(db, opts = {}) {
       can_change: s.customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status),
       can_move: canMove(ride),
       ...managerKit.rateState(ride),
-      dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
+      dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), can_text: phonePolicy().customer_sees !== 'desk', lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
     });
   });
 

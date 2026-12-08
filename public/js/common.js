@@ -291,6 +291,9 @@ const App = (() => {
     const can = user.can || [user.role]; // every role they have (several for some people)
     if (roles.length && !roles.some((r) => can.includes(r))) { go(user.home || '/' + user.role); return new Promise(() => {}); }
     App.user = user; App.settings = settings;
+    // No Call / Text buttons until calls and texts are set up.
+    document.documentElement.classList.toggle('no-call', settings.can_call === false);
+    document.documentElement.classList.toggle('no-text', settings.can_text === false);
     hideSwitchedOff();
     renderTopbar(user, settings);
     trialBar(user, settings);

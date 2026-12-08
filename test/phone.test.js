@@ -82,6 +82,11 @@ function client() {
 
 test('free ways: hidden number and Google Voice, no phone service needed', async () => {
   const a = client(); await a('/api/login', { body: { email: 'boss@phone.test', password: 'adminpass1' } });
+  // Nothing set up yet: no Call / Text buttons anywhere, and no "Text us" for customers.
+  const fresh = (await a('/api/me')).data.settings;
+  assert.deepEqual([fresh.can_call, fresh.can_text], [false, false]);
+  const r0 = (await a('/api/rides', { body: { type: 'pickup', customer_name: 'New Nia', customer_phone: '(303) 555-0101', address: '1 Main St', lat: 40.01, lng: -105.27, scheduled_at: new Date(Date.now() + 3600000).toISOString(), passengers: 1 } })).data.ride;
+  assert.equal((await client()(`/api/public/track/${r0.track_token}`)).data.dealer.can_text, false, 'a desk number is for calls only');
   const pol = { calls: 'hidden', texts: 'gvoice', customer_sees: 'gvoice', inbound: 'ride_driver', gvoice: '' };
   assert.equal((await a('/api/phone', { method: 'PUT', body: pol })).status, 400, 'customers can only see a Google Voice number that is entered');
   const r = await a('/api/phone', { method: 'PUT', body: { ...pol, gvoice: '(720) 555-0177' } });
@@ -89,9 +94,11 @@ test('free ways: hidden number and Google Voice, no phone service needed', async
   assert.deepEqual(r.data.in_effect, { calls: 'hidden', texts: 'gvoice', customer_sees: 'gvoice' });
   const me = (await a('/api/me')).data.settings;
   assert.equal(me.phone_calls, 'hidden'); assert.equal(me.phone_texts, 'gvoice');
+  assert.deepEqual([me.can_call, me.can_text], [true, true], 'set up: the buttons show');
   const ride = (await a('/api/rides', { body: { type: 'pickup', customer_name: 'Pat Rider', customer_phone: '(303) 555-0142', address: '1 Main St', lat: 40.01, lng: -105.27, scheduled_at: new Date(Date.now() + 3600000).toISOString(), passengers: 1 } })).data.ride;
   const t = (await client()(`/api/public/track/${ride.track_token}`)).data;
   assert.equal(t.dealer.phone, '(720) 555-0177', 'customers are given the Google Voice number');
+  assert.equal(t.dealer.can_text, true, 'a Google Voice number can take texts');
   assert.equal((await a(`/api/rides/${ride.id}/call`, { body: {} })).status, 409, 'no business number: calls go from the phone itself');
 });
 
