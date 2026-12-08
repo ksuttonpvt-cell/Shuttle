@@ -127,7 +127,9 @@
     else if (r.status === 'onboard') t = r.type === 'pickup' ? `You're on board with ${d}, heading to the ${place}${eta ? `, ${eta}` : ''}.` : `${d} is taking you home${eta ? `, ${eta}` : ''}.`;
     else if (r.status === 'completed') t = `That ride was finished${r.completed_at ? ` at ${clock(r.completed_at)}` : ''}.`;
     else t = `That ride was cancelled${r.cancel_reason ? ` (${r.cancel_reason})` : ''}.`;
-    return `<div class="bdc-say"><span class="small muted">Tell them:</span> <b>${esc(t)}</b></div>`;
+    // Calm grey normally; red only when the ride is running late or is urgent, so those stand out.
+    const late = (r.status === 'requested' && behind) || (r.priority === 'urgent' && OPEN.includes(r.status));
+    return `<div class="bdc-say${late ? ' late' : ''}"><span class="small muted">Tell them:</span> <b>${esc(t)}</b></div>`;
   }
   // Quick answers for the common questions while the customer is on the line.
   function helpLine(r) {

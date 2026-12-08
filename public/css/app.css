@@ -769,8 +769,10 @@ html[data-banner] .center-page { background: linear-gradient(rgba(0,0,0,.5), rgb
 .status-steps-sm .step.now i { background: var(--accent); border-color: var(--accent); }
 .cust-actions { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
 .cust-btn { min-height: 50px; flex-direction: row; font-weight: 650; font-size: .98rem; border-radius: 12px; box-shadow: none; }
-.cust-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem; }
-.cust-links .btn-quiet { padding-left: .4rem; padding-right: .4rem; }
+.cust-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .5rem; }
+.cust-links .btn-ghost { width: 100%; justify-content: center; text-align: center; }
+.cust-cancel { margin-top: .6rem; text-align: center; } /* set apart from the everyday buttons */
+.cust-big.calm { color: var(--ink); } /* a scheduled time isn't a warning */
 .cust-foot { text-align: center; line-height: 1.6; padding: 0 .5rem; }
 @media (max-width: 600px) { .spec-top .brand-block .brand-sub { display: none; } }
 
@@ -829,7 +831,12 @@ body.drawer-open { overflow: hidden; }
 
 /* BDC */
 .bdc-find { padding: 1.3rem; }
-.bdc-say { background: var(--accent-soft); border-radius: 10px; }
+.bdc-say { background: var(--subtle); border-radius: 10px; }
+.bdc-say.late { background: var(--red-bg); color: var(--red-fg); }
+/* A ride's phone number with Call / Text as real buttons (easy to tap on a phone) */
+.ride-contact { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .2rem 0; }
+.ride-contact > span { margin-right: .15rem; }
+.ride-contact .btn-sm { min-height: 36px; padding: .3rem .85rem; }
 .sheet-ride .actions select, .desk-detail .actions select { flex-basis: 100% !important; width: 100% !important; }
 /* Step-by-step forms: "Next" is the main action, in your color */
 .step-nav [data-next].btn-dark { background: var(--accent); color: #fff; }
@@ -1437,3 +1444,7 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 /* Backup server setup: finished steps are ticked */
 #tkSteps li.done::marker { content: '✓  '; color: var(--green, #15803d); }
 #tkSteps li.done > b:first-child { color: var(--green, #15803d); }
+
+/* Request page: how soon a shuttle could come, before booking starts */
+.now-wait { display: inline-block; margin: -.2rem 0 .8rem; padding: .35rem .75rem; border-radius: 999px; background: var(--green-bg); color: var(--green-fg); font-size: .92rem; }
+.now-wait[hidden] { display: none; }

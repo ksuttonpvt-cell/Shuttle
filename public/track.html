@@ -110,7 +110,7 @@
            <span>${S(`<b>${esc(ride.driver_name || 'Your driver')}</b> has ${n} stop${n === 1 ? '' : 's'} before ${ride.status === 'onboard' ? 'yours' : 'you'}`, `<b>${esc(ride.driver_name || 'Su conductor')}</b> tiene ${n} parada${n === 1 ? '' : 's'} antes de ${ride.status === 'onboard' ? 'la suya' : 'usted'}`)}</span></div>`;
       const lower = /^(We|You|Your|Heading|Ride)\b/.test(headline) ? headline.charAt(0).toLowerCase() + headline.slice(1) : headline;
       body = `<div class="cust-hello">${S('Hi', 'Hola')} ${esc(first)}, ${lower}</div>
-        ${big && !data.arrived_at ? `<div class="cust-big">${esc(big)}</div>` : ''}
+        ${big && !data.arrived_at ? `<div class="cust-big${['requested', 'assigned'].includes(ride.status) ? ' calm' : ''}">${esc(big)}</div>` : ''}
         ${stopsLine}
         ${driverCard}
         <div class="ride-meta cust-meta">
@@ -144,16 +144,16 @@
     ch.classList.toggle('hidden', !data.can_change && !open);
     if (data.can_change && !changeOpen) {
       ch.innerHTML = `<div class="cust-links">
-          <button type="button" class="btn-quiet" id="lateBtn">${S("I'm running late", 'Voy tarde')}</button>
-          ${data.can_move ? `<button type="button" class="btn-quiet" id="moveBtn">${S('Change time', 'Cambiar hora')}</button>` : ''}
-          <button type="button" class="btn-quiet" id="shareBtn">${S('Share', 'Compartir')}</button>
-          <button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">${S('Cancel ride', 'Cancelar viaje')}</button>
-        </div><div id="changeMsg"></div>`;
+          <button type="button" class="btn-ghost" id="lateBtn">${S("I'm running late", 'Voy tarde')}</button>
+          ${data.can_move ? `<button type="button" class="btn-ghost" id="moveBtn">${S('Change time', 'Cambiar hora')}</button>` : ''}
+          <button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button>
+        </div>
+        <div class="cust-cancel"><button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">${S('Cancel ride', 'Cancelar viaje')}</button></div><div id="changeMsg"></div>`;
       $('#lateBtn').onclick = late; $('#cancelBtn').onclick = cancel; $('#shareBtn').onclick = shareRide;
       if ($('#moveBtn')) $('#moveBtn').onclick = moveRide;
     } else if (!data.can_change && open) {
       ch.classList.remove('hidden');
-      if (!$('#shareBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-quiet" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
+      if (!$('#shareBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
     }
 
     const mapWasHidden = $('#mapCard').classList.contains('hidden');

@@ -11,6 +11,7 @@
 }
 .kiosk[data-theme-k="dark"] { --k-bg: #0e1116; --k-card: #171b21; --k-soft: #1d232b; --k-line: #2c333d; --k-ink: #f3f4f6; --k-muted: #b4bcc7; --k-panel: rgba(14,17,22,.84); --k-solid: rgba(14,17,22,.95); }
 .kiosk[data-bg="plain"] { --k-panel: transparent; --k-solid: transparent; }
+.kiosk[data-font="clean"] { --k-head: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .kiosk[data-font="modern"] { --k-head: "Space Grotesk", Inter, system-ui, sans-serif; }
 .kiosk[data-font="rounded"] { --k-head: "Nunito", "Arial Rounded MT Bold", Inter, system-ui, sans-serif; --k-body: "Nunito", Inter, system-ui, sans-serif; }
 .kiosk[data-corners="soft"] { --k-r: 12px; --k-r-lg: 16px; }
@@ -148,7 +149,7 @@
 @media (orientation: landscape) and (min-width: 1000px) {
   .kiosk.k-has-board .k-idle-grid { flex-direction: row; align-items: stretch; }
   .kiosk.k-has-board .k-idle-main { flex: 1.25; justify-content: flex-end; }
-  .kiosk.k-has-board .k-board { flex: 1; max-height: 100%; overflow: hidden; }
+  .kiosk.k-has-board .k-board { flex: 1; align-self: flex-end; max-height: 100%; overflow: hidden; } /* as tall as its rides, no big empty space */
 }
 
 /* ---------- start: icons on the big choices, and "I already booked" ---------- */
