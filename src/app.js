@@ -2283,6 +2283,7 @@ function createApp(db, opts = {}) {
       dealer_name: s.dealer_name, dealer_address: s.dealer_address, dealer_phone: contactPhone(),
       dealer_lat: Number(s.dealer_lat), dealer_lng: Number(s.dealer_lng), public_requests: s.public_requests === '1',
       service_radius_mi: serviceRadius(), dropoff_wait_min: dropoffWait(),
+      customer_actions: s.customer_actions !== '0', // the tracking link lets them change or cancel
     });
   });
 
@@ -2433,7 +2434,7 @@ function createApp(db, opts = {}) {
   // kiosk shows is set under QR codes & links → Lobby kiosk (stored as one JSON setting).
   const KIOSK_DEFAULTS = {
     greeting: 'Welcome!\nNeed a ride?', tagline: 'Free shuttle for our customers', theme: 'light', background: 'map', map_style: 'brand',
-    font: 'friendly', corners: 'round', show_here: true, show_van_names: true, dropoff: true, pickup: true, show_wait: true,
+    font: 'clean', corners: 'round', show_here: true, show_van_names: true, dropoff: true, pickup: true, show_wait: true,
     ask_phone: true, ask_people: false, spanish: true, places: [], idle_on: true, slide_seconds: 5, slides: [],
     banner: { text: '', from: '', until: '' }, thank_you: { kind: 'rate', line: '10% off your next service with code', code: '' },
     reset_after: 60, off_shift: 'book', board: true, checkin: true,
@@ -2450,7 +2451,7 @@ function createApp(db, opts = {}) {
     return {
       greeting: kText(c.greeting ?? d.greeting, 80) || d.greeting, tagline: kText(c.tagline ?? d.tagline, 80),
       theme: pickOf(c.theme, ['light', 'dark'], d.theme), background: pickOf(c.background, ['map', 'plain'], d.background),
-      map_style: pickOf(c.map_style, ['brand', 'light', 'dark'], d.map_style), font: pickOf(c.font, ['friendly', 'modern', 'rounded'], d.font),
+      map_style: pickOf(c.map_style, ['brand', 'light', 'dark'], d.map_style), font: pickOf(c.font, ['clean', 'friendly', 'modern', 'rounded'], d.font),
       corners: pickOf(c.corners, ['round', 'soft', 'square'], d.corners),
       show_here: b(c.show_here, d.show_here), show_van_names: b(c.show_van_names, d.show_van_names),
       dropoff: b(c.dropoff, d.dropoff), pickup: b(c.pickup, d.pickup), show_wait: b(c.show_wait, d.show_wait),

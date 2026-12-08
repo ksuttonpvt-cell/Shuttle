@@ -1,5 +1,19 @@
 [
   {
+    "version": "3.42.3",
+    "date": "2026-12-08",
+    "title": "Easier to read, easier to tap",
+    "changes": [
+      "Booking page: right under the first question it now says how soon a shuttle can get to you, so customers know before they finish.",
+      "Booking review step: a short line tells customers they can change the time or cancel later from the tracking link we text them.",
+      "Tracking page: the buttons line up neatly in a grid, and Cancel ride sits by itself so nobody taps it by accident. The big time line is calmer until a driver is on the way.",
+      "Rides list: Call and Text are now real buttons, easier to tap with a thumb.",
+      "Front desk: the customer script box only turns red when a ride is running late or urgent, so the red means something again.",
+      "Lobby kiosk: new Clean lettering that matches the rest of the site, now the default for new kiosks. Kiosks that already picked a lettering keep it.",
+      "Website: the same menu on every page, and links that jump down a page land in the right spot."
+    ]
+  },
+  {
     "version": "3.42.2",
     "date": "2026-12-06",
     "title": "Live demo: a real, messy day",
@@ -24,8 +38,8 @@
     "date": "2026-12-06",
     "title": "Kiosks keep working when they lose the connection",
     "changes": [
-      "A short drop only shows a small \u201cReconnecting\u2026\u201d note in the corner; the kiosk keeps its screen and catches up by itself.",
-      "After about a minute without a connection (or right away if a booking can't go through), the kiosk shows \u201cBook from your phone\u201d: a QR code for your ride request page, the link written out, and the front desk's number. It's kept on the tablet, so it works with no connection at all.",
+      "A short drop only shows a small “Reconnecting…” note in the corner; the kiosk keeps its screen and catches up by itself.",
+      "After about a minute without a connection (or right away if a booking can't go through), the kiosk shows “Book from your phone”: a QR code for your ride request page, the link written out, and the front desk's number. It's kept on the tablet, so it works with no connection at all.",
       "A kiosk that restarts while offline still opens, straight to that screen, and goes back to normal as soon as the connection returns."
     ]
   },
