@@ -1448,3 +1448,7 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 /* Request page: how soon a shuttle could come, before booking starts */
 .now-wait { display: inline-block; margin: -.2rem 0 .8rem; padding: .35rem .75rem; border-radius: 999px; background: var(--green-bg); color: var(--green-fg); font-size: .92rem; }
 .now-wait[hidden] { display: none; }
+
+/* Call / Text only once a manager has set them up (Admin → Phone & email). */
+.no-call .btn[data-call-ride], .no-text .btn[data-text-ride], .no-text [data-ctext] { display: none !important; }
+.no-call a[data-call-ride]:not(.btn) { pointer-events: none; color: inherit; text-decoration: none; }
