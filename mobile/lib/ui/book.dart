@@ -304,7 +304,7 @@ Future<void> showBooked(BuildContext context, Driver d, Booked b) {
           Text(r.address, style: Theme.of(c).textTheme.bodySmall),
           if (b.adjustedTo != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Moved to ${clock(b.adjustedTo)}: drop offs leave ${b.waitMin} minutes after booking.', style: const TextStyle(fontWeight: FontWeight.w600))),
           const SizedBox(height: 16),
-          if (link != null && (phone ?? '').isNotEmpty)
+          if (link != null && (phone ?? '').isNotEmpty && d.me!.settings.canText)
             FilledButton.icon(
               onPressed: () => launchUrl(Uri.parse('sms:${digits(phone!)}?body=${Uri.encodeComponent('Follow your shuttle here: $link')}')),
               icon: const Icon(Icons.sms_rounded),

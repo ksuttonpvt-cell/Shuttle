@@ -44,7 +44,8 @@ test('change time: slots inside shuttle hours, the move, the driver let go on a 
   assert.equal((await pub(`${T}/move`, { body: { scheduled_at: 'nope' } })).status, 400);
 
   // A big move: the time changes, the driver is let go so it's offered again, the desk sees a note.
-  const later = s.days[1].slots[0];
+  // Any listed time well over half an hour from the ride (the first slot of a day can be close to it late at night).
+  const later = all.find((t) => Math.abs(new Date(t) - new Date(ride.scheduled_at)) > 3 * 3600000);
   const m = await pub(`${T}/move`, { body: { scheduled_at: later } });
   assert.equal(m.status, 200, JSON.stringify(m.data));
   assert.match(m.data.message, /^Done\. Your ride is now/);
@@ -55,16 +56,15 @@ test('change time: slots inside shuttle hours, the move, the driver let go on a 
 
   // A small move keeps the driver.
   await a(`/api/rides/${ride.id}`, { method: 'PATCH', body: { driver_id: sam.id } });
-  const i = s.days[1].slots.indexOf(later);
-  const next = s.days[1].slots[i + 1];
+  const next = all.find((t) => new Date(t) > new Date(later) && new Date(t) - new Date(later) <= 30 * 60000);
   assert.equal((await pub(`${T}/move`, { body: { scheduled_at: next } })).status, 200);
   const after2 = (await a('/api/rides')).data.rides.find((r) => r.id === ride.id);
   assert.equal(after2.driver_id, sam.id, 'half an hour or less keeps the driver');
   assert.equal((await pub(`${T}/move`, { body: { scheduled_at: next } })).status, 400, 'same time');
 
   // Three moves a day, then call us.
-  assert.equal((await pub(`${T}/move`, { body: { scheduled_at: s.days[1].slots[i + 3] } })).status, 200);
-  assert.equal((await pub(`${T}/move`, { body: { scheduled_at: s.days[1].slots[i + 5] } })).status, 429);
+  assert.equal((await pub(`${T}/move`, { body: { scheduled_at: all[all.indexOf(later) + 3] } })).status, 200);
+  assert.equal((await pub(`${T}/move`, { body: { scheduled_at: all[all.indexOf(later) + 5] } })).status, 429);
 
   // Not once the driver has set off.
   const r2 = (await a('/api/rides', { body: { type: 'pickup', customer_name: 'Lee Long', customer_phone: '(303) 555-0143', address: '2 Main St', lat: 40.01, lng: -105.27, scheduled_at: new Date(Date.now() + 3600000).toISOString(), passengers: 1 } })).data.ride;

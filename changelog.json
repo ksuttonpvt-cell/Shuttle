@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.42.5",
+    "date": "2026-12-09",
+    "title": "Driver app: Call and Text only when set up",
+    "changes": [
+      "Driver app 1.4.1: the customer Call and Text buttons stay hidden until a manager sets up calls and texts in Admin → Phone & email, same as the website.",
+      "Driver app: \"Text them the tracking link\" after booking only shows once texting is set up."
+    ]
+  },
+  {
     "version": "3.42.4",
     "date": "2026-12-08",
     "title": "Call and Text only when they are set up",

@@ -287,10 +287,12 @@ class _NextStopCardState extends State<NextStopCard> {
           const SizedBox(height: 14),
           Row(children: [
             Expanded(child: OutlinedButton.icon(onPressed: () => navigate(context, r, s), icon: const Icon(Icons.navigation_rounded), label: Text(place.toBusiness ? 'To the ${s.place}' : 'Navigate'))),
-            if ((r.customerPhone ?? '').isNotEmpty) ...[
+            if ((r.customerPhone ?? '').isNotEmpty && s.canCall) ...[
               const SizedBox(width: 8),
               IconButton.outlined(tooltip: 'Call', onPressed: () => callCustomer(context, d, r), icon: const Icon(Icons.call_rounded)),
-              const SizedBox(width: 4),
+            ],
+            if ((r.customerPhone ?? '').isNotEmpty && s.canText) ...[
+              SizedBox(width: s.canCall ? 4 : 8),
               IconButton.outlined(tooltip: 'Text', onPressed: () => textCustomer(context, d, r), icon: const Icon(Icons.sms_rounded)),
             ],
           ]),

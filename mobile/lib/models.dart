@@ -58,7 +58,7 @@ class OnBreak {
 /// The business: its name, where it is, and how calls and texts to customers go.
 class Settings {
   Settings({required this.businessName, required this.place, this.lat, this.lng, this.address = '', this.arriveWaitMin = 5,
-      this.callMode = 'personal', this.textMode = 'personal', this.brandColor, this.dropoffWaitMin = 0, this.partsOn = false, this.features = const {}});
+      this.callMode = 'personal', this.textMode = 'personal', this.canCall = true, this.canText = true, this.brandColor, this.dropoffWaitMin = 0, this.partsOn = false, this.features = const {}});
   final String businessName;
   final String place; // "dealership", "hotel", "office"…
   final double? lat;
@@ -69,6 +69,10 @@ class Settings {
   final String callMode;
   /// How staff text customers: personal, gvoice, zoom or dealership.
   final String textMode;
+  /// Call / Text buttons only show once a manager has set up calls and texts (Admin → Phone & email).
+  /// Older servers don't say, so the buttons stay.
+  final bool canCall;
+  final bool canText;
   bool get callsThroughBusiness => callMode == 'dealership';
   bool get textsThroughBusiness => textMode == 'dealership';
   final String? brandColor;
@@ -88,6 +92,8 @@ class Settings {
         partsOn: s['features'] is Map && (s['features'] as Map)['parts'] == true,
         callMode: _s(s['phone_calls']) ?? 'personal',
         textMode: _s(s['phone_texts']) ?? 'personal',
+        canCall: s['can_call'] != false,
+        canText: s['can_text'] != false,
         brandColor: _s(s['brand_color']),
         dropoffWaitMin: _i(s['dropoff_wait_min']) ?? 0,
         features: s['features'] is Map ? {for (final e in (s['features'] as Map).entries) '${e.key}': e.value == true} : const {},
