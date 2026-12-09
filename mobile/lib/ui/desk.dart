@@ -221,12 +221,12 @@ Future<void> showDeskRide(BuildContext context, Driver d, Ride ride) => showModa
                     child: const Text('Take off the driver'),
                   ),
                 ],
-                if ((r.customerPhone ?? '').isNotEmpty) ...[
+                if ((r.customerPhone ?? '').isNotEmpty && (s.canCall || s.canText)) ...[
                   const SizedBox(height: 8),
                   Row(children: [
-                    Expanded(child: OutlinedButton.icon(onPressed: () => callCustomer(c, d, r), icon: const Icon(Icons.call_rounded), label: const Text('Call'))),
-                    const SizedBox(width: 8),
-                    Expanded(child: OutlinedButton.icon(onPressed: () => textCustomer(c, d, r), icon: const Icon(Icons.sms_rounded), label: const Text('Text'))),
+                    if (s.canCall) Expanded(child: OutlinedButton.icon(onPressed: () => callCustomer(c, d, r), icon: const Icon(Icons.call_rounded), label: const Text('Call'))),
+                    if (s.canCall && s.canText) const SizedBox(width: 8),
+                    if (s.canText) Expanded(child: OutlinedButton.icon(onPressed: () => textCustomer(c, d, r), icon: const Icon(Icons.sms_rounded), label: const Text('Text'))),
                   ]),
                 ],
                 const SizedBox(height: 8),

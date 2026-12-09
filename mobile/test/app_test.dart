@@ -114,6 +114,10 @@ void main() {
     expect(line.callsThroughBusiness, isTrue);
     expect(line.textsThroughBusiness, isTrue);
     expect(Settings.fromJson({}).callMode, 'personal');
+    // Not set up yet: no Call / Text buttons. Older servers don't say, so they stay.
+    final off = Settings.fromJson({'can_call': false, 'can_text': false});
+    expect([off.canCall, off.canText], [false, false]);
+    expect([Settings.fromJson({}).canCall, Settings.fromJson({}).canText], [true, true]);
   });
 
   group('the driver', () {
