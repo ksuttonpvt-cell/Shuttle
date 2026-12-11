@@ -134,6 +134,13 @@ class Api {
     return Me.fromJson(d);
   }
 
+  /// The driver's own tip apps: add one (or change the one on that app), or take one off.
+  /// Each answers with the driver's tip apps as they are now.
+  Future<List<TipLink>> addTip(String service, String handle) async => _tipsOf(await post('/api/me/tips', {'service': service, 'handle': handle}));
+  Future<List<TipLink>> removeTip(String service) async => _tipsOf(await delete('/api/me/tips/${Uri.encodeComponent(service)}'));
+  List<TipLink> _tipsOf(Map<String, dynamic> j) =>
+      ((j['user'] as Map?)?['tips'] as List?)?.whereType<Map>().map((t) => TipLink.fromJson(t.cast<String, dynamic>())).toList() ?? const [];
+
   Future<RideList> rides() async => RideList.fromJson(await get('/api/rides?scope=open'));
   Future<List<Vehicle>> vehicles() async =>
       ((await get('/api/vehicles'))['vehicles'] as List).map((v) => Vehicle.fromJson(v as Map<String, dynamic>)).toList();
@@ -306,6 +313,7 @@ class Api {
   Future<Map<String, dynamic>> get(String path) async => _check(await _send(() => _http.get(_url(path), headers: _headers)));
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async =>
       _check(await _send(() => _http.post(_url(path), headers: _headers, body: jsonEncode(body))));
+  Future<Map<String, dynamic>> delete(String path) async => _check(await _send(() => _http.delete(_url(path), headers: _headers)));
   Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) async =>
       _check(await _send(() => _http.patch(_url(path), headers: _headers, body: jsonEncode(body))));
 

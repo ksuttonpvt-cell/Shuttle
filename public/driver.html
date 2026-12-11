@@ -274,6 +274,33 @@
       } catch (err) { App.flash($('#photoMsg'), err.message); }
     };
     if ($('#photoDel')) $('#photoDel').onclick = async () => { ({ user: me } = await api('/api/me/photo', { method: 'DELETE' })); drawShift(); };
+    // Your tip links: customers see them after the ride, and tips go straight to you.
+    if (App.featureOn('tips')) {
+      const tips = me.tips || [];
+      const KINDS = [['venmo', 'Venmo', '@your-name'], ['cashapp', 'Cash App', '$YourCashtag'], ['paypal', 'PayPal', 'YourPayPalMe'], ['zelle', 'Zelle', 'Email or phone for Zelle'],
+        ['applecash', 'Apple Cash', 'Phone or email'], ['buymeacoffee', 'Buy Me a Coffee', 'your-page'], ['kofi', 'Ko-fi', 'your-page']];
+      const left = KINDS.filter(([k]) => !tips.some((t) => t.service === k));
+      $('#shift').insertAdjacentHTML('beforeend', `<h3 style="margin:1.1rem 0 .5rem">Your tip links</h3>
+        <p class="small muted" style="margin:0 0 .5rem">Customers see these after their ride. Tips go straight to you, not the business. Add up to 3.</p>
+        ${tips.length ? `<div class="set-list">${tips.map((t) => `<div class="set-row"><div><b>${esc(t.service_name)}</b><div class="small muted">${esc(t.show)}</div></div>
+          <div class="actions" style="margin:0">${t.url ? `<a class="btn btn-ghost btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">Test it</a>` : ''}<button type="button" class="btn-quiet btn-sm btn-danger-text" data-tipdel="${esc(t.service)}">Remove</button></div></div>`).join('')}</div>` : ''}
+        ${tips.length < 3 ? `<form id="tipForm" class="tip-form" style="margin-top:.5rem">
+          <select id="tipService" aria-label="Tip app">${left.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select>
+          <input id="tipHandle" aria-label="Your name on it" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="btn-ghost btn-sm">Add</button>
+        </form><p class="small muted hidden" id="tipShown" style="margin:.35rem 0 0">Customers will see this email or phone number so they can send to it.</p>` : ''}
+        <div id="tipMsg"></div>`);
+      if ($('#tipForm')) {
+        $('#tipService').onchange = () => { const k = $('#tipService').value; $('#tipHandle').placeholder = (KINDS.find((x) => x[0] === k) || [])[2] || ''; $('#tipShown').classList.toggle('hidden', !['zelle', 'applecash'].includes(k)); };
+        $('#tipService').onchange();
+        $('#tipForm').onsubmit = async (e) => {
+          e.preventDefault();
+          try { ({ user: me } = await api('/api/me/tips', { body: { service: $('#tipService').value, handle: $('#tipHandle').value } })); drawShift(); }
+          catch (err) { App.flash($('#tipMsg'), err.message); }
+        };
+      }
+      $('#shift').querySelectorAll('[data-tipdel]').forEach((btn) => { btn.onclick = async () => { ({ user: me } = await api(`/api/me/tips/${encodeURIComponent(btn.dataset.tipdel)}`, { method: 'DELETE' })); drawShift(); }; });
+    }
     drawBreak();
     if (me.on_duty) {
       $('#endShift').onclick = async () => { ({ user: me } = await api('/api/driver/shift', { body: { on_duty: false } })); wake.update(); drawShift(); route.clearLocal(); refresh(); };

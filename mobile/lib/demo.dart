@@ -20,6 +20,8 @@ class FakeShuttle {
   final List<Map<String, dynamic>> backupAnswers = [];
   final List<Map<String, dynamic>> problemsSent = [];
   final List<Map<String, dynamic>> fuelSent = [];
+  /// The driver's tip apps, as the shuttle keeps them.
+  final List<Map<String, dynamic>> tips = [];
   Map<String, dynamic>? backupCall;
   static const sampleBackupCall = {'id': 4, 'by': 'Ann', 'note': 'Line is long, two vans out', 'answer': null};
   bool swapsNeedOk = true;
@@ -101,10 +103,22 @@ class FakeShuttle {
           'id': 7, 'name': role == 'admin' ? 'Mia Manager' : role == 'advisor' ? 'Ava Advisor' : 'Dana Driver', 'role': role, 'roles': [role],
           // A manager can do everything; an advisor books and assigns; a driver drives.
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
-          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null,
+          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips,
         },
         'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'can_call': true, 'can_text': true, 'features': {'parts': parts, for (final k in off) k: false}},
       });
+    }
+    if (api == '/api/me/tips' && req.method == 'POST') {
+      final b = body();
+      final h = '${b['handle'] ?? ''}'.replaceFirst(RegExp(r'^[@$]'), '');
+      if (h.length < 3) return json({'error': 'Enter your name on that app.'}, 400);
+      tips.removeWhere((t) => t['service'] == b['service']);
+      tips.add({'service': b['service'], 'service_name': b['service'] == 'cashapp' ? 'Cash App' : 'Venmo', 'handle': h, 'show': b['service'] == 'cashapp' ? '\$$h' : '@$h', 'url': 'https://venmo.com/u/$h'});
+      return json({'user': {'tips': tips}});
+    }
+    if (api.startsWith('/api/me/tips/') && req.method == 'DELETE') {
+      tips.removeWhere((t) => t['service'] == api.split('/').last);
+      return json({'user': {'tips': tips}});
     }
     if (api == '/api/logout') {
       signedIn = false;

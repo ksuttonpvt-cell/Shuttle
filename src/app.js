@@ -197,6 +197,7 @@ function createApp(db, opts = {}) {
     ['care', /^\/api\/vehicles\/(care$|\d+\/(care|serviced)$)/],
     ['checklist', /^\/api\/(driver\/)?checklist$/],
     ['ratings', /^\/api\/(public\/track\/[^/]+\/rate$|reports\/feedback)/],
+    ['tips', /^\/api\/me\/tips/],
     ['summary', /^\/api\/summary/],
     ['monthly', /^\/api\/reports\/month/],
   ];
@@ -423,6 +424,37 @@ function createApp(db, opts = {}) {
     return base;
   }
   const breakOf = (u) => (u && u.on_duty && u.break_kind ? { kind: u.break_kind, at: u.break_at, back: u.break_back || null } : null);
+  // A driver's own tip links (up to 3). Tips go straight to the driver; the business never
+  // touches the money. Only a name on a known tip service is kept, never a free-form link, so
+  // the tracking page can't be used to send customers somewhere odd. Zelle and Apple Cash have
+  // no web page: customers see the driver's email or phone to send to, with a Copy button.
+  const TIP_EMAIL = /^[^\s@]{1,64}@[^\s@]{1,100}\.[A-Za-z]{2,}$/;
+  const tipPhone = (h) => { const d = String(h).replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return /^\d{10}$/.test(d) ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : null; };
+  const emailOrPhone = (h) => (TIP_EMAIL.test(h) ? h.toLowerCase() : tipPhone(h));
+  const TIP_SERVICES = {
+    venmo: { name: 'Venmo', ok: /^[A-Za-z0-9_-]{5,30}$/, url: (h) => `https://venmo.com/u/${h}`, show: (h) => `@${h}`, ask: 'Enter your Venmo username, like @Sam-Rivera.' },
+    cashapp: { name: 'Cash App', ok: /^[A-Za-z][A-Za-z0-9_]{0,19}$/, url: (h) => `https://cash.app/$${h}`, show: (h) => `$${h}`, ask: 'Enter your $Cashtag, like $SamRivera.' },
+    paypal: { name: 'PayPal', ok: /^[A-Za-z0-9]{1,20}$/, url: (h) => `https://paypal.me/${h}`, show: (h) => h, ask: 'Enter your PayPal.Me name, like SamRivera.' },
+    zelle: { name: 'Zelle', clean: emailOrPhone, url: null, show: (h) => h, ask: 'Enter the email or phone number your Zelle uses.' },
+    applecash: { name: 'Apple Cash', clean: emailOrPhone, url: null, show: (h) => h, ask: 'Enter the phone number or email of your Apple account.' },
+    buymeacoffee: { name: 'Buy Me a Coffee', ok: /^[A-Za-z0-9_]{3,50}$/, url: (h) => `https://buymeacoffee.com/${h}`, show: (h) => h, ask: 'Enter your Buy Me a Coffee page name, like samrivera.' },
+    kofi: { name: 'Ko-fi', ok: /^[A-Za-z0-9_]{3,40}$/, url: (h) => `https://ko-fi.com/${h}`, show: (h) => h, ask: 'Enter your Ko-fi page name, like samrivera.' },
+  };
+  const MAX_TIPS = 3;
+  // What a driver typed or pasted ("@sam", "$sam", or a link to their page) → just the name, or null if it won't do.
+  const tipHandle = (service, raw) => {
+    const t = TIP_SERVICES[service]; let h = String(raw || '').trim();
+    if (t.clean) return h.length <= 120 ? t.clean(h) : null;
+    const m = /^(?:https?:\/\/)?(?:www\.|account\.)?(?:venmo\.com\/(?:u\/)?|cash\.app\/|paypal\.me\/|paypal\.com\/paypalme\/|buymeacoffee\.com\/|ko-fi\.com\/)([^/?#]+)/i.exec(h);
+    if (m) { try { h = decodeURIComponent(m[1]); } catch { return null; } }
+    h = h.replace(/^[@$]/, '');
+    return t.ok.test(h) ? h : null;
+  };
+  const tipList = (u) => {
+    let list = []; try { list = JSON.parse((u && u.tips) || '[]'); } catch { /* bad data: none */ }
+    return (Array.isArray(list) ? list : []).filter((x) => x && TIP_SERVICES[x.service] && tipHandle(x.service, x.handle) === x.handle).slice(0, MAX_TIPS)
+      .map(({ service, handle }) => { const t = TIP_SERVICES[service]; return { service, service_name: t.name, handle, show: t.show(handle), url: t.url ? t.url(handle) : null }; });
+  };
   const publicUser = (u) => u && ({
     id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, active: !!u.active,
     on_duty: !!u.on_duty, on_break: breakOf(u), vehicle_id: u.vehicle_id, last_lat: u.last_lat, last_lng: u.last_lng,
@@ -430,6 +462,7 @@ function createApp(db, opts = {}) {
     signup_at: u.signup_at || null, signup_note: u.signup_note || null,
     team: u.team || null, home: homeOf(u), roles: rolesOf(u), can: canList(u), start_page: u.start_page || null,
     photo_url: u.photo ? `/api/users/${u.id}/photo?v=${u.photo_v || 1}` : null,
+    tips: tipList(u),
     super_admin: u.role === 'admin' && !!u.super_admin,
     owner: !opts.business && u.role === 'admin' && !!u.owner,
     support: !!u.support, // the Turas Lúbtha owner looking in
@@ -1170,6 +1203,23 @@ function createApp(db, opts = {}) {
   app.post('/api/me/photo', requireRole('driver'), (req, res) => {
     if (!savePhoto(req.user.id, req.body && req.body.image, res)) return;
     res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
+  });
+  // The driver's own tip links: add one (or change the one on that service), or take one off.
+  const saveTips = (id, list) => q('UPDATE users SET tips = ? WHERE id = ?').run(list.length ? JSON.stringify(list.map(({ service, handle }) => ({ service, handle }))) : null, id);
+  const meNow = (id) => publicUser(q('SELECT * FROM users WHERE id = ?').get(id));
+  app.post('/api/me/tips', requireRole('driver'), (req, res) => {
+    const b = req.body || {}; const service = String(b.service || '');
+    if (!TIP_SERVICES[service]) return bad(res, 'Pick where customers can tip you.');
+    const h = tipHandle(service, b.handle);
+    if (!h) return bad(res, TIP_SERVICES[service].ask);
+    const list = tipList(q('SELECT tips FROM users WHERE id = ?').get(req.user.id)).filter((x) => x.service !== service);
+    if (list.length >= MAX_TIPS) return bad(res, `You can add up to ${MAX_TIPS}. Remove one first.`);
+    saveTips(req.user.id, [...list, { service, handle: h }]);
+    res.json({ user: meNow(req.user.id) });
+  });
+  app.delete('/api/me/tips/:service', requireRole('driver'), (req, res) => {
+    saveTips(req.user.id, tipList(q('SELECT tips FROM users WHERE id = ?').get(req.user.id)).filter((x) => x.service !== req.params.service));
+    res.json({ user: meNow(req.user.id) });
   });
   app.delete('/api/me/photo', requireRole(), (req, res) => { savePhoto(req.user.id, null); res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)) }); });
   app.post('/api/users/:id/photo', requireRole('admin'), (req, res) => {
@@ -2934,6 +2984,9 @@ function createApp(db, opts = {}) {
       can_change: s.customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status),
       can_move: canMove(ride),
       ...managerKit.rateState(ride),
+      // Tip the driver: their own link, after the ride (for a week). Tips go straight to them.
+      tips: featureOn('tips') && ride.status === 'completed' && ride.driver_id && ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000
+        ? tipList(q('SELECT tips FROM users WHERE id = ?').get(ride.driver_id)) : [],
       dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), can_text: phonePolicy().customer_sees !== 'desk', lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
     });
   });

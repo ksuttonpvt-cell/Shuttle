@@ -1452,3 +1452,14 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 /* Call / Text only once a manager has set them up (Admin → Phone & email). */
 .no-call .btn[data-call-ride], .no-text .btn[data-text-ride], .no-text [data-ctext] { display: none !important; }
 .no-call a[data-call-ride]:not(.btn) { pointer-events: none; color: inherit; text-decoration: none; }
+
+/* Driver tips: the driver's own link (driver page), and the tip card on the tracking page. */
+.tip-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.tip-form select { width: auto; flex: 0 0 auto; }
+.tip-form input { flex: 1 1 10rem; min-width: 0; }
+.tip-card h2 { margin-bottom: .3rem; }
+.tip-btn { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 .35rem; width: 100%; text-decoration: none; margin-top: .6rem; }
+.tip-handle { opacity: .85; font-weight: 600; }
+.tip-list { display: grid; gap: .55rem; margin-top: .6rem; }
+.tip-list .tip-btn { margin-top: 0; }
+.tip-send { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 14px; }

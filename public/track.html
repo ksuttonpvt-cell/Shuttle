@@ -14,6 +14,7 @@
   <div class="card here-card hidden" id="here" aria-live="assertive"></div>
   <div class="card cust-card" id="status" aria-live="polite"><div class="empty">Loading your ride…</div></div>
   <div class="card rate-card hidden" id="rate"></div>
+  <div class="card tip-card hidden" id="tip"></div>
   <div class="cust-actions" id="actions"></div>
   <div class="cust-change-row hidden" id="change"></div>
   <div class="small muted cust-foot" id="foot"></div>
@@ -125,6 +126,7 @@
     $('#status').innerHTML = body;
     drawHere(data);
     drawRate(data);
+    drawTip(data);
 
     // One-tap buttons.
     const buttons = [];
@@ -223,6 +225,26 @@
         await load();
       } catch (err) { App.flash($('#rateMsg'), err.message); $('#rateSend').disabled = false; }
     };
+  }
+
+  // Tip your driver: their own tip apps. The money goes straight to them.
+  function drawTip(data) {
+    const box = $('#tip'); const tips = data.tips || [];
+    const key = tips.map((t) => t.service + t.handle).join() + lang;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.classList.toggle('hidden', !tips.length);
+    if (!tips.length) { box.innerHTML = ''; return; }
+    const who = data.ride.driver_name ? esc(data.ride.driver_name) : S('your driver', 'su conductor');
+    box.innerHTML = `<h2>${S(`Want to tip ${who}?`, `¿Quiere darle propina a ${who}?`)}</h2>
+      <p class="small muted">${S(`Tips go straight to ${who}, not to us. Completely optional.`, `Las propinas van directo a ${who}, no a nosotros. Es totalmente opcional.`)}</p>
+      <div class="tip-list">${tips.map((t, i) => t.url
+        ? `<a class="btn ${i ? 'btn-ghost' : ''} btn-lg tip-btn" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.service_name)} <span class="tip-handle">${esc(t.show)}</span></a>`
+        : `<div class="tip-send"><div><b>${esc(t.service_name)}</b><div class="small muted">${S('Send to', 'Enviar a')} <b class="nowrap">${esc(t.show)}</b></div></div>
+            <button type="button" class="btn-ghost btn-sm" data-copy="${esc(t.handle)}">${S('Copy', 'Copiar')}</button></div>`).join('')}</div>`;
+    box.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = S('Copied', 'Copiado'); } catch { b.textContent = S('Copy failed', 'No se copió'); }
+    }; });
   }
 
   // "Your shuttle is here": the driver tapped I'm here. A timer shows how long they can wait.
