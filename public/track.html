@@ -14,6 +14,7 @@
   <div class="card here-card hidden" id="here" aria-live="assertive"></div>
   <div class="card cust-card" id="status" aria-live="polite"><div class="empty">Loading your ride…</div></div>
   <div class="card rate-card hidden" id="rate"></div>
+  <div class="card tip-card hidden" id="tip"></div>
   <div class="cust-actions" id="actions"></div>
   <div class="cust-change-row hidden" id="change"></div>
   <div class="small muted cust-foot" id="foot"></div>
@@ -125,6 +126,7 @@
     $('#status').innerHTML = body;
     drawHere(data);
     drawRate(data);
+    drawTip(data);
 
     // One-tap buttons.
     const buttons = [];
@@ -207,6 +209,7 @@
     let stars = 0;
     box.innerHTML = `<h2>${S(`How was your ride with ${driver}?`, `¿Cómo fue su viaje con ${driver}?`)}</h2>
       <div class="rate-stars" role="radiogroup" aria-label="${S('Rate your ride', 'Califique su viaje')}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" aria-label="${n} ${S(n === 1 ? 'star' : 'stars', n === 1 ? 'estrella' : 'estrellas')}" data-star="${n}">★</button>`).join('')}</div>
+      <p class="small muted rate-private">${data.ride.driver_name ? S(`Only our managers see this, not ${driver}.`, `Solo nuestros gerentes lo ven, no ${driver}.`) : S('Only our managers see this, not your driver.', 'Solo nuestros gerentes lo ven, no su conductor.')}</p>
       <div class="rate-more hidden"><label for="rateNote" class="small">${S('Anything to add?', '¿Algo más?')} <span class="muted">${S('(optional)', '(opcional)')}</span></label>
         <textarea id="rateNote" maxlength="600" rows="3" placeholder="${S('What went well, or what we could do better', 'Qué salió bien, o qué podríamos mejorar')}"></textarea>
         <button type="button" class="btn-lg" id="rateSend">${S('Send', 'Enviar')}</button></div>
@@ -223,6 +226,17 @@
         await load();
       } catch (err) { App.flash($('#rateMsg'), err.message); $('#rateSend').disabled = false; }
     };
+  }
+
+  // Tip your driver: their own Venmo, Cash App or PayPal. The money goes straight to them.
+  function drawTip(data) {
+    const box = $('#tip'); const t = data.tip;
+    box.classList.toggle('hidden', !t);
+    if (!t) { box.innerHTML = ''; return; }
+    const who = data.ride.driver_name ? esc(data.ride.driver_name) : S('your driver', 'su conductor');
+    box.innerHTML = `<h2>${S(`Want to tip ${who}?`, `¿Quiere darle propina a ${who}?`)}</h2>
+      <p class="small muted">${S(`Tips go straight to ${who}, not to us. Completely optional.`, `Las propinas van directo a ${who}, no a nosotros. Es totalmente opcional.`)}</p>
+      <a class="btn btn-lg tip-btn" href="${esc(t.url)}" target="_blank" rel="noopener">${S('Tip with', 'Propina con')} ${esc(t.service_name)} <span class="tip-handle">${esc(t.show)}</span></a>`;
   }
 
   // "Your shuttle is here": the driver tapped I'm here. A timer shows how long they can wait.

@@ -274,6 +274,30 @@
       } catch (err) { App.flash($('#photoMsg'), err.message); }
     };
     if ($('#photoDel')) $('#photoDel').onclick = async () => { ({ user: me } = await api('/api/me/photo', { method: 'DELETE' })); drawShift(); };
+    // Your tip link: customers see it after the ride, and tips go straight to you.
+    if (App.featureOn('tips')) {
+      const t = me.tip;
+      $('#shift').insertAdjacentHTML('beforeend', `<h3 style="margin:1.1rem 0 .5rem">Your tip link</h3>
+        <p class="small muted" style="margin:0 0 .5rem">${t ? `Customers can tip you with <b>${esc(t.service_name)} ${esc(t.show)}</b> after their ride. Tips go straight to you.` : 'Add your Venmo, Cash App or PayPal. Customers see it after their ride, and tips go straight to you, not the business.'}</p>
+        <form id="tipForm" class="tip-form">
+          <select id="tipService" aria-label="Tip service">
+            <option value="venmo">Venmo</option><option value="cashapp">Cash App</option><option value="paypal">PayPal</option>
+          </select>
+          <input id="tipHandle" aria-label="Your name on it" placeholder="@your-name" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="btn-ghost btn-sm">${t ? 'Save' : 'Add'}</button>
+          ${t ? `<a class="btn btn-ghost btn-sm" href="${esc(t.url)}" target="_blank" rel="noopener">Test it</a><button type="button" class="btn-quiet btn-sm btn-danger-text" id="tipDel">Remove</button>` : ''}
+        </form><div id="tipMsg"></div>`);
+      const hint = { venmo: '@your-name', cashapp: '$YourCashtag', paypal: 'YourPayPalMe' };
+      $('#tipService').value = t ? t.service : 'venmo'; $('#tipHandle').value = t ? t.show : '';
+      $('#tipService').onchange = () => { $('#tipHandle').placeholder = hint[$('#tipService').value]; };
+      $('#tipService').onchange();
+      $('#tipForm').onsubmit = async (e) => {
+        e.preventDefault();
+        try { ({ user: me } = await api('/api/me/tip', { method: 'PUT', body: { service: $('#tipService').value, handle: $('#tipHandle').value } })); drawShift(); App.flash($('#tipMsg'), 'Saved. Tap Test it to check it opens your page.', true); }
+        catch (err) { App.flash($('#tipMsg'), err.message); }
+      };
+      if ($('#tipDel')) $('#tipDel').onclick = async () => { ({ user: me } = await api('/api/me/tip', { method: 'PUT', body: { service: '' } })); drawShift(); };
+    }
     drawBreak();
     if (me.on_duty) {
       $('#endShift').onclick = async () => { ({ user: me } = await api('/api/driver/shift', { body: { on_duty: false } })); wake.update(); drawShift(); route.clearLocal(); refresh(); };

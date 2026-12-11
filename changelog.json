@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.43.0",
+    "date": "2026-12-11",
+    "title": "Driver tips, straight to the driver",
+    "changes": [
+      "Drivers add their own Venmo, Cash App or PayPal on the Me tab. After the ride, the customer tracking page shows a \"Want to tip Sam?\" card with one button. Tips go straight to the driver; the business never touches the money.",
+      "Only a name on Venmo, Cash App or PayPal is kept, never a free-form link, so the tracking page can only send customers to those services.",
+      "Customer ratings now tell the customer \"Only our managers see this, not Sam.\" Drivers still never see their ratings; managers see them under Reports.",
+      "Both are switches in Settings → Features: Driver tips and Customer ratings. Managers can turn either off."
+    ]
+  },
+  {
     "version": "3.42.5",
     "date": "2026-12-09",
     "title": "Driver app: Call and Text only when set up",
