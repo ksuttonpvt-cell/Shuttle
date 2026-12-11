@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.45.0",
+    "date": "2026-12-11",
+    "title": "Vehicles: tidier, and right for electric vans",
+    "changes": [
+      "Delete all loaners: one button on the Loaners tab removes the loaner cars the shuttle doesn't use. Your shuttles stay.",
+      "Importing the dealer's vehicle list leaves new loaner cars out unless you tick \"Also add loaner cars\".",
+      "The Fleet list shows the same miles as Service & checks (typed-in mileage plus GPS miles since).",
+      "Shuttles no longer show the dealer list's \"Loaned\" status under Active.",
+      "Electric vans get tire rotation reminders every 7,500 miles instead of oil-change service (you can still set your own interval).",
+      "Add a vehicle opens from a button on the Fleet card, so the list has the full width."
+    ]
+  },
+  {
     "version": "3.44.0",
     "date": "2026-12-11",
     "title": "Tips are the manager's choice",

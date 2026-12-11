@@ -87,10 +87,14 @@ test('import the vehicle list: preview, add as loaners, update by VIN, shuttles 
   const file = asData(makeXlsx(LIST));
   let r = await admin('/api/vehicles/import', { body: { data: file, filename: 'Vehicle_List.xlsx', preview: true } });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(r.data.summary, { found: 6, add: 5, update: 1, same: 0, skipped: 1 });
+  // New loaner cars are left out unless asked for: only the service-department van is new.
+  assert.deepEqual(r.data.summary, { found: 6, add: 1, update: 1, same: 0, skipped: 1, loaners_left_out: 4 });
+  assert.equal(r.data.rows.filter((x) => x.action === 'skip').length, 4);
+  r = await admin('/api/vehicles/import', { body: { data: file, filename: 'Vehicle_List.xlsx', preview: true, loaners: true } });
+  assert.deepEqual(r.data.summary, { found: 6, add: 5, update: 1, same: 0, skipped: 1, loaners_left_out: 0 });
   assert.equal((await admin('/api/vehicles')).data.vehicles.length, 1, 'preview changes nothing');
 
-  r = await admin('/api/vehicles/import', { body: { data: file, filename: 'Vehicle_List.xlsx' } });
+  r = await admin('/api/vehicles/import', { body: { data: file, filename: 'Vehicle_List.xlsx', loaners: true } });
   assert.deepEqual([r.data.summary.add, r.data.summary.update], [5, 1]);
   const svc = (await admin('/api/vehicles')).data.vehicles.find((x) => x.vin === '5TDXSKFC0TS000009');
   assert.deepEqual([svc.use, svc.status, svc.seats], ['shuttle', 'available', 7], 'service-department vehicle comes in as an active shuttle');
@@ -121,6 +125,8 @@ test('import the vehicle list: preview, add as loaners, update by VIN, shuttles 
   // CSV works too; bad files are refused clearly.
   const csv = 'Status,VIN,Plate,Model,Year,Odometer\nLoaned,4T1DAACK0TU000006,CSV01,CAMRY HYBRID,2026,50\n';
   r = await admin('/api/vehicles/import', { body: { data: `data:text/csv;base64,${Buffer.from(csv).toString('base64')}`, filename: 'list.csv' } });
+  assert.deepEqual([r.data.summary.add, r.data.summary.loaners_left_out], [0, 1], 'a loaner is left out unless asked for');
+  r = await admin('/api/vehicles/import', { body: { data: `data:text/csv;base64,${Buffer.from(csv).toString('base64')}`, filename: 'list.csv', loaners: true } });
   assert.equal(r.data.summary.add, 1);
   list = (await admin('/api/vehicles')).data.vehicles;
   assert.equal(list.find((x) => x.vin === '4T1DAACK0TU000006').fuel, 'hybrid');
@@ -128,4 +134,13 @@ test('import the vehicle list: preview, add as loaners, update by VIN, shuttles 
   assert.equal((await admin('/api/vehicles/import', { body: { data: 'data:x;base64,' + Buffer.from('PK\x03\x04junk').toString('base64'), filename: 'x.xlsx' } })).status, 400);
   assert.equal((await dana('/api/vehicles/import', { body: { data: file } })).status, 403, 'admins only');
   assert.equal((await admin('/api/vehicles', { method: 'POST', body: { name: 'X', fuel: 'diesel' } })).status, 400);
+
+  // Delete all loaners at once: shuttles stay. Managers only.
+  assert.equal((await dana('/api/vehicles/delete-loaners', { body: {} })).status, 403);
+  const loanersBefore = (await admin('/api/vehicles')).data.vehicles.filter((x) => x.use === 'loaner').length;
+  assert.ok(loanersBefore > 0);
+  r = await admin('/api/vehicles/delete-loaners', { body: {} });
+  assert.equal(r.data.deleted, loanersBefore);
+  list = (await admin('/api/vehicles')).data.vehicles;
+  assert.ok(list.length > 0 && list.every((x) => x.use !== 'loaner'), 'only shuttles left');
 });
