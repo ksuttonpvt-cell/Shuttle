@@ -143,6 +143,10 @@
         </div>
       </div>
     </div>
+    <div class="card auto-warn" id="autoWarn" hidden>
+      <div class="status"><div><b>⚠️ The website won't start by itself after the PC restarts.</b><div class="small muted">A Windows Update restart would leave the shuttle down until someone starts it.</div></div>
+        <button class="go" data-go="power">Set it up</button></div>
+    </div>
     <div class="card">
       <h2>Quick actions</h2>
       <div class="quick">
@@ -224,6 +228,12 @@
   <!-- ===== Power ===== -->
   <section class="view" id="v-power">
     <div><h1 class="title">Power</h1><p class="lead">From gentlest to strongest. Nobody can use the website while it's stopped.</p></div>
+    <div class="card auto-card" id="autoCard" hidden>
+      <div class="status"><div><h2>🖥 Start with Windows</h2><p class="small muted" style="margin:0">Starts the website about a minute after the PC turns on, even if nobody signs in to Windows. So a Windows Update restart in the night doesn't leave the shuttle down.</p></div>
+        <button class="go" id="autoBtn">Turn on</button></div>
+      <p class="small muted" id="autoNote" style="margin:.5rem 0 0"></p>
+      <div class="msg" id="autoMsg" role="status"></div>
+    </div>
     <div class="power">
       <div class="card"><h2>⟳ Restart the website</h2><p class="small muted">Stops it and starts it again (a few seconds). Fixes most hiccups. Cloudflare stays connected.</p><button class="primary" id="pRestart">Restart</button></div>
       <div class="card"><h2>▶ Start the website</h2><p class="small muted">Runs it again after it was stopped.</p><button class="go" id="pStart">Start</button></div>
@@ -295,6 +305,7 @@
       ['Shuttle Control', `on for ${ago(s.control_started)}`, `Process ${s.pid || '—'}`],
     ].map(([k, b, n]) => `<div><span class="small muted">${k}</span><b>${b}</b><span class="small muted">${n}</span></div>`).join('');
     cloudflare(s.tunnel);
+    drawAuto(s.autostart);
     const t = s.tunnel;
     const [ccls, ctext] = t.ready ? ['ok', 'Connected to Cloudflare'] : t.running || t.managed ? ['busy', 'Connecting to Cloudflare…'] : ['bad', 'Not connected to Cloudflare'];
     pill($('#pCf'), ccls, ctext); $('#cfMini').className = `big ${ccls}`; $('#cfMiniText').textContent = ctext;
@@ -361,6 +372,26 @@
     try { await post('tunnel/protocol', { protocol: e.target.value }); $('#cfMsg').textContent = 'Connection type saved.'; setTimeout(status, 800); }
     catch (err) { $('#cfMsg').textContent = `⚠️ ${err.message}`; }
   });
+
+  // ---------- Start with Windows ----------
+  let autoOn = false;
+  function drawAuto(a) {
+    const show = !!(a && a.supported);
+    $('#autoCard').hidden = !show; $('#autoWarn').hidden = !show || a.on;
+    if (!show) return;
+    autoOn = a.on;
+    const b = $('#autoBtn'); if (!b.dataset.busy) { b.textContent = a.on ? 'Turn off' : 'Turn on'; b.className = a.on ? 'stop' : 'go'; }
+    $('#autoNote').innerHTML = a.on ? '✅ <b>On.</b> It also keeps a copy from starting twice: if you open start-shuttle.bat yourself, it just says it\'s already running.'
+      : 'Off. Windows asks <b>“Do you want to allow this app to make changes?”</b> when you turn it on: choose Yes. No password is saved.';
+  }
+  $('#autoBtn').onclick = async () => {
+    const b = $('#autoBtn'); const on = !autoOn;
+    if (!on && !confirm('Turn off Start with Windows? After a restart, the website stays off until someone starts it.')) return;
+    b.disabled = true; b.dataset.busy = '1'; b.textContent = 'Waiting for Windows…'; $('#autoMsg').textContent = on ? 'Look for the Windows permission prompt and choose Yes.' : '';
+    try { await post('autostart', { on }); $('#autoMsg').textContent = on ? '✅ Done. The website will start by itself after every restart.' : '✅ Turned off.'; }
+    catch (e) { $('#autoMsg').textContent = `⚠️ ${e.message}`; }
+    b.disabled = false; delete b.dataset.busy; status();
+  };
 
   // ---------- buttons ----------
   const act = (action, ask, out = '#msg') => async () => {

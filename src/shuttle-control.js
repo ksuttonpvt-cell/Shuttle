@@ -16,6 +16,7 @@ const tunnelKit = require('./tunnel');
 const crypto = require('node:crypto');
 const rollback = require('./rollback');
 const pcreset = require('./pcreset');
+const autostart = require('./autostart');
 
 // The code Shuttle Control runs. If an update changes any of it, Shuttle Control restarts
 // itself (through the starter) so the fix applies without anyone touching the PC.
@@ -225,6 +226,7 @@ const control = http.createServer(async (req, res) => {
       site_ok: state === 'running' ? await siteHealthy() : false, site_url: `http://localhost:${sitePort}`,
       control_started: startedAt, version, log_counts: logbook.counts(), logs_dir: logsDir, data_dir: dataDir,
       log_files: logbook.files().slice(0, 7),
+      autostart: { supported: autostart.supported, on: await autostart.isOn() },
     });
   }
   if (req.method === 'GET' && url.pathname === '/api/managers') {
@@ -279,6 +281,15 @@ const control = http.createServer(async (req, res) => {
         say(`Password reset in Shuttle Control for ${r.name}. They're signed out everywhere.`, 'warn');
         return json(res, 200, { ok: true, name: r.name, email: r.email });
       } catch (e) { say(`Password reset failed: ${e.message}`, 'error'); return json(res, 500, { error: e.message }); }
+    }
+    if (action === 'autostart') {
+      let body = {};
+      try { body = JSON.parse(await readBody(req) || '{}'); } catch { return json(res, 400, { error: 'Bad request.' }); }
+      try {
+        await autostart.set(!!body.on, root);
+        say(body.on ? 'Start with Windows is on: the website starts a minute after the PC turns on, even if nobody signs in.' : 'Start with Windows is off.', body.on ? 'info' : 'warn');
+        return json(res, 200, { ok: true, on: !!body.on });
+      } catch (e) { say(`Start with Windows: ${e.message}`, 'warn'); return json(res, 400, { error: e.message }); }
     }
     if (action === 'start') { say('Start pressed in Shuttle Control.'); start(); return json(res, 200, { ok: true }); }
     if (action === 'stop') { say('Stop pressed in Shuttle Control.', 'warn'); stop(); return json(res, 200, { ok: true }); }
