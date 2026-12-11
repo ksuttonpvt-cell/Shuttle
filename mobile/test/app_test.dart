@@ -808,6 +808,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pumpAndSettle();
       expect(f.tips.single['handle'], 'Sam-Rivera');
+      await tester.scrollUntilVisible(find.text('@Sam-Rivera'), 200, scrollable: list);
       expect(find.text('@Sam-Rivera'), findsOneWidget);
       tester.widget<TextButton>(find.widgetWithText(TextButton, 'Remove')).onPressed!();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
