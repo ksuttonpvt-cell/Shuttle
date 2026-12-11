@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.43.1",
+    "date": "2026-12-11",
+    "title": "Start with Windows",
+    "changes": [
+      "Shuttle Control → Power has a Start with Windows button. It starts the website a minute after the PC turns on, even if nobody signs in, so a Windows Update restart doesn't leave the shuttle down.",
+      "Windows asks for permission once when you turn it on. No password is saved.",
+      "The Overview page warns you when it's off."
+    ]
+  },
+  {
     "version": "3.43.0",
     "date": "2026-12-11",
     "title": "Driver tips, straight to the driver",

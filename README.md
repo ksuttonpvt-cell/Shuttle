@@ -39,7 +39,7 @@ Requires **Node.js 22.13 or newer** (the database is Node's built-in SQLite; not
    ```
 3. Double-click **start-shuttle.bat**. The window shows a **setup code**. Open http://localhost:3000. It goes to **Setup** (below).
 4. To reach it from phones, use a **Cloudflare Tunnel** (free, HTTPS, no router changes). In Cloudflare: **Zero Trust → Networks → Tunnels → Create a tunnel**. Copy the install command it shows and paste it into **Shuttle Control.bat → Cloudflare → tunnel token**. Shuttle Control then runs and reconnects the tunnel. Add a **Public hostname** (for example `shuttle.yourbusiness.com` → `http://localhost:3000`), then enter that address in **Manager → Settings → Web address** and tap **Check**.
-5. To start it with Windows, put **start-shuttle-hidden.vbs** in the Startup folder (`shell:startup`), or make a Task Scheduler task “At startup” that runs `start-shuttle.bat`. Only one copy ever runs: a second start just says it's already running. Set the PC to never sleep.
+5. To start it with Windows, open **Shuttle Control → Power → Start with Windows** and press **Turn on** (Windows asks for permission; no password is saved). It starts the site a minute after the PC turns on, even if nobody signs in, so a Windows Update restart doesn't leave it down. Or put **start-shuttle-hidden.vbs** in the Startup folder (`shell:startup`), which only runs once someone signs in. Only one copy ever runs: a second start just says it's already running. Set the PC to never sleep.
 
 ### On a Linux server (a hosting company, a VPS, or a spare machine)
 One script installs it, sets it up as a system service (starts on boot, restarts after a crash or an update) and prints what to do next. Ubuntu/Debian get Node.js 22 installed automatically if it's missing.
