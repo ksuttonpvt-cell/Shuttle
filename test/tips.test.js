@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { openDb } = require('../src/db');
 const { createApp, ensureAdmin } = require('../src/app');
 
-// Driver tips: each driver adds their own Venmo, Cash App or PayPal; customers see it after
+// Driver tips: each driver adds their own tip apps (Venmo, Cash App, PayPal, Zelle and more); customers see it after
 // the ride and tips go straight to the driver. Ratings stay with managers.
 let server; let base;
 before(async () => {
@@ -30,24 +30,34 @@ test('a driver adds their own tip link; customers see it after the ride; manager
   const sam = (await a('/api/users', { body: { name: 'Sam Rivera', email: 'sam@tips.test', roles: ['driver'], password: 'password123' } })).data.user;
   const d = client(); await d('/api/login', { body: { email: 'sam@tips.test', password: 'password123' } });
 
-  // Only a name on Venmo, Cash App or PayPal: pasted links are cut down to the name, anything else is refused.
-  assert.equal((await d('/api/me/tip', { method: 'PUT', body: { service: 'zelle', handle: 'sam' } })).status, 400);
-  assert.equal((await d('/api/me/tip', { method: 'PUT', body: { service: 'venmo', handle: 'https://evil.test/x' } })).status, 400);
-  assert.equal((await d('/api/me/tip', { method: 'PUT', body: { service: 'cashapp', handle: '$sam rivera' } })).status, 400);
-  let r = await d('/api/me/tip', { method: 'PUT', body: { service: 'venmo', handle: 'https://venmo.com/u/Sam-Rivera' } });
+  // Only a name on a known tip app: pasted links are cut down to the name, anything else is refused.
+  const add = (service, handle) => d('/api/me/tips', { body: { service, handle } });
+  assert.equal((await add('bitcoin', 'sam')).status, 400);
+  assert.equal((await add('venmo', 'https://evil.test/x')).status, 400);
+  assert.equal((await add('cashapp', '$sam rivera')).status, 400);
+  assert.equal((await add('zelle', 'not an email')).status, 400);
+  let r = await add('venmo', 'https://venmo.com/u/Sam-Rivera');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.data.user.tip, { service: 'venmo', service_name: 'Venmo', handle: 'Sam-Rivera', show: '@Sam-Rivera', url: 'https://venmo.com/u/Sam-Rivera' });
-  r = await d('/api/me/tip', { method: 'PUT', body: { service: 'cashapp', handle: '$SamRivera' } });
-  assert.equal(r.data.user.tip.url, 'https://cash.app/$SamRivera');
+  assert.deepEqual(r.data.user.tips, [{ service: 'venmo', service_name: 'Venmo', handle: 'Sam-Rivera', show: '@Sam-Rivera', url: 'https://venmo.com/u/Sam-Rivera' }]);
+  r = await add('cashapp', '$SamRivera');
+  // Zelle has no web page: the email or phone is shown to copy.
+  r = await add('zelle', '1-303-555-0177');
+  assert.deepEqual(r.data.user.tips.map((t) => [t.service, t.show, t.url]), [['venmo', '@Sam-Rivera', 'https://venmo.com/u/Sam-Rivera'], ['cashapp', '$SamRivera', 'https://cash.app/$SamRivera'], ['zelle', '(303) 555-0177', null]]);
+  assert.equal((await add('kofi', 'samrivera')).status, 400, 'up to 3');
+  r = await add('cashapp', 'https://cash.app/$SamR');
+  assert.equal(r.data.user.tips.find((t) => t.service === 'cashapp').url, 'https://cash.app/$SamR', 'same app again: changed, not added');
+  r = await d('/api/me/tips/zelle', { method: 'DELETE' });
+  r = await add('kofi', 'ko-fi.com/samrivera');
+  assert.equal(r.data.user.tips[2].url, 'https://ko-fi.com/samrivera');
 
   // A ride with Sam: no tip while it's open, the tip card once it's done.
   const ride = (await a('/api/rides', { body: { type: 'pickup', customer_name: 'Pat Rider', customer_phone: '(303) 555-0142', address: '1 Main St', lat: 40.01, lng: -105.27, scheduled_at: new Date(Date.now() + 3600000).toISOString(), passengers: 1 } })).data.ride;
   await a(`/api/rides/${ride.id}`, { method: 'PATCH', body: { driver_id: sam.id } });
   const pub = client(); const T = `/api/public/track/${ride.track_token}`;
-  assert.equal((await pub(T)).data.tip, null, 'not before the ride');
+  assert.deepEqual((await pub(T)).data.tips, [], 'not before the ride');
   await a(`/api/rides/${ride.id}`, { method: 'PATCH', body: { status: 'completed' } });
   let t = (await pub(T)).data;
-  assert.equal(t.tip.url, 'https://cash.app/$SamRivera');
+  assert.deepEqual(t.tips.map((x) => x.service), ['venmo', 'cashapp', 'kofi']);
   assert.equal(t.can_rate, true);
 
   // The customer rates the ride: managers see it, Sam can't.
@@ -58,12 +68,12 @@ test('a driver adds their own tip link; customers see it after the ride; manager
   // Managers switch tips off: no tip card, and drivers can't set one.
   assert.equal((await a('/api/settings', { method: 'PATCH', body: { features_off: 'tips' } })).status, 200);
   t = (await pub(T)).data;
-  assert.equal(t.tip, null);
-  assert.equal((await d('/api/me/tip', { method: 'PUT', body: { service: 'paypal', handle: 'SamRivera' } })).status, 403);
+  assert.deepEqual(t.tips, []);
+  assert.equal((await add('paypal', 'SamRivera')).status, 403);
   await a('/api/settings', { method: 'PATCH', body: { features_off: '' } });
 
-  // The driver takes it off.
-  r = await d('/api/me/tip', { method: 'PUT', body: { service: '' } });
-  assert.equal(r.data.user.tip, null);
-  assert.equal((await pub(T)).data.tip, null);
+  // The driver takes them off.
+  for (const k of ['venmo', 'cashapp', 'kofi']) r = await d(`/api/me/tips/${k}`, { method: 'DELETE' });
+  assert.deepEqual(r.data.user.tips, []);
+  assert.deepEqual((await pub(T)).data.tips, []);
 });

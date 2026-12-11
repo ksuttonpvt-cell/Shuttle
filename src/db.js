@@ -441,8 +441,7 @@ function openDb(file) {
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');
   addColumn('users', 'break_back', 'TEXT');
-  addColumn('users', 'tip_service', 'TEXT'); // the driver's own tip link: venmo | cashapp | paypal
-  addColumn('users', 'tip_handle', 'TEXT');  // ...and their name there (tips go straight to them)
+  addColumn('users', 'tips', 'TEXT'); // the driver's own tip links, JSON [{service, handle}] (tips go straight to them)
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,

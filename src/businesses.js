@@ -48,7 +48,7 @@ const FEATURES = [
   ['checklist', 'Pre-shift checklist', 'Drivers check the van before a shift', 'fleet'],
   ['fuel', 'Fuel and charging log', 'Drivers log fill-ups and charges; cost and miles per gallon per van', 'fleet'],
   ['ratings', 'Customer ratings', 'Customers rate their ride; low ratings alert managers. Drivers never see them', 'customers'],
-  ['tips', 'Driver tips', 'Drivers add their own Venmo, Cash App or PayPal. Customers see it after the ride, and tips go straight to the driver', 'customers'],
+  ['tips', 'Driver tips', 'Drivers add their own Venmo, Cash App, PayPal, Zelle and more. Customers see it after the ride, and tips go straight to the driver', 'customers'],
   ['reports', 'Reports', 'Ride, driver and van reports, and CSV downloads', 'reports'],
   ['costs', 'Cost per ride', 'Your cost per mile and drivers’ pay give a cost per ride, by week or month', 'reports'],
   ['monthly', 'Monthly one-pager', 'A one-page PDF of the month: rides, on time, ratings, drivers, cost per ride. Emailed on the 1st', 'reports'],

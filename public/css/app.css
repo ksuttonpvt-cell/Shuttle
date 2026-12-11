@@ -1460,4 +1460,6 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .tip-card h2 { margin-bottom: .3rem; }
 .tip-btn { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 .35rem; width: 100%; text-decoration: none; margin-top: .6rem; }
 .tip-handle { opacity: .85; font-weight: 600; }
-.rate-private { margin: .2rem 0 .6rem; }
+.tip-list { display: grid; gap: .55rem; margin-top: .6rem; }
+.tip-list .tip-btn { margin-top: 0; }
+.tip-send { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 14px; }
