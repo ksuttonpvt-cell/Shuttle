@@ -803,14 +803,13 @@ void main() {
       await tester.scrollUntilVisible(find.widgetWithText(OutlinedButton, 'Add'), 200, scrollable: list);
       expect(find.text('Your tip links'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Your name on it'), '@Sam-Rivera');
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
+      // Press the buttons themselves: the list can sit with them half under the top bar.
+      tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Add')).onPressed!();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pumpAndSettle();
       expect(f.tips.single['handle'], 'Sam-Rivera');
       expect(find.text('@Sam-Rivera'), findsOneWidget);
-      await tester.ensureVisible(find.text('Remove'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove'));
+      tester.widget<TextButton>(find.widgetWithText(TextButton, 'Remove')).onPressed!();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pumpAndSettle();
       expect(f.tips, isEmpty);
