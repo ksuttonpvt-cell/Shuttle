@@ -114,7 +114,7 @@ void main() {
     });
     expect(me.tips.map((t) => t.show), ['@Sam-Rivera', 'sam@example.com']);
     expect(me.tips.last.url, isNull);
-    expect(Me.fromJson({'user': {'id': 1, 'name': 'A', 'role': 'driver'}, 'settings': {}}).tips, isEmpty, 'older shuttles: none');
+    expect(Me.fromJson({'user': {'id': 1, 'name': 'A', 'role': 'driver'}, 'settings': {}}).tips, isEmpty, reason: 'older shuttles: none');
   });
 
   test('call and text choices from the business', () {
