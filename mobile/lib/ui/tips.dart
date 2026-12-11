@@ -49,6 +49,21 @@ class _TipCardState extends State<TipCard> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    if (!widget.driver.me!.tipsAllowed) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Your tip links', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text('A manager has turned off tips for you, so customers don’t see a tip option after your rides.'),
+            ]),
+          ),
+        ),
+      );
+    }
     final tips = _tips ?? widget.driver.me!.tips;
     final left = tipApps.where((a) => !tips.any((x) => x.service == a.$1)).toList();
     final app = left.any((a) => a.$1 == _app) ? _app! : (left.isEmpty ? null : left.first.$1);

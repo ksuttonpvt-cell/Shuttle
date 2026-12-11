@@ -6,7 +6,7 @@ String? _s(Object? v) => v?.toString();
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
 
 class Me {
-  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const []});
+  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const [], this.tipsAllowed = true});
   final int id;
   final String name;
   final List<String> roles;
@@ -18,6 +18,7 @@ class Me {
   final Settings settings;
   final OnBreak? onBreak; // on a break or lunch: no rides are offered
   final List<TipLink> tips; // the driver's own tip apps (tips go straight to them)
+  final bool tipsAllowed; // false: a manager turned tips off for this driver
 
   bool get isManager => role == 'admin';
   /// Drivers, and managers (who can drive too).
@@ -42,6 +43,7 @@ class Me {
       vehicleId: _i(u['vehicle_id']),
       onBreak: u['on_break'] is Map ? OnBreak.fromJson((u['on_break'] as Map).cast<String, dynamic>()) : null,
       settings: Settings.fromJson((j['settings'] as Map?)?.cast<String, dynamic>() ?? const {}),
+      tipsAllowed: u['tips_allowed'] != false,
       tips: (u['tips'] as List?)?.whereType<Map>().map((t) => TipLink.fromJson(t.cast<String, dynamic>())).toList() ?? const [],
     );
   }

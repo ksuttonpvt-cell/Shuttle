@@ -89,6 +89,7 @@ const DEFAULT_SETTINGS = {
   very_busy_at_min: '45',   // ..."very busy" from this wait
   busy_full_min: '60',      // ...and the meter is full at this wait
   features_off: '',         // parts the business switched off (Settings → Features), comma-separated keys
+  features_on: '',          // features that start off (driver tips) that a manager switched on
 };
 const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived'];
 
@@ -163,7 +164,9 @@ function createApp(db, opts = {}) {
   const planAllows = (k) => { const p = plan(); return !p || p.features[k] !== false; };
   // ...and the business can switch off anything it doesn't need (Settings → Features).
   // Parts runs on the PC's own shuttle are off until a manager switches them on (Settings → Parts).
-  const switchedOff = (k) => String(getSettings().features_off || '').split(',').includes(k) || (k === 'parts' && !plan() && getSettings().parts_on !== '1');
+  const OPT_IN = require('./businesses').OPT_IN;
+  const switchedOff = (k) => (OPT_IN.includes(k) ? !String(getSettings().features_on || '').split(',').includes(k) : String(getSettings().features_off || '').split(',').includes(k))
+    || (k === 'parts' && !plan() && getSettings().parts_on !== '1');
   // Parts of a bigger feature (time off is part of the schedule) go off with it.
   const DEPENDS = require('./businesses').DEPENDS;
   const featureOn = (k) => planAllows(k) && !switchedOff(k) && (!DEPENDS[k] || featureOn(DEPENDS[k]));
@@ -381,7 +384,7 @@ function createApp(db, opts = {}) {
     const { FEATURES, freshPlans } = require('./businesses');
     const { ADDONS } = require('./businesses');
     const { CATEGORIES, DEPENDS: PART_OF } = require('./businesses');
-    out.feature_list = FEATURES.map(([key, label, note, cat]) => ({ key, label, note, category: cat, part_of: PART_OF[key] || null, addon: ADDONS.includes(key), from: ADDONS.includes(key) ? '' : (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
+    out.feature_list = FEATURES.map(([key, label, note, cat]) => ({ key, label, note, category: cat, part_of: PART_OF[key] || null, addon: ADDONS.includes(key), starts_off: OPT_IN.includes(key), from: ADDONS.includes(key) ? '' : (freshPlans().find((x) => x.features.includes(key)) || {}).name || '' }));
     out.feature_categories = CATEGORIES.map(([key, label]) => ({ key, label }));
     out.plan_info = planInfo(); // this business's own plan, trial and use (null on the PC's own shuttle)
     // "Message Turas Lúbtha" (always there, whatever the plan) and the owner's Discord invite, if shared.
@@ -462,7 +465,7 @@ function createApp(db, opts = {}) {
     signup_at: u.signup_at || null, signup_note: u.signup_note || null,
     team: u.team || null, home: homeOf(u), roles: rolesOf(u), can: canList(u), start_page: u.start_page || null,
     photo_url: u.photo ? `/api/users/${u.id}/photo?v=${u.photo_v || 1}` : null,
-    tips: tipList(u),
+    tips: tipList(u), tips_allowed: !u.tips_off,
     super_admin: u.role === 'admin' && !!u.super_admin,
     owner: !opts.business && u.role === 'admin' && !!u.owner,
     support: !!u.support, // the Turas Lúbtha owner looking in
@@ -1178,6 +1181,7 @@ function createApp(db, opts = {}) {
       q('DELETE FROM password_resets WHERE user_id = ?').run(user.id);
     }
     if (!user.active) q('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+    if (b.tips_allowed != null) q('UPDATE users SET tips_off = ? WHERE id = ?').run(b.tips_allowed ? 0 : 1, user.id); // tips for this driver (Driver tips must be on too)
     res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(user.id)) });
   });
 
@@ -1209,6 +1213,7 @@ function createApp(db, opts = {}) {
   const meNow = (id) => publicUser(q('SELECT * FROM users WHERE id = ?').get(id));
   app.post('/api/me/tips', requireRole('driver'), (req, res) => {
     const b = req.body || {}; const service = String(b.service || '');
+    if (q('SELECT tips_off FROM users WHERE id = ?').get(req.user.id).tips_off) return bad(res, 'A manager has turned off tips for you.', 403);
     if (!TIP_SERVICES[service]) return bad(res, 'Pick where customers can tip you.');
     const h = tipHandle(service, b.handle);
     if (!h) return bad(res, TIP_SERVICES[service].ask);
@@ -2986,7 +2991,7 @@ function createApp(db, opts = {}) {
       ...managerKit.rateState(ride),
       // Tip the driver: their own link, after the ride (for a week). Tips go straight to them.
       tips: featureOn('tips') && ride.status === 'completed' && ride.driver_id && ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000
-        ? tipList(q('SELECT tips FROM users WHERE id = ?').get(ride.driver_id)) : [],
+        ? (() => { const u = q('SELECT tips, tips_off FROM users WHERE id = ?').get(ride.driver_id); return u && !u.tips_off ? tipList(u) : []; })() : [],
       dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), can_text: phonePolicy().customer_sees !== 'desk', lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
     });
   });
@@ -3213,7 +3218,7 @@ function createApp(db, opts = {}) {
         if (v === '' || !Number.isInteger(n) || n < 0 || n > 365) return bad(res, 'Keep customer info for 0 to 365 days.');
         v = String(n);
       }
-      if (k === 'features_off') {
+      if (k === 'features_off' || k === 'features_on') {
         const { FEATURE_KEYS } = require('./businesses');
         const list = Array.isArray(req.body[k]) ? req.body[k] : String(req.body[k]).split(',');
         v = [...new Set(list.map((x) => String(x).trim()).filter((x) => FEATURE_KEYS.includes(x)))].join(',');

@@ -275,7 +275,9 @@
     };
     if ($('#photoDel')) $('#photoDel').onclick = async () => { ({ user: me } = await api('/api/me/photo', { method: 'DELETE' })); drawShift(); };
     // Your tip links: customers see them after the ride, and tips go straight to you.
-    if (App.featureOn('tips')) {
+    if (App.featureOn('tips') && me.tips_allowed === false) {
+      $('#shift').insertAdjacentHTML('beforeend', `<h3 style="margin:1.1rem 0 .5rem">Your tip links</h3><p class="small muted" style="margin:0">A manager has turned off tips for you, so customers don't see a tip option after your rides.</p>`);
+    } else if (App.featureOn('tips')) {
       const tips = me.tips || [];
       const KINDS = [['venmo', 'Venmo', '@your-name'], ['cashapp', 'Cash App', '$YourCashtag'], ['paypal', 'PayPal', 'YourPayPalMe'], ['zelle', 'Zelle', 'Email or phone for Zelle'],
         ['applecash', 'Apple Cash', 'Phone or email'], ['buymeacoffee', 'Buy Me a Coffee', 'your-page'], ['kofi', 'Ko-fi', 'your-page']];

@@ -32,6 +32,14 @@ test('a driver adds their own tip link; customers see it after the ride; manager
 
   // Only a name on a known tip app: pasted links are cut down to the name, anything else is refused.
   const add = (service, handle) => d('/api/me/tips', { body: { service, handle } });
+
+  // Tips start off: nothing until a manager turns Driver tips on.
+  assert.equal((await d('/api/me')).data.settings.features.tips, false);
+  assert.equal((await add('venmo', 'Sam-Rivera')).status, 403);
+  assert.equal((await a('/api/settings', { method: 'PATCH', body: { features_on: 'tips,nonsense' } })).status, 200);
+  assert.equal((await a('/api/me')).data.settings.features_on, 'tips');
+  assert.equal((await d('/api/me')).data.settings.features.tips, true);
+  assert.equal((await a('/api/me')).data.settings.feature_list.find((f) => f.key === 'tips').starts_off, true);
   assert.equal((await add('bitcoin', 'sam')).status, 400);
   assert.equal((await add('venmo', 'https://evil.test/x')).status, 400);
   assert.equal((await add('cashapp', '$sam rivera')).status, 400);
@@ -66,11 +74,21 @@ test('a driver adds their own tip link; customers see it after the ride; manager
   assert.equal((await a('/api/reports/feedback')).data.drivers[0].avg, 4);
 
   // Managers switch tips off: no tip card, and drivers can't set one.
-  assert.equal((await a('/api/settings', { method: 'PATCH', body: { features_off: 'tips' } })).status, 200);
+  assert.equal((await a('/api/settings', { method: 'PATCH', body: { features_on: '' } })).status, 200);
   t = (await pub(T)).data;
   assert.deepEqual(t.tips, []);
   assert.equal((await add('paypal', 'SamRivera')).status, 403);
-  await a('/api/settings', { method: 'PATCH', body: { features_off: '' } });
+  await a('/api/settings', { method: 'PATCH', body: { features_on: 'tips' } });
+
+  // A manager turns tips off for Sam alone: no tip card, and Sam can't add links. Turned back on: they're back.
+  let u = (await a(`/api/users/${sam.id}`, { method: 'PATCH', body: { tips_allowed: false } })).data.user;
+  assert.equal(u.tips_allowed, false);
+  assert.deepEqual((await pub(T)).data.tips, []);
+  assert.equal((await add('paypal', 'SamRivera')).status, 403);
+  assert.equal((await d('/api/me')).data.user.tips_allowed, false);
+  u = (await a(`/api/users/${sam.id}`, { method: 'PATCH', body: { tips_allowed: true } })).data.user;
+  assert.equal(u.tips_allowed, true);
+  assert.equal((await pub(T)).data.tips.length, 3);
 
   // The driver takes them off.
   for (const k of ['venmo', 'cashapp', 'kofi']) r = await d(`/api/me/tips/${k}`, { method: 'DELETE' });

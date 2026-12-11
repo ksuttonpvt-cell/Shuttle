@@ -64,6 +64,8 @@ const CATEGORIES = [['booking', 'Booking'], ['dispatch', 'Dispatch'], ['team', '
 const DEPENDS = { timeoff: 'schedule', swaps: 'schedule', staffing: 'schedule', timesheets: 'schedule', fuel: 'care', costs: 'reports', move: 'request', monthly: 'reports' };
 const LIMITS = [['max_drivers', 'Most drivers'], ['max_vans', 'Most vans']];
 const FEATURE_KEYS = FEATURES.map(([k]) => k);
+// Features that start off: a manager turns them on under Settings → Features (stored in features_on).
+const OPT_IN = ['tips'];
 // Add-ons: not part of any plan's feature list. Paid for one at a time (each lobby kiosk is a monthly
 // add-on); a plan can include some. A business's plan says how many it has (plan.kiosks).
 const ADDONS = ['kiosk', 'parts'];
@@ -591,4 +593,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { CATEGORIES, DEPENDS, createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { CATEGORIES, DEPENDS, createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, OPT_IN, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

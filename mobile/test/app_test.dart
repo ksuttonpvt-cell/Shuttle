@@ -115,6 +115,8 @@ void main() {
     expect(me.tips.map((t) => t.show), ['@Sam-Rivera', 'sam@example.com']);
     expect(me.tips.last.url, isNull);
     expect(Me.fromJson({'user': {'id': 1, 'name': 'A', 'role': 'driver'}, 'settings': {}}).tips, isEmpty, reason: 'older shuttles: none');
+    expect(me.tipsAllowed, isTrue);
+    expect(Me.fromJson({'user': {'id': 1, 'name': 'A', 'role': 'driver', 'tips_allowed': false}, 'settings': {}}).tipsAllowed, isFalse);
   });
 
   test('call and text choices from the business', () {
@@ -815,6 +817,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(f.tips, isEmpty);
       expect(find.text('@Sam-Rivera'), findsNothing);
+      d.dispose();
+    });
+
+    testWidgets('tip links: a manager turned tips off for this driver', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      f.tipsAllowed = false;
+      await tester.runAsync(() => d.refresh(quiet: true));
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.textContaining('turned off tips for you'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.widgetWithText(OutlinedButton, 'Add'), findsNothing);
       d.dispose();
     });
 
