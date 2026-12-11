@@ -122,6 +122,8 @@ test('vehicle care: GPS miles add up, service due tells managers once, serviced 
   db.prepare("INSERT INTO shifts (driver_id, vehicle_id, vehicle_name, started_at, ended_at, miles) VALUES (?, ?, 'Shuttle 7', ?, ?, 250)").run(driverId, vanId, new Date().toISOString(), new Date().toISOString());
   c = (await admin('/api/vehicles/care')).data.vehicles.find((v) => v.id === vanId);
   assert.deepEqual([c.miles, c.state, c.miles_left], [4650, 'soon', 350]);
+  // The Fleet list shows the same miles as Service & checks.
+  assert.equal((await admin('/api/vehicles')).data.vehicles.find((v) => v.id === vanId).miles_now, 4650);
   db.prepare("INSERT INTO shifts (driver_id, vehicle_id, vehicle_name, started_at, ended_at, miles) VALUES (?, ?, 'Shuttle 7', ?, ?, 400)").run(driverId, vanId, new Date().toISOString(), new Date().toISOString());
   pushes.length = 0;
   assert.deepEqual(app.locals.checkCare(), [vanId]);
@@ -137,6 +139,21 @@ test('vehicle care: GPS miles add up, service due tells managers once, serviced 
   await admin(`/api/vehicles/${vanId}`, { method: 'PATCH', body: { mileage: 6000 } });
   c = (await admin('/api/vehicles/care')).data.vehicles.find((v) => v.id === vanId);
   assert.equal(c.miles, 6000);
+});
+
+test('vehicle care: electric vans get tire rotations (every 7,500 mi), not oil changes', async () => {
+  const ev = (await admin('/api/vehicles', { body: { name: 'Shuttle EV', fuel: 'electric', seats: 4, mileage: 6920 } })).data.vehicle;
+  let c = (await admin('/api/vehicles/care')).data.vehicles.find((v) => v.id === ev.id);
+  assert.deepEqual([c.electric, c.service, c.service_every, c.next_due], [true, 'tires', 7500, 7500]);
+  pushes.length = 0;
+  db.prepare("INSERT INTO shifts (driver_id, vehicle_id, vehicle_name, started_at, ended_at, miles) VALUES (?, ?, 'Shuttle EV', ?, ?, 600)").run(driverId, ev.id, new Date().toISOString(), new Date().toISOString());
+  assert.ok(app.locals.checkCare().includes(ev.id));
+  await new Promise((res) => setTimeout(res, 50));
+  assert.ok(pushes.some((p) => /Shuttle EV is due for a tire rotation/.test(p.title)));
+  // A manager's own interval still wins.
+  c = (await admin(`/api/vehicles/${ev.id}/care`, { method: 'PATCH', body: { service_every: 10000 } })).data.vehicle;
+  assert.equal(c.service_every, 10000);
+  await admin(`/api/vehicles/${ev.id}`, { method: 'DELETE' });
 });
 
 test('pre-shift checklist: drivers tick it, problems tell managers, odometer updates the van', async () => {

@@ -107,7 +107,9 @@ function mountManager(app, ctx) {
     return v.mileage == null && !gps ? null : Math.round((v.mileage || 0) + gps);
   }
   function care(v) {
-    const miles = milesNow(v); const every = v.service_every > 0 ? v.service_every : 5000;
+    // Electric vans have no oil to change: their regular service is a tire rotation, about every 7,500 miles.
+    const ev = v.fuel === 'electric';
+    const miles = milesNow(v); const every = v.service_every > 0 ? v.service_every : ev ? 7500 : 5000;
     let due = null; let state = 'unknown';
     if (miles != null) {
       // Never marked serviced: due at the next multiple of X above the odometer as typed in.
@@ -116,7 +118,7 @@ function mountManager(app, ctx) {
     }
     const last = q(`SELECT c.*, u.name AS driver_name FROM vehicle_checks c LEFT JOIN users u ON u.id = c.driver_id
                     WHERE c.vehicle_id = ? ORDER BY c.at DESC LIMIT 1`).get(v.id);
-    return { id: v.id, name: v.name, make_model: v.make_model, status: v.status, miles, service_every: every, next_due: due, miles_left: due == null ? null : due - miles, state,
+    return { id: v.id, name: v.name, make_model: v.make_model, status: v.status, miles, service_every: every, service: ev ? 'tires' : 'oil', electric: ev, next_due: due, miles_left: due == null ? null : due - miles, state,
       open_problems: crew.openIncidents(v.id), fuel: featureOn('fuel') ? fuel30(v.id) : null,
       serviced_at: v.serviced_at, serviced_miles: v.serviced_miles,
       last_check: last ? { at: last.at, driver: last.driver_name, problems: last.problems, note: last.note, items: JSON.parse(last.items || '[]').filter((i) => !i.ok).map((i) => i.item) } : null };
@@ -171,7 +173,7 @@ function mountManager(app, ctx) {
       const c = care(v);
       if (c.state !== 'due' || v.care_warned === c.next_due) continue;
       q('UPDATE vehicles SET care_warned = ? WHERE id = ?').run(c.next_due, v.id);
-      tellManagers({ title: `🔧 ${v.name} is due for service`, body: `${c.miles.toLocaleString()} miles (due at ${c.next_due.toLocaleString()}).`, tag: `care-${v.id}`, url: '/admin#vehicles' });
+      tellManagers({ title: `🔧 ${v.name} is due for ${c.electric ? 'a tire rotation' : 'service'}`, body: `${c.miles.toLocaleString()} miles (due at ${c.next_due.toLocaleString()}).`, tag: `care-${v.id}`, url: '/admin#vehicles' });
       out.push(v.id);
     }
     return out;
@@ -475,7 +477,7 @@ function mountManager(app, ctx) {
       ...noShows.map((r) => `No-show: ${r.customer_name} at ${fmtHM(localHM(new Date(r.scheduled_at)))}${r.driver_name ? ` (${first(r.driver_name)})` : ''}`),
       ...missed.map((p) => `${p.name} was scheduled ${fmtHM(p.start)}–${fmtHM(p.end)} but didn’t start a shift`),
       ...checks.map((c) => `${c.vehicle_name} checklist (${first(c.driver_name)}): ${[JSON.parse(c.items).filter((i) => !i.ok).map((i) => i.item).join(', '), c.note].filter(Boolean).join(' · ')}`),
-      ...care_.filter((c) => c.state === 'due').map((c) => `${c.name} is due for service (${c.miles.toLocaleString()} mi)`),
+      ...care_.filter((c) => c.state === 'due').map((c) => `${c.name} is due for ${c.electric ? 'a tire rotation' : 'service'} (${c.miles.toLocaleString()} mi)`),
       ...care_.filter((c) => c.state === 'soon').map((c) => `${c.name} needs service soon (${c.miles_left.toLocaleString()} mi left)`),
       ...(d.still_open ? [`${d.still_open} ride${d.still_open === 1 ? ' is' : 's are'} still open`] : []),
       ...(on('incidents') ? crew.incidentsOn(lo, hi) : []).map((i) => `${i.kind_name}${i.vehicle_name ? ` · ${i.vehicle_name}` : ''} reported by ${first(i.driver)}${i.cant_drive ? ' (can’t be driven)' : ''}${i.note ? `: ${i.note.slice(0, 100)}` : ''}`),

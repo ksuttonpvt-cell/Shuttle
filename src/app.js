@@ -1324,7 +1324,15 @@ function createApp(db, opts = {}) {
     const rows = q(`SELECT v.*, u.name AS driver_name, u.id AS driver_id FROM vehicles v
                     LEFT JOIN users u ON u.vehicle_id = v.id AND u.on_duty = 1
                     ORDER BY v.status = 'retired', v.name`).all();
-    res.json({ vehicles: rows });
+    // Miles now: the odometer as typed in plus GPS miles from shifts since (the same count as Service & checks).
+    res.json({ vehicles: rows.map((v) => ({ ...v, miles_now: v.use === 'loaner' ? v.mileage : managerKit.milesNow(v) })) });
+  });
+
+  // Delete every loaner at once (the cars imported from the dealer's list that the shuttle doesn't use).
+  app.post('/api/vehicles/delete-loaners', requireRole('admin'), (req, res) => {
+    const n = q("DELETE FROM vehicles WHERE use = 'loaner'").run().changes;
+    console.log(new Date().toLocaleString(), `[vehicles] ${req.user.name} deleted all ${n} fleet vehicle${n === 1 ? '' : 's'} (not shuttles).`);
+    res.json({ deleted: n });
   });
 
   app.post('/api/vehicles', requireRole('admin'), (req, res) => {
@@ -1352,7 +1360,8 @@ function createApp(db, opts = {}) {
   // added as loaners, except service-department ones (status "Service"), which are added as
   // shuttles; flip any of them with one tap. Existing ones get their plate,
   // mileage and status updated. Fuel, seats and Shuttle/Loaner you've set are kept.
-  // Vehicles missing from the list are left as they are.
+  // Vehicles missing from the list are left as they are. New loaners are only added when asked
+  // (loaners: true): most shuttles only want their own vans.
   app.post('/api/vehicles/import', requireRole('admin'), express.json({ limit: '15mb' }), (req, res) => {
     const m = /^data:[^;,]*(;base64)?,(.*)$/s.exec(String(req.body.data || ''));
     if (!m) return bad(res, 'Choose the vehicle list file (.xlsx or .csv).');
@@ -1362,14 +1371,14 @@ function createApp(db, opts = {}) {
     if (!parsed.vehicles.length) return bad(res, 'No vehicles with a VIN were found in that file.');
     const plan = parsed.vehicles.map((v) => {
       const old = q('SELECT * FROM vehicles WHERE UPPER(vin) = ?').get(v.vin);
-      if (!old) return { action: 'add', v };
+      if (!old) return { action: v.use === 'loaner' && !req.body.loaners ? 'skip' : 'add', v };
       const changes = {};
       for (const k of ['plate', 'year', 'make_model', 'mileage', 'status', 'fleet_id', 'fleet_status']) if (v[k] != null && v[k] !== old[k]) changes[k] = v[k];
       if (!old.fuel && v.fuel) changes.fuel = v.fuel;
       return { action: Object.keys(changes).length ? 'update' : 'same', v, old, changes };
     });
     const summary = { found: plan.length, add: plan.filter((p) => p.action === 'add').length, update: plan.filter((p) => p.action === 'update').length,
-      same: plan.filter((p) => p.action === 'same').length, skipped: parsed.skipped };
+      same: plan.filter((p) => p.action === 'same').length, skipped: parsed.skipped, loaners_left_out: plan.filter((p) => p.action === 'skip').length };
     const rows = plan.map((p) => ({ action: p.action, name: p.old ? p.old.name : p.v.name, make_model: p.v.make_model, year: p.v.year, plate: p.v.plate,
       fuel: p.old?.fuel || p.v.fuel, status: p.v.status, fleet_status: p.v.fleet_status, use: p.old ? p.old.use : p.v.use, changes: Object.keys(p.changes || {}) }));
     if (req.body.preview) return res.json({ summary, rows });
@@ -1405,7 +1414,7 @@ function createApp(db, opts = {}) {
       if (!vehicleId) return bad(res, 'Pick the vehicle you are driving.');
       const v = q('SELECT * FROM vehicles WHERE id = ?').get(vehicleId);
       if (!v || v.status !== 'available') return bad(res, 'That vehicle is not available.');
-      if (v.use === 'loaner') return bad(res, "That's a loaner, not a shuttle. A manager can mark it as a shuttle under Vehicles.");
+      if (v.use === 'loaner') return bad(res, "That's a fleet vehicle, not a shuttle. A manager can mark it as a shuttle under Vehicles.");
       const taken = q('SELECT name FROM users WHERE vehicle_id = ? AND on_duty = 1 AND id <> ?').get(vehicleId, req.user.id);
       if (taken) return bad(res, `${taken.name} is already driving that vehicle.`);
     } else vehicleId = null;

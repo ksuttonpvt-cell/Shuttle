@@ -1,5 +1,19 @@
 [
   {
+    "version": "3.45.0",
+    "date": "2026-12-11",
+    "title": "Vehicles: tidier, and right for electric vans",
+    "changes": [
+      "Loaner cars are now called fleet vehicles everywhere: the tab, the buttons and the import.",
+      "Delete all fleet vehicles: one button on the Fleet vehicles tab removes the cars the shuttle doesn't use. Your shuttles stay.",
+      "Importing the dealer's vehicle list leaves new fleet vehicles out unless you tick \"Also add fleet vehicles\".",
+      "The Fleet list shows the same miles as Service & checks (typed-in mileage plus GPS miles since).",
+      "The dealer list's \"Loaned\" status no longer shows under Active.",
+      "Electric vans get tire rotation reminders every 7,500 miles instead of oil-change service (you can still set your own interval).",
+      "Add a vehicle and Edit open in a pop-up window, so the Fleet list has the full width."
+    ]
+  },
+  {
     "version": "3.44.0",
     "date": "2026-12-11",
     "title": "Tips are the manager's choice",
