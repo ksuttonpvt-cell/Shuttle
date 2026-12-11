@@ -22,6 +22,7 @@ class FakeShuttle {
   final List<Map<String, dynamic>> fuelSent = [];
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
+  bool tipsAllowed = true; // a manager can turn tips off for this driver
   Map<String, dynamic>? backupCall;
   static const sampleBackupCall = {'id': 4, 'by': 'Ann', 'note': 'Line is long, two vans out', 'answer': null};
   bool swapsNeedOk = true;
@@ -103,7 +104,7 @@ class FakeShuttle {
           'id': 7, 'name': role == 'admin' ? 'Mia Manager' : role == 'advisor' ? 'Ava Advisor' : 'Dana Driver', 'role': role, 'roles': [role],
           // A manager can do everything; an advisor books and assigns; a driver drives.
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
-          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips,
+          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips, 'tips_allowed': tipsAllowed,
         },
         'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'can_call': true, 'can_text': true, 'features': {'parts': parts, for (final k in off) k: false}},
       });

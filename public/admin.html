@@ -1394,13 +1394,15 @@
   function loadFeatures() {
     const list = App.settings.feature_list || []; const allowed = App.settings.plan_features; // null = everything
     const off = new Set(String(App.settings.features_off || '').split(',').filter(Boolean));
+    const on = new Set(String(App.settings.features_on || '').split(',').filter(Boolean)); // features that start off
+    const isOn = (f) => (f.starts_off ? on.has(f.key) : !off.has(f.key));
     // Grouped by category; parts of a bigger feature (Time off is part of Driver schedule) sit under it.
     const row = (f) => {
       const inPlan = !allowed || allowed[f.key] !== false;
       const parent = f.part_of ? list.find((x) => x.key === f.part_of) : null;
       return `<label class="feat-row${inPlan ? '' : ' feat-locked'}${parent ? ' feat-sub' : ''}" ${parent ? `data-part-of="${parent.key}"` : ''}>
-        <span class="switch"><input type="checkbox" data-feat="${f.key}" ${inPlan && !off.has(f.key) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
-        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}${parent ? ` · part of ${esc(parent.label)}` : ''}</span>
+        <span class="switch"><input type="checkbox" data-feat="${f.key}" ${f.starts_off ? 'data-starts-off' : ''} ${inPlan && isOn(f) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
+        <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}${parent ? ` · part of ${esc(parent.label)}` : ''}${f.starts_off ? ' · starts off for a new business' : ''}</span>
         ${inPlan ? '' : `<span class="small feat-plan">${f.addon ? 'Add-on · ask for it under <a href="#settings/plan">Your plan</a>' : `Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}`}</span>`}</span></label>`;
     };
     const cats = App.settings.feature_categories || [{ key: '', label: '' }];
@@ -1417,11 +1419,13 @@
     document.querySelectorAll('#featList [data-feat]').forEach((x) => { x.onchange = sync; }); sync();
   }
   $('#featSave').onclick = async () => {
-    const offNow = $$('#featList [data-feat]').filter((x) => !x.checked && !x.disabled).map((x) => x.dataset.feat);
+    const boxes = $$('#featList [data-feat]').filter((x) => !x.disabled);
+    const offNow = boxes.filter((x) => !x.checked && !('startsOff' in x.dataset)).map((x) => x.dataset.feat);
+    const onNow = boxes.filter((x) => x.checked && 'startsOff' in x.dataset).map((x) => x.dataset.feat);
     // Switches for things outside the plan stay as they were (so they come back the same if the plan grows).
-    const kept = String(App.settings.features_off || '').split(',').filter((k) => k && $(`#featList [data-feat="${k}"]`)?.disabled);
+    const keep = (k) => String(App.settings[k] || '').split(',').filter((x) => x && $(`#featList [data-feat="${x}"]`)?.disabled);
     try {
-      await api('/api/settings', { method: 'PATCH', body: { features_off: [...offNow, ...kept].join(',') } });
+      await api('/api/settings', { method: 'PATCH', body: { features_off: [...offNow, ...keep('features_off')].join(','), features_on: [...onNow, ...keep('features_on')].join(',') } });
       App.flash($('#featMsg'), 'Saved. Reloading so every menu matches…', true);
       setTimeout(() => location.reload(), 900);
     } catch (err) { App.flash($('#featMsg'), err.message, false); }
@@ -1542,6 +1546,7 @@
           <div class="small muted">${u.photo_url ? 'Drivers can change their own photo on the driver page.' : 'No photo yet.'}</div>
           <div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" data-photo>${u.photo_url ? 'Change' : 'Add photo'}</button>${u.photo_url ? '<button type="button" class="btn-ghost btn-sm" data-photo-del>Remove</button>' : ''}</div>
         </div>
+        ${App.featureOn('tips') && rolesOfU(u).includes('driver') ? `<label class="check" style="margin-top:.6rem"><input type="checkbox" name="tips_allowed" ${u.tips_allowed !== false ? 'checked' : ''}> <span>💵 Can get tips: customers see ${esc(splitName(u.name)[0])}'s tip links after their ride. <span class="small muted">${u.tips && u.tips.length ? `Added: ${u.tips.map((t) => esc(t.service_name)).join(', ')}` : 'None added yet'}</span></span></label>` : ''}
         ${me.super_admin && u.role === 'admin' ? `<label class="check" style="margin-top:.6rem"><input type="checkbox" name="super_admin" ${u.super_admin ? 'checked' : ''} ${u.id === me.id || u.owner ? 'disabled' : ''}> ⭐ Super admin: the top of this business. Can change everything here, including other managers; managers can’t change them.</label>` : ''}
         ${me.owner && u.role === 'admin' ? `<label class="check" style="margin-top:.4rem"><input type="checkbox" name="owner" ${u.owner ? 'checked' : ''} ${u.id === me.id ? 'disabled' : ''}> 👑 Owner: owns Turas Lúbtha on this PC. Sees the Server page, businesses, demo requests and the web address.</label>` : ''}
         ${(u.super_admin && !me.super_admin && u.id !== me.id) || (u.owner && !me.owner) ? '<p class="small muted" style="margin:.6rem 0 0">Only a super admin can change this person.</p>' : ''}
@@ -1574,6 +1579,7 @@
       if (!body.roles.length) { App.flash($('.msg', m), 'Pick at least one role.'); return; }
       if (f.elements.super_admin && !f.elements.super_admin.disabled) body.super_admin = f.elements.super_admin.checked; else delete body.super_admin;
       if (f.elements.owner && !f.elements.owner.disabled) body.owner = f.elements.owner.checked; else delete body.owner;
+      if (f.elements.tips_allowed) body.tips_allowed = f.elements.tips_allowed.checked; else delete body.tips_allowed;
       try { await api(`/api/users/${u.id}`, { method: 'PATCH', body }); m.close(); loadUsers(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };

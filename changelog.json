@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.44.0",
+    "date": "2026-12-11",
+    "title": "Tips are the manager's choice",
+    "changes": [
+      "Driver tips now start off for every business. A manager turns them on under Settings → Features → Driver tips.",
+      "Managers can also allow or block tips for each driver: People → Edit → \"Can get tips\". A blocked driver's tip links are hidden from customers, and they can't add new ones.",
+      "Drivers who are blocked see \"A manager has turned off tips for you\" on their Me tab, on the website and in the app (driver app 1.5.1)."
+    ]
+  },
+  {
     "version": "3.43.1",
     "date": "2026-12-11",
     "title": "Start with Windows",

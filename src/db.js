@@ -441,6 +441,7 @@ function openDb(file) {
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');
   addColumn('users', 'break_back', 'TEXT');
+  addColumn('users', 'tips_off', 'INTEGER NOT NULL DEFAULT 0'); // a manager turned tips off for this driver
   addColumn('users', 'tips', 'TEXT'); // the driver's own tip links, JSON [{service, handle}] (tips go straight to them)
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (
