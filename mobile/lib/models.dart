@@ -6,7 +6,7 @@ String? _s(Object? v) => v?.toString();
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
 
 class Me {
-  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak});
+  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const []});
   final int id;
   final String name;
   final List<String> roles;
@@ -17,6 +17,7 @@ class Me {
   final int? vehicleId;
   final Settings settings;
   final OnBreak? onBreak; // on a break or lunch: no rides are offered
+  final List<TipLink> tips; // the driver's own tip apps (tips go straight to them)
 
   bool get isManager => role == 'admin';
   /// Drivers, and managers (who can drive too).
@@ -41,9 +42,39 @@ class Me {
       vehicleId: _i(u['vehicle_id']),
       onBreak: u['on_break'] is Map ? OnBreak.fromJson((u['on_break'] as Map).cast<String, dynamic>()) : null,
       settings: Settings.fromJson((j['settings'] as Map?)?.cast<String, dynamic>() ?? const {}),
+      tips: (u['tips'] as List?)?.whereType<Map>().map((t) => TipLink.fromJson(t.cast<String, dynamic>())).toList() ?? const [],
     );
   }
 }
+
+/// One of the driver's tip apps. Zelle and Apple Cash have no web page (url is null):
+/// customers see the email or phone to send to.
+class TipLink {
+  TipLink({required this.service, required this.serviceName, required this.handle, required this.show, this.url});
+  final String service; // venmo | cashapp | paypal | zelle | applecash | buymeacoffee | kofi
+  final String serviceName;
+  final String handle;
+  final String show; // how customers see it: @name, $name, an email…
+  final String? url;
+  factory TipLink.fromJson(Map<String, dynamic> j) => TipLink(
+        service: _s(j['service']) ?? '',
+        serviceName: _s(j['service_name']) ?? '',
+        handle: _s(j['handle']) ?? '',
+        show: _s(j['show']) ?? '',
+        url: _s(j['url']),
+      );
+}
+
+/// The tip apps a driver can add, with a hint for the box.
+const tipApps = <(String, String, String)>[
+  ('venmo', 'Venmo', '@your-name'),
+  ('cashapp', 'Cash App', r'$YourCashtag'),
+  ('paypal', 'PayPal', 'YourPayPalMe'),
+  ('zelle', 'Zelle', 'Email or phone for Zelle'),
+  ('applecash', 'Apple Cash', 'Phone or email'),
+  ('buymeacoffee', 'Buy Me a Coffee', 'your-page'),
+  ('kofi', 'Ko-fi', 'your-page'),
+];
 
 /// A break or lunch the driver is on.
 class OnBreak {

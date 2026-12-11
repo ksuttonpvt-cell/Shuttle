@@ -105,6 +105,18 @@ void main() {
     });
   });
 
+  test('tip links from the shuttle', () {
+    final me = Me.fromJson({
+      'user': {'id': 3, 'name': 'Sam Rivera', 'role': 'driver', 'roles': ['driver'], 'on_duty': false,
+        'tips': [{'service': 'venmo', 'service_name': 'Venmo', 'handle': 'Sam-Rivera', 'show': '@Sam-Rivera', 'url': 'https://venmo.com/u/Sam-Rivera'},
+          {'service': 'zelle', 'service_name': 'Zelle', 'handle': 'sam@example.com', 'show': 'sam@example.com', 'url': null}]},
+      'settings': {},
+    });
+    expect(me.tips.map((t) => t.show), ['@Sam-Rivera', 'sam@example.com']);
+    expect(me.tips.last.url, isNull);
+    expect(Me.fromJson({'user': {'id': 1, 'name': 'A', 'role': 'driver'}, 'settings': {}}).tips, isEmpty, 'older shuttles: none');
+  });
+
   test('call and text choices from the business', () {
     final hidden = Settings.fromJson({'phone_calls': 'hidden', 'phone_texts': 'gvoice'});
     expect(hidden.callMode, 'hidden');
@@ -779,6 +791,40 @@ void main() {
     testWidgets('breaks switched off: no break buttons', (tester) async {
       final (_, d) = await signedIn(tester, parts: false, off: {'breaks'});
       expect(find.text('Break · 15 min'), findsNothing);
+      d.dispose();
+    });
+
+    testWidgets('tip links: added and removed from Me; hidden when tips are off', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.widgetWithText(OutlinedButton, 'Add'), 200, scrollable: list);
+      expect(find.text('Your tip links'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Your name on it'), '@Sam-Rivera');
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Add'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.tips.single['handle'], 'Sam-Rivera');
+      expect(find.text('@Sam-Rivera'), findsOneWidget);
+      await tester.ensureVisible(find.text('Remove'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.tips, isEmpty);
+      expect(find.text('@Sam-Rivera'), findsNothing);
+      d.dispose();
+    });
+
+    testWidgets('tip links: not shown when the business has tips off', (tester) async {
+      final (_, d) = await signedIn(tester, parts: false, off: {'tips'});
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Sign out'), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('Your tip links'), findsNothing);
       d.dispose();
     });
 

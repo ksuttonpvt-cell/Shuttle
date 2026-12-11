@@ -12,6 +12,7 @@ import 'parts.dart';
 import 'shift.dart';
 import 'team.dart';
 import 'theme.dart';
+import 'tips.dart';
 import 'update.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -414,6 +415,7 @@ class MeTab extends StatelessWidget {
       if (me.onDuty && me.settings.on('fuel')) FuelButton(driver: d),
       if (me.settings.on('schedule')) MyShiftsCard(driver: d),
       if (me.settings.on('incidents')) ProblemCard(driver: d),
+      if (me.canDrive && me.settings.on('tips')) TipCard(driver: d),
       const SizedBox(height: 12),
       Card(
         child: Column(children: [

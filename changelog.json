@@ -5,6 +5,7 @@
     "title": "Driver tips, straight to the driver",
     "changes": [
       "Drivers add up to 3 tip apps on the Me tab: Venmo, Cash App, PayPal, Zelle, Apple Cash, Buy Me a Coffee or Ko-fi. After the ride, the customer tracking page shows a \"Want to tip Sam?\" card. Tips go straight to the driver; the business never touches the money.",
+      "Driver app 1.5.0: the same tip links on the Me tab, so drivers can add or remove them from the app.",
       "Zelle and Apple Cash have no web page, so customers see the driver's email or phone to send to, with a Copy button. The driver is told customers will see it.",
       "Only a name on one of these apps is kept, never a free-form link, so the tracking page can only send customers to those apps.",
       "Customer ratings stay private: only managers see them, under Reports. Drivers never do.",
