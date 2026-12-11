@@ -17,6 +17,7 @@ class _TipCardState extends State<TipCard> {
   String? _app;
   String? _error;
   bool _busy = false;
+  List<TipLink>? _tips; // what the shuttle said after the last change (until the next refresh catches up)
 
   @override
   void dispose() {
@@ -24,18 +25,21 @@ class _TipCardState extends State<TipCard> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action, {bool clear = false}) async {
+  Future<void> _run(Future<List<TipLink>> Function() action, {bool clear = false}) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await action();
+      _tips = await action();
       if (clear) {
         _handle.clear();
         _app = null;
       }
-      await widget.driver.refresh(quiet: true);
+      // The rest of the app catches up in the background; then the driver's own copy is used again.
+      widget.driver.refresh(quiet: true).then((_) {
+        if (mounted) setState(() => _tips = null);
+      }).ignore();
     } catch (e) {
       _error = e.toString();
     }
@@ -45,7 +49,7 @@ class _TipCardState extends State<TipCard> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final tips = widget.driver.me!.tips;
+    final tips = _tips ?? widget.driver.me!.tips;
     final left = tipApps.where((a) => !tips.any((x) => x.service == a.$1)).toList();
     final app = left.any((a) => a.$1 == _app) ? _app! : (left.isEmpty ? null : left.first.$1);
     final hint = left.where((a) => a.$1 == app).map((a) => a.$3).firstOrNull ?? '';

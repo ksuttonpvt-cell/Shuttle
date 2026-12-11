@@ -135,8 +135,11 @@ class Api {
   }
 
   /// The driver's own tip apps: add one (or change the one on that app), or take one off.
-  Future<void> addTip(String service, String handle) async => post('/api/me/tips', {'service': service, 'handle': handle});
-  Future<void> removeTip(String service) async => delete('/api/me/tips/${Uri.encodeComponent(service)}');
+  /// Each answers with the driver's tip apps as they are now.
+  Future<List<TipLink>> addTip(String service, String handle) async => _tipsOf(await post('/api/me/tips', {'service': service, 'handle': handle}));
+  Future<List<TipLink>> removeTip(String service) async => _tipsOf(await delete('/api/me/tips/${Uri.encodeComponent(service)}'));
+  List<TipLink> _tipsOf(Map<String, dynamic> j) =>
+      ((j['user'] as Map?)?['tips'] as List?)?.whereType<Map>().map((t) => TipLink.fromJson(t.cast<String, dynamic>())).toList() ?? const [];
 
   Future<RideList> rides() async => RideList.fromJson(await get('/api/rides?scope=open'));
   Future<List<Vehicle>> vehicles() async =>

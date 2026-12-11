@@ -114,11 +114,11 @@ class FakeShuttle {
       if (h.length < 3) return json({'error': 'Enter your name on that app.'}, 400);
       tips.removeWhere((t) => t['service'] == b['service']);
       tips.add({'service': b['service'], 'service_name': b['service'] == 'cashapp' ? 'Cash App' : 'Venmo', 'handle': h, 'show': b['service'] == 'cashapp' ? '\$$h' : '@$h', 'url': 'https://venmo.com/u/$h'});
-      return json({'user': {}});
+      return json({'user': {'tips': tips}});
     }
     if (api.startsWith('/api/me/tips/') && req.method == 'DELETE') {
       tips.removeWhere((t) => t['service'] == api.split('/').last);
-      return json({'user': {}});
+      return json({'user': {'tips': tips}});
     }
     if (api == '/api/logout') {
       signedIn = false;
