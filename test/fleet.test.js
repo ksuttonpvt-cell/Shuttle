@@ -118,7 +118,7 @@ test('import the vehicle list: preview, add as loaners, update by VIN, shuttles 
   const dana = client();
   await dana('/api/login', { body: { email: 'dana@t.l', password: 'driverpw1' } });
   r = await dana('/api/driver/shift', { body: { on_duty: true, vehicle_id: tacoma.id } });
-  assert.equal(r.status, 400); assert.match(r.data.error, /loaner/);
+  assert.equal(r.status, 400); assert.match(r.data.error, /fleet vehicle, not a shuttle/);
   await admin(`/api/vehicles/${tacoma.id}`, { method: 'PATCH', body: { use: 'shuttle' } });
   assert.equal((await dana('/api/driver/shift', { body: { on_duty: true, vehicle_id: tacoma.id } })).status, 200);
 

@@ -1331,7 +1331,7 @@ function createApp(db, opts = {}) {
   // Delete every loaner at once (the cars imported from the dealer's list that the shuttle doesn't use).
   app.post('/api/vehicles/delete-loaners', requireRole('admin'), (req, res) => {
     const n = q("DELETE FROM vehicles WHERE use = 'loaner'").run().changes;
-    console.log(new Date().toLocaleString(), `[vehicles] ${req.user.name} deleted all ${n} loaner${n === 1 ? '' : 's'}.`);
+    console.log(new Date().toLocaleString(), `[vehicles] ${req.user.name} deleted all ${n} fleet vehicle${n === 1 ? '' : 's'} (not shuttles).`);
     res.json({ deleted: n });
   });
 
@@ -1414,7 +1414,7 @@ function createApp(db, opts = {}) {
       if (!vehicleId) return bad(res, 'Pick the vehicle you are driving.');
       const v = q('SELECT * FROM vehicles WHERE id = ?').get(vehicleId);
       if (!v || v.status !== 'available') return bad(res, 'That vehicle is not available.');
-      if (v.use === 'loaner') return bad(res, "That's a loaner, not a shuttle. A manager can mark it as a shuttle under Vehicles.");
+      if (v.use === 'loaner') return bad(res, "That's a fleet vehicle, not a shuttle. A manager can mark it as a shuttle under Vehicles.");
       const taken = q('SELECT name FROM users WHERE vehicle_id = ? AND on_duty = 1 AND id <> ?').get(vehicleId, req.user.id);
       if (taken) return bad(res, `${taken.name} is already driving that vehicle.`);
     } else vehicleId = null;
