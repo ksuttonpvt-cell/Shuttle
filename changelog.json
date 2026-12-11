@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.45.1",
+    "date": "2026-12-11",
+    "title": "Live demo: rides booked ahead",
+    "changes": [
+      "The live demo now shows rides booked for later today: a \"Later today · booked ahead\" list under the queue, each with its time and who booked it.",
+      "About half an hour before its time, a booked-ahead ride moves into the live queue (\"Coming up: …\") and a driver picks it up.",
+      "Now and then the front desk, the BDC or a customer books another ride for later, and it shows on the activity feed. The driver's Rides screen lists them too."
+    ]
+  },
+  {
     "version": "3.45.0",
     "date": "2026-12-11",
     "title": "Vehicles: tidier, and right for electric vans",
