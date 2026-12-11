@@ -77,6 +77,11 @@ button.row:hover{background:#18202c}
 .s-requested{background:#2a2f38;color:#c9d2dd}.s-assigned{background:#1e2a4a;color:#93c5fd}.s-en_route{background:#3b2a0b;color:#fcd34d}.s-arrived{background:#123a3a;color:#5eead4}.s-onboard{background:#2a1f4d;color:#c4b5fd}.s-completed{background:#123622;color:#86efac}.s-late{background:#4a1d1d;color:#fca5a5}
 .src{background:#1c2330;color:var(--mut)}
 .you{background:var(--brand);color:#fff}
+.ahead{background:#1b2b22;color:#86efac}
+.later{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.later .lh{font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mut);text-transform:uppercase;margin:0 6px 4px}
+.later .row{grid-template-columns:72px minmax(0,1fr);padding:7px 6px}
+.later .at{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .mapbox{position:relative;background:#101722;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:1000/640}
 .mapbox svg{position:absolute;inset:0;width:100%;height:100%}
 #tiles{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.6)} /* a dark map to match the page */
@@ -380,10 +385,24 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   function book({ you = false, name, type, node, src } = {}) {
     type = type || (you || rnd() < .55 ? 'pickup' : 'dropoff');
     const n = node || randomNode();
-    const r = { id: nextId++, name: name || (you ? 'Jordan (you)' : pick(NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
+    const used = new Set(rides.map((x) => x.name)); const free = NAMES.filter((x) => !used.has(x));
+    const r = { id: nextId++, name: name || (you ? 'Jordan (you)' : pick(free.length ? free : NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
     rides.push(r); flashIds.add(r.id);
     say(`<span class="who">${esc(r.src)}</span> · ${esc(r.name)} booked a ${r.type === 'pickup' ? 'pick up from' : 'drop off to'} ${esc(r.addr)}`);
     if (r.you) tracked = r.id;
+    return r;
+  }
+  // Booked ahead: a ride for later today (the car will be ready at 2:15, their appointment is at 1:30…).
+  // It waits under "Later today" and moves into the live queue about half an hour before its time.
+  const SOON = 30;
+  const isLater = (r) => r.ahead && r.status === 'requested' && r.due - t > SOON;
+  function bookAhead({ due, src, quiet = false } = {}) {
+    const type = rnd() < .7 ? 'pickup' : 'dropoff'; const n = randomNode();
+    const used = new Set(rides.map((x) => x.name)); const free = NAMES.filter((x) => !used.has(x));
+    const r = { id: nextId++, name: pick(free.length ? free : NAMES), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: due ?? Math.ceil((t + 60 + rnd() * 120) / 15) * 15,
+      src: src || pick(['Front desk', 'Front desk', 'BDC call', 'Customer link']), booked: t, ahead: true };
+    rides.push(r);
+    if (!quiet) say(`<span class="who">${esc(r.src)}</span> · booked ahead: ${r.type === 'pickup' ? `${esc(r.name)}'s car will be ready about ${clock(r.due)}, so a pick up from ${esc(r.addr)} is set for then` : `${esc(r.name)} drops their car off at ${clock(r.due)} and needs a ride to ${esc(r.addr)}`}`, 'info');
     return r;
   }
   const pathTo = (v, n) => { const p = pt(n); return [{ x: p.x, y: v.y }, p]; };
@@ -392,7 +411,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const minsAway = (r) => { const v = vans.find((x) => x.id === r.van); if (!v) return null; return Math.max(1, Math.round(remaining(v) / SPEED) + (v.jobs[0] === r ? 0 : 5)); };
 
   function dispatch() {
-    for (const r of rides.filter((x) => x.status === 'requested').sort((a, b) => a.due - b.due)) {
+    for (const r of rides.filter((x) => x.status === 'requested' && !(x.ahead && x.due - t > 12)).sort((a, b) => a.due - b.due)) {
       const free = vans.filter((v) => v.jobs.length < 2 && !v.breakDue && !v.onBreak); if (!free.length) return;
       const p = pt(r.node);
       free.sort((a, b) => (a.jobs.length - b.jobs.length) || ((Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y))));
@@ -484,19 +503,28 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       if (v.onBreak && t >= v.onBreak) { v.onBreak = null; say(`<span class="who">${esc(v.first)}</span> is back from ${v.breakKind} and taking rides`, 'good'); }
     }
     gone = gone.filter((g) => t - g.at < 3);
+    // Now and then a ride gets booked for later today.
+    if (t >= nextAhead) { nextAhead = t + 12 + rnd() * 14; if (rides.filter(isLater).length < 6) bookAhead(); }
+    // A booked-ahead ride's time is getting close: it moves into the live queue.
+    for (const r of rides) if (r.ahead && r.status === 'requested' && !r.inQueue && !isLater(r)) {
+      r.inQueue = true; flashIds.add(r.id);
+      say(`Coming up: ${esc(r.name)}'s ${r.type === 'pickup' ? 'pick up' : 'drop off'} at ${clock(r.due)} (booked ${r.booked < SHOW ? 'this morning' : `at ${clock(r.booked)}`}) is in the queue now`, 'info');
+    }
   }
+  let nextAhead = SHOW + 6;
   let nextBooking = 0;
   function tick(dt) {
     t += dt;
     if (t >= SHOW) events();
-    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed').length < (rush ? 14 : 9)) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3); }
+    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed' && !isLater(r)).length < (rush ? 14 : 9)) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3); }
     dispatch();
     for (const v of vans) stepVan(v, dt);
     rides = rides.filter((r) => r.status !== 'completed' || t - r.doneAt < (r.id === tracked ? 3 : 0.01));
   }
 
   // ---------- shared pieces ----------
-  const order = () => rides.filter((r) => r.status !== 'completed').sort((a, b) => {
+  const laterToday = () => rides.filter(isLater).sort((a, b) => a.due - b.due);
+  const order = () => rides.filter((r) => r.status !== 'completed' && !isLater(r)).sort((a, b) => {
     const w = (r) => (r.status === 'onboard' ? 0 : r.status === 'en_route' || r.status === 'arrived' ? 1 : 2);
     return (w(a) - w(b)) || (a.due - b.due);
   });
@@ -527,12 +555,17 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const late = (r) => r.status === 'requested' && r.due < t;
   const doing = (v) => (v.onBreak ? `On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'} until ${clock(v.onBreak)}` : '') || (v.breakDue && !v.jobs.length ? 'Heading back for a break' : '');
   function queueRows(list, { clickable = false, selected = null } = {}) {
-    return list.map((r, i) => {
+    return (list.map((r, i) => {
       const v = vanOf(r); const mins = Math.round(r.due - t); const tag = clickable ? 'button' : 'div';
       return `<${tag} class="row${flashIds.has(r.id) ? ' new' : ''}${selected === r.id ? ' on' : ''}" ${clickable ? `data-ride="${r.id}"` : ''}><span class="rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div>
         <div class="when">${clock(r.due)}<small>${mins > 0 ? `in ${mins} min` : mins === 0 ? 'now' : `${-mins} min late`}</small></div>
-        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<span class="pill s-behind">${v.behind} min behind</span>` : ''}${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(r.src)}</span></div></${tag}>`;
-    }).join('') + gone.map(({ r }) => `<div class="row gone"><span class="rank">–</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div><div class="when">${clock(r.due)}</div><div class="tags"><span class="pill s-cancelled">Cancelled</span></div></div>`).join('') || '<p class="k">All caught up.</p>';
+        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<span class="pill s-behind">${v.behind} min behind</span>` : ''}${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(r.src)}</span>${r.ahead ? '<span class="pill ahead">Booked ahead</span>' : ''}</div></${tag}>`;
+    }).join('') + gone.map(({ r }) => `<div class="row gone"><span class="rank">–</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div><div class="when">${clock(r.due)}</div><div class="tags"><span class="pill s-cancelled">Cancelled</span></div></div>`).join('') || '<p class="k">All caught up.</p>') + laterRows();
+  }
+  // Later today: rides booked ahead, each with its time. They join the queue above about half an hour before.
+  function laterRows() {
+    const l = laterToday(); if (!l.length) return '';
+    return `<div class="later"><div class="lh">Later today · booked ahead (${l.length})</div>${l.map((r) => `<div class="row${flashIds.has(r.id) ? ' new' : ''}"><span class="at">${clock(r.due)}</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small><small>Booked by ${esc({ 'Customer link': 'the customer', 'BDC call': 'the BDC', 'Front desk': 'the front desk' }[r.src] || r.src)} · ${r.booked < SHOW ? 'this morning' : clock(r.booked)}</small></div></div>`).join('')}</div>`;
   }
   function feeds() { const html = feed.map((e, i) => `<div class="ev${e.kind ? ` ${e.kind}` : ''}${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM)/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
 
@@ -546,7 +579,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (withNav && dTab === 'rides') {
       const mine = v.jobs; const waiting = order().filter((x) => x.status === 'requested');
       return `${head}<div class="sb"><div class="k" style="font-weight:700">YOUR RUN (${mine.length})</div>${mine.map((x, i) => `<div class="sc"><b>${i + 1}. ${esc(x.name)}</b><div class="k">${x.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">Nothing yet.</div>'}
-        <div class="k" style="font-weight:700;margin-top:6px">WAITING FOR A DRIVER (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">None right now.</div>'}</div>${nav}`;
+        <div class="k" style="font-weight:700;margin-top:6px">WAITING FOR A DRIVER (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">None right now.</div>'}
+        ${laterToday().length ? `<div class="k" style="font-weight:700;margin-top:6px">LATER TODAY (${laterToday().length})</div>${laterToday().slice(0, 4).map((x) => `<div class="sc"><b>${clock(x.due)} · ${esc(x.name)}</b><div class="k">${x.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(x.addr)}</div></div>`).join('')}` : ''}</div>${nav}`;
     }
     if (withNav && dTab === 'team') {
       return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${doing(o) || (o.jobs.length ? (o.jobs[0].status === 'onboard' ? 'With a customer' : 'On the way to a ' + (o.jobs[0].type === 'pickup' ? 'pick up' : 'drop off')) + (o.behind ? ` · ${o.behind} min behind` : '') : 'Free')}</small></div><span class="callb" aria-label="Call">${phoneIco}</span></div>`).join('')}<div class="k">Please only call when you're parked.</div></div>${nav}`;
@@ -734,7 +768,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     }
     if (view === 'bdc') {
       if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
-      const attn = list.filter((r) => r.status === 'requested' || late(r));
+      const attn = list.filter((r) => (r.status === 'requested' && !(r.ahead && r.due - t > 12)) || late(r)); // booked-ahead rides aren't a worry until close to their time
       $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? `${Math.round(t - r.due)} min late` : `no driver yet · ${clock(r.due)}`}</span>`).join('') || '<span style="background:#123622;color:#86efac">Nothing right now</span>';
       $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? ' · break after this' : ''}${v.behind ? ` · <span style="color:#fcd34d">${v.behind} min behind</span>` : ''}` : 'Free at the dealership')}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
     }
@@ -764,6 +798,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   }
   drawTown();
   for (let i = 0; i < 6; i++) book();
+  // Booked earlier this morning for later today.
+  for (const m of [22, 48, 75, 105, 150]) bookAhead({ due: Math.round((SHOW + m) / 5) * 5, quiet: true });
   for (let i = 0; i < 1100; i++) tick(0.05);
   feed = feed.slice(0, 7);
   const start = (location.hash || '').slice(1);
