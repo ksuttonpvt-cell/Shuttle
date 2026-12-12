@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.48.0",
+    "date": "2026-12-12",
+    "title": "Live demo: pick how far the shuttle goes",
+    "changes": [
+      "The live demo has an Area picker: 3, 15 (the new default), 30, 50 or 100 miles.",
+      "The map zooms out to the whole service area, with a dashed circle and the real towns around the city. Most rides stay in town; some go out to those towns, nearer ones more often.",
+      "Vans drive the real distances, so long trips take longer and you can watch how they affect the queue and the wait.",
+      "Bigger areas get more vans: 4 at 15 miles, up to 8 at 100 miles."
+    ]
+  },
+  {
     "version": "3.47.0",
     "date": "2026-12-12",
     "title": "Website: who uses it, who it's for, and the live demo everywhere",

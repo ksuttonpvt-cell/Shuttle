@@ -44,6 +44,10 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{font:600 13px Inter,sans-serif;min-height:40px;padding:0 12px;border:0;background:var(--card);color:var(--mut);cursor:pointer}
 .seg button[aria-pressed=true]{background:#2a2346;color:var(--ink)}
+.area{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:0 4px 0 10px;min-height:40px;background:var(--card);font:600 13px Inter,sans-serif;color:var(--mut)}
+.area select{background:transparent;color:var(--ink);border:0;font:700 13px Inter,sans-serif;min-height:38px;cursor:pointer}
+.area select option{background:#141a24}
+.embed .area{display:none}
 .clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;padding:0 6px}
 .tabs{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px 0 14px;padding-bottom:4px;scrollbar-width:none}
 .tabs button{scroll-snap-align:start;flex:none;display:inline-flex;align-items:center;gap:8px;font:600 14px Inter,sans-serif;min-height:44px;padding:0 15px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
@@ -199,6 +203,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       <span class="clock" id="clock">9:12 AM</span>
       <button class="btn" id="play" aria-pressed="false">Pause</button>
       <div class="seg" role="group" aria-label="Speed"><button data-sp="1" aria-pressed="true">1×</button><button data-sp="3" aria-pressed="false">3×</button><button data-sp="8" aria-pressed="false">8×</button></div>
+      <label class="area" title="How far the shuttle goes"><span>Area</span><select id="area" aria-label="Service area"><option value="3">3 mi</option><option value="15">15 mi</option><option value="30">30 mi</option><option value="50">50 mi</option><option value="100">100 mi</option></select></label>
       <button class="btn main" id="book">Book a ride</button>
     </div>
   </div>
@@ -308,23 +313,23 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // real; the dealership, drivers, customers and house numbers are made up.
   // Roads: [name, longitude] for the north-south ones, [name, latitude] for the east-west ones.
   const CITIES = [
-    { id: 'phoenix', city: 'Phoenix, AZ', dealer: 'Copper Mesa Motors', logo: 'C', plate: 'CMM', area: '602', base: [3, 2],
+    { id: 'phoenix', towns: [["Glendale", 33.538, -112.186], ["Scottsdale", 33.494, -111.926], ["Tempe", 33.425, -111.94], ["Mesa", 33.415, -111.831], ["Chandler", 33.306, -111.841], ["Gilbert", 33.353, -111.789], ["Peoria", 33.58, -112.237], ["Surprise", 33.63, -112.368], ["Goodyear", 33.435, -112.358], ["Buckeye", 33.37, -112.584], ["Queen Creek", 33.249, -111.634], ["Apache Junction", 33.415, -111.549], ["Maricopa", 33.058, -112.047], ["Casa Grande", 32.879, -111.757], ["Wickenburg", 33.969, -112.73], ["Florence", 33.031, -111.387], ["Payson", 34.231, -111.325], ["Prescott", 34.54, -112.468]], city: 'Phoenix, AZ', dealer: 'Copper Mesa Motors', logo: 'C', plate: 'CMM', area: '602', base: [3, 2],
       cols: [['51st Ave', -112.16921], ['43rd Ave', -112.1517], ['35th Ave', -112.13436], ['27th Ave', -112.11737], ['19th Ave', -112.09986], ['7th Ave', -112.08303], ['7th St', -112.06501], ['16th St', -112.04802]],
       rows: [['Northern Ave', 33.55327], ['Glendale Ave', 33.53825], ['Bethany Home Rd', 33.52422], ['Camelback Rd', 33.50948], ['Indian School Rd', 33.49488], ['Thomas Rd', 33.48028]],
       places: [['Grand Canyon University', 3, 3], ['Light rail · 19th Ave & Northern', 4, 0], ['Light rail · 7th Ave & Camelback', 5, 3]] },
-    { id: 'tulsa', city: 'Tulsa, OK', dealer: 'Redbud Auto Center', logo: 'R', plate: 'RAC', area: '918', base: [4, 2],
+    { id: 'tulsa', towns: [["Broken Arrow", 36.053, -95.791], ["Sand Springs", 36.14, -96.109], ["Jenks", 36.023, -95.968], ["Bixby", 35.942, -95.883], ["Owasso", 36.27, -95.855], ["Sapulpa", 35.999, -96.114], ["Claremore", 36.313, -95.616], ["Wagoner", 35.959, -95.369], ["Okmulgee", 35.623, -95.961], ["Muskogee", 35.748, -95.37], ["Pryor", 36.308, -95.317], ["Bartlesville", 36.747, -95.981], ["Stillwater", 36.116, -97.058]], city: 'Tulsa, OK', dealer: 'Redbud Auto Center', logo: 'R', plate: 'RAC', area: '918', base: [4, 2],
       cols: [['Peoria Ave', -95.97553], ['Lewis Ave', -95.95819], ['Harvard Ave', -95.94051], ['Yale Ave', -95.92232], ['Sheridan Rd', -95.90464], ['Memorial Dr', -95.88644], ['Mingo Rd', -95.86876], ['Garnett Rd', -95.85108]],
       rows: [['E 21st St', 36.13344], ['E 31st St', 36.11916], ['E 41st St', 36.1046], ['E 51st St', 36.08962], ['E 61st St', 36.0756], ['E 71st St', 36.06117]],
       places: [['Woodland Hills Mall', 5, 5], ['LaFortune Park', 3, 3], ['Park & Ride', 1, 0]] },
-    { id: 'boise', city: 'Boise, ID', dealer: 'Sawtooth Valley Auto', logo: 'S', plate: 'SVA', area: '208', base: [4, 2],
+    { id: 'boise', towns: [["Meridian", 43.612, -116.391], ["Eagle", 43.696, -116.354], ["Kuna", 43.492, -116.42], ["Star", 43.692, -116.494], ["Nampa", 43.54, -116.563], ["Caldwell", 43.663, -116.687], ["Emmett", 43.873, -116.499], ["Idaho City", 43.829, -115.837], ["Mountain Home", 43.133, -115.691], ["Payette", 44.078, -116.934], ["Ontario", 44.027, -116.963], ["McCall", 44.911, -116.098]], city: 'Boise, ID', dealer: 'Sawtooth Valley Auto', logo: 'S', plate: 'SVA', area: '208', base: [4, 2],
       cols: [['Linder Rd', -116.41388], ['Meridian Rd', -116.3938], ['Locust Grove Rd', -116.37457], ['Eagle Rd', -116.35466], ['Cloverdale Rd', -116.33474], ['Five Mile Rd', -116.31466], ['Maple Grove Rd', -116.2944], ['Cole Rd', -116.27398]],
       rows: [['McMillan Rd', 43.64837], ['Ustick Rd', 43.63396], ['Fairview Ave', 43.61942], ['Franklin Rd', 43.60488], ['Overland Rd', 43.59009], ['Victory Rd', 43.57567]],
       places: [['The Village at Meridian', 3, 2], ['Downtown Meridian', 1, 3], ['Park & Ride', 6, 4]] },
-    { id: 'lasvegas', city: 'Las Vegas, NV', dealer: 'Desert Star Motors', logo: 'D', plate: 'DSM', area: '702', base: [3, 2],
+    { id: 'lasvegas', towns: [["Henderson", 36.04, -114.982], ["North Las Vegas", 36.199, -115.118], ["Summerlin", 36.169, -115.33], ["Boulder City", 35.979, -114.832], ["Pahrump", 36.208, -115.984], ["Indian Springs", 36.57, -115.671], ["Primm", 35.611, -115.388], ["Overton", 36.544, -114.444], ["Mesquite", 36.806, -114.067], ["Laughlin", 35.168, -114.573]], city: 'Las Vegas, NV', dealer: 'Desert Star Motors', logo: 'D', plate: 'DSM', area: '702', base: [3, 2],
       cols: [['Fort Apache Rd', -115.29722], ['Durango Dr', -115.27903], ['Buffalo Dr', -115.26066], ['Rainbow Blvd', -115.24281], ['Jones Blvd', -115.22461], ['Decatur Blvd', -115.20796], ['Valley View Blvd', -115.19028]],
       rows: [['Charleston Blvd', 36.15894], ['Sahara Ave', 36.14425], ['Desert Inn Rd', 36.12969], ['Flamingo Rd', 36.11514], ['Tropicana Ave', 36.10057]],
       places: [['Sahara Pavilion', 5, 1], ['The Lakes', 0, 1], ['Park & Ride', 1, 3]] },
-    { id: 'fresno', city: 'Fresno, CA', dealer: 'Orchard Valley Auto', logo: 'O', plate: 'OVA', area: '559', base: [2, 2],
+    { id: 'fresno', towns: [["Clovis", 36.825, -119.703], ["Fowler", 36.63, -119.678], ["Sanger", 36.708, -119.556], ["Kerman", 36.723, -120.06], ["Madera", 36.961, -120.061], ["Selma", 36.571, -119.612], ["Reedley", 36.596, -119.45], ["Hanford", 36.327, -119.646], ["Visalia", 36.33, -119.292], ["Tulare", 36.208, -119.347], ["Coalinga", 36.14, -120.36], ["Oakhurst", 37.328, -119.649], ["Merced", 37.302, -120.483]], city: 'Fresno, CA', dealer: 'Orchard Valley Auto', logo: 'O', plate: 'OVA', area: '559', base: [2, 2],
       cols: [['Marks Ave', -119.84436], ['West Ave', -119.82651], ['Palm Ave', -119.80848], ['Blackstone Ave', -119.79097], ['First St', -119.77261], ['Cedar Ave', -119.75441]],
       rows: [['Herndon Ave', 36.83732], ['Bullard Ave', 36.82289], ['Shaw Ave', 36.80846], ['Ashlan Ave', 36.79403], ['Shields Ave', 36.77973]],
       places: [['Fashion Fair Mall', 4, 2], ['Fresno State', 5, 2], ['River Park', 3, 0]] },
@@ -356,18 +361,26 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     courtesy: { name: `${town} Health Center`, place: 'the center', tag: 'Free shuttle for our patients', who: 'patients', go: 'Home after your visit', later: 'Pick me up for my appointment' },
   };
   const KIND = KINDS[Q.get('kind')] || KINDS.dealership;
+  // How far the shuttle goes: 3 miles (just the town's main roads), 15 (the usual), 30, 50 or 100.
+  const AREAS = [3, 15, 30, 50, 100];
+  const AREA = AREAS.includes(Number(Q.get('mi'))) ? Number(Q.get('mi')) : 15;
   // Web map math (zoom 13 pixels), fitted into the 1000 × 640 picture.
   const wx = (lng) => (lng + 180) / 360 * 256 * 8192;
   const wy = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 8192; };
   const CX = CITY.cols.map((c) => wx(c[1])), CY = CITY.rows.map((r) => wy(r[1]));
-  const SC = Math.min(840 / (CX[CX.length - 1] - CX[0]), 520 / (CY[CY.length - 1] - CY[0]));
-  const OX = 500 - (CX[0] + CX[CX.length - 1]) / 2 * SC, OY = 335 - (CY[0] + CY[CY.length - 1]) / 2 * SC;
+  const MILE13 = (wx(1) - wx(0)) / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // zoom-13 units in a mile
+  const BX13 = CX[CITY.base[0]], BY13 = CY[CITY.base[1]];
+  // 3 miles: the street grid fills the picture. Bigger areas: the circle fills it, centered on the base.
+  const SC = AREA === 3 ? Math.min(840 / (CX[CX.length - 1] - CX[0]), 520 / (CY[CY.length - 1] - CY[0])) : 300 / (AREA * MILE13);
+  const OX = AREA === 3 ? 500 - (CX[0] + CX[CX.length - 1]) / 2 * SC : 500 - BX13 * SC;
+  const OY = AREA === 3 ? 335 - (CY[0] + CY[CY.length - 1]) / 2 * SC : 320 - BY13 * SC;
+  const geo = (lat, lng) => ({ x: wx(lng) * SC + OX, y: wy(lat) * SC + OY });
   const XS = CX.map((x) => x * SC + OX), YS = CY.map((y) => y * SC + OY);
   const ROW_ST = CITY.rows.map((r) => r[0]); const COL_ST = CITY.cols.map((c) => c[0]);
   const LASTC = XS.length - 1, LASTR = YS.length - 1;
   const BASE = { c: CITY.base[0], r: CITY.base[1] };
   const DEALER = KIND.name; const PLACE = KIND.place; const LOGO = DEALER.replace(/^The /, '')[0];
-  const pt = (n) => ({ x: XS[n.c], y: YS[n.r] });
+  const pt = (n) => (n.x != null ? { x: n.x, y: n.y } : { x: XS[n.c], y: YS[n.r] }); // a street corner in town, or a spot farther out
   const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -375,13 +388,17 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const NAMES = ['Kai Near', 'Ana Ruiz', 'Lee Park', 'Pat Quinn', 'Jo Martin', 'Rae Collins', 'Sky Patel', 'Morgan Lee', 'Drew Kim', 'Avery Cole', 'Jordan Fox', 'Riley Hart', 'Casey Ng', 'Quinn Ortiz', 'Taylor Brooks', 'Robin Shaw', 'Jamie Lin', 'Alex Reyes', 'Dana Wells', 'Noah Bell'];
   const SOURCES = [['Front desk', 4], ['Kiosk', 2], ['BDC call', 2], ['Customer link', 2]];
   const source = () => { const t = SOURCES.reduce((s, x) => s + x[1], 0); let r = rnd() * t; for (const [n, w] of SOURCES) { if ((r -= w) < 0) return n; } return 'Front desk'; };
-  const addrOf = (n) => `${(n.c + 1) * 700 + 15 + n.r * 6} ${ROW_ST[n.r]}`; // made-up house numbers on the real road
+  const addrOf = (n) => n.addr || `${(n.c + 1) * 700 + 15 + n.r * 6} ${ROW_ST[n.r]}`; // made-up house numbers on the real road
   const PLACES = CITY.places.map(([name, c, r]) => [name, { c, r }]);
+  const bLat = CITY.rows[CITY.base[1]][1], bLng = CITY.cols[CITY.base[0]][1];
+  const milesTo = (lat, lng) => Math.hypot((lat - bLat) * 69.17, (lng - bLng) * 69.17 * Math.cos(bLat * Math.PI / 180));
+  const TOWNS = (CITY.towns || []).map(([name, lat, lng]) => ({ name, lat, lng, mi: milesTo(lat, lng), ...geo(lat, lng) }));
+  const STREETS = ['Main St', 'Center St', '1st Ave', 'Oak Ave', 'Park Rd', 'Elm St', 'Mill Rd', 'Lake Dr'];
   const phone = (n) => `(${CITY.area}) 555-${String(n).padStart(4, '0')}`;
 
   function drawTown() {
     // The real map: OpenStreetMap pictures, sharper ones on high-resolution screens.
-    const z = (window.devicePixelRatio || 1) > 1.3 ? 14 : 13; const k = 2 ** (z - 13); const size = 256 / k * SC;
+    const z = Math.max(5, Math.min(14, Math.round(13 + Math.log2(SC)) + ((window.devicePixelRatio || 1) > 1.3 ? 1 : 0))); const k = 2 ** (z - 13); const size = 256 / k * SC;
     const x0 = Math.floor((-OX / SC) * k / 256) - 1, x1 = Math.floor(((1000 - OX) / SC) * k / 256) + 1;
     const y0 = Math.floor((-OY / SC) * k / 256) - 1, y1 = Math.floor(((640 - OY) / SC) * k / 256) + 1;
     const imgs = [];
@@ -395,29 +412,45 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const labels = [...ROW_ST.map((n, r) => `<text x="${XS[LASTC] + 20}" y="${YS[r] - 7}" text-anchor="end" ${lbl}>${esc(n)}</text>`),
       ...COL_ST.map((n, c) => `<text transform="translate(${XS[c] - 6} ${YS[0] - 34}) rotate(-90)" ${lbl}>${esc(n)}</text>`)];
     const b = pt(BASE);
-    const base = `<circle cx="${b.x}" cy="${b.y}" r="60" fill="rgba(124,58,237,.12)" stroke="rgba(167,139,250,.5)" stroke-dasharray="5 6"/>
+    const near = AREA <= 15; // street names only fit when zoomed in
+    const ring = AREA > 3 ? `<circle cx="${b.x}" cy="${b.y}" r="${(AREA * MILE).toFixed(1)}" fill="none" stroke="rgba(167,139,250,.55)" stroke-width="2" stroke-dasharray="8 8"/><text x="${b.x}" y="${(b.y - AREA * MILE - 8).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${AREA}-mile service area</text>` : '';
+    const towns = AREA > 3 ? TOWNS.filter((tn) => tn.mi <= AREA && tn.mi >= AREA * 0.15).map((tn) => `<circle cx="${tn.x}" cy="${tn.y}" r="3.5" fill="#a9b4c2"/><text x="${tn.x + 6}" y="${tn.y - 6}" font-size="12" font-weight="700" fill="#cbd5e1" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${esc(tn.name)}</text>`).join('') : '';
+    const base = `${ring}${towns}<circle cx="${b.x}" cy="${b.y}" r="${AREA > 3 ? 26 : 60}" fill="rgba(124,58,237,.12)" stroke="rgba(167,139,250,.5)" stroke-dasharray="5 6"/>
       <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${esc(LOGO)}</text>
       <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(DEALER)}</text>`;
-    $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="4" stroke-linecap="round">${roads.join('')}</g>${labels.join('')}${base}`;
+    $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="${AREA > 3 ? 2 : 4}" stroke-linecap="round">${AREA <= 30 ? roads.join('') : ''}</g>${AREA === 3 ? labels.join('') : ''}${base}`;
     $('#dName').textContent = DEALER; $('#dLogo').textContent = LOGO; $('#dCity').textContent = CITY.city;
-    $('#dNote').textContent = `Everything here is simulated on a real map of ${CITY.city}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`;
+    $('#dNote').textContent = `Everything here is simulated on a real map of ${CITY.city}${AREA > 3 ? ` with a ${AREA}-mile service area and ${vans.length} vans` : ''}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`;
   }
 
   // ---------- the simulation ----------
   const MILE = (wx(1) - wx(0)) * SC / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // map units in a mile
   const SPEED = Math.round(MILE * 1.25); // map units per shuttle minute: the demo's usual pace (it runs quicker than real life)
-  const vans = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b']].map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0, behind: 0, slowUntil: 0, breakDue: null, onBreak: null, breakKind: '' }));
+  const VAN_LIST = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b'], ['Van 4', 'Kim Ortega', '#a78bfa'], ['Van 5', 'Luis Gray', '#22d3ee'], ['Van 6', 'Mae Rossi', '#84cc16'], ['Van 7', 'Omar Diaz', '#f97316'], ['Van 8', 'Ivy Chen', '#f43f5e']];
+  const VAN_COUNT = { 3: 3, 15: 4, 30: 5, 50: 6, 100: 8 }[AREA];
+  const vans = VAN_LIST.slice(0, VAN_COUNT).map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0, behind: 0, slowUntil: 0, breakDue: null, onBreak: null, breakKind: '' }));
   let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
   let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
   const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`; };
   const say = (html, kind = '') => { feed.unshift({ at: t, html, kind, id: Math.random() }); feed = feed.slice(0, 9); };
-  const randomNode = () => { let n; do { n = { c: Math.floor(rnd() * XS.length), r: Math.floor(rnd() * YS.length) }; } while (Math.abs(n.c - BASE.c) + Math.abs(n.r - BASE.r) < 2); return n; };
+  const gridNode = () => { let n; do { n = { c: Math.floor(rnd() * XS.length), r: Math.floor(rnd() * YS.length) }; } while (Math.abs(n.c - BASE.c) + Math.abs(n.r - BASE.r) < 2); return n; };
+  // Most rides stay in town; with a bigger service area some go to the real towns around it, nearer ones more often.
+  const randomNode = () => {
+    const out = TOWNS.filter((tn) => tn.mi <= AREA);
+    if (AREA === 3 || !out.length || rnd() < (AREA <= 15 ? 0.55 : 0.4)) return gridNode();
+    const w = out.map((tn) => 1 / (tn.mi + 6)); let x = rnd() * w.reduce((a, b) => a + b, 0); let tn = out[0];
+    for (let i = 0; i < out.length; i++) { if ((x -= w[i]) < 0) { tn = out[i]; break; } }
+    const j = 0.8 * MILE; // a short way from the middle of town
+    return { x: tn.x + (rnd() - 0.5) * 2 * j, y: tn.y + (rnd() - 0.5) * 2 * j, addr: `${100 + Math.floor(rnd() * 98) * 10} ${pick(STREETS)}, ${tn.name}`, far: Math.round(tn.mi) };
+  };
+  // Minutes a van needs to get somewhere from the base, at the demo's pace.
+  const driveMin = (n) => { const p = pt(n); const b = pt(BASE); return (Math.abs(p.x - b.x) + Math.abs(p.y - b.y)) / SPEED; };
 
   function book({ you = false, name, type, node, src } = {}) {
     type = type || (you || rnd() < .55 ? 'pickup' : 'dropoff');
     const n = node || randomNode();
     const used = new Set(rides.map((x) => x.name)); const free = NAMES.filter((x) => !used.has(x));
-    const r = { id: nextId++, name: name || (you ? 'Jordan (you)' : pick(free.length ? free : NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
+    const r = { id: nextId++, name: name || (you ? 'Jordan (you)' : pick(free.length ? free : NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)) + Math.round(driveMin(n) * 0.6), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
     rides.push(r); flashIds.add(r.id);
     say(`<span class="who">${esc(r.src)}</span> · ${esc(r.name)} booked a ${r.type === 'pickup' ? 'pick up from' : 'drop off to'} ${esc(r.addr)}`);
     if (r.you) tracked = r.id;
@@ -547,7 +580,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   function tick(dt) {
     t += dt;
     if (t >= SHOW) events();
-    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed' && !isLater(r)).length < (rush ? 14 : 9)) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3); }
+    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed' && !isLater(r)).length < (rush ? 14 : 9) + (vans.length - 3) * 2) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3) * 3 / (3 + (vans.length - 3) * 0.5); }
     dispatch();
     for (const v of vans) stepVan(v, dt);
     rides = rides.filter((r) => r.status !== 'completed' || t - r.doneAt < (r.id === tracked ? 3 : 0.01));
@@ -577,7 +610,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       return `<g transform="translate(${px} ${py})"${v.onBreak ? ' opacity=".7"' : ''}><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" ${lbl} fill="#eef2f7">${esc(v.first + off)}</text>${v.behind ? `<text y="41" ${lbl} fill="#fcd34d">+${v.behind} min</text>` : ''}</g>`;
     }).join('');
   }
-  const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === 3 ? 6 : 0) + 3)); };
+  const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === vans.length ? 6 : 0) + 3)); };
   function meters() {
     const est = estimate(); const busy = rush ? `${rush.name}: busier than normal` : est > 20 ? 'Shuttle is busy' : est > 10 ? 'Shuttle is steady' : 'Shuttle is quiet';
     const html = `<b>${busy}: about ${est} min</b><div class="k">A pick up booked now would start in about ${est} minutes.</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
@@ -790,7 +823,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const list = order();
     if (view === 'manager') {
       const out = vans.filter((v) => v.jobs.length || v.path.length).length; const avg = Math.round(waits.reduce((a, b) => a + b, 0) / waits.length);
-      $('#stats').innerHTML = [[doneToday, `rides done today · ${cancelledToday} cancelled`], [list.length, rush ? 'open right now · rush' : 'open right now'], [`${out} of 3`, vans.some((v) => v.onBreak) ? `vans out · ${vans.filter((v) => v.onBreak).length} on break` : 'vans out'], [`${avg} min`, 'average wait']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+      $('#stats').innerHTML = [[doneToday, `rides done today · ${cancelledToday} cancelled`], [list.length, rush ? 'open right now · rush' : 'open right now'], [`${out} of ${vans.length}`, vans.some((v) => v.onBreak) ? `vans out · ${vans.filter((v) => v.onBreak).length} on break` : 'vans out'], [`${avg} min`, 'average wait']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
       $('#mQueue').innerHTML = queueRows(list);
       $('[data-v="manager"] [data-driverscreen]').innerHTML = driverScreen(false);
     }
@@ -846,6 +879,9 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   drawMap();
   requestAnimationFrame(frame);
 
+  // A new service area starts the morning over, in the same city and seat.
+  $('#area').value = String(AREA);
+  $('#area').onchange = (e) => { const q = new URLSearchParams(location.search); q.set('mi', e.target.value); q.set('city', CITY.id); location.href = `${location.pathname}?${q}${location.hash}`; };
   $('#play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; e.target.setAttribute('aria-pressed', String(!playing)); last = performance.now(); };
   $$('[data-sp]').forEach((b) => b.onclick = () => { speed = Number(b.dataset.sp); $$('[data-sp]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
   $('#book').onclick = () => {
