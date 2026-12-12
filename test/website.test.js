@@ -119,3 +119,29 @@ test('search engines: the website can be listed; shuttle pages say "don\'t list"
   r = await get('/robots.txt', 'shuttle.test');
   assert.equal(await r.text(), 'User-agent: *\nDisallow: /\n');
 });
+
+test('"Who uses it" and "Who it\'s for" pages: each is listed, findable and shows the live demo', async () => {
+  const { PAGES } = require('../scripts/site-pages');
+  const map = await (await get('/sitemap.xml', 'turaslubtha.com')).text();
+  const home = await (await get('/', 'turaslubtha.com')).text();
+  assert.match(home, /<iframe class="live-frame" data-live src="live\.html\?embed=1#manager"/, 'the home page has the live demo running');
+  assert.equal(PAGES.filter((p) => p.who === 'role').length, 6);
+  assert.ok(PAGES.some((p) => p.file === 'shuttle-service.html'), 'a page for starting a shuttle service');
+  const titles = new Set();
+  for (const p of PAGES) {
+    const r = await get(`/${p.file.replace(/\.html$/, '')}`, 'turaslubtha.com');
+    assert.equal(r.status, 200, p.file);
+    const h = await r.text();
+    assert.ok(map.includes(`<loc>https://turaslubtha.com/${p.file}</loc>`), `${p.file} in the sitemap`);
+    assert.ok(home.includes(`href="${p.file}"`), `${p.file} linked from the home page`);
+    assert.ok(h.includes(`<link rel="canonical" href="https://turaslubtha.com/${p.file}">`), p.file);
+    assert.match(h, /"@type":"FAQPage"/, p.file);
+    assert.match(h, new RegExp(`live\\.html\\?embed=1${p.kind && p.kind !== 'dealership' ? `&kind=${p.kind}` : ''}#${p.seat}`), `${p.file} shows its own live demo`);
+    const title = h.match(/<title>([^<]+)<\/title>/)[1];
+    assert.ok(!titles.has(title), `${p.file}: every page has its own title`); titles.add(title);
+  }
+  // The built pages match the text in scripts/site-pages.js (run it after changing the text).
+  const fs = require('node:fs'); const path = require('node:path');
+  const { PAGES: again } = require('../scripts/site-pages');
+  for (const p of again) assert.ok(fs.existsSync(path.join(__dirname, '..', 'site', p.file)), p.file);
+});

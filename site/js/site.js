@@ -150,3 +150,9 @@
     }
   }
 })();
+
+// Live windows (the live demo inside a page): each tells us how tall it is, so it fits without a scroll bar.
+window.addEventListener('message', function (e) {
+  var h = e.data && Number(e.data.turasLive); if (!h) return;
+  document.querySelectorAll('iframe[data-live]').forEach(function (f) { if (f.contentWindow === e.source) f.style.height = Math.min(Math.max(h, 320), 1600) + 'px'; });
+});
