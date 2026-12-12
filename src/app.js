@@ -141,6 +141,16 @@ function createApp(db, opts = {}) {
   const siteFiles = express.static(siteDir, { maxAge: '10m', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
   const sitePage = require('./sitepages').siteHtml(siteDir);
   const website = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
+  // Search engines: only the website itself is for listing. Every shuttle page (sign-in, staff
+  // pages, customer tracking and booking links) says "don't list", and a shuttle's own address
+  // asks robots to stay out, so customers' names and links never show up in Google.
+  app.use((req, res, next) => {
+    const host = String(req.get('host') || '').toLowerCase().replace(/:\d+$/, '');
+    if (websiteHosts.has(host) && !req.tlBase && !req.path.startsWith('/api/')) return next();
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    if (req.path === '/robots.txt' && !req.tlBase) return res.type('text').send('User-agent: *\nDisallow: /\n');
+    next();
+  });
   app.use((req, res, next) => {
     const host = String(req.get('host') || '').toLowerCase().replace(/:\d+$/, '');
     if (!websiteHosts.has(host) || req.tlBase) return next(); // a business under turaslubtha.com/<name> is not the website

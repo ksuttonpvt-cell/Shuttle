@@ -1,0 +1,7 @@
+# turaslubtha.com: the public website. Each business's shuttle pages (sign-in, staff pages,
+# customer tracking links) tell search engines not to list them.
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://turaslubtha.com/sitemap.xml

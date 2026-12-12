@@ -1,5 +1,28 @@
 [
   {
+    "version": "3.47.0",
+    "date": "2026-12-12",
+    "title": "Website: who uses it, who it's for, and the live demo everywhere",
+    "changes": [
+      "The home page now shows the live demo running right under the top section, with a button for each seat.",
+      "Who uses it: a page for drivers, the front desk, the BDC, managers, customers and the lobby kiosk. Each shows that seat live, how their day works, what they get and common questions.",
+      "Who it's for: pages for car dealerships, hotels, body shops, repair and tire shops, airport parking, starting your own shuttle service, and any courtesy shuttle. Each shows a live morning at that kind of business.",
+      "The live demo can now play a hotel, body shop, repair shop, airport parking lot, shuttle company or clinic, with its own name and wording.",
+      "Every new page has its own title, description and questions for Google, and is in the sitemap."
+    ]
+  },
+  {
+    "version": "3.46.0",
+    "date": "2026-12-12",
+    "title": "Ready for Google",
+    "changes": [
+      "The website now has a robots.txt and a sitemap, so Google can find every public page.",
+      "Each website page names its one true address and has a share card with a picture, for Google, texts and social posts.",
+      "The home page tells Google what Turas Lúbtha is (customer shuttle software for dealerships, repair shops and hotels, free to start), and its title uses the words people search for.",
+      "Every shuttle page (sign-in, staff pages, customer tracking and booking links) tells search engines not to list it, so customers' names never show up in Google."
+    ]
+  },
+  {
     "version": "3.45.1",
     "date": "2026-12-11",
     "title": "Live demo: rides booked ahead",

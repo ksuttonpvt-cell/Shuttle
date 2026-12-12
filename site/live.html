@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Live demo · Turas Lúbtha</title>
 <meta name="description" content="Watch a shuttle morning run itself: the front desk, the BDC, the driver's phone, the customer's text and the lobby kiosk, all live. Book a ride yourself and follow it.">
+<link rel="canonical" href="https://turaslubtha.com/live.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Turas Lúbtha">
+<meta property="og:url" content="https://turaslubtha.com/live.html"><meta property="og:title" content="Live demo · Turas Lúbtha">
+<meta property="og:description" content="Watch a shuttle morning run itself: the front desk, the BDC, the driver's phone, the customer's text and the lobby kiosk, all live. Book a ride yourself and follow it.">
+<meta property="og:image" content="https://turaslubtha.com/img/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b0f17">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -165,6 +171,14 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 @media(max-width:640px){.mapbox{aspect-ratio:1/1}.scr{min-height:0}.stats{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}.g3 .feedp{grid-column:auto}.legend{font-size:11px;gap:6px}.kio{min-height:520px}.kio h3{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.live i,.row.new,.ev.fresh{animation:none}}
 
+/* Embedded in another page: just this seat's screen and the map, and a way to the full demo. */
+.embed body{background:#0b0f17}
+.embed .sitebar,.embed .controls .seg,.embed #play,.embed #book,.embed .tabs,.embed #intro,.embed #dNote,.embed .side h3,.embed .side p,.embed .side ul,.embed [data-v="manager"] .g3{display:none!important}
+.embed .band{padding:12px 12px 50px}
+.embed .top{margin-bottom:10px}
+.embed-out{position:fixed;right:12px;bottom:10px;z-index:5;background:#7c3aed;color:#fff;font:700 13px Inter,system-ui,sans-serif;text-decoration:none;padding:8px 14px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.embed-out:hover{background:#6d28d9}
+
 /* The website's bar above the demo: back to the site, and book a real one. */
 .sitebar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px max(4vw,16px);background:#070a11;border-bottom:1px solid var(--line);font-size:14px}
 .sitebar a{color:var(--ink);text-decoration:none}
@@ -267,7 +281,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   <section data-v="customer" hidden>
     <div class="g2b">
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px">
-        <div><div class="ph"><h2>The text</h2><span>from the dealership's number</span></div><div class="phone"><div class="scr light" id="cSms"></div></div></div>
+        <div><div class="ph"><h2>The text</h2><span>from the business's number</span></div><div class="phone"><div class="scr light" id="cSms"></div></div></div>
         <div><div class="ph"><h2 data-custtitle>The tracking link</h2><span>no app to download</span></div><div class="phone"><div class="scr light" data-custscreen></div></div></div>
       </div>
       <div class="side panel"><h3>What the customer sees</h3><p>A text with a link. The van on the way, minutes away, the driver and the plate. “Your shuttle is here” when it pulls up.</p>
@@ -315,16 +329,33 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       rows: [['Herndon Ave', 36.83732], ['Bullard Ave', 36.82289], ['Shaw Ave', 36.80846], ['Ashlan Ave', 36.79403], ['Shields Ave', 36.77973]],
       places: [['Fashion Fair Mall', 4, 2], ['Fresno State', 5, 2], ['River Park', 3, 0]] },
   ];
+  // ?embed=1: a small live window inside another website page (just this seat and the map).
+  // ?kind=hotel|bodyshop|repair|parking|shuttle: the same morning at another kind of business.
+  const Q = new URLSearchParams(location.search);
+  const EMBED = Q.get('embed') === '1';
+  if (EMBED) document.documentElement.classList.add('embed');
   const CITY = (() => {
-    const asked = new URLSearchParams(location.search).get('city');
+    const asked = Q.get('city');
     let i = CITIES.findIndex((c) => c.id === asked);
     if (i < 0) {
       try { const last = localStorage.getItem('turas.liveCity'); const j = CITIES.findIndex((c) => c.id === last); i = j >= 0 ? (j + 1) % CITIES.length : -1; } catch { /* no storage: pick one */ }
       if (i < 0) i = Math.floor(Math.random() * CITIES.length);
     }
-    try { localStorage.setItem('turas.liveCity', CITIES[i].id); } catch { /* fine */ }
+    if (!EMBED) try { localStorage.setItem('turas.liveCity', CITIES[i].id); } catch { /* fine */ }
     return CITIES[i];
   })();
+  // The made-up business: a dealership unless the page asks for another kind.
+  const town = CITY.city.split(',')[0];
+  const KINDS = {
+    dealership: { name: CITY.dealer, place: 'the dealership', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready' },
+    hotel: { name: `The ${town} Grand`, place: 'the hotel', tag: 'Free shuttle for our guests', who: 'guests', go: 'The airport, dinner or downtown', later: 'Bring me back to the hotel' },
+    bodyshop: { name: `${town} Collision`, place: 'the shop', tag: 'Free shuttle while we fix your car', who: 'customers', go: 'Home or work while we fix it', later: 'When your car is ready' },
+    repair: { name: `${town} Tire & Auto`, place: 'the shop', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready' },
+    parking: { name: `${town} Airport Parking`, place: 'the lot', tag: 'Shuttle to the terminal', who: 'travelers', go: 'To my terminal', later: 'Pick me up when I land' },
+    shuttle: { name: `${town} Shuttle Co.`, place: 'the base', tag: 'Book your ride', who: 'riders', go: 'Anywhere in our service area', later: 'Book a ride for later' },
+    courtesy: { name: `${town} Health Center`, place: 'the center', tag: 'Free shuttle for our patients', who: 'patients', go: 'Home after your visit', later: 'Pick me up for my appointment' },
+  };
+  const KIND = KINDS[Q.get('kind')] || KINDS.dealership;
   // Web map math (zoom 13 pixels), fitted into the 1000 × 640 picture.
   const wx = (lng) => (lng + 180) / 360 * 256 * 8192;
   const wy = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 8192; };
@@ -335,7 +366,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const ROW_ST = CITY.rows.map((r) => r[0]); const COL_ST = CITY.cols.map((c) => c[0]);
   const LASTC = XS.length - 1, LASTR = YS.length - 1;
   const BASE = { c: CITY.base[0], r: CITY.base[1] };
-  const DEALER = CITY.dealer;
+  const DEALER = KIND.name; const PLACE = KIND.place; const LOGO = DEALER.replace(/^The /, '')[0];
   const pt = (n) => ({ x: XS[n.c], y: YS[n.r] });
   const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -365,11 +396,11 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       ...COL_ST.map((n, c) => `<text transform="translate(${XS[c] - 6} ${YS[0] - 34}) rotate(-90)" ${lbl}>${esc(n)}</text>`)];
     const b = pt(BASE);
     const base = `<circle cx="${b.x}" cy="${b.y}" r="60" fill="rgba(124,58,237,.12)" stroke="rgba(167,139,250,.5)" stroke-dasharray="5 6"/>
-      <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${esc(CITY.logo)}</text>
+      <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${esc(LOGO)}</text>
       <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(DEALER)}</text>`;
     $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="4" stroke-linecap="round">${roads.join('')}</g>${labels.join('')}${base}`;
-    $('#dName').textContent = DEALER; $('#dLogo').textContent = CITY.logo; $('#dCity').textContent = CITY.city;
-    $('#dNote').textContent = `Everything here is simulated on a real map of ${CITY.city}: the dealership, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`;
+    $('#dName').textContent = DEALER; $('#dLogo').textContent = LOGO; $('#dCity').textContent = CITY.city;
+    $('#dNote').textContent = `Everything here is simulated on a real map of ${CITY.city}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`;
   }
 
   // ---------- the simulation ----------
@@ -594,7 +625,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       <div class="k" style="font-weight:700;padding:0 4px">NEXT STOP</div>
       <div class="sc"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${r.type === 'pickup' ? 's-assigned' : 's-en_route'}">${r.type === 'pickup' ? 'Pick up' : 'Drop off'}</span><span class="pill s-${r.status}">${LABEL[r.status]}</span></div>
         <div class="big">${esc(r.name)}</div>
-        <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → the dealership` : `The dealership → ${esc(r.addr)}`}${v.path.length ? ` · ${mins} min away` : ''}</div>
+        <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → ${PLACE}` : `${PLACE[0].toUpperCase() + PLACE.slice(1)} → ${esc(r.addr)}`}${v.path.length ? ` · ${mins} min away` : ''}</div>
         <div class="three" style="margin-top:10px"><span>Navigate</span><span>Call</span><span>Text</span></div></div>
       <div class="bigbtn${tapped ? ' tap' : ''}">${BTN[r.status] || 'Ride complete'}</div>
       ${v.behind ? `<div class="next" style="color:#fcd34d">Running ${v.behind} min behind · the customer was texted</div>` : ''}
@@ -662,7 +693,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       <div><span>Driver</span> ${v ? `${esc(v.driver)} in ${esc(v.name)}${m && ['assigned', 'en_route'].includes(r.status) ? ` · about ${m} min away` : ''}` : 'Waiting for a driver'}</div></div>
       <div class="acts"><button class="btn sm main" data-act="link">Send link / QR</button><button class="btn sm" data-act="edit">Edit</button><button class="btn sm" data-act="cancel">Cancel ride</button></div>
       <div class="toast" id="fToast" role="status"></div>
-      <div class="k" style="margin-top:10px">At the dealership now: <b>${atDealer}</b> customers waiting for their ride home</div>`;
+      <div class="k" style="margin-top:10px">At ${PLACE} now: <b>${atDealer}</b> ${KIND.who} waiting for their ride</div>`;
   }
   $('#fQueue').addEventListener('click', (e) => { const b = e.target.closest('[data-ride]'); if (b) { selected = Number(b.dataset.ride); render(true); } });
   $('#fDetail').addEventListener('click', (e) => {
@@ -693,10 +724,10 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // ---------- kiosk ----------
   let kStep = 'start'; let kRide = null; let kTimer = null; let kPlace = null; let kType = 'dropoff';
   function kiosk() {
-    const top = `<div class="kio-top"><div class="logo">${esc(CITY.logo)}</div><div><b>${esc(DEALER)}</b><div style="font-size:13px;color:#57534e">Free shuttle for our customers</div></div></div>`;
+    const top = `<div class="kio-top"><div class="logo">${esc(LOGO)}</div><div><b>${esc(DEALER)}</b><div style="font-size:13px;color:#57534e">${esc(KIND.tag)}</div></div></div>`;
     if (kStep === 'start') return `${top}<div class="kio-body"><div class="kbanner">Holiday hours: closed Thursday</div><div style="color:#57534e;font-weight:600">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
       <h3>Need a ride?<br>We'll take you there.</h3><span class="kio-wait">${vanIcon('#7c3aed', 26)} Shuttle leaves in about ${estimate()} min</span>
-      <button class="kbtn" data-k="drop">Take me somewhere<small>Home or work while you wait</small></button><button class="kbtn alt" data-k="pick">Pick me up later<small>When your car is ready</small></button>
+      <button class="kbtn" data-k="drop">Take me somewhere<small>${esc(KIND.go)}</small></button><button class="kbtn alt" data-k="pick">Pick me up later<small>${esc(KIND.later)}</small></button>
       <div class="slide"><small>ASK US ABOUT</small><b>Free coffee and Wi-Fi in the lounge</b></div></div>`;
     if (kStep === 'where') return `${top}<div class="kio-body"><h3>Where to?</h3>${PLACES.map(([n], i) => `<button class="kbtn alt" data-place="${i}">${esc(n)}</button>`).join('')}<button class="kbtn alt" data-place="any">Somewhere else<small>Type the address</small></button><button class="btn" data-k="back">Back</button></div>`;
     if (kStep === 'who') return `${top}<div class="kio-body"><h3>Who's riding?</h3><input id="kName" value="Jordan" aria-label="Your name" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="${phone(177)}" aria-label="Mobile number" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">Book my ride</button><button class="btn" data-k="back">Back</button></div>`;
@@ -740,7 +771,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     $('#intro').textContent = INTRO[v];
     if (v === 'kiosk') $('#kio').innerHTML = kiosk();
     render(true);
-    try { history.replaceState(null, '', `#${v}`); } catch { /* the address can't change here */ }
+    if (!EMBED) try { history.replaceState(null, '', `#${v}`); } catch { /* the address can't change here */ }
+    const out = document.querySelector('.embed-out'); if (out) out.href = out.href.replace(/#.*$/, `#${v}`);
   }
   $$('.tabs [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
   $('.tabs').addEventListener('keydown', (e) => {
@@ -770,7 +802,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
       const attn = list.filter((r) => (r.status === 'requested' && !(r.ahead && r.due - t > 12)) || late(r)); // booked-ahead rides aren't a worry until close to their time
       $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? `${Math.round(t - r.due)} min late` : `no driver yet · ${clock(r.due)}`}</span>`).join('') || '<span style="background:#123622;color:#86efac">Nothing right now</span>';
-      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? ' · break after this' : ''}${v.behind ? ` · <span style="color:#fcd34d">${v.behind} min behind</span>` : ''}` : 'Free at the dealership')}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
+      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? ' · break after this' : ''}${v.behind ? ` · <span style="color:#fcd34d">${v.behind} min behind</span>` : ''}` : `Free at ${PLACE}`)}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
     }
     if (view === 'driver') $('#dPhone').innerHTML = driverScreen(true);
     if (view === 'customer') $('#cSms').innerHTML = smsScreen();
@@ -795,6 +827,13 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       acc += dtReal; if (acc > 0.3) { acc = 0; render(); }
     }
     requestAnimationFrame(frame);
+  }
+  if (EMBED) {
+    // Tell the page around us how tall we are, so it fits without a scroll bar.
+    const tell = () => { try { parent.postMessage({ turasLive: document.documentElement.scrollHeight }, '*'); } catch { /* not framed */ } };
+    new ResizeObserver(tell).observe(document.body); setInterval(tell, 1500);
+    const full = `live.html${Q.get('kind') ? `?kind=${encodeURIComponent(Q.get('kind'))}` : ''}`;
+    document.body.insertAdjacentHTML('beforeend', `<a class="embed-out" target="_top" href="${full}#${(location.hash || '#manager').slice(1)}">Open the full live demo ↗</a>`);
   }
   drawTown();
   for (let i = 0; i < 6; i++) book();
