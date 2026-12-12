@@ -130,6 +130,10 @@ test('each business is separate: accounts and data never cross over', async () =
   assert.equal((await call(SITE, '/pinevalley/api/me', { cookie: boss })).data.user, null);
   const staffAt = async (p, c) => (await call(SITE, `${p}/api/users`, { cookie: c })).data.users.map((u) => u.email).sort();
   assert.deepEqual(await staffAt('/pinevalley', pat), ['pat@pinevalley.test']);
+  // A business under turaslubtha.com/<name> is never listed by search engines; the website is.
+  assert.equal((await call(SITE, '/pinevalley/login')).headers['x-robots-tag'], 'noindex, nofollow');
+  assert.equal((await call(SITE, '/')).headers['x-robots-tag'], undefined);
+  assert.equal((await call(`app.${SITE}`, '/')).headers['x-robots-tag'], 'noindex, nofollow', 'the shared sign-in');
   assert.ok(!(await staffAt('/shuttle', boss)).includes('pat@pinevalley.test'));
   assert.equal(site.businesses.load('pinevalley').db.prepare("SELECT value FROM settings WHERE key = 'dealer_name'").get().value, 'Pine Valley Auto');
   assert.equal(homeDb.prepare("SELECT value FROM settings WHERE key = 'dealer_name'").get().value, 'Corwin Toyota of Boulder');

@@ -45,6 +45,9 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
   const app = express();
   app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
+  // The shared sign-in isn't for search engines: only the website (turaslubtha.com) is.
+  const NO_ROBOTS = 'User-agent: *\nDisallow: /\n';
+  app.use((req, res, next) => { res.setHeader('X-Robots-Tag', 'noindex, nofollow'); if (req.path === '/robots.txt') return res.type('text').send(NO_ROBOTS); next(); });
   // Stripe tells us about payments here. Its signature is checked on the exact bytes it sent,
   // so this route reads the raw body (before the JSON reader below).
   app.post('/api/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }), async (req, res) => {

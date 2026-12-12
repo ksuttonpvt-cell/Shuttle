@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.46.0",
+    "date": "2026-12-12",
+    "title": "Ready for Google",
+    "changes": [
+      "The website now has a robots.txt and a sitemap, so Google can find every public page.",
+      "Each website page names its one true address and has a share card with a picture, for Google, texts and social posts.",
+      "The home page tells Google what Turas Lúbtha is (customer shuttle software for dealerships, repair shops and hotels, free to start), and its title uses the words people search for.",
+      "Every shuttle page (sign-in, staff pages, customer tracking and booking links) tells search engines not to list it, so customers' names never show up in Google."
+    ]
+  },
+  {
     "version": "3.45.1",
     "date": "2026-12-11",
     "title": "Live demo: rides booked ahead",

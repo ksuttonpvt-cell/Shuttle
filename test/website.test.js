@@ -93,3 +93,29 @@ test('each page links its style and script files with a fingerprint, so a cache 
   assert.match(await (await get('/website/', 'localhost')).text(), /css\/site\.css\?v=[a-f0-9]{8}/);
   assert.equal((await get('/..%2Fpackage.json', 'turaslubtha.com')).status, 404);
 });
+
+test('search engines: the website can be listed; shuttle pages say "don\'t list"', async () => {
+  // The website: robots.txt points at the sitemap; pages name their one true address and share card.
+  let r = await get('/robots.txt', 'turaslubtha.com');
+  assert.equal(r.status, 200);
+  { const t = await r.text(); assert.match(t, /Allow: \//); assert.match(t, /Sitemap: https:\/\/turaslubtha\.com\/sitemap\.xml/); }
+  r = await get('/sitemap.xml', 'turaslubtha.com');
+  assert.equal(r.status, 200);
+  { const x = await r.text(); for (const p of ['', 'live.html', 'demo.html', 'driver.html', 'privacy.html', 'terms.html']) assert.ok(x.includes(`<loc>https://turaslubtha.com/${p}</loc>`), p); }
+  r = await get('/', 'turaslubtha.com');
+  assert.equal(r.headers.get('x-robots-tag'), undefined, 'the home page can be listed');
+  { const h = await r.text();
+    assert.match(h, /<link rel="canonical" href="https:\/\/turaslubtha\.com\/">/);
+    assert.match(h, /og:image" content="https:\/\/turaslubtha\.com\/img\/share\.png"/);
+    const ld = JSON.parse(h.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+    assert.equal(ld[1]['@type'], 'SoftwareApplication'); }
+  assert.match(await (await get('/live', 'turaslubtha.com')).text(), /rel="canonical" href="https:\/\/turaslubtha\.com\/live\.html"/);
+  assert.equal((await get('/img/share.png', 'turaslubtha.com')).status, 200);
+  assert.match(await (await get('/signin', 'turaslubtha.com')).text(), /<meta name="robots" content="noindex">/, 'sign-in is not for listing');
+  // The shuttle itself (its own address): every page says "don't list", and robots stay out.
+  for (const path of ['/login', '/admin', '/request', '/api/me']) {
+    assert.equal((await get(path, 'shuttle.test')).headers.get('x-robots-tag'), 'noindex, nofollow', path);
+  }
+  r = await get('/robots.txt', 'shuttle.test');
+  assert.equal(await r.text(), 'User-agent: *\nDisallow: /\n');
+});
