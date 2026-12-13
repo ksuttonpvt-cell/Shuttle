@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.48.1",
+    "date": "2026-12-13",
+    "title": "Website: early access note",
+    "changes": [
+      "A slim note at the top of the website says Turas Lúbtha is in early access: ready to use today and still being built. Visitors can close it.",
+      "The live demo's top bar has an Early access tag, and the home page answers \"Is Turas Lúbtha finished?\""
+    ]
+  },
+  {
     "version": "3.48.0",
     "date": "2026-12-12",
     "title": "Live demo: pick how far the shuttle goes",

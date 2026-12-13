@@ -156,3 +156,17 @@ window.addEventListener('message', function (e) {
   var h = e.data && Number(e.data.turasLive); if (!h) return;
   document.querySelectorAll('iframe[data-live]').forEach(function (f) { if (f.contentWindow === e.source) f.style.height = Math.min(Math.max(h, 320), 1600) + 'px'; });
 });
+
+// Early access: a slim note at the top of the website (not the sign-in pages). Closing it hides it on this device.
+(function () {
+  var KEY = 'tl-early-closed';
+  if (/\/(signin|welcome)(\.html)?$/.test(location.pathname) || document.querySelector('form[data-signin], .signin-page')) return;
+  try { if (localStorage.getItem(KEY)) return; } catch (e) { /* private window: show it */ }
+  var top = document.querySelector('header.top'); if (!top) return;
+  var bar = document.createElement('div');
+  bar.className = 'early'; bar.setAttribute('role', 'note');
+  bar.innerHTML = '<div class="wrap"><span><b>Early access.</b> <span class="early-long">Turas Lúbtha is ready to use today and still being built: new features arrive often, and your feedback shapes what comes next.</span><span class="early-short">Ready to use today, still being built.</span></span>'
+    + '<button type="button" aria-label="Close this note">×</button></div>';
+  top.parentNode.insertBefore(bar, top);
+  bar.querySelector('button').addEventListener('click', function () { bar.remove(); try { localStorage.setItem(KEY, '1'); } catch (e) { /* fine */ } });
+})();
