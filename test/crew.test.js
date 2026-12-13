@@ -299,8 +299,15 @@ test('timesheets: hours on shift next to the plan, breaks taken out, CSV for pay
   assert.match(csv.type, /text\/csv/);
   assert.match(csv.data, /"Eli Brooks","[\d-]+","08:00–16:00","8\.00","08:00","16:30","8\.50","0\.50","8\.00"/);
   assert.equal((await c.eli('/api/schedule/timesheet')).status, 403); // managers only
+  // The driver app's My hours: Eli sees only Eli's own week.
+  const mine = (await c.eli(`/api/driver/hours?week=${today()}`)).data;
+  const md = mine.days.find((x) => x.day === today());
+  assert.deepEqual([md.paid_min, md.in, md.out, mine.totals.paid_min], [480, '08:00', '16:30', mine.totals.paid_min]);
+  assert.ok(mine.totals.paid_min >= 480); assert.equal(mine.drivers, undefined, 'no one else\'s hours');
+  assert.match(mine.prev, /^\d{4}-\d\d-\d\d$/);
   await admin('/api/settings', { method: 'PATCH', body: { features_off: 'schedule' } });
   assert.equal((await admin('/api/schedule/timesheet')).status, 403);
+  assert.equal((await c.eli('/api/driver/hours')).status, 403, 'off with the schedule');
   await admin('/api/settings', { method: 'PATCH', body: { features_off: '' } });
 });
 

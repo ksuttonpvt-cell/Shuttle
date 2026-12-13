@@ -1,3 +1,4 @@
+import 'dart:math';
 // The driver's next step for a ride: one big button, in the same order as the shuttle's
 // web screens: On my way → I'm here → Customer is on board → Ride complete.
 import 'models.dart';
@@ -114,10 +115,34 @@ String noShowReason(Ride r, DateTime now) {
 }
 
 /// Google Maps directions work on Android and iPhone (app if installed, else the website).
-Uri directionsUrl(Place p) => Uri.https('www.google.com', '/maps/dir/', {
-      'api': '1',
-      'destination': p.lat != null && p.lng != null ? '${p.lat},${p.lng}' : p.address,
-      'travelmode': 'driving',
-    });
+/// The maps app Navigate opens: each driver picks it on the Me tab, and it's kept on the phone.
+class NavApp {
+  static String current = 'google';
+  static const names = {'google': 'Google Maps', 'waze': 'Waze', 'apple': 'Apple Maps'};
+}
+
+/// Turn-by-turn directions to a stop in the driver's maps app.
+Uri directionsUrl(Place p, {String? app}) {
+  final a = app ?? NavApp.current;
+  final ll = p.lat != null && p.lng != null ? '${p.lat},${p.lng}' : null;
+  if (a == 'waze') return Uri.https('waze.com', '/ul', {if (ll != null) 'll': ll else 'q': p.address, 'navigate': 'yes'});
+  if (a == 'apple') return Uri.https('maps.apple.com', '/', {'daddr': ll ?? p.address, 'dirflg': 'd'});
+  return Uri.https('www.google.com', '/maps/dir/', {
+    'api': '1',
+    'destination': ll ?? p.address,
+    'travelmode': 'driving',
+  });
+}
+
+/// Meters between two points (close enough for "are you at the stop?").
+double metersBetween(double lat1, double lng1, double lat2, double lng2) {
+  const r = 6371000.0;
+  final p1 = lat1 * pi / 180, p2 = lat2 * pi / 180, dp = (lat2 - lat1) * pi / 180, dl = (lng2 - lng1) * pi / 180;
+  final a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2);
+  return 2 * r * atan2(sqrt(a), sqrt(1 - a));
+}
+
+/// How close counts as "at the stop".
+const arriveMeters = 120.0;
 
 String digits(String phone) => phone.replaceAll(RegExp(r'[^\d+]'), '');

@@ -10,6 +10,7 @@ import 'package:turas_driver/main.dart';
 import 'package:turas_driver/models.dart';
 import 'package:turas_driver/steps.dart';
 import 'package:turas_driver/offline.dart';
+import 'package:turas_driver/tracker.dart';
 import 'package:turas_driver/ui/book.dart';
 import 'package:turas_driver/ui/crew.dart';
 import 'package:turas_driver/ui/parts.dart';
@@ -25,6 +26,8 @@ class RecordAlerts implements Alerts {
   void newRides(List<Ride> rides, int me) => shown.add('rides:${rides.map((r) => r.customerName).join(',')}');
   @override
   void offer(Offer o) => shown.add('offer:${o.customerName}');
+  @override
+  void atStop(Ride r) => shown.add('atStop:${r.customerName}');
 }
 
 Ride ride(Map<String, dynamic> j) => Ride.fromJson(j);
@@ -134,7 +137,40 @@ void main() {
     expect([Settings.fromJson({}).canCall, Settings.fromJson({}).canText], [true, true]);
   });
 
+  test('directions open the maps app the driver picked', () {
+    final p = Place(lat: 40.01, lng: -105.27, address: '1520 Pearl St', toBusiness: false);
+    expect(directionsUrl(p, app: 'google').toString(), startsWith('https://www.google.com/maps/dir/?api=1&destination=40.01%2C-105.27'));
+    expect(directionsUrl(p, app: 'waze').toString(), 'https://waze.com/ul?ll=40.01%2C-105.27&navigate=yes');
+    expect(directionsUrl(p, app: 'apple').toString(), 'https://maps.apple.com/?daddr=40.01%2C-105.27&dirflg=d');
+    expect(directionsUrl(Place(address: '9 Elm St', toBusiness: false), app: 'waze').queryParameters['q'], '9 Elm St');
+    expect(metersBetween(40.01, -105.27, 40.0110, -105.27), closeTo(111, 2));
+  });
+
+  test('my hours from the shuttle', () {
+    final h = MyHours.fromJson({'week': '2026-12-07', 'prev': '2026-11-30', 'next': '2026-12-14', 'today': '2026-12-09',
+      'days': [{'day': '2026-12-07', 'in': '08:00', 'out': '16:30', 'paid_min': 480, 'break_min': 30, 'planned': '08:00–16:00'}], 'totals': {'paid_min': 480}});
+    expect([h.paidMin, h.days.single.clockOut, h.days.single.breakMin], [480, '16:30', 30]);
+    expect(hoursText(480), '8 h'); expect(hoursText(510), '8 h 30 min'); expect(hoursText(45), '45 min');
+  });
+
   group('the driver', () {
+    test('at the stop: the app notices once, and the Today card says so', () async {
+      final f = FakeShuttle(onDuty: true);
+      f.rides.first['status'] = 'en_route'; // Riley: on the way to the pick up
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      f.signedIn = true;
+      final alerts = RecordAlerts();
+      final d = Driver(api: Api(client: f.client), store: store, alerts: alerts);
+      await d.start();
+      d.checkArrival(const Fix(lat: 40.03, lng: -105.27)); // 2 km away
+      expect(d.atStopId, isNull);
+      d.checkArrival(const Fix(lat: 40.0105, lng: -105.2702)); // about 60 m
+      expect(d.atStopId, 11);
+      d.checkArrival(const Fix(lat: 40.0104, lng: -105.2701));
+      expect(alerts.shown.where((x) => x.startsWith('atStop')).toList(), ['atStop:Riley Rider'], reason: 'once per ride');
+      d.dispose();
+    });
+
     test('new rides buzz the phone (but not the ones already there)', () async {
       final f = FakeShuttle(onDuty: true);
       final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
@@ -793,6 +829,27 @@ void main() {
     testWidgets('breaks switched off: no break buttons', (tester) async {
       final (_, d) = await signedIn(tester, parts: false, off: {'breaks'});
       expect(find.text('Break · 15 min'), findsNothing);
+      d.dispose();
+    });
+
+    testWidgets('Me: my hours this week, my photo, and the maps app for Navigate', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+      await tester.pumpAndSettle();
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('My hours'), 200, scrollable: list);
+      expect(find.text('16 h'), findsOneWidget, reason: 'this week, breaks taken out');
+      expect(find.text('Your photo'), findsOneWidget);
+      expect(find.text('Take a photo'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Directions'), 200, scrollable: list);
+      tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>)).onSelectionChanged!({'waze'});
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+      await tester.pumpAndSettle();
+      expect(NavApp.current, 'waze');
+      expect(await tester.runAsync(() => d.local.read('nav_app')), 'waze', reason: 'kept on the phone');
+      await d.setNavApp('google');
+      expect(f.photo, isNull);
       d.dispose();
     });
 

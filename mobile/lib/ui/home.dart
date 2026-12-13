@@ -5,6 +5,7 @@ import '../driver.dart';
 import '../models.dart';
 import '../steps.dart';
 import 'checklist.dart';
+import 'me_cards.dart';
 import 'crew.dart';
 import 'desk.dart';
 import 'ride.dart';
@@ -415,7 +416,10 @@ class MeTab extends StatelessWidget {
       if (me.onDuty && me.settings.on('fuel')) FuelButton(driver: d),
       if (me.settings.on('schedule')) MyShiftsCard(driver: d),
       if (me.settings.on('incidents')) ProblemCard(driver: d),
+      if (me.canDrive) PhotoCard(driver: d),
+      if (me.canDrive && me.settings.on('timesheets')) HoursCard(driver: d),
       if (me.canDrive && me.settings.on('tips')) TipCard(driver: d),
+      if (me.canDrive) NavAppCard(driver: d),
       const SizedBox(height: 12),
       Card(
         child: Column(children: [

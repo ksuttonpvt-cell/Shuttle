@@ -241,6 +241,14 @@ class Api {
         'lat': lat, 'lng': lng, 'heading': heading, 'speed': speed, 'battery': battery, 'charging': charging,
       });
 
+  // ---------- the driver's own things (Me tab) ----------
+  /// A picture the shuttle serves (the driver's photo), with the sign-in it needs.
+  Uri fileUrl(String path) => _url(path);
+  Map<String, String> get fileHeaders => {'Cookie': _headers['Cookie']!};
+  Future<void> setPhoto(List<int> jpeg) async => post('/api/me/photo', {'image': 'data:image/jpeg;base64,${base64Encode(jpeg)}'});
+  Future<void> removePhoto() async => delete('/api/me/photo');
+  Future<MyHours> myHours([String? week]) async => MyHours.fromJson(await get('/api/driver/hours${week == null ? '' : '?week=$week'}'));
+
   // ---------- plumbing ----------
 
   Map<String, String> get _headers {

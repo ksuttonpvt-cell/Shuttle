@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.49.0",
+    "date": "2026-12-13",
+    "title": "Driver app 1.6.0: maps app, at the stop, quick texts, your photo, my hours",
+    "changes": [
+      "Pick your maps app: Navigate opens Google Maps, Waze or (on iPhone) Apple Maps, chosen on the Me tab and kept on the phone.",
+      "At the stop: when the van reaches a pick up, the Today card says \"Looks like you're at the stop\" and the phone buzzes once, so the driver remembers to tap I'm here.",
+      "Quick texts for every way of texting: one tap on \"I'm about 2 minutes away\", \"I'm here, out front\" and more. With the business number it sends; otherwise it fills in the driver's messages app (or copies it for Google Voice or Zoom).",
+      "Your photo: drivers take or change the photo customers see, right from the Me tab.",
+      "My hours: this week's shifts and hours from the timesheet (breaks taken out) on the Me tab, with earlier weeks. Shown when the business uses timesheets."
+    ]
+  },
+  {
     "version": "3.48.1",
     "date": "2026-12-13",
     "title": "Website: early access note",

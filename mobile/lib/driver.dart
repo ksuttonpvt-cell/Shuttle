@@ -72,7 +72,38 @@ class Driver extends ChangeNotifier {
 
   // ---------- starting, signing in and out ----------
 
+  // ---------- at the stop ----------
+  /// The pick up the van is at right now (within [arriveMeters]) that still needs "I'm here".
+  int? atStopId;
+  final Set<int> _toldAtStop = {};
+  void checkArrival(Fix p) {
+    final m = me;
+    if (m == null) return;
+    Ride? at;
+    for (final r in rides.rides) {
+      if (r.lat == null || r.lng == null || mainStep(r, m.id).kind != StepKind.imHere) continue;
+      if (metersBetween(p.lat, p.lng, r.lat!, r.lng!) <= arriveMeters) {
+        at = r;
+        break;
+      }
+    }
+    if (at?.id != atStopId) {
+      atStopId = at?.id;
+      notifyListeners();
+    }
+    if (at != null && _toldAtStop.add(at.id)) alerts?.atStop(at); // once per ride
+  }
+
+  // ---------- the driver's own choices on this phone ----------
+  Future<void> setNavApp(String app) async {
+    NavApp.current = NavApp.names.containsKey(app) ? app : 'google';
+    await local.write('nav_app', NavApp.current);
+    notifyListeners();
+  }
+
   Future<void> start() async {
+    final nav = await local.read('nav_app');
+    if (nav != null && NavApp.names.containsKey(nav)) NavApp.current = nav;
     final s = await store.load();
     if (s == null) return _set(Phase.signedOut);
     api.session = s;
@@ -377,7 +408,10 @@ class Driver extends ChangeNotifier {
 
   Future<void> _keepTracking(Me m) async {
     if (m.onDuty) {
-      await tracker.start(onPosition: (p) => api.sendLocation(lat: p.lat, lng: p.lng, heading: p.heading, speed: p.speed, battery: p.battery, charging: p.charging));
+      await tracker.start(onPosition: (p) async {
+        checkArrival(p);
+        await api.sendLocation(lat: p.lat, lng: p.lng, heading: p.heading, speed: p.speed, battery: p.battery, charging: p.charging);
+      });
     } else {
       await tracker.stop();
     }
@@ -444,4 +478,6 @@ abstract class Alerts {
   Future<void> ask();
   void newRides(List<Ride> rides, int me);
   void offer(Offer o);
+  /// The van has reached a pick up the driver hasn't said "I'm here" for yet.
+  void atStop(Ride r);
 }

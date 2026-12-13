@@ -6,7 +6,7 @@ String? _s(Object? v) => v?.toString();
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
 
 class Me {
-  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const [], this.tipsAllowed = true});
+  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const [], this.tipsAllowed = true, this.photoUrl});
   final int id;
   final String name;
   final List<String> roles;
@@ -19,6 +19,7 @@ class Me {
   final OnBreak? onBreak; // on a break or lunch: no rides are offered
   final List<TipLink> tips; // the driver's own tip apps (tips go straight to them)
   final bool tipsAllowed; // false: a manager turned tips off for this driver
+  final String? photoUrl; // the photo customers see, on the shuttle (/api/users/…/photo)
 
   bool get isManager => role == 'admin';
   /// Drivers, and managers (who can drive too).
@@ -44,6 +45,7 @@ class Me {
       onBreak: u['on_break'] is Map ? OnBreak.fromJson((u['on_break'] as Map).cast<String, dynamic>()) : null,
       settings: Settings.fromJson((j['settings'] as Map?)?.cast<String, dynamic>() ?? const {}),
       tipsAllowed: u['tips_allowed'] != false,
+      photoUrl: _s(u['photo_url']),
       tips: (u['tips'] as List?)?.whereType<Map>().map((t) => TipLink.fromJson(t.cast<String, dynamic>())).toList() ?? const [],
     );
   }
@@ -66,6 +68,46 @@ class TipLink {
         url: _s(j['url']),
       );
 }
+
+/// My hours: this driver's week from the timesheet (breaks taken out).
+class MyHours {
+  MyHours({required this.week, required this.prev, required this.next, required this.today, required this.days, required this.paidMin});
+  final String week; // the Monday, yyyy-mm-dd
+  final String prev;
+  final String next;
+  final String today;
+  final List<DayHours> days;
+  final int paidMin;
+  factory MyHours.fromJson(Map<String, dynamic> j) => MyHours(
+        week: _s(j['week']) ?? '',
+        prev: _s(j['prev']) ?? '',
+        next: _s(j['next']) ?? '',
+        today: _s(j['today']) ?? '',
+        days: (j['days'] as List? ?? const []).whereType<Map>().map((d) => DayHours.fromJson(d.cast<String, dynamic>())).toList(),
+        paidMin: _i((j['totals'] as Map?)?['paid_min']) ?? 0,
+      );
+}
+
+class DayHours {
+  DayHours({required this.day, this.clockIn, this.clockOut, this.paidMin = 0, this.breakMin = 0, this.planned});
+  final String day;
+  final String? clockIn; // "08:00"
+  final String? clockOut; // "16:30", or "still on"
+  final int paidMin;
+  final int breakMin;
+  final String? planned; // "08:00–16:00"
+  factory DayHours.fromJson(Map<String, dynamic> j) => DayHours(
+        day: _s(j['day']) ?? '',
+        clockIn: _s(j['in']),
+        clockOut: _s(j['out']),
+        paidMin: _i(j['paid_min']) ?? 0,
+        breakMin: _i(j['break_min']) ?? 0,
+        planned: _s(j['planned']),
+      );
+}
+
+/// Hours and minutes: 8 h 30 min.
+String hoursText(int min) => min < 60 ? '$min min' : '${min ~/ 60} h${min % 60 == 0 ? '' : ' ${min % 60} min'}';
 
 /// The tip apps a driver can add, with a hint for the box.
 const tipApps = <(String, String, String)>[
