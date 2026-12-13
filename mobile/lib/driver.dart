@@ -17,7 +17,7 @@ import 'tracker.dart';
 enum Phase { starting, signedOut, notDriver, ready }
 
 class Driver extends ChangeNotifier {
-  Driver({Api? api, SessionStore? store, Tracker? tracker, LocalStore? local, this.alerts, this.canUpdate = false, this.build = appBuild})
+  Driver({Api? api, SessionStore? store, Tracker? tracker, LocalStore? local, this.alerts, this.voice, this.canUpdate = false, this.build = appBuild})
       : api = api ?? Api(),
         store = store ?? SessionStore(),
         local = local ?? MemoryLocal(),
@@ -91,7 +91,35 @@ class Driver extends ChangeNotifier {
       atStopId = at?.id;
       notifyListeners();
     }
-    if (at != null && _toldAtStop.add(at.id)) alerts?.atStop(at); // once per ride
+    if (at != null && _toldAtStop.add(at.id)) {
+      alerts?.atStop(at); // once per ride
+      if (readAloud) voice?.say("You've reached ${at.firstName}'s stop.");
+    }
+  }
+
+  // ---------- read stops aloud ----------
+  /// The phone says the next stop when it changes. Each driver turns it on for themselves (Me tab).
+  final Voice? voice;
+  bool readAloud = false;
+  String? _spokenKey;
+  Future<void> setReadAloud(bool on) async {
+    readAloud = on;
+    await local.write('read_aloud', on ? '1' : null);
+    _spokenKey = null;
+    if (on) speakNext();
+    notifyListeners();
+  }
+
+  /// Says the next stop if it's new (another ride, or the same ride's next step).
+  void speakNext() {
+    final m = me;
+    if (!readAloud || m == null || !m.onDuty) return;
+    final r = nextRide(rides, m.id, onDuty: true);
+    if (r == null || !isMine(r, m.id)) return;
+    final key = '${r.id}:${r.status}';
+    if (key == _spokenKey) return;
+    _spokenKey = key;
+    voice?.say(spokenStop(r, m.settings));
   }
 
   // ---------- the driver's own choices on this phone ----------
@@ -102,6 +130,7 @@ class Driver extends ChangeNotifier {
   }
 
   Future<void> start() async {
+    readAloud = await local.read('read_aloud') == '1';
     final nav = await local.read('nav_app');
     if (nav != null && NavApp.names.containsKey(nav)) NavApp.current = nav;
     final s = await store.load();
@@ -227,6 +256,7 @@ class Driver extends ChangeNotifier {
       if (o != null && o.id != _lastOfferId) {
         _lastOfferId = o.id;
         alerts?.offer(o);
+        if (readAloud) voice?.say('Ride offer: ${typeLabel[o.type]?.toLowerCase() ?? 'a ride'} for ${o.customerName}, ${o.address}.');
       }
       offer = o;
       problem = null;
@@ -234,6 +264,7 @@ class Driver extends ChangeNotifier {
       unawaited(checkForUpdate());
       await _keepTracking(m);
       phase = Phase.ready;
+      speakNext();
       notifyListeners();
     } on ApiError catch (e) {
       if (e.signedOut) {
@@ -474,6 +505,11 @@ class Driver extends ChangeNotifier {
 }
 
 /// Notifications on the phone (new rides, ride offers). Implemented in alerts.dart.
+/// The phone's voice, for Read stops aloud (voice.dart). Off unless the driver turns it on.
+abstract class Voice {
+  Future<void> say(String text);
+}
+
 abstract class Alerts {
   Future<void> ask();
   void newRides(List<Ride> rides, int me);

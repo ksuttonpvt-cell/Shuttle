@@ -142,6 +142,13 @@ double metersBetween(double lat1, double lng1, double lat2, double lng2) {
   return 2 * r * atan2(sqrt(a), sqrt(1 - a));
 }
 
+/// What the phone says for the next stop (Read stops aloud, on the Me tab).
+String spokenStop(Ride r, Settings s) {
+  final first = r.firstName;
+  if (r.isPickup) return r.status == 'onboard' ? '$first is on board. Head back to the ${s.place}.' : 'Next stop: pick up ${r.customerName} at ${r.address}.';
+  return r.status == 'onboard' ? 'Drop off $first at ${r.address}.' : 'Next: ${r.customerName}, a drop off to ${r.address}. Pick them up at the ${s.place}.';
+}
+
 /// How close counts as "at the stop".
 const arriveMeters = 120.0;
 

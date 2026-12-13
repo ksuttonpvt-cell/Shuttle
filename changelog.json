@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.49.1",
+    "date": "2026-12-13",
+    "title": "Driver app 1.6.1: read stops aloud",
+    "changes": [
+      "Read stops aloud: the phone says the next stop when it changes (\"Next stop: pick up Riley Rider at 1520 Pearl St.\"), when the van reaches a stop, and new ride offers. Other audio gets quieter while it speaks.",
+      "It's off unless a driver turns it on for themselves on the Me tab, with a \"Hear a sample\" button. Each phone remembers its own choice."
+    ]
+  },
+  {
     "version": "3.49.0",
     "date": "2026-12-13",
     "title": "Driver app 1.6.0: maps app, at the stop, quick texts, your photo, my hours",
