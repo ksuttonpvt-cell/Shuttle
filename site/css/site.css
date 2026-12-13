@@ -454,3 +454,11 @@ html[data-theme="dark"] .bp-err { color: #ffb4a8; }
 @media (max-width: 560px) { .sub-pics .phone { width: 46%; border-radius: 26px; padding: 6px; } .sub-pics .phone img { border-radius: 21px; } .sub-pics .tablet { width: 48%; padding: 8px; border-radius: 20px; } .sub-hero .ctas .btn { flex: 1 1 auto; } }
 @media (prefers-reduced-motion: reduce) { .live-dot::before { animation: none; } .who-card { transition: none; } }
 .small-note { font-size: 13px; color: var(--faint); margin-top: 10px; }
+/* Early access note, above the menu */
+.early { background: var(--night); color: #e2e8f0; font-size: 14px; }
+.early .wrap { display: flex; align-items: center; justify-content: center; gap: 12px; padding-top: 8px; padding-bottom: 8px; text-align: center; }
+.early b { color: var(--green); }
+.early button { background: none; border: 0; color: #94a3b8; font-size: 20px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.early button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
+.early-short { display: none; }
+@media (max-width: 640px) { .early-long { display: none; } .early-short { display: inline; } }
