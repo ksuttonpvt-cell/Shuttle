@@ -55,6 +55,11 @@ class PhoneAlerts implements Alerts {
         '${typeLabel[o.type]} ${clock(o.scheduledAt)} · ${o.address}. Open the app to take it.', const NotificationDetails(android: _offers, iOS: _ios));
   }
 
+  @override
+  void atStop(Ride r) {
+    _show(200000 + r.id, "📍 You're at ${r.customerName}'s stop", "Open the app and tap I'm here, so they know to come out.", const NotificationDetails(android: _rides, iOS: _ios));
+  }
+
   Future<void> _show(int id, String title, String body, NotificationDetails d) async {
     try {
       await _init();

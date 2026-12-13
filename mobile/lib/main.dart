@@ -37,10 +37,12 @@ void _demo() {
     f.offer = {'id': 5, 'ride_id': 13, 'customer_name': 'Sam Ortiz', 'type': 'pickup', 'address': '410 Baseline Rd', 'passengers': 2, 'seconds_left': 42,
       'scheduled_at': DateTime.now().add(const Duration(minutes: 20)).toUtc().toIso8601String()};
   }
+  if (screen == 'arrive') f.rides.first['status'] = 'en_route'; // on the way to Riley: the app notices the van is there
   if (screen == 'here') f.rides.first..['status'] = 'en_route'..['arrived_at'] = DateTime.now().subtract(const Duration(minutes: 2, seconds: 14)).toUtc().toIso8601String();
   final store = MemoryStore()..email = 'dana@drivers.test';
   if (screen != 'signin') store.s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
   final driver = Driver(api: Api(client: f.client), store: store);
+  if (screen == 'arrive') Future<void>.delayed(const Duration(seconds: 2), () => driver.checkArrival(const Fix(lat: 40.0105, lng: -105.2702)));
   runApp(TurasDriverApp(driver: driver, startTab: {'rides': 1, 'team': 2, 'desk': 3, 'book': 3, 'me': 4, 'shifts': 4}[screen] ?? 0));
   if (screen == 'parts' || screen == 'summary' || screen == 'offline' || screen == 'report') {
     Future<void>.delayed(const Duration(seconds: 2), () async {

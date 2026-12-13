@@ -23,6 +23,8 @@ class FakeShuttle {
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
   bool tipsAllowed = true; // a manager can turn tips off for this driver
+  /// The driver's photo, as the shuttle keeps it (null: none).
+  String? photo;
   Map<String, dynamic>? backupCall;
   static const sampleBackupCall = {'id': 4, 'by': 'Ann', 'note': 'Line is long, two vans out', 'answer': null};
   bool swapsNeedOk = true;
@@ -104,9 +106,22 @@ class FakeShuttle {
           'id': 7, 'name': role == 'admin' ? 'Mia Manager' : role == 'advisor' ? 'Ava Advisor' : 'Dana Driver', 'role': role, 'roles': [role],
           // A manager can do everything; an advisor books and assigns; a driver drives.
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
-          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips, 'tips_allowed': tipsAllowed,
+          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips, 'tips_allowed': tipsAllowed, 'photo_url': photo == null ? null : '/api/users/7/photo?v=1',
         },
         'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'can_call': true, 'can_text': true, 'features': {'parts': parts, for (final k in off) k: false}},
+      });
+    }
+    if (api == '/api/me/photo') {
+      photo = req.method == 'DELETE' ? null : '${body()['image']}'.substring(0, 30);
+      return json({'user': {}});
+    }
+    if (api == '/api/driver/hours') {
+      final mon = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+      String d(int i) => mon.add(Duration(days: i)).toIso8601String().substring(0, 10);
+      return json({
+        'week': d(0), 'prev': d(-7), 'next': d(7), 'today': DateTime(now.year, now.month, now.day).toIso8601String().substring(0, 10),
+        'days': [for (var i = 0; i < 7; i++) i < 2 ? {'day': d(i), 'in': '07:30', 'out': '16:00', 'paid_min': 480, 'break_min': 30, 'planned': '07:30–16:00'} : {'day': d(i), 'in': null, 'out': null, 'paid_min': 0, 'break_min': 0, 'planned': i < 5 ? '07:30–16:00' : null}],
+        'totals': {'paid_min': 960},
       });
     }
     if (api == '/api/me/tips' && req.method == 'POST') {

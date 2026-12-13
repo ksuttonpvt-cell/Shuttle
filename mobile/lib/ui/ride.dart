@@ -102,15 +102,14 @@ Future<void> openGoogleVoice(BuildContext context, String phone, {required bool 
       : 'Number copied. Open Google Voice and paste it.');
 }
 
+/// Ready-made texts: one tap, then send (or edit first).
+const quickTexts = ["I'm on my way.", "I'm about 2 minutes away.", "I'm about 5 minutes away.", "I'm here, out front.", 'Running a few minutes late, sorry!', 'Your car is ready.'];
+
 Future<void> textCustomer(BuildContext context, Driver d, Ride r) async {
   final phone = r.customerPhone;
   if (phone == null || phone.isEmpty) return;
-  if (d.me!.settings.textMode == 'gvoice') return openGoogleVoice(context, phone, calling: false);
-  if (d.me!.settings.textMode == 'zoom') return openZoom(context, phone, calling: false);
-  if (!d.me!.settings.textsThroughBusiness) {
-    await launchUrl(Uri(scheme: 'sms', path: digits(phone)));
-    return;
-  }
+  final mode = d.me!.settings.textMode;
+  final business = d.me!.settings.textsThroughBusiness;
   final ctl = TextEditingController();
   final send = await showModalBottomSheet<String>(
     context: context,
@@ -121,19 +120,34 @@ Future<void> textCustomer(BuildContext context, Driver d, Ride r) async {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text('Text ${r.firstName}', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        const Text('Sent from the business number, signed with your first name.'),
+        Text(business ? 'Sent from the business number, signed with your first name.'
+            : mode == 'gvoice' || mode == 'zoom' ? 'Copied for you, then ${mode == 'zoom' ? 'Zoom' : 'Google Voice'} opens: paste it and send.'
+            : 'Opens your messages app with the text filled in.'),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final q in const ["I'm on my way.", "I'm about 5 minutes away.", "I'm here, out front.", 'Your car is ready.'])
+          for (final q in quickTexts)
             ActionChip(label: Text(q), onPressed: () => Navigator.pop(c, q)),
         ]),
         const SizedBox(height: 12),
         TextField(controller: ctl, maxLength: 480, minLines: 2, maxLines: 4, decoration: const InputDecoration(hintText: 'Or type a message')),
-        FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: const Text('Send')),
+        FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(business ? 'Send' : 'Next')),
       ]),
     ),
   );
-  if (send == null || send.isEmpty || !context.mounted) return;
+  if (send == null || !context.mounted) return;
+  if (mode == 'gvoice' || mode == 'zoom') {
+    if (send.isNotEmpty) await Clipboard.setData(ClipboardData(text: send));
+    if (!context.mounted) return;
+    return mode == 'zoom' ? openZoom(context, phone, calling: false) : openGoogleVoice(context, phone, calling: false);
+  }
+  if (!business) {
+    // The phone's own messages app, with the text filled in (iPhones want "&body=").
+    final n = digits(phone);
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    await launchUrl(send.isEmpty ? Uri(scheme: 'sms', path: n) : Uri.parse(ios ? 'sms:$n&body=${Uri.encodeComponent(send)}' : 'sms:$n?body=${Uri.encodeComponent(send)}'));
+    return;
+  }
+  if (send.isEmpty) return;
   final m = ScaffoldMessenger.of(context);
   try {
     _show(m, await d.api.textThroughBusiness(r, send));
@@ -282,6 +296,17 @@ class _NextStopCardState extends State<NextStopCard> {
                 Text("You're here · waiting ${waited(r.arrivedAt!, now)}", style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
                 Text(r.customerReply == null ? "We told the customer you're here." : (r.customerReply == 'coming' ? 'Customer is coming out' : 'Customer needs 5 more minutes')),
+              ]),
+            ),
+          if (d.atStopId == r.id && step.kind == StepKind.imHere)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: teal.withValues(alpha: .12), borderRadius: BorderRadius.circular(12), border: Border.all(color: teal.withValues(alpha: .5))),
+              child: Row(children: [
+                const Icon(Icons.where_to_vote_rounded, color: teal),
+                const SizedBox(width: 10),
+                Expanded(child: Text("Looks like you're at the stop. Tap I'm here below so ${r.firstName} knows to come out.", style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
               ]),
             ),
           const SizedBox(height: 14),

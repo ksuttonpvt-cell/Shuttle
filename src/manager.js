@@ -368,6 +368,14 @@ function mountManager(app, ctx) {
     }
     res.type('text/csv').set('Content-Disposition', `attachment; filename="timesheet-week-of-${t.week}.csv"`).send(rows.map((r) => r.map(cell).join(',')).join('\r\n'));
   });
+  // My hours (driver app, Me tab): this driver's own row of the timesheet, this week or another.
+  app.get('/api/driver/hours', requireRole('driver'), (req, res) => {
+    const t = timesheet(isoDay(req.query.week) || localDate(now()));
+    const mine = t.drivers.find((p) => p.id === req.user.id);
+    res.json({ week: t.week, today: t.today, prev: addDays(t.week, -7), next: addDays(t.week, 7),
+      days: (mine ? mine.days : t.days.map((day) => ({ day, planned_min: 0, planned: null, in: null, out: null, worked_min: 0, break_min: 0, paid_min: 0, shifts: 0 }))),
+      totals: mine ? mine.totals : { planned_min: 0, worked_min: 0, break_min: 0, paid_min: 0 } });
+  });
   // Save a week: the whole plan for that week (what isn't sent is removed). Drivers whose shifts
   // changed get a push.
   app.put('/api/schedule', requireRole('admin'), atomic((req, res) => {
