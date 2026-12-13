@@ -441,7 +441,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const w = out.map((tn) => 1 / (tn.mi + 6)); let x = rnd() * w.reduce((a, b) => a + b, 0); let tn = out[0];
     for (let i = 0; i < out.length; i++) { if ((x -= w[i]) < 0) { tn = out[i]; break; } }
     const j = 0.8 * MILE; // a short way from the middle of town
-    return { x: tn.x + (rnd() - 0.5) * 2 * j, y: tn.y + (rnd() - 0.5) * 2 * j, addr: `${100 + Math.floor(rnd() * 98) * 10} ${pick(STREETS)}, ${tn.name}`, far: Math.round(tn.mi) };
+    return { x: tn.x + (rnd() - 0.5) * 2 * j, y: tn.y + (rnd() - 0.5) * 2 * j, addr: `${100 + Math.floor(rnd() * 98) * 10} ${pick(STREETS)}, ${tn.name}`, far: Math.round(tn.mi), town: tn.name };
   };
   // Minutes a van needs to get somewhere from the base, at the demo's pace.
   const driveMin = (n) => { const p = pt(n); const b = pt(BASE); return (Math.abs(p.x - b.x) + Math.abs(p.y - b.y)) / SPEED; };
@@ -469,9 +469,21 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (!quiet) say(`<span class="who">${esc(r.src)}</span> · booked ahead: ${r.type === 'pickup' ? `${esc(r.name)}'s car will be ready about ${clock(r.due)}, so a pick up from ${esc(r.addr)} is set for then` : `${esc(r.name)} drops their car off at ${clock(r.due)} and needs a ride to ${esc(r.addr)}`}`, 'info');
     return r;
   }
-  const pathTo = (v, n) => { const p = pt(n); return [{ x: p.x, y: v.y }, p]; };
+  // Real roads out of town: the driving route from the base to each nearby town (js/live-routes.json,
+  // made by scripts/live-routes.js). In town the vans use the street grid.
+  let ROUTE_PTS = {};
+  const pathTo = (v, n) => {
+    const p = pt(n); const b = pt(BASE); const here = v.townAt; v.townAt = n.town || null;
+    if (!here && !n.town) return [{ x: p.x, y: v.y }, p]; // in town: along a street, then the cross street
+    const legs = [];
+    if (here) { if (ROUTE_PTS[here]) legs.push(...[...ROUTE_PTS[here]].reverse()); legs.push(b); } // back into town on the road it came out on
+    else if (!at(v, BASE)) legs.push({ x: b.x, y: v.y }, b); // through town to the road out
+    if (n.town) { if (ROUTE_PTS[n.town]) legs.push(...ROUTE_PTS[n.town]); else legs.push({ x: p.x, y: b.y }); legs.push(p); }
+    else legs.push({ x: p.x, y: b.y }, p);
+    return legs;
+  };
   const at = (v, n) => { const p = pt(n); return Math.abs(v.x - p.x) < 1 && Math.abs(v.y - p.y) < 1; };
-  const remaining = (v) => { let d = 0; let x = v.x; let y = v.y; for (const p of v.path) { d += Math.abs(p.x - x) + Math.abs(p.y - y); x = p.x; y = p.y; } return d; };
+  const remaining = (v) => { let d = 0; let x = v.x; let y = v.y; for (const p of v.path) { d += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; } return d; };
   const minsAway = (r) => { const v = vans.find((x) => x.id === r.van); if (!v) return null; return Math.max(1, Math.round(remaining(v) / SPEED) + (v.jobs[0] === r ? 0 : 5)); };
 
   function dispatch() {
@@ -490,8 +502,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (v.path.length) {
       let move = SPEED * dt * (t < v.slowUntil ? 0.45 : 1);
       while (move > 0 && v.path.length) {
-        const p = v.path[0]; const dx = p.x - v.x; const dy = p.y - v.y; const d = Math.abs(dx) + Math.abs(dy);
-        if (d <= move) { v.x = p.x; v.y = p.y; v.path.shift(); move -= d; } else { if (dx !== 0) v.x += Math.sign(dx) * Math.min(move, Math.abs(dx)); else v.y += Math.sign(dy) * move; move = 0; }
+        const p = v.path[0]; const dx = p.x - v.x; const dy = p.y - v.y; const d = Math.hypot(dx, dy); // straight along each piece of road
+        if (d <= move) { v.x = p.x; v.y = p.y; v.path.shift(); move -= d; } else { v.x += dx / d * move; v.y += dy / d * move; move = 0; }
       }
       return;
     }
@@ -868,16 +880,23 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const full = `live.html${Q.get('kind') ? `?kind=${encodeURIComponent(Q.get('kind'))}` : ''}`;
     document.body.insertAdjacentHTML('beforeend', `<a class="embed-out" target="_top" href="${full}#${(location.hash || '#manager').slice(1)}">Open the full live demo ↗</a>`);
   }
-  drawTown();
-  for (let i = 0; i < 6; i++) book();
-  // Booked earlier this morning for later today.
-  for (const m of [22, 48, 75, 105, 150]) bookAhead({ due: Math.round((SHOW + m) / 5) * 5, quiet: true });
-  for (let i = 0; i < 1100; i++) tick(0.05);
-  feed = feed.slice(0, 7);
-  const start = (location.hash || '').slice(1);
-  show(INTRO[start] ? start : 'manager');
-  drawMap();
-  requestAnimationFrame(frame);
+  function go() {
+    drawTown();
+    for (let i = 0; i < 6; i++) book();
+    // Booked earlier this morning for later today.
+    for (const m of [22, 48, 75, 105, 150]) bookAhead({ due: Math.round((SHOW + m) / 5) * 5, quiet: true });
+    for (let i = 0; i < 1100; i++) tick(0.05);
+    feed = feed.slice(0, 7);
+    const start = (location.hash || '').slice(1);
+    show(INTRO[start] ? start : 'manager');
+    drawMap();
+    requestAnimationFrame(frame);
+  }
+  // Load the real roads out of town first (only needed when the area reaches past the town).
+  const routes = AREA === 3 ? Promise.resolve(null) : Promise.race([fetch('js/live-routes.json').then((x) => x.json()), new Promise((res) => setTimeout(res, 2500))]);
+  routes.then((all) => {
+    for (const [name, r] of Object.entries((all && all[CITY.id]) || {})) ROUTE_PTS[name] = r.pts.map(([la, ln]) => geo(la, ln));
+  }).catch(() => { /* no routes: straight lines out of town */ }).finally(go);
 
   // A new service area starts the morning over, in the same city and seat.
   $('#area').value = String(AREA);
