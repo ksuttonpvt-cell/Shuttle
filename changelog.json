@@ -7,6 +7,7 @@
       "The live demo has an Area picker: 3, 15 (the new default), 30, 50 or 100 miles.",
       "The map zooms out to the whole service area, with a dashed circle and the real towns around the city. Most rides stay in town; some go out to those towns, nearer ones more often.",
       "Vans drive the real distances, so long trips take longer and you can watch how they affect the queue and the wait.",
+      "Vans follow the real roads and highways out to those towns and back (the actual driving routes, saved with the demo). In town they use the city's main streets, as before.",
       "Bigger areas get more vans: 4 at 15 miles, up to 8 at 100 miles."
     ]
   },

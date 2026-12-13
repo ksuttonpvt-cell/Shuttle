@@ -6,6 +6,7 @@
 // Routes come from the OSRM demo server (OpenStreetMap data), one request a second.
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'site', 'live.html'), 'utf8');
 const src = html.match(/const CITIES = (\[[\s\S]*?\n {2}\]);/)[1];
@@ -37,9 +38,9 @@ function simplify(pts, tol) {
       let ok = false;
       for (let attempt = 0; attempt < 3 && !ok; attempt++) {
         try {
-          const r = await fetch(url, { headers: { 'User-Agent': 'turas-live-demo-routes/1.0' } });
-          const j = await r.json();
-          if (j.code !== 'Ok') throw new Error(j.code || r.status);
+          // curl, so a network proxy (HTTPS_PROXY) is used where there is one.
+          const j = JSON.parse(execFileSync('curl', ['-s', '--max-time', '30', '-A', 'turas-live-demo-routes/1.0', url], { encoding: 'utf8' }));
+          if (j.code !== 'Ok') throw new Error(j.code || 'no route');
           const pts = simplify(j.routes[0].geometry.coordinates, 0.0006).map(([x, y]) => [round(y), round(x)]); // [lat, lng]
           out[c.id][name] = { mi: Math.round(j.routes[0].distance / 1609.34 * 10) / 10, pts };
           console.log(`${c.id} → ${name}: ${out[c.id][name].mi} mi, ${pts.length} points`);
