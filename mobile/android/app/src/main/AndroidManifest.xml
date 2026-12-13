@@ -59,6 +59,8 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Read the next stop aloud (the phone's own text-to-speech). -->
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <!-- Call and text customers, and open maps for directions. -->
         <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="sms" /></intent>

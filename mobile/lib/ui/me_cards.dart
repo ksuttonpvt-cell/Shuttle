@@ -94,6 +94,39 @@ class _PhotoCardState extends State<PhotoCard> {
   }
 }
 
+/// Read stops aloud: off unless the driver turns it on. Kept on this phone.
+class VoiceCard extends StatelessWidget {
+  const VoiceCard({super.key, required this.driver});
+  final Driver driver;
+  @override
+  Widget build(BuildContext context) {
+    final d = driver;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Card(
+        child: Column(children: [
+          SwitchListTile(
+            contentPadding: const EdgeInsets.fromLTRB(18, 8, 12, 8),
+            secondary: const Icon(Icons.record_voice_over_rounded),
+            title: const Text('Read stops aloud', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+            subtitle: const Text('The phone says your next stop when it changes, so your eyes stay on the road. Just for you, on this phone.'),
+            value: d.readAloud,
+            onChanged: (v) => d.setReadAloud(v),
+          ),
+          if (d.readAloud && d.voice != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(onPressed: () => d.voice!.say('Next stop: pick up Riley at 1520 Pearl Street.'), icon: const Icon(Icons.volume_up_rounded), label: const Text('Hear a sample')),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Which maps app Navigate opens. Kept on this phone.
 class NavAppCard extends StatelessWidget {
   const NavAppCard({super.key, required this.driver});

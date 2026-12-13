@@ -7,6 +7,7 @@ import 'api.dart';
 import 'demo.dart';
 import 'driver.dart';
 import 'tracker.dart';
+import 'voice.dart';
 import 'ui/book.dart';
 import 'ui/crew.dart';
 import 'ui/home.dart';
@@ -24,7 +25,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   if (demo) return _demo();
   // Android phones update from the shuttle PC; iPhones update through Apple.
-  final driver = Driver(tracker: Tracker(), alerts: PhoneAlerts(), canUpdate: !kIsWeb && defaultTargetPlatform == TargetPlatform.android);
+  final driver = Driver(tracker: Tracker(), alerts: PhoneAlerts(), voice: PhoneVoice(), canUpdate: !kIsWeb && defaultTargetPlatform == TargetPlatform.android);
   runApp(TurasDriverApp(driver: driver));
   driver.start();
 }

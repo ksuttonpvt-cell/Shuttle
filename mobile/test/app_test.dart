@@ -18,6 +18,12 @@ import 'package:turas_driver/ui/team.dart';
 
 import 'fake_server.dart';
 
+class RecordVoice implements Voice {
+  final List<String> said = [];
+  @override
+  Future<void> say(String text) async => said.add(text);
+}
+
 class RecordAlerts implements Alerts {
   final List<String> shown = [];
   @override
@@ -154,6 +160,32 @@ void main() {
   });
 
   group('the driver', () {
+    test('read stops aloud: off until the driver turns it on, then each new next stop once', () async {
+      final f = FakeShuttle(onDuty: true);
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      f.signedIn = true;
+      final voice = RecordVoice();
+      final d = Driver(api: Api(client: f.client), store: store, voice: voice);
+      await d.start();
+      expect(d.readAloud, isFalse);
+      expect(voice.said, isEmpty, reason: 'off by default: nothing is said');
+      await d.setReadAloud(true);
+      expect(voice.said, ['Next stop: pick up Riley Rider at 1520 Pearl St.']);
+      expect(await d.local.read('read_aloud'), '1', reason: 'kept on the phone');
+      await d.refresh();
+      expect(voice.said.length, 1, reason: 'the same stop is said once');
+      f.rides.first['status'] = 'onboard';
+      await d.refresh();
+      expect(voice.said.last, 'Riley is on board. Head back to the dealership.');
+      d.checkArrival(const Fix(lat: 40.0105, lng: -105.2702)); // onboard: no "I'm here" needed, nothing said
+      expect(voice.said.length, 2);
+      await d.setReadAloud(false);
+      f.rides.first['status'] = 'completed';
+      await d.refresh();
+      expect(voice.said.length, 2, reason: 'off again: quiet');
+      d.dispose();
+    });
+
     test('at the stop: the app notices once, and the Today card says so', () async {
       final f = FakeShuttle(onDuty: true);
       f.rides.first['status'] = 'en_route'; // Riley: on the way to the pick up
@@ -842,6 +874,8 @@ void main() {
       expect(find.text('16 h'), findsOneWidget, reason: 'this week, breaks taken out');
       expect(find.text('Your photo'), findsOneWidget);
       expect(find.text('Take a photo'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Read stops aloud'), 200, scrollable: list);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse, reason: 'off unless the driver turns it on');
       await tester.scrollUntilVisible(find.text('Directions'), 200, scrollable: list);
       tester.widget<SegmentedButton<String>>(find.byType(SegmentedButton<String>)).onSelectionChanged!({'waze'});
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
