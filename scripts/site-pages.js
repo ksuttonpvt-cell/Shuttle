@@ -545,6 +545,10 @@ function sitemap() {
   const fixed = [['', 'weekly', '1.0'], ['live.html', 'monthly', '0.8'], ['demo.html', 'monthly', '0.7']];
   const tail = [['driver.html', 'monthly', '0.5'], ['privacy.html', 'yearly', '0.2'], ['terms.html', 'yearly', '0.2']];
   const rows = [...fixed, ...PAGES.map((p) => [p.file, 'monthly', p.who === 'biz' ? '0.8' : '0.7']), ...tail];
+  // The Spanish pages too (scripts/site-es.js builds them), right after the English list.
+  const es = new Set(require('./site-es').PAGES());
+  const esRows = rows.filter(([p]) => es.has(p || 'index.html')).map(([p, c, pr]) => [`es/${p}`, c, String(Math.max(0.1, Number(pr) - 0.1).toFixed(1))]);
+  rows.push(...esRows);
   fs.writeFileSync(path.join(SITE, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${rows.map(([p, c, pr]) => `  <url><loc>${BASE}${p}</loc><changefreq>${c}</changefreq><priority>${pr}</priority></url>`).join('\n')}
@@ -556,6 +560,9 @@ if (require.main === module) {
   menus(); homeCards();
   for (const p of PAGES) fs.writeFileSync(path.join(SITE, p.file), page(p));
   sitemap();
-  console.log(`Wrote ${PAGES.length} pages, the home page cards, the menus and the sitemap.`);
+  // The Spanish website is built from these pages, so it's rebuilt each time too.
+  const es = require('./site-es').build();
+  console.log(`Wrote ${PAGES.length} pages, the home page cards, the menus, the sitemap and ${es.pages.length} Spanish pages.`);
+  if (es.missing.length) { console.log(`${es.missing.length} piece(s) of text have no Spanish yet (add them to site/i18n/es.json):`); for (const k of es.missing) console.log(`  ${JSON.stringify(k)}`); }
 }
 module.exports = { PAGES };

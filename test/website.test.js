@@ -145,3 +145,33 @@ test('"Who uses it" and "Who it\'s for" pages: each is listed, findable and show
   const { PAGES: again } = require('../scripts/site-pages');
   for (const p of again) assert.ok(fs.existsSync(path.join(__dirname, '..', 'site', p.file)), p.file);
 });
+
+test('the website in Spanish: every page has its Spanish twin, linked both ways for Google', async () => {
+  const { build } = require('../scripts/site-es');
+  const r = build({ check: true });
+  assert.deepEqual(r.missing, [], 'every piece of text has Spanish in site/i18n/es.json (run node scripts/site-es.js --check)');
+  const map = await (await get('/sitemap.xml', 'turaslubtha.com')).text();
+  for (const f of r.pages.filter((x) => x !== '404.html')) {
+    const p = f === 'index.html' ? '' : f;
+    const en = await (await get(`/${p}`, 'turaslubtha.com')).text();
+    const res = await get(`/es/${p}`, 'turaslubtha.com');
+    assert.equal(res.status, 200, `/es/${p}`);
+    const es = await res.text();
+    assert.match(es, /<html lang="es"/, f);
+    assert.ok(es.includes(`<link rel="canonical" href="https://turaslubtha.com/es/${p}">`), `${f}: its own address`);
+    for (const h of [en, es]) {
+      assert.ok(h.includes(`<link rel="alternate" hreflang="es" href="https://turaslubtha.com/es/${p}">`), `${f}: points to the Spanish`);
+      assert.ok(h.includes(`<link rel="alternate" hreflang="en" href="https://turaslubtha.com/${p}">`), `${f}: points to the English`);
+    }
+    assert.ok(en.includes(`class="lang-switch" href="es/${p}"`), `${f}: a switch to Spanish`);
+    assert.ok(es.includes(`class="lang-switch" href="../${p}"`), `${f}: a switch back to English`);
+    assert.match(es, /href="\.\.\/css\/site\.css\?v=[0-9a-f]{8}"/, `${f}: the shared style, fingerprinted`);
+    assert.ok(map.includes(`<loc>https://turaslubtha.com/es/${p}</loc>`), `${f}: Spanish page in the sitemap`);
+  }
+  // The Spanish home page really is Spanish, and English-only pages are linked in English.
+  const home = await (await get('/es/', 'turaslubtha.com')).text();
+  assert.match(home, /Maneja el shuttle de tus clientes/);
+  assert.ok(home.includes('href="../live.html'), 'the live demo (English for now) one folder up');
+  assert.ok(home.includes('href="../privacy.html"'));
+  assert.ok(home.includes('href="demo.html"'), 'the Spanish demo page');
+});
