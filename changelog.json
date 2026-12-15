@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.51.0",
+    "date": "2026-12-15",
+    "title": "The website in Spanish",
+    "changes": [
+      "The whole website is in Spanish at turaslubtha.com/es/: the home page, every Who uses it and Who it's for page, the lobby kiosk page, the demo form, the driver app page and the pricing calculator.",
+      "An English / Español switch at the top of every page takes you to the same page in the other language. On phones it shows as EN / ES.",
+      "Google is told which page is the Spanish twin of which English page (hreflang), and the Spanish pages are in the sitemap, so people searching in Spanish can find them.",
+      "All the Spanish words are in one file (site/i18n/es.json). After changing the English pages, run node scripts/site-pages.js and the Spanish site is rebuilt; anything without Spanish yet is listed, and a test fails until it's added.",
+      "Privacy, terms and the live demo stay in English for now; the Spanish pages link to them.",
+      "The top menu now fits on tablets and small phones in both languages."
+    ]
+  },
+  {
     "version": "3.50.0",
     "date": "2026-12-15",
     "title": "Driver app 1.7.0: in Spanish",

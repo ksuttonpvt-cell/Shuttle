@@ -16,8 +16,9 @@ function siteHtml(siteDir) {
     prints.set(file, { mtime: st.mtimeMs, v });
     return v;
   };
-  const LINK = /\b(href|src)="((?:\.\/)?(?:css|js)\/[A-Za-z0-9._\/-]+\.(?:css|js))"/g;
-  const stamp = (html) => html.replace(LINK, (m, attr, ref) => { const v = print(ref.replace(/^\.\//, '')); return v ? `${attr}="${ref}?v=${v}"` : m; });
+  // "../css/…" is a page one folder down (the Spanish site, es/) using the same files.
+  const LINK = /\b(href|src)="((?:\.\/|\.\.\/)?(?:css|js)\/[A-Za-z0-9._\/-]+\.(?:css|js))"/g;
+  const stamp = (html) => html.replace(LINK, (m, attr, ref) => { const v = print(ref.replace(/^\.\.?\//, '')); return v ? `${attr}="${ref}?v=${v}"` : m; });
   function render(file) {
     let st; try { st = fs.statSync(file); } catch { return null; }
     if (!st.isFile()) return null;
