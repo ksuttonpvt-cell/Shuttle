@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../driver.dart';
 import '../models.dart';
@@ -56,9 +57,9 @@ class _TipCardState extends State<TipCard> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Your tip links', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              Text(tr('Your tip links'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
-              const Text('A manager has turned off tips for you, so customers don’t see a tip option after your rides.'),
+              Text(tr('A manager has turned off tips for you, so customers don’t see a tip option after your rides.')),
             ]),
           ),
         ),
@@ -75,9 +76,9 @@ class _TipCardState extends State<TipCard> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Your tip links', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Your tip links'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text('Customers see these after their ride. Tips go straight to you, not the business. Add up to 3.'),
+            Text(tr('Customers see these after their ride. Tips go straight to you, not the business. Add up to 3.')),
             for (final x in tips)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -85,10 +86,10 @@ class _TipCardState extends State<TipCard> {
                 subtitle: Text(x.show),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (x.url != null)
-                    TextButton(onPressed: () => launchUrl(Uri.parse(x.url!), mode: LaunchMode.externalApplication), child: const Text('Test it')),
+                    TextButton(onPressed: () => launchUrl(Uri.parse(x.url!), mode: LaunchMode.externalApplication), child: Text(tr('Test it'))),
                   TextButton(
                     onPressed: _busy ? null : () => _run(() => widget.driver.api.removeTip(x.service)),
-                    child: Text('Remove', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    child: Text(tr('Remove'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
                   ),
                 ]),
               ),
@@ -97,7 +98,7 @@ class _TipCardState extends State<TipCard> {
               DropdownButtonFormField<String>(
                 key: ValueKey('tipapp-$app-${tips.length}'),
                 initialValue: app,
-                decoration: const InputDecoration(labelText: 'Tip app'),
+                decoration: InputDecoration(labelText: tr('Tip app')),
                 items: [for (final a in left) DropdownMenuItem(value: a.$1, child: Text(a.$2))],
                 onChanged: (v) => setState(() => _app = v),
               ),
@@ -107,14 +108,14 @@ class _TipCardState extends State<TipCard> {
                 autocorrect: false,
                 enableSuggestions: false,
                 textCapitalization: TextCapitalization.none,
-                decoration: InputDecoration(labelText: 'Your name on it', hintText: hint, helperText: shown ? 'Customers will see this email or phone number so they can send to it.' : null, helperMaxLines: 2),
+                decoration: InputDecoration(labelText: tr('Your name on it'), hintText: hint, helperText: shown ? tr('Customers will see this email or phone number so they can send to it.') : null, helperMaxLines: 2),
                 onSubmitted: (_) => _run(() => widget.driver.api.addTip(app, _handle.text), clear: true),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _run(() => widget.driver.api.addTip(app, _handle.text), clear: true),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Add'),
+                label: Text(tr('Add')),
               ),
             ],
             if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../driver.dart';
@@ -25,9 +26,9 @@ const _doing = {
 };
 
 String _ago(DateTime? at) {
-  if (at == null) return 'location unknown';
+  if (at == null) return tr('location unknown');
   final m = DateTime.now().difference(at).inMinutes;
-  return m < 2 ? 'just now' : '$m min ago';
+  return m < 2 ? tr('just now') : bi('$m min ago', 'hace $m min');
 }
 
 /// Team: every van on the map, and a button to call each driver (or the base's own line).
@@ -61,7 +62,7 @@ class _TeamTabState extends State<TeamTab> {
       final t = await widget.driver.api.team();
       if (mounted) setState(() { _team = t; _problem = null; });
     } catch (_) {
-      if (mounted) setState(() => _problem = 'Couldn’t load your team. Pull down to try again.');
+      if (mounted) setState(() => _problem = tr('Couldn’t load your team. Pull down to try again.'));
     }
   }
 
@@ -77,23 +78,23 @@ class _TeamTabState extends State<TeamTab> {
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
             Row(children: [
-              const Text('On shift', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              Text(tr('On shift'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const Spacer(),
-              if (t != null) Text('${t.drivers.length} on shift', style: TextStyle(color: muted)),
+              if (t != null) Text(bi('${t.drivers.length} on shift', '${t.drivers.length} en turno'), style: TextStyle(color: muted)),
             ]),
             const SizedBox(height: 6),
             if (_problem != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_problem!)),
             if (t == null && _problem == null) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
             for (final m in others) _row(context, leading: Icon(Icons.airport_shuttle_rounded, color: vanColor(m.id), size: 32),
                 title: m.vehicleName == null ? m.name : '${m.name} · ${m.vehicleName}',
-                sub: '${_doing[m.doing] ?? ''} · ${_ago(m.at)}', good: m.doing == 'free', phone: m.phone, who: m.name.split(' ').first),
-            if (t != null && others.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nobody else is on shift right now.', style: TextStyle(color: muted))),
+                sub: '${tr(_doing[m.doing] ?? '')} · ${_ago(m.at)}', good: m.doing == 'free', phone: m.phone, who: m.name.split(' ').first),
+            if (t != null && others.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(tr('Nobody else is on shift right now.'), style: TextStyle(color: muted))),
             if (t != null && t.basePhone != null)
               _row(context,
                   leading: CircleAvatar(backgroundColor: purple, foregroundColor: Colors.white, child: Text(t.baseName.trim().isEmpty ? '?' : t.baseName.trim()[0].toUpperCase())),
-                  title: t.baseName.isEmpty ? 'The ${t.baseWord}' : t.baseName, sub: 'The ${t.baseWord}’s line', phone: t.basePhone, who: t.baseName.isEmpty ? 'the ${t.baseWord}' : t.baseName),
+                  title: t.baseName.isEmpty ? bi('The ${t.baseWord}', placeEs(t.baseWord)) : t.baseName, sub: bi('The ${t.baseWord}’s line', 'Teléfono ${fromPlaceEs(t.baseWord)}'), phone: t.basePhone, who: t.baseName.isEmpty ? bi('the ${t.baseWord}', placeEs(t.baseWord)) : t.baseName),
             const SizedBox(height: 10),
-            Text('Please only call when you’re parked.', style: TextStyle(color: muted, fontSize: 13)),
+            Text(tr('Please only call when you’re parked.'), style: TextStyle(color: muted, fontSize: 13)),
           ]),
         ),
       ),
@@ -114,8 +115,8 @@ class _TeamTabState extends State<TeamTab> {
           ]),
         ),
         phone == null
-            ? Text('No number', style: TextStyle(color: muted, fontSize: 13))
-            : IconButton.filled(tooltip: 'Call $who', onPressed: () => callNumber(phone), icon: const Icon(Icons.call_rounded)),
+            ? Text(tr('No number'), style: TextStyle(color: muted, fontSize: 13))
+            : IconButton.filled(tooltip: bi('Call $who', 'Llamar a $who'), onPressed: () => callNumber(phone), icon: const Icon(Icons.call_rounded)),
       ]),
     );
   }

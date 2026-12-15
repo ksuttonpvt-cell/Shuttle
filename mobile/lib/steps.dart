@@ -2,8 +2,9 @@ import 'dart:math';
 // The driver's next step for a ride: one big button, in the same order as the shuttle's
 // web screens: On my way → I'm here → Customer is on board → Ride complete.
 import 'models.dart';
+import 'i18n.dart';
 
-const statusLabel = {
+const _statusEn = {
   'requested': 'Waiting',
   'assigned': 'Assigned',
   'en_route': 'On the way',
@@ -11,7 +12,10 @@ const statusLabel = {
   'completed': 'Completed',
   'cancelled': 'Cancelled',
 };
-const typeLabel = {'pickup': 'Pick up', 'dropoff': 'Drop off'};
+const _typeEn = {'pickup': 'Pick up', 'dropoff': 'Drop off'};
+/// A ride's status and kind, in the driver's language.
+Map<String, String> get statusLabel => {for (final e in _statusEn.entries) e.key: tr(e.value)};
+Map<String, String> get typeLabel => {for (final e in _typeEn.entries) e.key: tr(e.value)};
 
 const cancelReasons = [
   'Customer no-show',
@@ -78,8 +82,8 @@ Place nextPlace(Ride r, Settings s) {
 
 /// "Pick up at 12 Oak St → bring to the dealership"
 String routeLine(Ride r, Settings s) {
-  if (r.isPickup) return r.status == 'onboard' ? 'On board · bring to the ${s.place}' : '${r.address} → the ${s.place}';
-  return r.status == 'onboard' ? 'On board · drop off at ${r.address}' : 'From the ${s.place} → ${r.address}';
+  if (r.isPickup) return r.status == 'onboard' ? bi('On board · bring to the ${s.place}', 'A bordo · llevar ${toPlaceEs(s.place)}') : bi('${r.address} → the ${s.place}', '${r.address} → ${placeEs(s.place)}');
+  return r.status == 'onboard' ? bi('On board · drop off at ${r.address}', 'A bordo · dejar en ${r.address}') : bi('From the ${s.place} → ${r.address}', 'Desde ${placeEs(s.place)} → ${r.address}');
 }
 
 /// After "I'm here", how long before the driver can mark a no-show.
@@ -101,12 +105,12 @@ String clock(DateTime? t) {
 String relative(DateTime? t, DateTime now) {
   if (t == null) return '';
   final m = t.difference(now).inMinutes;
-  if (m.abs() < 1) return 'now';
+  if (m.abs() < 1) return tr('now');
   if (m.abs() >= 90) {
     final h = (m.abs() / 60).round();
-    return m > 0 ? 'in $h h' : '$h h ago';
+    return m > 0 ? bi('in $h h', 'en $h h') : bi('$h h ago', 'hace $h h');
   }
-  return m > 0 ? 'in $m min' : '${-m} min ago';
+  return m > 0 ? bi('in $m min', 'en $m min') : bi('${-m} min ago', 'hace ${-m} min');
 }
 
 String noShowReason(Ride r, DateTime now) {
@@ -145,8 +149,12 @@ double metersBetween(double lat1, double lng1, double lat2, double lng2) {
 /// What the phone says for the next stop (Read stops aloud, on the Me tab).
 String spokenStop(Ride r, Settings s) {
   final first = r.firstName;
-  if (r.isPickup) return r.status == 'onboard' ? '$first is on board. Head back to the ${s.place}.' : 'Next stop: pick up ${r.customerName} at ${r.address}.';
-  return r.status == 'onboard' ? 'Drop off $first at ${r.address}.' : 'Next: ${r.customerName}, a drop off to ${r.address}. Pick them up at the ${s.place}.';
+  if (r.isPickup) {
+    return r.status == 'onboard' ? bi('$first is on board. Head back to the ${s.place}.', '$first va a bordo. Regresa ${toPlaceEs(s.place)}.')
+        : bi('Next stop: pick up ${r.customerName} at ${r.address}.', 'Siguiente parada: recoger a ${r.customerName} en ${r.address}.');
+  }
+  return r.status == 'onboard' ? bi('Drop off $first at ${r.address}.', 'Deja a $first en ${r.address}.')
+      : bi('Next: ${r.customerName}, a drop off to ${r.address}. Pick them up at the ${s.place}.', 'Siguiente: ${r.customerName}, para dejar en ${r.address}. Recógelo en ${placeEs(s.place)}.');
 }
 
 /// How close counts as "at the stop".

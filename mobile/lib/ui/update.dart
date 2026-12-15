@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:ota_update/ota_update.dart';
 
 import '../api.dart';
@@ -40,33 +41,33 @@ class _UpdateBannerState extends State<UpdateBanner> {
         setState(() {
           switch (e.status) {
             case OtaStatus.DOWNLOADING:
-              _note = 'Downloading… ${e.value ?? ''}%';
+              _note = '${tr('Downloading…')} ${e.value ?? ''}%';
             case OtaStatus.INSTALLING:
             case OtaStatus.INSTALLATION_DONE:
               _working = false;
-              _note = 'Tap Install on the next screen.';
+              _note = tr('Tap Install on the next screen.');
             case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
               _working = false;
-              _note = 'Allow Turas Driver to install updates (the switch Android just showed), then tap Update again.';
+              _note = tr('Allow Turas Driver to install updates (the switch Android just showed), then tap Update again.');
             case OtaStatus.CHECKSUM_ERROR:
               _working = false;
-              _note = 'The download was damaged. Tap Update to try again.';
+              _note = tr('The download was damaged. Tap Update to try again.');
             default:
               _working = false;
-              _note = 'The update didn’t download. Check your signal and try again.';
+              _note = tr('The update didn’t download. Check your signal and try again.');
           }
         });
       }, onError: (Object _) {
         if (!mounted) return;
         setState(() {
           _working = false;
-          _note = 'The update didn’t download. Try again.';
+          _note = tr('The update didn’t download. Try again.');
         });
       });
     } catch (_) {
       setState(() {
         _working = false;
-        _note = 'The update didn’t start. Try again.';
+        _note = tr('The update didn’t start. Try again.');
       });
     }
   }
@@ -80,13 +81,13 @@ class _UpdateBannerState extends State<UpdateBanner> {
     // message (otherwise it squeezes the message into one letter per line).
     return MaterialBanner(
       leading: const Icon(Icons.system_update_rounded),
-      content: Text(_note ?? 'A new version of Turas Driver (${r.version}) is ready.'),
+      content: Text(_note ?? bi('A new version of Turas Driver (${r.version}) is ready.', 'Hay una nueva versión de Turas Driver (${r.version}) lista.')),
       forceActionsBelow: true,
       actions: [
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(120, 44)),
           onPressed: _working ? null : () => _install(r),
-          child: const Text('Update'),
+          child: Text(tr('Update')),
         ),
       ],
     );
@@ -102,13 +103,13 @@ class VersionTile extends StatelessWidget {
     final r = driver.update;
     return ListTile(
       leading: Icon(r != null ? Icons.system_update_rounded : Icons.verified_outlined),
-      title: const Text('App version'),
-      subtitle: Text(driver.build > 0 ? '${appVersion.isEmpty ? '' : '$appVersion · '}Build ${driver.build}${r != null ? ' · ${r.version} (build ${r.build}) is ready' : ' · up to date'}' : 'Test build'),
+      title: Text(tr('App version')),
+      subtitle: Text(driver.build > 0 ? '${appVersion.isEmpty ? '' : '$appVersion · '}Build ${driver.build}${r != null ? bi(' · ${r.version} (build ${r.build}) is ready', ' · ${r.version} (build ${r.build}) está lista') : tr(' · up to date')}' : tr('Test build')),
       trailing: !driver.canUpdate || driver.build <= 0
           ? null
           : r == null
-              ? TextButton(onPressed: () => driver.checkForUpdate(now: true), child: const Text('Check'))
-              : TextButton(onPressed: () => installUpdate(context, r), child: const Text('Update')),
+              ? TextButton(onPressed: () => driver.checkForUpdate(now: true), child: Text(tr('Check')))
+              : TextButton(onPressed: () => installUpdate(context, r), child: Text(tr('Update'))),
     );
   }
 }
@@ -119,7 +120,7 @@ void installUpdate(BuildContext context, AppRelease r) {
   void say(String t) => m
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(t)));
-  say('Downloading the update…');
+  say(tr('Downloading the update…'));
   try {
     OtaUpdate().execute(r.url, destinationFilename: 'turas-driver.apk', sha256checksum: r.sha256).listen((e) {
       switch (e.status) {
@@ -127,14 +128,14 @@ void installUpdate(BuildContext context, AppRelease r) {
           break;
         case OtaStatus.INSTALLING:
         case OtaStatus.INSTALLATION_DONE:
-          say('Tap Install on the next screen.');
+          say(tr('Tap Install on the next screen.'));
         case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
-          say('Allow Turas Driver to install updates, then tap Update again.');
+          say(tr('Allow Turas Driver to install updates, then tap Update again.'));
         default:
-          say('The update didn’t download. Check your signal and try again.');
+          say(tr('The update didn’t download. Check your signal and try again.'));
       }
-    }, onError: (Object _) => say('The update didn’t download. Try again.'));
+    }, onError: (Object _) => say(tr('The update didn’t download. Try again.')));
   } catch (_) {
-    say('The update didn’t start. Try again.');
+    say(tr('The update didn’t start. Try again.'));
   }
 }

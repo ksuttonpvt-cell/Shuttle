@@ -1,5 +1,6 @@
 // Before a shift: the manager's pre-shift checklist (OK / Problem for each, odometer, a note).
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 
 import '../driver.dart';
 import '../models.dart';
@@ -68,22 +69,22 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
     final cs = Theme.of(context).colorScheme;
     final problems = _ok.values.where((v) => !v).length;
     return Scaffold(
-      appBar: AppBar(title: Text('Check ${widget.van.name}')),
+      appBar: AppBar(title: Text(bi('Check ${widget.van.name}', 'Revisar ${widget.van.name}'))),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('Before you head out. Anything marked “Problem” goes to the managers.', style: t.bodyMedium),
+          Text(tr('Before you head out. Anything marked “Problem” goes to the managers.'), style: t.bodyMedium),
           const SizedBox(height: 12),
           for (final item in widget.list.items)
             Card(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
+                padding: EdgeInsets.fromLTRB(16, 10, 10, 10),
                 child: Row(children: [
                   Expanded(child: Text(item, style: t.titleMedium)),
                   SegmentedButton<bool>(
                     showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: true, label: Text('OK')),
-                      ButtonSegment(value: false, label: Text('Problem')),
+                    segments: [
+                      ButtonSegment(value: true, label: Text(tr('OK'))),
+                      ButtonSegment(value: false, label: Text(tr('Problem'))),
                     ],
                     selected: {_ok[item]!},
                     style: ButtonStyle(
@@ -99,13 +100,13 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
               ),
             ),
           const SizedBox(height: 8),
-          TextField(controller: _odo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Odometer (optional)')),
+          TextField(controller: _odo, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Odometer (optional)'))),
           const SizedBox(height: 10),
-          TextField(controller: _note, maxLength: 500, decoration: const InputDecoration(labelText: 'Note (optional)', hintText: 'e.g. Low tire on the back left')),
+          TextField(controller: _note, maxLength: 500, decoration: InputDecoration(labelText: tr('Note (optional)'), hintText: tr('e.g. Low tire on the back left'))),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, style: TextStyle(color: cs.error))),
           FilledButton(
             onPressed: _sending ? null : _send,
-            child: Text(problems == 0 ? 'Looks good, start shift' : 'Send and start shift'),
+            child: Text(problems == 0 ? tr('Looks good, start shift') : tr('Send and start shift')),
           ),
         ]),
       ),

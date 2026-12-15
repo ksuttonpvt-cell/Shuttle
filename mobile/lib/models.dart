@@ -1,5 +1,6 @@
 // What the shuttle sends: the driver, the business's settings, rides, vans and ride offers.
 
+import 'i18n.dart';
 double? _d(Object? v) => v == null ? null : (v is num ? v.toDouble() : double.tryParse(v.toString()));
 int? _i(Object? v) => v == null ? null : (v is num ? v.toInt() : int.tryParse(v.toString()));
 String? _s(Object? v) => v?.toString();
@@ -28,7 +29,7 @@ class Me {
   bool get canDesk => isManager || can.contains('advisor') || roles.contains('advisor') || roles.contains('bdc');
   bool get isStaff => canDrive || canDesk;
   String get firstName => name.split(' ').first;
-  String get roleName => isManager ? 'Manager' : (roles.contains('bdc') ? 'BDC' : canDesk ? 'Service advisor' : roles.contains('porter') ? 'Porter (backup driver)' : 'Driver');
+  String get roleName => tr(isManager ? 'Manager' : (roles.contains('bdc') ? 'BDC' : canDesk ? 'Service advisor' : roles.contains('porter') ? 'Porter (backup driver)' : 'Driver'));
 
   factory Me.fromJson(Map<String, dynamic> j) {
     final u = j['user'] as Map<String, dynamic>;
@@ -176,11 +177,12 @@ class Settings {
 }
 
 class Ride {
-  Ride({required this.id, required this.customerName, required this.type, required this.status, required this.address,
+  Ride({required this.id, required this.customerName, this.lang = 'en', required this.type, required this.status, required this.address,
       this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes,
       this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl});
   final int id;
   final String customerName;
+  final String lang; // the customer's language for texts: en | es
   final String type; // pickup | dropoff
   final String status; // requested | assigned | en_route | onboard | completed | cancelled
   final String address;
@@ -206,6 +208,7 @@ class Ride {
   factory Ride.fromJson(Map<String, dynamic> j) => Ride(
         id: _i(j['id'])!,
         customerName: _s(j['customer_name']) ?? 'Customer',
+        lang: _s(j['lang']) == 'es' ? 'es' : 'en',
         type: _s(j['type']) ?? 'pickup',
         status: _s(j['status']) ?? 'requested',
         address: _s(j['address']) ?? '',
@@ -583,7 +586,7 @@ String _shortDay(String day) {
   if (d == null) return day;
   const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  return '${wd[d.weekday - 1]}, ${mo[d.month - 1]} ${d.day}';
+  return bi('${wd[d.weekday - 1]}, ${mo[d.month - 1]} ${d.day}', '${tr(wd[d.weekday - 1])} ${d.day} ${tr(mo[d.month - 1])}');
 }
 
 /// Time off a driver asked for.
@@ -598,7 +601,7 @@ class TimeOff {
   factory TimeOff.fromJson(Map<String, dynamic> j) => TimeOff(
       id: _i(j['id'])!, from: _s(j['from']) ?? '', to: _s(j['to']) ?? '', status: _s(j['status']) ?? 'pending', note: _s(j['note']) ?? '', answer: _s(j['answer']) ?? '');
   String get days => from == to ? _shortDay(from) : '${_shortDay(from)} – ${_shortDay(to)}';
-  String get statusText => const {'pending': 'Waiting for a manager', 'approved': 'Approved', 'declined': 'Declined'}[status] ?? status;
+  String get statusText => tr(const {'pending': 'Waiting for a manager', 'approved': 'Approved', 'declined': 'Declined'}[status] ?? status);
 }
 
 /// A shift a driver offered to someone else.
@@ -616,7 +619,7 @@ class ShiftSwap {
       id: _i(j['id'])!, day: _s(j['day']) ?? '', status: _s(j['status']) ?? 'open', fromName: _s(j['from_name']) ?? '',
       toId: _i(j['to_id']), takerName: _s(j['taker_name']), hours: _s(j['hours']), note: _s(j['note']) ?? '');
   String get dayName => _shortDay(day);
-  String get statusText => const {'open': 'Offered, nobody yet', 'taken': 'Taken, waiting for a manager', 'approved': 'Covered', 'declined': 'Declined, still yours'}[status] ?? status;
+  String get statusText => tr(const {'open': 'Offered, nobody yet', 'taken': 'Taken, waiting for a manager', 'approved': 'Covered', 'declined': 'Declined, still yours'}[status] ?? status);
 }
 
 class CrewMate {
