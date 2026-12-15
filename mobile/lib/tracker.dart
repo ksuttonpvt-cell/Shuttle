@@ -7,6 +7,7 @@ import 'dart:io' show Platform;
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'i18n.dart';
 
 class Fix {
   const Fix({required this.lat, required this.lng, this.heading, this.speed, this.battery, this.charging = false});
@@ -42,13 +43,13 @@ class Tracker {
   Future<bool> ask() async {
     if (!_enabled) return true;
     if (!await Geolocator.isLocationServiceEnabled()) {
-      status = 'Location is turned off on this phone.';
+      status = tr('Location is turned off on this phone.');
       return false;
     }
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
     final ok = p == LocationPermission.whileInUse || p == LocationPermission.always;
-    status = ok ? null : 'Location is blocked for Turas Driver.';
+    status = ok ? null : tr('Location is blocked for Turas Driver.');
     return ok;
   }
 
@@ -57,7 +58,7 @@ class Tracker {
     if (!_enabled || _sub != null) return;
     final perm = await Geolocator.checkPermission();
     if (perm != LocationPermission.whileInUse && perm != LocationPermission.always) {
-      status = 'Location is blocked for Turas Driver.';
+      status = tr('Location is blocked for Turas Driver.');
       return;
     }
     final LocationSettings settings;
@@ -66,9 +67,9 @@ class Tracker {
         accuracy: LocationAccuracy.high,
         distanceFilter: 15,
         intervalDuration: const Duration(seconds: 5),
-        foregroundNotificationConfig: const ForegroundNotificationConfig(
-          notificationTitle: 'On shift',
-          notificationText: 'Sharing the van’s location with the desk and your customers.',
+        foregroundNotificationConfig: ForegroundNotificationConfig(
+          notificationTitle: tr('On shift'),
+          notificationText: tr('Sharing the van’s location with the desk and your customers.'),
           notificationChannelName: 'On shift',
           enableWakeLock: true,
           setOngoing: true,
@@ -88,7 +89,7 @@ class Tracker {
     }
     status = null;
     _sub = Geolocator.getPositionStream(locationSettings: settings).listen(_got, onError: (Object e) {
-      status = 'Can’t get the van’s location right now.';
+      status = tr('Can’t get the van’s location right now.');
     });
     // Parked vans still check in every 30 seconds, so the desk knows the phone is fine.
     _heartbeat = Timer.periodic(const Duration(seconds: 30), (_) {

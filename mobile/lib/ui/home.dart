@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../driver.dart';
@@ -54,14 +55,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final waitingCount = d.rides.waiting().length;
     // Drivers (and managers, who can drive): Today, Rides and Team. Managers and advisors: the Desk.
     final tabs = <(Widget, NavigationDestination)>[
-      if (me.canDrive) (TodayTab(driver: d), const NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Today')),
+      if (me.canDrive) (TodayTab(driver: d), NavigationDestination(icon: const Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: tr('Today'))),
       if (me.canDrive)
-        (RidesTab(driver: d), NavigationDestination(icon: Badge(isLabelVisible: mineCount > 0, label: Text('$mineCount'), child: const Icon(Icons.list_alt_outlined)), selectedIcon: const Icon(Icons.list_alt), label: 'Rides')),
+        (RidesTab(driver: d), NavigationDestination(icon: Badge(isLabelVisible: mineCount > 0, label: Text('$mineCount'), child: const Icon(Icons.list_alt_outlined)), selectedIcon: const Icon(Icons.list_alt), label: tr('Rides'))),
       if (me.canDrive)
-        (TeamTab(driver: d), const NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Team')),
+        (TeamTab(driver: d), NavigationDestination(icon: const Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: tr('Team'))),
       if (me.canDesk)
-        (DeskTab(driver: d), NavigationDestination(icon: Badge(isLabelVisible: waitingCount > 0, label: Text('$waitingCount'), child: const Icon(Icons.dashboard_outlined)), selectedIcon: const Icon(Icons.dashboard), label: 'Desk')),
-      (MeTab(driver: d), const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Me')),
+        (DeskTab(driver: d), NavigationDestination(icon: Badge(isLabelVisible: waitingCount > 0, label: Text('$waitingCount'), child: const Icon(Icons.dashboard_outlined)), selectedIcon: const Icon(Icons.dashboard), label: tr('Desk'))),
+      (MeTab(driver: d), NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: tr('Me'))),
     ];
     final tab = _tab.clamp(0, tabs.length - 1);
     return Scaffold(
@@ -69,9 +70,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         titleSpacing: 16,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(me.settings.businessName, style: const TextStyle(fontWeight: FontWeight.w800)),
-          Text(me.canDrive ? (me.onDuty ? 'On shift' : 'Off shift') : me.roleName, style: TextStyle(fontSize: 13, color: me.onDuty ? teal : Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
+          Text(me.canDrive ? (me.onDuty ? tr('On shift') : tr('Off shift')) : me.roleName, style: TextStyle(fontSize: 13, color: me.onDuty ? teal : Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
         ]),
-        actions: [IconButton(tooltip: 'Refresh', onPressed: () => d.refresh(quiet: true), icon: const Icon(Icons.refresh_rounded))],
+        actions: [IconButton(tooltip: tr('Refresh'), onPressed: () => d.refresh(quiet: true), icon: const Icon(Icons.refresh_rounded))],
       ),
       body: Column(children: [
         // No signal: what's shown is the phone's copy, and taps are saved to send later.
@@ -81,15 +82,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           MaterialBanner(
             content: Text(d.problem!),
             leading: const Icon(Icons.wifi_off_rounded),
-            actions: [TextButton(onPressed: () => d.refresh(quiet: true), child: const Text('Try again'))],
+            actions: [TextButton(onPressed: () => d.refresh(quiet: true), child: Text(tr('Try again')))],
           ),
         if (d.notSent.isNotEmpty || d.justSent > 0)
           MaterialBanner(
             leading: Icon(d.notSent.isEmpty ? Icons.cloud_done_rounded : Icons.error_outline_rounded),
             content: Text(d.notSent.isEmpty
-                ? 'Back online: ${d.justSent} saved tap${d.justSent == 1 ? '' : 's'} sent.'
-                : 'Couldn’t send ${d.notSent.join('; ')}. The shuttle’s version is shown.'),
-            actions: [TextButton(onPressed: d.dismissNotSent, child: const Text('OK'))],
+                ? bi('Back online: ${d.justSent} saved tap${d.justSent == 1 ? '' : 's'} sent.', 'De nuevo en línea: se ${d.justSent == 1 ? 'envió 1 acción guardada' : 'enviaron ${d.justSent} acciones guardadas'}.')
+                : bi('Couldn’t send ${d.notSent.join('; ')}. The shuttle’s version is shown.', 'No se pudo enviar: ${d.notSent.join('; ')}. Se muestra lo que tiene el sistema.')),
+            actions: [TextButton(onPressed: d.dismissNotSent, child: Text(tr('OK')))],
           ),
         UpdateBanner(driver: d),
         Expanded(child: tabs[tab].$1),
@@ -116,8 +117,8 @@ class _CantReach extends StatelessWidget {
               const SizedBox(height: 28),
               Text(driver.problem ?? 'Connecting…', textAlign: TextAlign.center),
               const SizedBox(height: 16),
-              FilledButton(onPressed: () => driver.refresh(quiet: true), child: const Text('Try again')),
-              TextButton(onPressed: driver.signOut, child: const Text('Sign out')),
+              FilledButton(onPressed: () => driver.refresh(quiet: true), child: Text(tr('Try again'))),
+              TextButton(onPressed: driver.signOut, child: Text(tr('Sign out'))),
             ]),
           ),
         ),
@@ -151,15 +152,15 @@ class TodayTab extends StatelessWidget {
               child: Column(children: [
                 Icon(Icons.check_circle_outline_rounded, size: 48, color: teal),
                 const SizedBox(height: 8),
-                Text('No rides right now', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                Text(tr('No rides right now'), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                const Text('New rides show up here, and your phone buzzes.', textAlign: TextAlign.center),
+                Text(tr('New rides show up here, and your phone buzzes.'), textAlign: TextAlign.center),
               ]),
             ),
           ),
         if (me.onDuty && mine.length > 1) ...[
           const SizedBox(height: 18),
-          Text('AFTER THAT', style: Theme.of(context).textTheme.labelLarge?.copyWith(letterSpacing: 1.2, fontWeight: FontWeight.w800)),
+          Text(tr('AFTER THAT'), style: Theme.of(context).textTheme.labelLarge?.copyWith(letterSpacing: 1.2, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
           for (final r in mine.where((r) => r.id != next?.id)) Padding(padding: const EdgeInsets.only(bottom: 8), child: RideTile(driver: d, ride: r)),
         ],
@@ -174,7 +175,7 @@ class SafetyNote extends StatelessWidget {
   const SafetyNote({super.key});
   @override
   Widget build(BuildContext context) => Text(
-        'Pull over before you tap. Navigation and the van’s location keep working while you drive.',
+        tr('Pull over before you tap. Navigation and the van’s location keep working while you drive.'),
         textAlign: TextAlign.center,
         style: Theme.of(context).textTheme.bodySmall,
       );
@@ -237,9 +238,9 @@ class _StartShiftCardState extends State<StartShiftCard> {
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Start your shift', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          Text(tr('Start your shift'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text("Pick the van you're driving. New rides come to you once you're on shift."),
+          Text(tr("Pick the van you're driving. New rides come to you once you're on shift.")),
           if (_today != null) ...[
             const SizedBox(height: 12),
             Container(
@@ -248,25 +249,25 @@ class _StartShiftCardState extends State<StartShiftCard> {
               child: Row(children: [
                 const Icon(Icons.event_available_rounded, color: teal),
                 const SizedBox(width: 10),
-                Expanded(child: Text('Your shift today: ${_today!.hours}${_today!.vehicleName != null ? ' in ${_today!.vehicleName}' : ''}${_today!.note != null ? ' · ${_today!.note}' : ''}', style: const TextStyle(fontWeight: FontWeight.w600))),
+                Expanded(child: Text(bi('Your shift today: ${_today!.hours}${_today!.vehicleName != null ? ' in ${_today!.vehicleName}' : ''}${_today!.note != null ? ' · ${_today!.note}' : ''}', 'Tu turno de hoy: ${_today!.hours}${_today!.vehicleName != null ? ' en ${_today!.vehicleName}' : ''}${_today!.note != null ? ' · ${_today!.note}' : ''}'), style: const TextStyle(fontWeight: FontWeight.w600))),
               ]),
             ),
           ],
           const SizedBox(height: 16),
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (vans == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator())),
-          if (vans != null && vans.isEmpty) const Text('No vans are set up yet. Ask a manager to add one.'),
+          if (vans != null && vans.isEmpty) Text(tr('No vans are set up yet. Ask a manager to add one.')),
           if (vans != null && vans.isNotEmpty)
             DropdownButtonFormField<int>(
               initialValue: _pick,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Van'),
+              decoration: InputDecoration(labelText: tr('Van')),
               items: [
                 for (final v in vans)
                   DropdownMenuItem(
                     value: v.id,
                     enabled: v.driverId == null || v.driverId == d.me!.id,
-                    child: Text('${v.name}${v.seats != null ? ' · ${v.seats} seats' : ''}${v.driverName != null && v.driverId != d.me!.id ? ' · ${v.driverName} has it' : ''}'),
+                    child: Text(bi('${v.name}${v.seats != null ? ' · ${v.seats} seats' : ''}${v.driverName != null && v.driverId != d.me!.id ? ' · ${v.driverName} has it' : ''}', '${v.name}${v.seats != null ? ' · ${v.seats} asientos' : ''}${v.driverName != null && v.driverId != d.me!.id ? ' · la tiene ${v.driverName}' : ''}')),
                   ),
               ],
               onChanged: (v) => setState(() => _pick = v),
@@ -275,10 +276,10 @@ class _StartShiftCardState extends State<StartShiftCard> {
           FilledButton.icon(
             onPressed: d.busy || _pick == null ? null : _start,
             icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Start shift'),
+            label: Text(tr('Start shift')),
           ),
           const SizedBox(height: 8),
-          Text('While you’re on shift, the app shares the van’s location with the desk and your customers, even with the screen off. It stops when you end your shift.', style: t.bodySmall),
+          Text(tr('While you’re on shift, the app shares the van’s location with the desk and your customers, even with the screen off. It stops when you end your shift.'), style: t.bodySmall),
         ]),
       ),
     );
@@ -318,7 +319,7 @@ class _RidesTabState extends State<RidesTab> {
     });
     if (!mounted) return;
     setState(_picked.clear);
-    m.showSnackBar(SnackBar(content: Text(err ?? 'Taken: ${picked.map((r) => r.firstName).join(', ')}. They’re in your run, in pick-up order.')));
+    m.showSnackBar(SnackBar(content: Text(err ?? bi('Taken: ${picked.map((r) => r.firstName).join(', ')}. They’re in your run, in pick-up order.', 'Tomados: ${picked.map((r) => r.firstName).join(', ')}. Ya están en tu ruta, en orden para recoger.'))));
   }
 
   @override
@@ -334,24 +335,24 @@ class _RidesTabState extends State<RidesTab> {
       RefreshIndicator(
         onRefresh: () => d.refresh(quiet: true),
         child: ListView(padding: EdgeInsets.fromLTRB(14, 14, 14, _picked.isEmpty ? 14 : 96), children: [
-          Text('Your run (${run.length})', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text('${tr('Your run')} (${run.length})', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           if (run.isEmpty)
-            const Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 16), child: Text('No rides yet. Take some from the list below.'))
+            Padding(padding: EdgeInsets.fromLTRB(4, 4, 4, 16), child: Text(tr('No rides yet. Take some from the list below.')))
           else
             for (final (i, r) in run.indexed) Padding(padding: const EdgeInsets.only(bottom: 8), child: RideTile(driver: d, ride: r, number: i + 1)),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: Text('Waiting for a driver (${waiting.length})', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+            Expanded(child: Text('${tr('Waiting for a driver')} (${waiting.length})', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
             if (canTake && waiting.length > 1)
               TextButton(
                 onPressed: () => setState(() => _picked.length == waiting.length ? _picked.clear() : _picked.addAll(waiting.map((r) => r.id))),
-                child: Text(_picked.length == waiting.length ? 'Clear' : 'Pick all'),
+                child: Text(_picked.length == waiting.length ? tr('Clear') : tr('Pick all')),
               ),
           ]),
-          if (canTake && waiting.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('Tick the customers you’ll pick up, then take them together.', style: t.bodySmall)),
-          if (!canTake && waiting.isNotEmpty && me.canDrive) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('Start your shift to take rides.', style: t.bodySmall)),
-          if (waiting.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('No rides are waiting for a driver.', textAlign: TextAlign.center)),
+          if (canTake && waiting.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(tr('Tick the customers you’ll pick up, then take them together.'), style: t.bodySmall)),
+          if (!canTake && waiting.isNotEmpty && me.canDrive) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(tr('Start your shift to take rides.'), style: t.bodySmall)),
+          if (waiting.isEmpty) Padding(padding: EdgeInsets.all(24), child: Text(tr('No rides are waiting for a driver.'), textAlign: TextAlign.center)),
           for (final r in waiting)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -372,7 +373,7 @@ class _RidesTabState extends State<RidesTab> {
           child: FilledButton.icon(
             onPressed: d.busy ? null : () => _takePicked(d),
             icon: const Icon(Icons.playlist_add_check_rounded),
-            label: Text('Take ${_picked.length} ride${_picked.length == 1 ? '' : 's'}'),
+            label: Text(bi('Take ${_picked.length} ride${_picked.length == 1 ? '' : 's'}', 'Tomar ${_picked.length} viaje${_picked.length == 1 ? '' : 's'}')),
           ),
         ),
     ]);
@@ -400,19 +401,20 @@ class MeTab extends StatelessWidget {
             Row(children: [
               Icon(me.onDuty ? Icons.circle : Icons.circle_outlined, size: 12, color: me.onDuty ? teal : null),
               const SizedBox(width: 8),
-              Text(me.onDuty ? 'On shift' : 'Off shift', style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(me.onDuty ? tr('On shift') : tr('Off shift'), style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
             if (me.onDuty) ...[
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: d.busy ? null : () => endShiftFlow(context, d),
                 icon: const Icon(Icons.stop_rounded),
-                label: const Text('End shift'),
+                label: Text(tr('End shift')),
               ),
             ],
           ]),
         ),
       ),
+      LanguageCard(driver: d),
       if (me.onDuty && me.settings.on('fuel')) FuelButton(driver: d),
       if (me.settings.on('schedule')) MyShiftsCard(driver: d),
       if (me.settings.on('incidents')) ProblemCard(driver: d),
@@ -426,14 +428,14 @@ class MeTab extends StatelessWidget {
         child: Column(children: [
           ListTile(
             leading: Icon(d.tracker.running ? Icons.location_on_rounded : Icons.location_off_outlined, color: d.tracker.running ? teal : null),
-            title: const Text('Van location'),
-            subtitle: Text(d.tracker.status ?? (d.tracker.running ? 'Sharing while you’re on shift' : 'Off: starts with your shift')),
-            trailing: d.tracker.status != null ? TextButton(onPressed: Geolocator.openAppSettings, child: const Text('Settings')) : null,
+            title: Text(tr('Van location')),
+            subtitle: Text(d.tracker.status ?? (d.tracker.running ? tr('Sharing while you’re on shift') : tr('Off: starts with your shift'))),
+            trailing: d.tracker.status != null ? TextButton(onPressed: Geolocator.openAppSettings, child: Text(tr('Settings'))) : null,
           ),
           const Divider(height: 1),
           ListTile(
             leading: const Icon(Icons.update_rounded),
-            title: const Text('Last update'),
+            title: Text(tr('Last update')),
             subtitle: Text(d.lastUpdate == null ? '—' : clock(d.lastUpdate)),
           ),
           const Divider(height: 1),
@@ -441,7 +443,7 @@ class MeTab extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: 12),
-      OutlinedButton.icon(onPressed: d.signOut, icon: const Icon(Icons.logout_rounded), label: const Text('Sign out')),
+      OutlinedButton.icon(onPressed: d.signOut, icon: const Icon(Icons.logout_rounded), label: Text(tr('Sign out'))),
       const SizedBox(height: 24),
       const Center(child: BrandMark(size: 16, sub: 'Driver')),
     ]);

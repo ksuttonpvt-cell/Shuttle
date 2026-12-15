@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -42,7 +43,7 @@ Future<void> doStep(BuildContext context, Driver d, Ride r) async {
       err = await d.rideStatus(r, 'onboard');
     case StepKind.complete:
       err = await d.rideStatus(r, 'completed');
-      err ??= 'Ride complete. Nice work!';
+      err ??= tr('Ride complete. Nice work!');
     case StepKind.none:
       break;
   }
@@ -51,10 +52,10 @@ Future<void> doStep(BuildContext context, Driver d, Ride r) async {
 
 Future<void> navigate(BuildContext context, Ride r, Settings s) async {
   final p = nextPlace(r, s);
-  if (p.lat == null && p.address.trim().isEmpty) return say(context, 'This ride has no address to navigate to.');
+  if (p.lat == null && p.address.trim().isEmpty) return say(context, tr('This ride has no address to navigate to.'));
   final m = ScaffoldMessenger.of(context);
   final ok = await launchUrl(directionsUrl(p), mode: LaunchMode.externalApplication);
-  if (!ok) _show(m, 'Couldn’t open maps.');
+  if (!ok) _show(m, tr('Couldn’t open maps.'));
 }
 
 Future<void> callCustomer(BuildContext context, Driver d, Ride r) async {
@@ -88,7 +89,7 @@ Future<void> openZoom(BuildContext context, String phone, {required bool calling
   } catch (_) {/* no Zoom app */}
   if (!ok) {
     await Clipboard.setData(ClipboardData(text: n));
-    _show(m, 'Zoom didn’t open. Is the Zoom app installed and signed in? The number is copied.');
+    _show(m, tr('Zoom didn’t open. Is the Zoom app installed and signed in? The number is copied.'));
   }
 }
 
@@ -98,12 +99,14 @@ Future<void> openGoogleVoice(BuildContext context, String phone, {required bool 
   await Clipboard.setData(ClipboardData(text: digits(phone)));
   final ok = await launchUrl(Uri.parse('https://voice.google.com/u/0/${calling ? 'calls' : 'messages'}'), mode: LaunchMode.externalApplication);
   _show(m, ok
-      ? 'Number copied. In Google Voice, ${calling ? 'tap the dial pad' : 'start a new message'} and paste it.'
-      : 'Number copied. Open Google Voice and paste it.');
+      ? (calling ? tr('Number copied. In Google Voice, tap the dial pad and paste it.') : tr('Number copied. In Google Voice, start a new message and paste it.'))
+      : tr('Number copied. Open Google Voice and paste it.'));
 }
 
 /// Ready-made texts: one tap, then send (or edit first).
 const quickTexts = ["I'm on my way.", "I'm about 2 minutes away.", "I'm about 5 minutes away.", "I'm here, out front.", 'Running a few minutes late, sorry!', 'Your car is ready.'];
+/// The same texts in Spanish: used when the customer gets their texts in Spanish (whatever the driver's language).
+const quickTextsEs = ['Voy en camino.', 'Llego en unos 2 minutos.', 'Llego en unos 5 minutos.', 'Ya llegué, estoy afuera.', 'Voy unos minutos tarde, ¡disculpa!', 'Tu carro está listo.'];
 
 Future<void> textCustomer(BuildContext context, Driver d, Ride r) async {
   final phone = r.customerPhone;
@@ -118,18 +121,18 @@ Future<void> textCustomer(BuildContext context, Driver d, Ride r) async {
     builder: (c) => Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).viewInsets.bottom + 20),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Text ${r.firstName}', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        Text(bi('Text ${r.firstName}', 'Mensaje a ${r.firstName}'), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text(business ? 'Sent from the business number, signed with your first name.'
-            : mode == 'gvoice' || mode == 'zoom' ? 'Copied for you, then ${mode == 'zoom' ? 'Zoom' : 'Google Voice'} opens: paste it and send.'
-            : 'Opens your messages app with the text filled in.'),
+        Text(business ? tr('Sent from the business number, signed with your first name.')
+            : mode == 'gvoice' || mode == 'zoom' ? bi('Copied for you, then ${mode == 'zoom' ? 'Zoom' : 'Google Voice'} opens: paste it and send.', 'Se copia y luego se abre ${mode == 'zoom' ? 'Zoom' : 'Google Voice'}: pégalo y envíalo.')
+            : tr('Opens your messages app with the text filled in.')),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final q in quickTexts)
+          for (final q in r.lang == 'es' ? quickTextsEs : quickTexts)
             ActionChip(label: Text(q), onPressed: () => Navigator.pop(c, q)),
         ]),
         const SizedBox(height: 12),
-        TextField(controller: ctl, maxLength: 480, minLines: 2, maxLines: 4, decoration: const InputDecoration(hintText: 'Or type a message')),
+        TextField(controller: ctl, maxLength: 480, minLines: 2, maxLines: 4, decoration: InputDecoration(hintText: tr('Or type a message'))),
         FilledButton(onPressed: () => Navigator.pop(c, ctl.text.trim()), child: Text(business ? 'Send' : 'Next')),
       ]),
     ),
@@ -168,14 +171,14 @@ Future<void> cancelRide(BuildContext context, Driver d, Ride r) async {
         padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(c).viewInsets.bottom + 20),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Cancel ride for ${r.customerName}?', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(bi('Cancel ride for ${r.customerName}?', '¿Cancelar el viaje de ${r.customerName}?'), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             RadioGroup<String>(
               groupValue: pick,
               onChanged: (v) => set(() => pick = v ?? pick),
-              child: Column(children: [for (final x in cancelReasons) RadioListTile<String>(value: x, title: Text(x), contentPadding: EdgeInsets.zero, dense: true)]),
+              child: Column(children: [for (final x in cancelReasons) RadioListTile<String>(value: x, title: Text(tr(x)), contentPadding: EdgeInsets.zero, dense: true)]),
             ),
-            TextField(controller: details, maxLength: 400, decoration: InputDecoration(labelText: pick == 'Other' ? 'What happened? (required)' : 'Details (optional)')),
+            TextField(controller: details, maxLength: 400, decoration: InputDecoration(labelText: pick == 'Other' ? tr('What happened? (required)') : tr('Details (optional)'))),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Theme.of(c).colorScheme.error),
               onPressed: () {
@@ -183,29 +186,29 @@ Future<void> cancelRide(BuildContext context, Driver d, Ride r) async {
                 if (pick == 'Other' && text.length < 3) return;
                 Navigator.pop(c, text.isEmpty ? pick : (pick == 'Other' ? text : '$pick: $text'));
               },
-              child: const Text('Cancel ride'),
+              child: Text(tr('Cancel ride')),
             ),
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Keep ride')),
+            TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Keep ride'))),
           ]),
         ),
       ),
     ),
   );
   if (reason == null || !context.mounted) return;
-  await tell(context, d.act(() => d.api.cancel(r, reason)), ok: 'Ride cancelled.');
+  await tell(context, d.act(() => d.api.cancel(r, reason)), ok: tr('Ride cancelled.'));
 }
 
 Future<void> noShow(BuildContext context, Driver d, Ride r) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
-      title: const Text("Customer didn't come out?"),
-      content: Text('The ride for ${r.customerName} is cancelled as a no-show, with how long you waited.'),
-      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep waiting')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Mark no-show'))],
+      title: Text(tr("Customer didn't come out?")),
+      content: Text(bi('The ride for ${r.customerName} is cancelled as a no-show, with how long you waited.', 'El viaje de ${r.customerName} se cancela como no presentado, con el tiempo que esperaste.')),
+      actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Keep waiting'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Mark no-show')))],
     ),
   );
   if (ok != true || !context.mounted) return;
-  await tell(context, d.act(() => d.api.cancel(r, noShowReason(r, DateTime.now()))), ok: 'Marked as a no-show.');
+  await tell(context, d.act(() => d.api.cancel(r, noShowReason(r, DateTime.now()))), ok: tr('Marked as a no-show.'));
 }
 
 /// The big card on Today: who, where, and one big button for the next step.
@@ -257,7 +260,7 @@ class _NextStopCardState extends State<NextStopCard> {
             Icon(r.isPickup ? Icons.person_pin_circle_rounded : Icons.store_rounded, color: kind),
             const SizedBox(width: 8),
             Expanded(
-              child: Text('${mine ? 'NEXT STOP' : 'A RIDE IS WAITING'} · ${(typeLabel[r.type] ?? r.type).toUpperCase()}',
+              child: Text('${mine ? tr('NEXT STOP') : tr('A RIDE IS WAITING')} · ${(typeLabel[r.type] ?? r.type).toUpperCase()}',
                   style: t.labelLarge?.copyWith(letterSpacing: 1.1, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -271,15 +274,15 @@ class _NextStopCardState extends State<NextStopCard> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Wrap(spacing: 6, runSpacing: 6, children: [
             Chip(label: Text(statusLabel[r.status] ?? r.status), visualDensity: VisualDensity.compact),
-            if (r.urgent) Chip(label: const Text('Urgent'), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
+            if (r.urgent) Chip(label: Text(tr('Urgent')), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
           ]),
           const SizedBox(height: 8),
           Text(r.customerName, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(routeLine(r, s), style: t.titleMedium),
           const SizedBox(height: 4),
-          Text('${r.passengers} passenger${r.passengers == 1 ? '' : 's'}${r.distanceMi != null ? ' · ${r.distanceMi} mi from you' : ''}', style: t.bodyMedium),
-          if (r.urgent && (r.urgentReason ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Urgent: ${r.urgentReason}', style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w700))),
+          Text('${passengersText(r.passengers)}${r.distanceMi != null ? bi(' · ${r.distanceMi} mi from you', ' · a ${r.distanceMi} mi de ti') : ''}', style: t.bodyMedium),
+          if (r.urgent && (r.urgentReason ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('${tr('Urgent')}: ${r.urgentReason}', style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w700))),
           if ((r.notes ?? '').isNotEmpty)
             Container(
               margin: const EdgeInsets.only(top: 10),
@@ -293,9 +296,9 @@ class _NextStopCardState extends State<NextStopCard> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: teal.withValues(alpha: .12), borderRadius: BorderRadius.circular(12), border: Border.all(color: teal.withValues(alpha: .4))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text("You're here · waiting ${waited(r.arrivedAt!, now)}", style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                Text(bi("You're here · waiting ${waited(r.arrivedAt!, now)}", 'Ya llegaste · esperando ${waited(r.arrivedAt!, now)}'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
-                Text(r.customerReply == null ? "We told the customer you're here." : (r.customerReply == 'coming' ? 'Customer is coming out' : 'Customer needs 5 more minutes')),
+                Text(r.customerReply == null ? tr("We told the customer you're here.") : (r.customerReply == 'coming' ? tr('Customer is coming out') : tr('Customer needs 5 more minutes'))),
               ]),
             ),
           if (d.atStopId == r.id && step.kind == StepKind.imHere)
@@ -306,19 +309,19 @@ class _NextStopCardState extends State<NextStopCard> {
               child: Row(children: [
                 const Icon(Icons.where_to_vote_rounded, color: teal),
                 const SizedBox(width: 10),
-                Expanded(child: Text("Looks like you're at the stop. Tap I'm here below so ${r.firstName} knows to come out.", style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
+                Expanded(child: Text(bi("Looks like you're at the stop. Tap I'm here below so ${r.firstName} knows to come out.", 'Parece que ya llegaste a la parada. Toca Ya llegué abajo para que ${r.firstName} sepa que debe salir.'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700))),
               ]),
             ),
           const SizedBox(height: 14),
           Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: () => navigate(context, r, s), icon: const Icon(Icons.navigation_rounded), label: Text(place.toBusiness ? 'To the ${s.place}' : 'Navigate'))),
+            Expanded(child: OutlinedButton.icon(onPressed: () => navigate(context, r, s), icon: const Icon(Icons.navigation_rounded), label: Text(place.toBusiness ? bi('To the ${s.place}', 'Ir ${toPlaceEs(s.place)}') : tr('Navigate')))),
             if ((r.customerPhone ?? '').isNotEmpty && s.canCall) ...[
               const SizedBox(width: 8),
-              IconButton.outlined(tooltip: 'Call', onPressed: () => callCustomer(context, d, r), icon: const Icon(Icons.call_rounded)),
+              IconButton.outlined(tooltip: tr('Call'), onPressed: () => callCustomer(context, d, r), icon: const Icon(Icons.call_rounded)),
             ],
             if ((r.customerPhone ?? '').isNotEmpty && s.canText) ...[
               SizedBox(width: s.canCall ? 4 : 8),
-              IconButton.outlined(tooltip: 'Text', onPressed: () => textCustomer(context, d, r), icon: const Icon(Icons.sms_rounded)),
+              IconButton.outlined(tooltip: tr('Text'), onPressed: () => textCustomer(context, d, r), icon: const Icon(Icons.sms_rounded)),
             ],
           ]),
           if (step.kind != StepKind.none) ...[
@@ -326,18 +329,18 @@ class _NextStopCardState extends State<NextStopCard> {
             FilledButton(
               onPressed: d.busy ? null : () => doStep(context, d, r),
               style: step.kind == StepKind.complete ? FilledButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(64)) : FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
-              child: Text(step.label),
+              child: Text(tr(step.label)),
             ),
-            if (step.then.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(step.then, textAlign: TextAlign.center, style: t.bodySmall)),
+            if (step.then.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr(step.then), textAlign: TextAlign.center, style: t.bodySmall)),
           ],
           const SizedBox(height: 4),
           Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
-            if (mine && r.status == 'assigned' && !here) TextButton(onPressed: () => tell(context, d.rideArrived(r)), child: const Text("I'm already here")),
-            if (mine && r.status == 'en_route' && !here) TextButton(onPressed: () => tell(context, d.rideStatus(r, 'onboard')), child: const Text('Customer is on board')),
-            if (here && canNoShow(r, s, now)) TextButton(onPressed: () => noShow(context, d, r), child: const Text("Customer didn't come out")),
-            if (here) TextButton(onPressed: () => tell(context, d.rideArrived(r, undo: true)), child: const Text('Not here yet')),
-            if (mine && r.status == 'assigned') TextButton(onPressed: () => tell(context, d.act(() => d.api.giveBack(r))), child: const Text('Give back')),
-            if (mine) TextButton(onPressed: () => cancelRide(context, d, r), child: Text('Cancel ride', style: TextStyle(color: Theme.of(context).colorScheme.error))),
+            if (mine && r.status == 'assigned' && !here) TextButton(onPressed: () => tell(context, d.rideArrived(r)), child: Text(tr("I'm already here"))),
+            if (mine && r.status == 'en_route' && !here) TextButton(onPressed: () => tell(context, d.rideStatus(r, 'onboard')), child: Text(tr('Customer is on board'))),
+            if (here && canNoShow(r, s, now)) TextButton(onPressed: () => noShow(context, d, r), child: Text(tr("Customer didn't come out"))),
+            if (here) TextButton(onPressed: () => tell(context, d.rideArrived(r, undo: true)), child: Text(tr('Not here yet'))),
+            if (mine && r.status == 'assigned') TextButton(onPressed: () => tell(context, d.act(() => d.api.giveBack(r))), child: Text(tr('Give back'))),
+            if (mine) TextButton(onPressed: () => cancelRide(context, d, r), child: Text(tr('Cancel ride'), style: TextStyle(color: Theme.of(context).colorScheme.error))),
           ]),
         ]),
       ),
@@ -373,7 +376,7 @@ class RideTile extends StatelessWidget {
             listenable: driver,
             builder: (c, _) {
               final fresh = driver.rides.rides.where((x) => x.id == r.id).firstOrNull;
-              if (fresh == null) return const Padding(padding: EdgeInsets.all(24), child: Text('This ride is finished or was cancelled.'));
+              if (fresh == null) return Padding(padding: EdgeInsets.all(24), child: Text(tr('This ride is finished or was cancelled.')));
               return SingleChildScrollView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 24), child: NextStopCard(driver: driver, ride: fresh));
             },
           ),
@@ -395,7 +398,7 @@ class RideTile extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text('${typeLabel[r.type]} · ${clock(r.scheduledAt)} (${relative(r.scheduledAt, now)}) · ${statusLabel[r.status]}', style: t.bodySmall),
                 Text(routeLine(r, s), style: t.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (r.driverName != null && r.driverId != driver.me!.id) Text('Driver: ${r.driverName}', style: t.bodySmall),
+                if (r.driverName != null && r.driverId != driver.me!.id) Text('${tr('Driver')}: ${r.driverName}', style: t.bodySmall),
               ]),
             ),
             const Icon(Icons.chevron_right_rounded),
@@ -443,13 +446,13 @@ class _OfferCardState extends State<OfferCard> {
           style: const TextStyle(color: Colors.white),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              const Text('RIDE OFFER', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2, color: Colors.white)),
+              Text(tr('RIDE OFFER'), style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2, color: Colors.white)),
               const Spacer(),
-              Text(left > 0 ? '${left}s left' : 'Ending…', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+              Text(left > 0 ? bi('${left}s left', 'quedan ${left}s') : tr('Ending…'), style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
             ]),
             const SizedBox(height: 6),
             Text(o.customerName, style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
-            Text('${typeLabel[o.type]} · ${clock(o.scheduledAt)} · ${o.passengers} passenger${o.passengers == 1 ? '' : 's'}', style: const TextStyle(color: Colors.white)),
+            Text('${typeLabel[o.type]} · ${clock(o.scheduledAt)} · ${passengersText(o.passengers)}', style: const TextStyle(color: Colors.white)),
             Text(o.address, style: const TextStyle(color: Colors.white70)),
             const SizedBox(height: 14),
             Row(children: [
@@ -457,15 +460,15 @@ class _OfferCardState extends State<OfferCard> {
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white54), minimumSize: const Size(0, 56)),
                   onPressed: d.busy ? null : () => tell(context, d.act(() => d.api.answerOffer(o.id, false))),
-                  child: const Text('No thanks'),
+                  child: Text(tr('No thanks')),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: neon, foregroundColor: night),
-                  onPressed: d.busy || left <= 0 ? null : () => tell(context, d.act(() => d.api.answerOffer(o.id, true)), ok: 'It’s yours.'),
-                  child: const Text('Take it'),
+                  onPressed: d.busy || left <= 0 ? null : () => tell(context, d.act(() => d.api.answerOffer(o.id, true)), ok: tr('It’s yours.')),
+                  child: Text(tr('Take it')),
                 ),
               ),
             ]),

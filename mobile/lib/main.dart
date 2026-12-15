@@ -1,6 +1,7 @@
 // Turas Lúbtha Driver: the shuttle driver's app for Android and iPhone.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'i18n.dart';
 
 import 'alerts.dart';
 import 'api.dart';
@@ -32,6 +33,7 @@ void main() {
 
 void _demo() {
   final screen = Uri.base.queryParameters['screen'] ?? 'today';
+  if (Uri.base.queryParameters['lang'] == 'es') Lang.es = true; // screenshots in Spanish
   final f = FakeShuttle(onDuty: screen != 'shift' && screen != 'backup', checklistOn: true, role: Uri.base.queryParameters['role'] ?? 'driver', parts: ['parts', 'today', 'summary'].contains(screen))..signedIn = screen != 'signin';
   if (screen == 'backup') f.backupCall = {...FakeShuttle.sampleBackupCall};
   if (screen == 'offer') {
@@ -80,7 +82,7 @@ class TurasDriverApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey,
-      title: 'Turas Driver',
+      title: tr('Turas Driver'),
       debugShowCheckedModeBanner: false,
       theme: turasTheme(Brightness.light),
       darkTheme: turasTheme(Brightness.dark),
@@ -121,12 +123,12 @@ class NotDriverScreen extends StatelessWidget {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const BrandMark(size: 28),
             const SizedBox(height: 24),
-            Text('This app is for drivers', style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
+            Text(tr('This app is for drivers'), style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
             const SizedBox(height: 8),
-            Text('${driver.me?.name ?? 'Your account'} isn’t set up as a driver. Ask a manager to add the driver role, or use the shuttle website for the desk.',
+            Text(bi('${driver.me?.name ?? 'Your account'} isn’t set up as a driver. Ask a manager to add the driver role, or use the shuttle website for the desk.', '${driver.me?.name ?? 'Tu cuenta'} no está configurada como conductor. Pídele a un gerente que agregue el rol de conductor, o usa el sitio web del servicio para el mostrador.'),
                 textAlign: TextAlign.center),
             const SizedBox(height: 24),
-            FilledButton(onPressed: driver.signOut, child: const Text('Sign out')),
+            FilledButton(onPressed: driver.signOut, child: Text(tr('Sign out'))),
           ]),
         ),
       ),

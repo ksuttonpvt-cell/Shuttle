@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'driver.dart';
+import 'i18n.dart';
 
 class PhoneVoice implements Voice {
   final FlutterTts _tts = FlutterTts();
@@ -12,7 +13,6 @@ class PhoneVoice implements Voice {
   Future<void> _init() async {
     if (_ready) return;
     _ready = true;
-    await _tts.setLanguage('en-US');
     await _tts.setSpeechRate(kIsWeb ? 1.0 : 0.5);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       await _tts.setSharedInstance(true);
@@ -25,6 +25,7 @@ class PhoneVoice implements Voice {
   Future<void> say(String text) async {
     try {
       await _init();
+      await _tts.setLanguage(Lang.es ? 'es-US' : 'en-US');
       await _tts.stop();
       await _tts.speak(text);
     } catch (_) {/* no voice on this phone: the screen still shows everything */}

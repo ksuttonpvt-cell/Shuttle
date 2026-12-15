@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -89,10 +90,10 @@ class _BookScreenState extends State<BookScreen> {
         setState(() {
           _results = list.take(5).toList();
           // (The server's own note mentions its map; here there's no map to tap.)
-          _searchNote = note != null ? 'Address search isn’t answering right now. You can still book it as typed.' : (list.isEmpty ? 'No match yet. Keep typing, or book it as typed.' : null);
+          _searchNote = note != null ? tr('Address search isn’t answering right now. You can still book it as typed.') : (list.isEmpty ? tr('No match yet. Keep typing, or book it as typed.') : null);
         });
       } catch (_) {
-        if (mounted) setState(() => _searchNote = 'Address search isn’t answering. You can still book it as typed.');
+        if (mounted) setState(() => _searchNote = tr('Address search isn’t answering. You can still book it as typed.'));
       } finally {
         if (mounted) setState(() => _searching = false);
       }
@@ -132,15 +133,15 @@ class _BookScreenState extends State<BookScreen> {
     final address = _address.text.trim();
     String? problem;
     if (name.isEmpty) {
-      problem = 'Enter the customer’s name.';
+      problem = tr('Enter the customer’s name.');
     } else if (address.isEmpty) {
-      problem = 'Enter where to pick up or drop off.';
+      problem = tr('Enter where to pick up or drop off.');
     } else if (_urgent && _why.text.trim().isEmpty) {
-      problem = 'Say why it’s urgent, so everyone knows why it jumped the line.';
+      problem = tr('Say why it’s urgent, so everyone knows why it jumped the line.');
     } else if (_isBdc && _advisorId == null) {
-      problem = 'Pick the service advisor this customer is with.';
+      problem = tr('Pick the service advisor this customer is with.');
     } else if (_when == When.pick && _picked == null) {
-      problem = 'Pick a date and time.';
+      problem = tr('Pick a date and time.');
     }
     if (problem != null) return setState(() => _error = problem);
     setState(() {
@@ -179,40 +180,40 @@ class _BookScreenState extends State<BookScreen> {
     final wait = !pickup && !_urgent && s.dropoffWaitMin > 0;
     Widget section(String text) => Padding(padding: const EdgeInsets.fromLTRB(0, 20, 0, 8), child: Text(text, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)));
     return Scaffold(
-      appBar: AppBar(title: const Text('Book a ride')),
+      appBar: AppBar(title: Text(tr('Book a ride'))),
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+        child: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'pickup', label: Text('Pick up'), icon: Icon(Icons.login_rounded)),
-              ButtonSegment(value: 'dropoff', label: Text('Drop off'), icon: Icon(Icons.logout_rounded)),
+            segments: [
+              ButtonSegment(value: 'pickup', label: Text(tr('Pick up')), icon: Icon(Icons.login_rounded)),
+              ButtonSegment(value: 'dropoff', label: Text(tr('Drop off')), icon: Icon(Icons.logout_rounded)),
             ],
             selected: {_type},
             onSelectionChanged: (v) => setState(() => _type = v.first),
           ),
           const SizedBox(height: 6),
-          Text(pickup ? 'Bring the customer to the ${s.place}.' : 'Take the customer from the ${s.place}.', style: t.bodySmall, textAlign: TextAlign.center),
+          Text(pickup ? bi('Bring the customer to the ${s.place}.', 'Trae al cliente ${toPlaceEs(s.place)}.') : bi('Take the customer from the ${s.place}.', 'Lleva al cliente desde ${placeEs(s.place)}.'), style: t.bodySmall, textAlign: TextAlign.center),
 
           section('Customer'),
-          TextField(controller: _name, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Name *')),
+          TextField(controller: _name, textCapitalization: TextCapitalization.words, textInputAction: TextInputAction.next, decoration: InputDecoration(labelText: tr('Name *'))),
           const SizedBox(height: 10),
-          TextField(controller: _phone, keyboardType: TextInputType.phone, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Mobile phone', helperText: 'For their tracking link and “your shuttle is here” texts')),
+          TextField(controller: _phone, keyboardType: TextInputType.phone, textInputAction: TextInputAction.next, decoration: InputDecoration(labelText: tr('Mobile phone'), helperText: tr('For their tracking link and “your shuttle is here” texts'))),
           const SizedBox(height: 10),
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'Email (optional)')),
+          TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false, textInputAction: TextInputAction.next, decoration: InputDecoration(labelText: tr('Email (optional)'))),
 
-          section(pickup ? 'Pick up from' : 'Drop off at'),
+          section(pickup ? tr('Pick up from') : tr('Drop off at')),
           TextField(
             controller: _address,
             onChanged: _typed,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              labelText: 'Address *',
-              hintText: 'Start typing the street address',
+              labelText: tr('Address *'),
+              hintText: tr('Start typing the street address'),
               prefixIcon: Icon(_place != null ? Icons.check_circle_rounded : Icons.search_rounded, color: _place != null ? teal : null),
               suffixIcon: _searching ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))) : null,
             ),
           ),
-          if (_place != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Found on the map ✓', style: TextStyle(color: teal, fontWeight: FontWeight.w700))),
+          if (_place != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(tr('Found on the map ✓'), style: TextStyle(color: teal, fontWeight: FontWeight.w700))),
           if (_place == null && _results.isNotEmpty)
             Card(
               margin: const EdgeInsets.only(top: 6),
@@ -234,10 +235,10 @@ class _BookScreenState extends State<BookScreen> {
 
           section('When'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (w, label) in [(When.now, 'Now'), (When.in15, 'In 15 min'), (When.in30, 'In 30 min'), (When.in60, 'In 1 hour')])
+            for (final (w, label) in [(When.now, tr('Now')), (When.in15, tr('In 15 min')), (When.in30, tr('In 30 min')), (When.in60, tr('In 1 hour'))])
               ChoiceChip(label: Text(label), selected: _when == w, onSelected: (_) => setState(() => _when = w)),
             ChoiceChip(
-              label: Text(_when == When.pick && _picked != null ? '${_picked!.month}/${_picked!.day} ${clock(_picked)}' : 'Pick a time…'),
+              label: Text(_when == When.pick && _picked != null ? '${_picked!.month}/${_picked!.day} ${clock(_picked)}' : tr('Pick a time…')),
               selected: _when == When.pick,
               onSelected: (_) => _pickTime(),
             ),
@@ -245,33 +246,33 @@ class _BookScreenState extends State<BookScreen> {
           if (wait)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text('Drop offs leave at least ${s.dropoffWaitMin} minutes after booking (unless urgent), so a sooner time moves to then.', style: t.bodySmall),
+              child: Text(bi('Drop offs leave at least ${s.dropoffWaitMin} minutes after booking (unless urgent), so a sooner time moves to then.', 'Los viajes para dejar salen al menos ${s.dropoffWaitMin} minutos después de reservar (salvo urgentes), así que una hora antes se mueve a ese momento.'), style: t.bodySmall),
             ),
 
           section('Details'),
           Row(children: [
-            const Expanded(child: Text('Passengers')),
+            Expanded(child: Text(tr('Passengers'))),
             IconButton.outlined(onPressed: _passengers > 1 ? () => setState(() => _passengers--) : null, icon: const Icon(Icons.remove_rounded)),
             SizedBox(width: 44, child: Text('$_passengers', textAlign: TextAlign.center, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
             IconButton.outlined(onPressed: _passengers < 15 ? () => setState(() => _passengers++) : null, icon: const Icon(Icons.add_rounded)),
           ]),
           const SizedBox(height: 10),
-          TextField(controller: _notes, minLines: 2, maxLines: 4, maxLength: 1000, decoration: const InputDecoration(labelText: 'Notes for the driver', hintText: 'e.g. Side door, has a wheelchair')),
+          TextField(controller: _notes, minLines: 2, maxLines: 4, maxLength: 1000, decoration: InputDecoration(labelText: tr('Notes for the driver'), hintText: tr('e.g. Side door, has a wheelchair'))),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Urgent'),
-            subtitle: const Text('Goes to the front of the line'),
+            title: Text(tr('Urgent')),
+            subtitle: Text(tr('Goes to the front of the line')),
             value: _urgent,
             onChanged: (v) => setState(() => _urgent = v),
           ),
-          if (_urgent) TextField(controller: _why, decoration: const InputDecoration(labelText: 'Why is it urgent? *', hintText: 'e.g. Flight at 3:10')),
+          if (_urgent) TextField(controller: _why, decoration: InputDecoration(labelText: tr('Why is it urgent? *'), hintText: tr('e.g. Flight at 3:10'))),
 
           if (_advisors != null && _advisors!.isNotEmpty) ...[
-            section(_isBdc ? 'Service advisor *' : 'Service advisor'),
+            section(_isBdc ? tr('Service advisor *') : tr('Service advisor')),
             DropdownButtonFormField<int>(
               initialValue: _advisorId,
               isExpanded: true,
-              decoration: InputDecoration(labelText: _isBdc ? 'Whose customer is this?' : 'Whose customer? (blank: yours)'),
+              decoration: InputDecoration(labelText: _isBdc ? tr('Whose customer is this?') : tr('Whose customer? (blank: yours)')),
               items: [for (final a in _advisors!) DropdownMenuItem(value: a.id, child: Text(a.name))],
               onChanged: (v) => setState(() => _advisorId = v),
             ),
@@ -279,7 +280,7 @@ class _BookScreenState extends State<BookScreen> {
 
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700))),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _sending ? null : _book, child: Text(_sending ? 'Booking…' : 'Book the ride')),
+          FilledButton(onPressed: _sending ? null : _book, child: Text(_sending ? tr('Booking…') : tr('Book the ride'))),
         ]),
       ),
     );
@@ -298,17 +299,17 @@ Future<void> showBooked(BuildContext context, Driver d, Booked b) {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [Icon(Icons.check_circle_rounded, color: teal, size: 30), const SizedBox(width: 8), Text('Booked', style: Theme.of(c).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800))]),
+          Row(children: [Icon(Icons.check_circle_rounded, color: teal, size: 30), const SizedBox(width: 8), Text(tr('Booked'), style: Theme.of(c).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800))]),
           const SizedBox(height: 8),
           Text('${r.customerName} · ${typeLabel[r.type]} ${clock(r.scheduledAt)}'),
           Text(r.address, style: Theme.of(c).textTheme.bodySmall),
-          if (b.adjustedTo != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Moved to ${clock(b.adjustedTo)}: drop offs leave ${b.waitMin} minutes after booking.', style: const TextStyle(fontWeight: FontWeight.w600))),
+          if (b.adjustedTo != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(bi('Moved to ${clock(b.adjustedTo)}: drop offs leave ${b.waitMin} minutes after booking.', 'Se movió a las ${clock(b.adjustedTo)}: los viajes para dejar salen ${b.waitMin} minutos después de reservar.'), style: const TextStyle(fontWeight: FontWeight.w600))),
           const SizedBox(height: 16),
           if (link != null && (phone ?? '').isNotEmpty && d.me!.settings.canText)
             FilledButton.icon(
               onPressed: () => launchUrl(Uri.parse('sms:${digits(phone!)}?body=${Uri.encodeComponent('Follow your shuttle here: $link')}')),
               icon: const Icon(Icons.sms_rounded),
-              label: const Text('Text them the tracking link'),
+              label: Text(tr('Text them the tracking link')),
             ),
           if (link != null) ...[
             const SizedBox(height: 8),
@@ -318,10 +319,10 @@ Future<void> showBooked(BuildContext context, Driver d, Booked b) {
                 if (c.mounted) Navigator.pop(c);
               },
               icon: const Icon(Icons.link_rounded),
-              label: const Text('Copy the tracking link'),
+              label: Text(tr('Copy the tracking link')),
             ),
           ],
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Done'))),
         ]),
       ),
     ),

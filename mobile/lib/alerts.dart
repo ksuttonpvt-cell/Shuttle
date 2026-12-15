@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'driver.dart';
 import 'models.dart';
 import 'steps.dart';
+import 'i18n.dart';
 
 class PhoneAlerts implements Alerts {
   final FlutterLocalNotificationsPlugin _n = FlutterLocalNotificationsPlugin();
@@ -44,20 +45,20 @@ class PhoneAlerts implements Alerts {
     if (rides.isEmpty) return;
     final r = rides.first;
     final mine = r.driverId == me;
-    final more = rides.length > 1 ? ' (+${rides.length - 1} more)' : '';
-    _show(r.id, mine ? 'Ride assigned to you' : 'New ride waiting',
+    final more = rides.length > 1 ? bi(' (+${rides.length - 1} more)', ' (+${rides.length - 1} más)') : '';
+    _show(r.id, mine ? tr('Ride assigned to you') : tr('New ride waiting'),
         '${r.customerName} · ${typeLabel[r.type]} ${clock(r.scheduledAt)}$more', const NotificationDetails(android: _rides, iOS: _ios));
   }
 
   @override
   void offer(Offer o) {
-    _show(100000 + o.id, '🚐 Ride offer: ${o.customerName}',
-        '${typeLabel[o.type]} ${clock(o.scheduledAt)} · ${o.address}. Open the app to take it.', const NotificationDetails(android: _offers, iOS: _ios));
+    _show(100000 + o.id, bi('🚐 Ride offer: ${o.customerName}', '🚐 Oferta de viaje: ${o.customerName}'),
+        bi('${typeLabel[o.type]} ${clock(o.scheduledAt)} · ${o.address}. Open the app to take it.', '${typeLabel[o.type]} ${clock(o.scheduledAt)} · ${o.address}. Abre la app para tomarlo.'), const NotificationDetails(android: _offers, iOS: _ios));
   }
 
   @override
   void atStop(Ride r) {
-    _show(200000 + r.id, "📍 You're at ${r.customerName}'s stop", "Open the app and tap I'm here, so they know to come out.", const NotificationDetails(android: _rides, iOS: _ios));
+    _show(200000 + r.id, bi("📍 You're at ${r.customerName}'s stop", '📍 Llegaste a la parada de ${r.customerName}'), tr("Open the app and tap I'm here, so they know to come out."), const NotificationDetails(android: _rides, iOS: _ios));
   }
 
   Future<void> _show(int id, String title, String body, NotificationDetails d) async {

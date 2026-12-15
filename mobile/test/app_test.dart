@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:turas_driver/api.dart';
+import 'package:turas_driver/es.dart';
+import 'package:turas_driver/i18n.dart';
 import 'package:turas_driver/driver.dart';
 import 'package:turas_driver/main.dart';
 import 'package:turas_driver/models.dart';
@@ -141,6 +144,35 @@ void main() {
     final off = Settings.fromJson({'can_call': false, 'can_text': false});
     expect([off.canCall, off.canText], [false, false]);
     expect([Settings.fromJson({}).canCall, Settings.fromJson({}).canText], [true, true]);
+  });
+
+  test('Spanish: every fixed piece of text in the app has its Spanish (es.dart)', () {
+    final missing = <String>{};
+    final lit = RegExp(r"""\btr\(('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")\)""");
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart') && !f.path.endsWith('es.dart'))) {
+      for (final m in lit.allMatches(f.readAsStringSync())) {
+        final key = m[1]!.substring(1, m[1]!.length - 1).replaceAll(r"\'", "'").replaceAll(r'\$', r'$');
+        if (!esText.containsKey(key)) missing.add('$key  (${f.path})');
+      }
+    }
+    expect(missing, isEmpty, reason: 'Add these to lib/es.dart');
+  });
+
+  test('Spanish: labels, the next stop said aloud, and places', () {
+    final s = Settings.fromJson({'place': 'dealership'});
+    final r = Ride.fromJson({'id': 1, 'customer_name': 'Riley Rider', 'type': 'pickup', 'status': 'assigned', 'address': '1520 Pearl St', 'lang': 'es'});
+    expect(r.lang, 'es');
+    Lang.es = true;
+    try {
+      expect(statusLabel['en_route'], 'En camino');
+      expect(spokenStop(r, s), 'Siguiente parada: recoger a Riley Rider en 1520 Pearl St.');
+      expect(routeLine(r, s), '1520 Pearl St → el concesionario');
+      expect(toPlaceEs('dealership'), 'al concesionario');
+      expect(tr('Not in the table yet'), 'Not in the table yet', reason: 'missing Spanish shows the English');
+    } finally {
+      Lang.es = false;
+    }
+    expect(statusLabel['en_route'], 'On the way');
   });
 
   test('directions open the maps app the driver picked', () {
@@ -908,6 +940,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(f.tips, isEmpty);
       expect(find.text('@Sam-Rivera'), findsNothing);
+      d.dispose();
+    });
+
+    testWidgets('Spanish: the driver switches the app to Español on Me, and it stays that way on the phone', (tester) async {
+      final (_, d) = await signedIn(tester, parts: false);
+      addTearDown(() => Lang.es = false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Language · Idioma'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.runAsync(() => d.setSpanish(true));
+      await tester.pumpAndSettle();
+      expect(find.text('Yo'), findsOneWidget, reason: 'the Me tab in Spanish');
+      expect(await tester.runAsync(() => d.local.read('lang')), 'es');
+      await tester.tap(find.text('Hoy').last); // the tab (My shifts also says Hoy)
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('SIGUIENTE PARADA'), findsOneWidget);
+      await tester.runAsync(() => d.setSpanish(false));
+      await tester.pumpAndSettle();
+      expect(find.text('Today'), findsOneWidget);
       d.dispose();
     });
 

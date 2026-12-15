@@ -13,6 +13,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -70,8 +71,8 @@ class _PartsBannerState extends State<PartsBanner> {
     final s = _s;
     if (s == null || (s.stops == 0 && s.runs == 0 && s.asks == 0)) return const SizedBox.shrink();
     final asks = s.asks > 0;
-    final title = asks ? 'Parts needs a hand' : 'Parts run';
-    final sub = asks ? 'A part to drop on your way' : s.stops > 0 ? '${s.stops} stop${s.stops == 1 ? '' : 's'} to deliver' : 'You have a run today';
+    final title = asks ? tr('Parts needs a hand') : tr('Parts run');
+    final sub = asks ? tr('A part to drop on your way') : s.stops > 0 ? bi('${s.stops} stop${s.stops == 1 ? '' : 's'} to deliver', '${s.stops} parada${s.stops == 1 ? '' : 's'} por entregar') : tr('You have a run today');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
@@ -94,7 +95,7 @@ class _PartsBannerState extends State<PartsBanner> {
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(96, 52)),
                 onPressed: () => _open(context),
-                child: Text(asks ? 'See it' : 'Open'),
+                child: Text(asks ? tr('See it') : tr('Open')),
               ),
             ]),
           ),
@@ -196,19 +197,19 @@ class _PartsScreenState extends State<PartsScreen> {
 
   Future<void> _run(PartsRun r, bool start) async {
     final err = await d.act(() => d.api.post('/api/parts/driver/runs/${r.id}/${start ? 'start' : 'finish'}', {}));
-    if (mounted) say(context, err ?? (start ? 'On your way. The shops can see you’re coming.' : 'Run finished. Thanks!'));
+    if (mounted) say(context, err ?? (start ? tr('On your way. The shops can see you’re coming.') : tr('Run finished. Thanks!')));
     await _load();
   }
 
   Future<void> _answer(PartsAsk a, bool take) async {
     final err = await d.act(() => d.api.post('/api/parts/help/${a.id}/${take ? 'take' : 'pass'}', {}));
-    if (mounted) say(context, err ?? (take ? 'It’s yours: it’s now a stop below.' : 'OK, maybe next time.'));
+    if (mounted) say(context, err ?? (take ? tr('It’s yours: it’s now a stop below.') : tr('OK, maybe next time.')));
     await _load();
   }
 
   Future<void> _deliver(PartsStop s) async {
     final ids = (_ticked[s.shop.id] ?? {}).toList();
-    if (ids.isEmpty) return say(context, 'Tick the parts you’re leaving here.');
+    if (ids.isEmpty) return say(context, tr('Tick the parts you’re leaving here.'));
     final day = _day!;
     final done = await Navigator.of(context).push<String>(MaterialPageRoute(
       fullscreenDialog: true,
@@ -224,19 +225,19 @@ class _PartsScreenState extends State<PartsScreen> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
-          Text("Couldn't deliver to ${s.shop.name}", style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text(bi("Couldn't deliver to ${s.shop.name}", 'No se pudo entregar en ${s.shop.name}'), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
-          const Text('The parts go back to the counter for another run.'),
+          Text(tr('The parts go back to the counter for another run.')),
           const SizedBox(height: 12),
           for (final r in _day!.failReasons)
-            Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton(onPressed: () => Navigator.pop(c, r), child: Text(r))),
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: OutlinedButton(onPressed: () => Navigator.pop(c, r), child: Text(tr(r)))),
         ]),
       ),
     );
     if (reason == null) return;
-    final err = await d.send("${s.shop.name}: couldn't deliver", 'POST', '/api/parts/driver/fail', {'ticket_ids': s.tickets.map((t) => t.id).toList(), 'reason': reason},
+    final err = await d.send(bi("${s.shop.name}: couldn't deliver", '${s.shop.name}: no se pudo entregar'), 'POST', '/api/parts/driver/fail', {'ticket_ids': s.tickets.map((t) => t.id).toList(), 'reason': reason},
         whenSaved: () => _dropStop(s.shop.id));
-    if (mounted) say(context, err ?? 'Back to the counter: $reason.');
+    if (mounted) say(context, err ?? bi('Back to the counter: $reason.', 'Regresa al mostrador: ${tr(reason)}.'));
     await _load();
   }
 
@@ -245,7 +246,7 @@ class _PartsScreenState extends State<PartsScreen> {
     final day = _day;
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Parts run', style: TextStyle(fontWeight: FontWeight.w800))),
+      appBar: AppBar(title: Text(tr('Parts run'), style: TextStyle(fontWeight: FontWeight.w800))),
       body: day == null
           ? Center(child: _error == null ? const CircularProgressIndicator() : Padding(padding: const EdgeInsets.all(24), child: Text(_error!, textAlign: TextAlign.center)))
           : RefreshIndicator(
@@ -258,9 +259,9 @@ class _PartsScreenState extends State<PartsScreen> {
                   Card(child: Padding(padding: const EdgeInsets.all(24), child: Column(children: [
                     const Icon(Icons.check_circle_outline_rounded, size: 48, color: teal),
                     const SizedBox(height: 8),
-                    Text('No parts stops right now', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                    Text(tr('No parts stops right now'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    const Text('When your run leaves, its stops show here in order.', textAlign: TextAlign.center),
+                    Text(tr('When your run leaves, its stops show here in order.'), textAlign: TextAlign.center),
                   ]))),
                 for (final (i, s) in day.stops.indexed)
                   Padding(
@@ -271,7 +272,7 @@ class _PartsScreenState extends State<PartsScreen> {
                         : _LaterStop(stop: s, number: i + 1),
                   ),
                 const SizedBox(height: 8),
-                Text('Pull over before you tap.', textAlign: TextAlign.center, style: t.bodySmall),
+                Text(tr('Pull over before you tap.'), textAlign: TextAlign.center, style: t.bodySmall),
               ]),
             ),
     );
@@ -300,15 +301,15 @@ class _RunCard extends StatelessWidget {
               const Icon(Icons.local_shipping_rounded, color: amber),
               const SizedBox(width: 8),
               Expanded(child: Text('$leave ${run.name}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18))),
-              Chip(label: Text(out ? 'Out since ${clock(run.startedAt)}' : 'Not left yet'), visualDensity: VisualDensity.compact),
+              Chip(label: Text(out ? bi('Out since ${clock(run.startedAt)}', 'Fuera desde las ${clock(run.startedAt)}') : tr('Not left yet')), visualDensity: VisualDensity.compact),
             ]),
             const SizedBox(height: 10),
             if (!out)
-              FilledButton.icon(onPressed: busy ? null : onGo, icon: const Icon(Icons.play_arrow_rounded), label: Text(run.loaded > 0 ? 'Leave now · ${run.loaded} ticket${run.loaded == 1 ? '' : 's'}' : 'Leave now'))
+              FilledButton.icon(onPressed: busy ? null : onGo, icon: const Icon(Icons.play_arrow_rounded), label: Text(run.loaded > 0 ? bi('Leave now · ${run.loaded} ticket${run.loaded == 1 ? '' : 's'}', 'Salir ahora · ${run.loaded} orden${run.loaded == 1 ? '' : 'es'}') : tr('Leave now')))
             else if (stopsLeft == 0)
-              FilledButton.icon(onPressed: busy ? null : onDone, style: FilledButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white), icon: const Icon(Icons.home_rounded), label: const Text('Back at the shop'))
+              FilledButton.icon(onPressed: busy ? null : onDone, style: FilledButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white), icon: const Icon(Icons.home_rounded), label: Text(tr('Back at the shop')))
             else
-              Text('$stopsLeft stop${stopsLeft == 1 ? '' : 's'} to go', textAlign: TextAlign.center),
+              Text(bi('$stopsLeft stop${stopsLeft == 1 ? '' : 's'} to go', stopsLeft == 1 ? 'Falta 1 parada' : 'Faltan $stopsLeft paradas'), textAlign: TextAlign.center),
           ]),
         ),
       ),
@@ -331,17 +332,17 @@ class _AskCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('PARTS NEEDS A HAND', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2, color: amber)),
+            Text(tr('PARTS NEEDS A HAND'), style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2, color: amber)),
             const SizedBox(height: 6),
             Text(ask.shopName, style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
-            Text([ask.address, if (ask.miles != null) '${ask.miles} mi from you'].where((x) => x.isNotEmpty).join(' · ')),
-            Text('${ask.boxes} box${ask.boxes == 1 ? '' : 'es'}${(ask.invoice ?? '').isNotEmpty ? ' · invoice ${ask.invoice}' : ''}${(ask.note ?? '').isNotEmpty ? ' · ${ask.note}' : ''}'),
-            if (left != null) Text(left <= 0 ? 'Going back to the counter now' : 'Goes back to the counter in $left min', style: Theme.of(context).textTheme.bodySmall),
+            Text([ask.address, if (ask.miles != null) bi('${ask.miles} mi from you', 'a ${ask.miles} mi de ti')].where((x) => x.isNotEmpty).join(' · ')),
+            Text('${boxesText(ask.boxes)}${(ask.invoice ?? '').isNotEmpty ? ' · ${tr('invoice')} ${ask.invoice}' : ''}${(ask.note ?? '').isNotEmpty ? ' · ${ask.note}' : ''}'),
+            if (left != null) Text(left <= 0 ? tr('Going back to the counter now') : bi('Goes back to the counter in $left min', 'Regresa al mostrador en $left min'), style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: OutlinedButton(onPressed: busy ? null : () => onAnswer(false), child: const Text('Not now'))),
+              Expanded(child: OutlinedButton(onPressed: busy ? null : () => onAnswer(false), child: Text(tr('Not now')))),
               const SizedBox(width: 10),
-              Expanded(child: FilledButton(onPressed: busy ? null : () => onAnswer(true), child: const Text("I'll take it"))),
+              Expanded(child: FilledButton(onPressed: busy ? null : () => onAnswer(true), child: Text(tr("I'll take it")))),
             ]),
           ]),
         ),
@@ -373,17 +374,17 @@ class _StopCard extends StatelessWidget {
           child: Row(children: [
             const Icon(Icons.storefront_rounded, color: amber),
             const SizedBox(width: 8),
-            const Expanded(child: Text('NEXT STOP', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))),
-            if (stop.eta != null) Text('About ${clock(stop.eta)}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Expanded(child: Text(tr('NEXT STOP'), style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))),
+            if (stop.eta != null) Text(bi('About ${clock(stop.eta)}', 'Como a las ${clock(stop.eta)}'), style: const TextStyle(fontWeight: FontWeight.w800)),
           ]),
         ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
-              if (stop.hot) Chip(label: const Text('Hot shot'), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
-              if (stop.help) const Chip(label: Text('Helping parts'), visualDensity: VisualDensity.compact),
-              if ((s.hours ?? '').isNotEmpty) Chip(label: Text('Receiving ${s.hours}'), visualDensity: VisualDensity.compact),
+              if (stop.hot) Chip(label: Text(tr('Hot shot')), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
+              if (stop.help) Chip(label: Text(tr('Helping parts')), visualDensity: VisualDensity.compact),
+              if ((s.hours ?? '').isNotEmpty) Chip(label: Text(bi('Receiving ${s.hours}', 'Recibe ${s.hours}')), visualDensity: VisualDensity.compact),
             ]),
             Text(s.name, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
             if (s.address.isNotEmpty) Text(s.address, style: t.titleMedium),
@@ -400,12 +401,12 @@ class _StopCard extends StatelessWidget {
                 child: OutlinedButton.icon(
                   onPressed: () => launchUrl(directionsUrl(Place(lat: s.lat, lng: s.lng, address: s.address, toBusiness: false)), mode: LaunchMode.externalApplication),
                   icon: const Icon(Icons.navigation_rounded),
-                  label: const Text('Navigate'),
+                  label: Text(tr('Navigate')),
                 ),
               ),
               if ((s.phone ?? '').isNotEmpty) ...[
                 const SizedBox(width: 8),
-                IconButton.outlined(tooltip: 'Call ${s.contact ?? 'the shop'}', onPressed: () => callNumber(s.phone!), icon: const Icon(Icons.call_rounded)),
+                IconButton.outlined(tooltip: bi('Call ${s.contact ?? 'the shop'}', 'Llamar a ${s.contact ?? 'el taller'}'), onPressed: () => callNumber(s.phone!), icon: const Icon(Icons.call_rounded)),
               ],
             ]),
             const SizedBox(height: 10),
@@ -416,24 +417,24 @@ class _StopCard extends StatelessWidget {
                 onChanged: busy ? null : (v) => onTick(tk.id, v == true),
                 title: Text(tk.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: (tk.note ?? '').isNotEmpty ? Text(tk.note!) : null,
-                secondary: Text('${tk.boxes} box${tk.boxes == 1 ? '' : 'es'}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                secondary: Text(boxesText(tk.boxes), style: const TextStyle(fontWeight: FontWeight.w700)),
                 controlAffinity: ListTileControlAffinity.leading,
               ),
             if (stop.cores > 0)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.recycling_rounded, color: amber),
-                title: Text('Pick up ${stop.cores} core${stop.cores == 1 ? '' : 's'} to bring back', style: const TextStyle(fontWeight: FontWeight.w700)),
+                title: Text(bi('Pick up ${stop.cores} core${stop.cores == 1 ? '' : 's'} to bring back', 'Recoge ${stop.cores} casco${stop.cores == 1 ? '' : 's'} para regresar'), style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
             const SizedBox(height: 10),
             FilledButton.icon(
               onPressed: busy || ticked.isEmpty ? null : onDeliver,
               style: FilledButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(64)),
               icon: const Icon(Icons.photo_camera_rounded),
-              label: Text(ticked.length == stop.tickets.length ? 'Delivered · take photo' : 'Delivered ${ticked.length} of ${stop.tickets.length}'),
+              label: Text(ticked.length == stop.tickets.length ? tr('Delivered · take photo') : bi('Delivered ${ticked.length} of ${stop.tickets.length}', 'Entregadas ${ticked.length} de ${stop.tickets.length}')),
             ),
             const SizedBox(height: 4),
-            TextButton(onPressed: busy ? null : onFail, child: Text("Couldn't deliver", style: TextStyle(color: scheme.error))),
+            TextButton(onPressed: busy ? null : onFail, child: Text(tr("Couldn't deliver"), style: TextStyle(color: scheme.error))),
           ]),
         ),
       ]),
@@ -451,7 +452,7 @@ class _LaterStop extends StatelessWidget {
           minVerticalPadding: 14,
           leading: CircleAvatar(backgroundColor: amber, foregroundColor: Colors.black, child: Text('$number', style: const TextStyle(fontWeight: FontWeight.w800))),
           title: Text(stop.shop.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text('${stop.tickets.length} ticket${stop.tickets.length == 1 ? '' : 's'} · ${stop.boxes} box${stop.boxes == 1 ? '' : 'es'}${stop.cores > 0 ? ' · ${stop.cores} core${stop.cores == 1 ? '' : 's'} back' : ''}'),
+          subtitle: Text('${ticketsText(stop.tickets.length)} · ${boxesText(stop.boxes)}${stop.cores > 0 ? bi(' · ${stop.cores} core${stop.cores == 1 ? '' : 's'} back', ' · ${stop.cores} casco${stop.cores == 1 ? '' : 's'} de regreso') : ''}'),
           trailing: stop.eta == null ? null : Text('~${clock(stop.eta)}', style: const TextStyle(fontWeight: FontWeight.w700)),
         ),
       );
@@ -497,7 +498,7 @@ class _DeliverScreenState extends State<DeliverScreen> {
       final p = await takePartsPhoto();
       if (p != null && mounted) setState(() => _photo = p);
     } catch (_) {
-      if (mounted) setState(() => _error = 'The camera didn’t open. Check the app’s camera permission in your phone’s settings.');
+      if (mounted) setState(() => _error = tr('The camera didn’t open. Check the app’s camera permission in your phone’s settings.'));
     } finally {
       if (mounted) setState(() => _taking = false);
     }
@@ -505,9 +506,9 @@ class _DeliverScreenState extends State<DeliverScreen> {
 
   Future<void> _save() async {
     final mode = widget.stop.signature;
-    if (widget.photoNeeded && _photo == null) return setState(() => _error = 'Take a photo of the parts first.');
-    if (_who.text.trim().isEmpty) return setState(() => _error = 'Who took the parts?');
-    if (mode == 'require' && _sig.isEmpty) return setState(() => _error = 'This shop needs a signature.');
+    if (widget.photoNeeded && _photo == null) return setState(() => _error = tr('Take a photo of the parts first.'));
+    if (_who.text.trim().isEmpty) return setState(() => _error = tr('Who took the parts?'));
+    if (mode == 'require' && _sig.isEmpty) return setState(() => _error = tr('This shop needs a signature.'));
     setState(() => _error = null);
     final sig = mode != 'off' && !_sig.isEmpty ? await _sig.png() : null;
     final body = <String, dynamic>{
@@ -517,10 +518,10 @@ class _DeliverScreenState extends State<DeliverScreen> {
       if (sig != null) 'signature': 'data:image/png;base64,${base64Encode(sig)}',
       if (widget.stop.cores > 0) 'cores_back': _cores,
     };
-    final err = await widget.driver.send('${widget.stop.shop.name}: delivered', 'POST', '/api/parts/driver/deliver', body, whenSaved: widget.onSaved);
+    final err = await widget.driver.send(bi('${widget.stop.shop.name}: delivered', '${widget.stop.shop.name}: entregado'), 'POST', '/api/parts/driver/deliver', body, whenSaved: widget.onSaved);
     if (!mounted) return;
     if (err != null && !widget.driver.outbox.items.any((p) => p.path == '/api/parts/driver/deliver')) return setState(() => _error = err);
-    Navigator.pop(context, err ?? 'Delivered to ${widget.stop.shop.name}.${widget.stop.cores > _cores ? ' ${widget.stop.cores - _cores} core${widget.stop.cores - _cores == 1 ? '' : 's'} still owed.' : ''}');
+    Navigator.pop(context, err ?? bi('Delivered to ${widget.stop.shop.name}.${widget.stop.cores > _cores ? ' ${widget.stop.cores - _cores} core${widget.stop.cores - _cores == 1 ? '' : 's'} still owed.' : ''}', 'Entregado en ${widget.stop.shop.name}.${widget.stop.cores > _cores ? ' Faltan ${widget.stop.cores - _cores} casco${widget.stop.cores - _cores == 1 ? '' : 's'}.' : ''}'));
   }
 
   @override
@@ -531,7 +532,7 @@ class _DeliverScreenState extends State<DeliverScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(s.shop.name, style: const TextStyle(fontWeight: FontWeight.w800))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('${widget.ticketIds.length} ticket${widget.ticketIds.length == 1 ? '' : 's'}', style: t.titleMedium),
+        Text(ticketsText(widget.ticketIds.length), style: t.titleMedium),
         const SizedBox(height: 12),
         // Photo
         AspectRatio(
@@ -546,32 +547,32 @@ class _DeliverScreenState extends State<DeliverScreen> {
                   ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       const Icon(Icons.photo_camera_rounded, size: 56),
                       const SizedBox(height: 8),
-                      Text(widget.photoNeeded ? 'Take a photo of the parts' : 'Take a photo (optional)', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(widget.photoNeeded ? tr('Take a photo of the parts') : tr('Take a photo (optional)'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                     ])
                   : Stack(fit: StackFit.expand, children: [
                       Image.memory(_photo!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: Icon(Icons.image_rounded, size: 56))),
-                      Positioned(right: 10, bottom: 10, child: FilledButton.tonalIcon(style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), onPressed: _snap, icon: const Icon(Icons.refresh_rounded), label: const Text('Retake'))),
+                      Positioned(right: 10, bottom: 10, child: FilledButton.tonalIcon(style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), onPressed: _snap, icon: const Icon(Icons.refresh_rounded), label: Text(tr('Retake')))),
                     ]),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        TextField(controller: _who, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Who took them?', prefixIcon: Icon(Icons.person_rounded))),
+        TextField(controller: _who, textCapitalization: TextCapitalization.words, decoration: InputDecoration(labelText: tr('Who took them?'), prefixIcon: Icon(Icons.person_rounded))),
         if (s.cores > 0) ...[
           const SizedBox(height: 16),
-          Text('Cores picked up', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(tr('Cores picked up'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Row(children: [
             IconButton.outlined(iconSize: 28, onPressed: _cores > 0 ? () => setState(() => _cores--) : null, icon: const Icon(Icons.remove_rounded)),
-            Expanded(child: Text('$_cores of ${s.cores}', textAlign: TextAlign.center, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800))),
+            Expanded(child: Text(bi('$_cores of ${s.cores}', '$_cores de ${s.cores}'), textAlign: TextAlign.center, style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800))),
             IconButton.outlined(iconSize: 28, onPressed: _cores < s.cores ? () => setState(() => _cores++) : null, icon: const Icon(Icons.add_rounded)),
           ]),
         ],
         if (mode != 'off') ...[
           const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: Text(mode == 'require' ? 'Signature' : 'Signature (optional)', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
-            if (!_sig.isEmpty) TextButton(onPressed: _sig.clear, child: const Text('Clear')),
+            Expanded(child: Text(mode == 'require' ? tr('Signature') : tr('Signature (optional)'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+            if (!_sig.isEmpty) TextButton(onPressed: _sig.clear, child: Text(tr('Clear'))),
           ]),
           const SizedBox(height: 6),
           SignaturePad(controller: _sig),
@@ -582,7 +583,7 @@ class _DeliverScreenState extends State<DeliverScreen> {
           onPressed: widget.driver.busy ? null : _save,
           style: FilledButton.styleFrom(backgroundColor: teal, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(64)),
           icon: const Icon(Icons.check_rounded),
-          label: const Text('Save delivery'),
+          label: Text(tr('Save delivery')),
         ),
       ]),
     );
@@ -658,7 +659,7 @@ class SignaturePad extends StatelessWidget {
           onPanUpdate: (e) => controller.add(e.localPosition),
           child: CustomPaint(
             painter: _SigPainter(controller, dark ? Colors.white : Colors.black),
-            child: controller.isEmpty ? Center(child: Text('Sign here', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))) : const SizedBox.expand(),
+            child: controller.isEmpty ? Center(child: Text(tr('Sign here'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))) : const SizedBox.expand(),
           ),
         ),
       );
@@ -694,9 +695,9 @@ class OfflineNote extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text([
-              if (savedFrom != null) 'No signal: showing what you had${driver.savedCopyFrom != null ? ' at ${clock(driver.savedCopyFrom)}' : ''}.',
-              if (n > 0) '$n tap${n == 1 ? '' : 's'} saved. ${n == 1 ? 'It sends' : 'They send'} by ${n == 1 ? 'itself' : 'themselves'} when you’re back online.',
-              if (savedFrom == null && n == 0) 'No signal. Keep going: taps are saved and sent when you’re back online.',
+              if (savedFrom != null) bi('No signal: showing what you had${driver.savedCopyFrom != null ? ' at ${clock(driver.savedCopyFrom)}' : ''}.', 'Sin señal: se muestra lo que tenías${driver.savedCopyFrom != null ? ' a las ${clock(driver.savedCopyFrom)}' : ''}.'),
+              if (n > 0) bi('$n tap${n == 1 ? '' : 's'} saved. ${n == 1 ? 'It sends' : 'They send'} by ${n == 1 ? 'itself' : 'themselves'} when you’re back online.', '${n == 1 ? '1 acción guardada. Se envía' : '$n acciones guardadas. Se envían'} solas cuando vuelvas a tener señal.'),
+              if (savedFrom == null && n == 0) tr('No signal. Keep going: taps are saved and sent when you’re back online.'),
             ].join(' ')),
           ),
         ]),

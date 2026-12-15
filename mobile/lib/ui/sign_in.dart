@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 
 import '../api.dart';
 import '../driver.dart';
@@ -35,7 +36,7 @@ class _SignInScreenState extends State<SignInScreen> {
   }
 
   Future<void> _go() async {
-    if (_email.text.trim().isEmpty || _password.text.isEmpty) return setState(() => _error = 'Enter your email and password.');
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) return setState(() => _error = tr('Enter your email and password.'));
     setState(() {
       _busy = true;
       _error = null;
@@ -76,9 +77,9 @@ class _SignInScreenState extends State<SignInScreen> {
                   const BrandMark(size: 30, sub: 'Driver'),
                   const SizedBox(height: 36),
                   if (_choices.isEmpty) ...[
-                    Text('Sign in', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                    Text(tr('Sign in'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    Text('Use the email and password your manager gave you.', style: t.bodyMedium),
+                    Text(tr('Use the email and password your manager gave you.'), style: t.bodyMedium),
                     const SizedBox(height: 20),
                     TextField(
                       controller: _email,
@@ -86,7 +87,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       autofillHints: const [AutofillHints.username, AutofillHints.email],
                       autocorrect: false,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Email'),
+                      decoration: InputDecoration(labelText: tr('Email')),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -96,27 +97,27 @@ class _SignInScreenState extends State<SignInScreen> {
                       textInputAction: TextInputAction.go,
                       onSubmitted: (_) => _go(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: tr('Password'),
                         suffixIcon: IconButton(
-                          tooltip: _show ? 'Hide password' : 'Show password',
+                          tooltip: _show ? tr('Hide password') : tr('Show password'),
                           icon: Icon(_show ? Icons.visibility_off : Icons.visibility),
                           onPressed: () => setState(() => _show = !_show),
                         ),
                       ),
                     ),
                     const SizedBox(height: 20),
-                    FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Signing in…' : 'Sign in')),
+                    FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? tr('Signing in…') : tr('Sign in'))),
                   ] else ...[
-                    Text('Which business?', style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                    Text(tr('Which business?'), style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
-                    const Text('You drive for more than one.'),
+                    Text(tr('You drive for more than one.')),
                     const SizedBox(height: 16),
                     for (final c in _choices)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: OutlinedButton(onPressed: _busy ? null : () => _pick(c), child: Text(c.name)),
                       ),
-                    TextButton(onPressed: () => setState(() => _choices = const []), child: const Text('Back')),
+                    TextButton(onPressed: () => setState(() => _choices = const []), child: Text(tr('Back'))),
                   ],
                   if (_error != null)
                     Padding(
@@ -124,7 +125,7 @@ class _SignInScreenState extends State<SignInScreen> {
                       child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w600)),
                     ),
                   const SizedBox(height: 28),
-                  Text('Forgot your password? Ask a manager at your business for a reset link.', style: t.bodySmall, textAlign: TextAlign.center),
+                  Text(tr('Forgot your password? Ask a manager at your business for a reset link.'), style: t.bodySmall, textAlign: TextAlign.center),
                 ]),
               ),
             ),

@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../api.dart';
@@ -58,15 +59,15 @@ class BreakCard extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('On ${b.kind}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  Text(b.kind == 'lunch' ? tr('On lunch') : tr('On break'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                   Text([
-                    if (b.at != null) 'Since ${_clock(b.at!)}',
-                    if (b.back != null) '${late ? 'back was due' : 'back about'} ${_clock(b.back!)}',
+                    if (b.at != null) bi('Since ${_clock(b.at!)}', 'Desde las ${_clock(b.at!)}'),
+                    if (b.back != null) late ? bi('back was due ${_clock(b.back!)}', 'debías volver a las ${_clock(b.back!)}') : bi('back about ${_clock(b.back!)}', 'regreso como a las ${_clock(b.back!)}'),
                   ].join(' · '), style: TextStyle(color: late ? _amber : null)),
-                  const Text('No rides are offered to you.'),
+                  Text(tr('No rides are offered to you.')),
                 ]),
               ),
-              FilledButton(style: _compact, onPressed: driver.busy ? null : () => _go(context, driver.endBreak), child: const Text('I’m back')),
+              FilledButton(style: _compact, onPressed: driver.busy ? null : () => _go(context, driver.endBreak), child: Text(tr('I’m back'))),
             ]),
           ),
         ),
@@ -75,9 +76,9 @@ class BreakCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(children: [
-        Expanded(child: OutlinedButton.icon(onPressed: driver.busy ? null : () => _go(context, () => driver.startBreak('break', 15)), icon: const Icon(Icons.coffee_outlined, size: 18), label: const Text('Break · 15 min'))),
+        Expanded(child: OutlinedButton.icon(onPressed: driver.busy ? null : () => _go(context, () => driver.startBreak('break', 15)), icon: const Icon(Icons.coffee_outlined, size: 18), label: Text(tr('Break · 15 min')))),
         const SizedBox(width: 10),
-        Expanded(child: OutlinedButton.icon(onPressed: driver.busy ? null : () => _go(context, () => driver.startBreak('lunch', 30)), icon: const Icon(Icons.lunch_dining_outlined, size: 18), label: const Text('Lunch · 30 min'))),
+        Expanded(child: OutlinedButton.icon(onPressed: driver.busy ? null : () => _go(context, () => driver.startBreak('lunch', 30)), icon: const Icon(Icons.lunch_dining_outlined, size: 18), label: Text(tr('Lunch · 30 min')))),
       ]),
     );
   }
@@ -98,21 +99,21 @@ class FuelButton extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: const Text('Fuel or charge'),
+          title: Text(tr('Fuel or charge')),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Wrap(spacing: 8, children: [
-                ChoiceChip(label: const Text('Fuel'), selected: kind == 'fuel', onSelected: (_) => setS(() => kind = 'fuel')),
-                ChoiceChip(label: const Text('Charge'), selected: kind == 'charge', onSelected: (_) => setS(() => kind = 'charge')),
+                ChoiceChip(label: Text(tr('Fuel')), selected: kind == 'fuel', onSelected: (_) => setS(() => kind = 'fuel')),
+                ChoiceChip(label: Text(tr('Charge')), selected: kind == 'charge', onSelected: (_) => setS(() => kind = 'charge')),
               ]),
               TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: kind == 'charge' ? 'kWh' : 'Gallons')),
-              TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Cost (\$)')),
-              TextField(controller: odo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Odometer (optional)')),
+              TextField(controller: cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr('Cost (\$)'))),
+              TextField(controller: odo, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tr('Odometer (optional)'))),
               if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: const TextStyle(color: Colors.red))),
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
             FilledButton(
               style: _compact,
               onPressed: () async {
@@ -123,19 +124,19 @@ class FuelButton extends StatelessWidget {
                   setS(() => err = e.message);
                 }
               },
-              child: const Text('Save'),
+              child: Text(tr('Save')),
             ),
           ],
         ),
       ),
     );
-    if (saved == true && context.mounted) _say(context, 'Saved. It’s on the van’s record.');
+    if (saved == true && context.mounted) _say(context, tr('Saved. It’s on the van’s record.'));
   }
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 12),
-        child: OutlinedButton.icon(onPressed: () => _open(context), icon: const Icon(Icons.local_gas_station_outlined), label: const Text('Log fuel or charge')),
+        child: OutlinedButton.icon(onPressed: () => _open(context), icon: const Icon(Icons.local_gas_station_outlined), label: Text(tr('Log fuel or charge'))),
       );
 }
 
@@ -184,7 +185,7 @@ class _BackupCallCardState extends State<BackupCallCard> {
         if (!yes) {
           _call = null;
         } else {
-          _done = you ? 'Thanks! You’re the backup driver. Start a shift when you’re ready.' : filled ? '${by ?? 'Someone'} got there first. Thanks anyway!' : 'Thanks!';
+          _done = you ? tr('Thanks! You’re the backup driver. Start a shift when you’re ready.') : filled ? bi('${by ?? 'Someone'} got there first. Thanks anyway!', '${by ?? 'Alguien'} llegó primero. ¡Gracias de todos modos!') : tr('Thanks!');
         }
       });
     } catch (e) {
@@ -208,15 +209,15 @@ class _BackupCallCardState extends State<BackupCallCard> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(_done != null ? 'Backup driver' : 'Can you drive the shuttle?', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(_done != null ? tr('Backup driver') : tr('Can you drive the shuttle?'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text(_done ?? '${c.by ?? 'The front desk'} needs a backup driver${c.note.isNotEmpty ? ': “${c.note}”' : '.'}'),
+            Text(_done ?? bi('${c.by ?? 'The front desk'} needs a backup driver${c.note.isNotEmpty ? ': “${c.note}”' : '.'}', '${c.by ?? 'El mostrador'} necesita un conductor de respaldo${c.note.isNotEmpty ? ': “${c.note}”' : '.'}')),
             if (_done == null) ...[
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: FilledButton(onPressed: _sending ? null : () => _answer(true), child: const Text('I can'))),
+                Expanded(child: FilledButton(onPressed: _sending ? null : () => _answer(true), child: Text(tr('I can')))),
                 const SizedBox(width: 10),
-                Expanded(child: OutlinedButton(onPressed: _sending ? null : () => _answer(false), child: const Text('Not now'))),
+                Expanded(child: OutlinedButton(onPressed: _sending ? null : () => _answer(false), child: Text(tr('Not now')))),
               ]),
             ],
           ]),
@@ -276,10 +277,10 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
   }
 
   String _dayName(String day, String today) {
-    if (day == today) return 'Today';
+    if (day == today) return tr('Today');
     final d = DateTime.tryParse(day);
     final t = DateTime.tryParse(today);
-    if (d != null && t != null && d.difference(t).inDays == 1) return 'Tomorrow';
+    if (d != null && t != null && d.difference(t).inDays == 1) return tr('Tomorrow');
     return ShiftSwap(id: 0, day: day, status: '', fromName: '').dayName;
   }
 
@@ -290,31 +291,31 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text('Can’t make ${_dayName(s.day, today).toLowerCase() == 'today' ? 'today' : _dayName(s.day, today)}?'),
+          title: Text(bi('Can’t make ${_dayName(s.day, today).toLowerCase() == 'today' ? 'today' : _dayName(s.day, today)}?', '¿No puedes ${s.day == today ? 'hoy' : 'el ${_dayName(s.day, today)}'}?')),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('${s.hours}. We’ll ask the others if someone can take it. It stays yours until someone does${_reqs.swapsNeedOk ? ' and a manager says OK' : ''}.'),
+            Text(bi('${s.hours}. We’ll ask the others if someone can take it. It stays yours until someone does${_reqs.swapsNeedOk ? ' and a manager says OK' : ''}.', '${s.hours}. Les preguntaremos a los demás si alguien lo puede tomar. Sigue siendo tuyo hasta que alguien lo tome${_reqs.swapsNeedOk ? ' y un gerente lo apruebe' : ''}.')),
             const SizedBox(height: 12),
             DropdownButtonFormField<int?>(
               isExpanded: true,
               initialValue: to,
-              decoration: const InputDecoration(labelText: 'Ask'),
+              decoration: InputDecoration(labelText: tr('Ask')),
               items: [
-                const DropdownMenuItem<int?>(value: null, child: Text('Anyone who’s free')),
+                DropdownMenuItem<int?>(value: null, child: Text(tr('Anyone who’s free'))),
                 for (final p in _reqs.people) DropdownMenuItem<int?>(value: p.id, child: Text(p.name)),
               ],
               onChanged: (v) => set(() => to = v),
             ),
             const SizedBox(height: 8),
-            TextField(controller: note, maxLength: 200, decoration: const InputDecoration(labelText: 'Note (optional)')),
+            TextField(controller: note, maxLength: 200, decoration: InputDecoration(labelText: tr('Note (optional)'))),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ask')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Ask'))),
           ],
         ),
       ),
     );
-    if (ok == true) await _run(() => widget.driver.api.offerShift(s.day, toId: to, note: note.text), 'Asked. You’ll get a notification when someone takes it.');
+    if (ok == true) await _run(() => widget.driver.api.offerShift(s.day, toId: to, note: note.text), tr('Asked. You’ll get a notification when someone takes it.'));
   }
 
   Future<void> _timeOff(String today) async {
@@ -323,7 +324,7 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
       context: context,
       firstDate: first,
       lastDate: first.add(const Duration(days: 365)),
-      helpText: 'Days off',
+      helpText: tr('Days off'),
       saveText: 'Next',
     );
     if (range == null || !mounted) return;
@@ -331,20 +332,20 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Request time off'),
+        title: Text(tr('Request time off')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(TimeOff(id: 0, from: _iso(range.start), to: _iso(range.end), status: '').days, style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          TextField(controller: note, maxLength: 200, decoration: const InputDecoration(labelText: 'Note (optional)', hintText: 'e.g. Family wedding')),
-          const Text('A manager gets a notification. If they approve, any shifts you have those days come off.'),
+          TextField(controller: note, maxLength: 200, decoration: InputDecoration(labelText: tr('Note (optional)'), hintText: tr('e.g. Family wedding'))),
+          Text(tr('A manager gets a notification. If they approve, any shifts you have those days come off.')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send request')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Send request'))),
         ],
       ),
     );
-    if (ok == true) await _run(() => widget.driver.api.askTimeOff(_iso(range.start), _iso(range.end), note: note.text), 'Sent to the managers.');
+    if (ok == true) await _run(() => widget.driver.api.askTimeOff(_iso(range.start), _iso(range.end), note: note.text), tr('Sent to the managers.'));
   }
 
   @override
@@ -361,31 +362,31 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
           padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Row(children: [
-              Expanded(child: Text('My shifts', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
-              if (_hasRequests && _reqs.timeOffOn) TextButton.icon(onPressed: () => _timeOff(p.today), icon: const Icon(Icons.beach_access_outlined, size: 18), label: const Text('Time off')),
+              Expanded(child: Text(tr('My shifts'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+              if (_hasRequests && _reqs.timeOffOn) TextButton.icon(onPressed: () => _timeOff(p.today), icon: const Icon(Icons.beach_access_outlined, size: 18), label: Text(tr('Time off'))),
             ]),
             if (_reqs.swapsOn && _reqs.openSwaps.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text('UP FOR GRABS', style: label),
+              Text(tr('UP FOR GRABS'), style: label),
               for (final s in _reqs.openSwaps)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   leading: const Icon(Icons.swap_horiz_rounded, color: _amber),
                   title: Text('${s.dayName} · ${s.hours ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${s.fromName}${s.toId != null ? ' is asking you' : ' needs someone'}${s.note.isNotEmpty ? ' · “${s.note}”' : ''}'),
+                  subtitle: Text('${s.fromName}${s.toId != null ? tr(' is asking you') : tr(' needs someone')}${s.note.isNotEmpty ? ' · “${s.note}”' : ''}'),
                   trailing: FilledButton.tonal(
                     style: _compact,
                     onPressed: () => _run(() async {
                       final mine = await api.takeShift(s.id);
-                      if (mounted) _say(this.context, mine ? 'It’s yours. It’s on your shifts now.' : 'Thanks! A manager will confirm it.');
+                      if (mounted) _say(this.context, mine ? tr('It’s yours. It’s on your shifts now.') : tr('Thanks! A manager will confirm it.'));
                     }),
-                    child: const Text('Take it'),
+                    child: Text(tr('Take it')),
                   ),
                 ),
               const Divider(),
             ],
-            if (p.shifts.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text('No shifts planned in the next two weeks.')),
+            if (p.shifts.isEmpty) Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Text(tr('No shifts planned in the next two weeks.'))),
             for (final s in p.shifts)
               Builder(builder: (context) {
                 final o = _reqs.offered(s.day);
@@ -403,13 +404,13 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
                   trailing: !_hasRequests || !_reqs.swapsOn
                       ? null
                       : o != null
-                          ? TextButton(style: _compact, onPressed: () => _run(() => api.keepShift(o.id)), child: const Text('Keep it'))
-                          : TextButton(style: _compact, onPressed: () => _cantMakeIt(s, p.today), child: const Text('Can’t make it')),
+                          ? TextButton(style: _compact, onPressed: () => _run(() => api.keepShift(o.id)), child: Text(tr('Keep it')))
+                          : TextButton(style: _compact, onPressed: () => _cantMakeIt(s, p.today), child: Text(tr('Can’t make it'))),
                 );
               }),
             if (_reqs.timeOff.isNotEmpty) ...[
               const Divider(),
-              Text('TIME OFF', style: label),
+              Text(tr('TIME OFF'), style: label),
               for (final o in _reqs.timeOff)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -418,7 +419,7 @@ class _MyShiftsCardState extends State<MyShiftsCard> {
                       color: o.status == 'approved' ? teal : null),
                   title: Text(o.days, style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text('${o.statusText}${o.answer.isNotEmpty ? ' · “${o.answer}”' : ''}'),
-                  trailing: o.status == 'pending' ? TextButton(style: _compact, onPressed: () => _run(() => api.cancelTimeOff(o.id)), child: const Text('Take back')) : null,
+                  trailing: o.status == 'pending' ? TextButton(style: _compact, onPressed: () => _run(() => api.cancelTimeOff(o.id)), child: Text(tr('Take back'))) : null,
                 ),
             ],
           ]),
@@ -468,9 +469,9 @@ class _ProblemCardState extends State<ProblemCard> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Something wrong with a van?', style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            Text(tr('Something wrong with a van?'), style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            const Text('Damage, an accident or a breakdown: take photos and tell the managers.'),
+            Text(tr('Damage, an accident or a breakdown: take photos and tell the managers.')),
             const SizedBox(height: 12),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: _amber, foregroundColor: Colors.black),
@@ -478,11 +479,11 @@ class _ProblemCardState extends State<ProblemCard> {
                 final sent = await Navigator.of(context).push<bool>(MaterialPageRoute(fullscreenDialog: true, builder: (_) => ReportProblemScreen(driver: widget.driver)));
                 if (sent == true) {
                   _load();
-                  if (context.mounted) _say(context, 'Sent. The managers have it.');
+                  if (context.mounted) _say(context, tr('Sent. The managers have it.'));
                 }
               },
               icon: const Icon(Icons.report_problem_outlined),
-              label: const Text('Report a problem'),
+              label: Text(tr('Report a problem')),
             ),
             for (final i in _mine)
               ListTile(
@@ -490,7 +491,7 @@ class _ProblemCardState extends State<ProblemCard> {
                 dense: true,
                 leading: Icon(i.status == 'fixed' ? Icons.build_circle_outlined : Icons.report_outlined, color: i.status == 'fixed' ? teal : _amber),
                 title: Text('${i.kindName}${i.vehicleName != null ? ' · ${i.vehicleName}' : ''}'),
-                subtitle: Text(i.status == 'fixed' ? 'Fixed${i.fixedNote.isNotEmpty ? ': ${i.fixedNote}' : ''}' : 'Managers have it'),
+                subtitle: Text(i.status == 'fixed' ? '${tr('Fixed')}${i.fixedNote.isNotEmpty ? ': ${i.fixedNote}' : ''}' : tr('Managers have it')),
               ),
           ]),
         ),
@@ -544,7 +545,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
   Future<void> _send() async {
     if (_note.text.trim().isEmpty && _photos.isEmpty) {
-      setState(() => _error = 'Say what happened, or add a photo.');
+      setState(() => _error = tr('Say what happened, or add a photo.'));
       return;
     }
     setState(() {
@@ -577,7 +578,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Report a problem')),
+      appBar: AppBar(title: Text(tr('Report a problem'))),
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -594,12 +595,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           if (_vans.isNotEmpty)
             DropdownButtonFormField<int?>(
               initialValue: _vans.any((v) => v.id == _van) ? _van : null,
-              decoration: const InputDecoration(labelText: 'Which van'),
+              decoration: InputDecoration(labelText: tr('Which van')),
               items: [for (final v in _vans) DropdownMenuItem<int?>(value: v.id, child: Text(v.name))],
               onChanged: (v) => setState(() => _van = v),
             ),
           const SizedBox(height: 12),
-          TextField(controller: _note, maxLines: 4, maxLength: 1000, decoration: const InputDecoration(labelText: 'What happened', hintText: 'e.g. Scraped the back bumper on a post')),
+          TextField(controller: _note, maxLines: 4, maxLength: 1000, decoration: InputDecoration(labelText: tr('What happened'), hintText: tr('e.g. Scraped the back bumper on a post'))),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in _photos) ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(p, width: 76, height: 76, fit: BoxFit.cover)),
             if (_photos.length < 6)
@@ -619,11 +620,11 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             contentPadding: EdgeInsets.zero,
             value: _cantDrive,
             onChanged: (v) => setState(() => _cantDrive = v),
-            title: const Text('It can’t be driven'),
-            subtitle: const Text('Takes it off the road until a manager says it’s fixed'),
+            title: Text(tr('It can’t be driven')),
+            subtitle: Text(tr('Takes it off the road until a manager says it’s fixed')),
           ),
           if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_error!, style: TextStyle(color: cs.error))),
-          FilledButton(onPressed: _sending ? null : _send, child: Text(_sending ? 'Sending…' : 'Send to managers')),
+          FilledButton(onPressed: _sending ? null : _send, child: Text(_sending ? tr('Sending…') : tr('Send to managers'))),
         ]),
       ),
     );

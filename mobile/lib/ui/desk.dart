@@ -2,6 +2,7 @@
 // drivers. Give a ride to a driver, move it, take it off them, cancel it, call the customer.
 // Everything else (booking, people, reports, settings) is in the full site, one tap away.
 import 'package:flutter/material.dart';
+import '../i18n.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../driver.dart';
@@ -29,31 +30,31 @@ class DeskTab extends StatelessWidget {
         Row(children: [
           _Count(label: 'Waiting', value: waiting.length, color: waiting.isEmpty ? null : Colors.orange.shade700),
           const SizedBox(width: 8),
-          _Count(label: 'With a driver', value: withDriver.length),
+          _Count(label: tr('With a driver'), value: withDriver.length),
           const SizedBox(width: 8),
-          _Count(label: 'On shift', value: onShift.length, color: teal),
+          _Count(label: tr('On shift'), value: onShift.length, color: teal),
         ]),
         const SizedBox(height: 12),
-        FilledButton.icon(onPressed: () => openBooking(context, d), icon: const Icon(Icons.add_rounded), label: const Text('Book a ride')),
+        FilledButton.icon(onPressed: () => openBooking(context, d), icon: const Icon(Icons.add_rounded), label: Text(tr('Book a ride'))),
         const SizedBox(height: 8),
         FilledButton.tonalIcon(
           onPressed: () => openFullSite(context, d, me.home.isEmpty ? (me.isManager ? '/admin' : '/advisor') : me.home),
           icon: const Icon(Icons.open_in_new_rounded),
-          label: Text(me.isManager ? 'Full manager site' : 'Full advisor desk'),
+          label: Text(me.isManager ? tr('Full manager site') : tr('Full advisor desk')),
         ),
         const SizedBox(height: 4),
-        Text('People, reports and settings, already signed in.', textAlign: TextAlign.center, style: t.bodySmall),
+        Text(tr('People, reports and settings, already signed in.'), textAlign: TextAlign.center, style: t.bodySmall),
         const SizedBox(height: 18),
-        _Heading('WAITING FOR A DRIVER (${waiting.length})'),
-        if (waiting.isEmpty) const _Empty('Every ride has a driver.'),
+        _Heading('${tr('WAITING FOR A DRIVER')} (${waiting.length})'),
+        if (waiting.isEmpty) _Empty(tr('Every ride has a driver.')),
         for (final r in waiting) _DeskRide(driver: d, ride: r),
         const SizedBox(height: 14),
-        _Heading('WITH A DRIVER (${withDriver.length})'),
-        if (withDriver.isEmpty) const _Empty('No rides in progress.'),
+        _Heading('${tr('WITH A DRIVER')} (${withDriver.length})'),
+        if (withDriver.isEmpty) _Empty(tr('No rides in progress.')),
         for (final r in withDriver) _DeskRide(driver: d, ride: r),
         const SizedBox(height: 14),
         _Heading('DRIVERS'),
-        if (d.drivers.isEmpty) const _Empty('No drivers yet. Add them in the full site under People.'),
+        if (d.drivers.isEmpty) _Empty(tr('No drivers yet. Add them in the full site under People.')),
         for (final x in d.drivers)
           Card(
             margin: const EdgeInsets.only(bottom: 8),
@@ -61,11 +62,11 @@ class DeskTab extends StatelessWidget {
               leading: Icon(x.onDuty ? Icons.circle : Icons.circle_outlined, size: 14, color: x.onDuty ? teal : null),
               title: Text(x.name, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text([
-                x.onDuty ? 'On shift${x.vehicleName != null ? ' · ${x.vehicleName}' : ''}' : 'Off shift',
-                if (x.openRides > 0) '${x.openRides} ride${x.openRides == 1 ? '' : 's'}',
-                if (x.onDuty && x.lastSeen != null) 'seen ${relative(x.lastSeen, DateTime.now())}',
+                x.onDuty ? '${tr('On shift')}${x.vehicleName != null ? ' · ${x.vehicleName}' : ''}' : tr('Off shift'),
+                if (x.openRides > 0) ridesText(x.openRides),
+                if (x.onDuty && x.lastSeen != null) bi('seen ${relative(x.lastSeen, DateTime.now())}', 'visto ${relative(x.lastSeen, DateTime.now())}'),
               ].join(' · ')),
-              trailing: (x.phone ?? '').isEmpty ? null : IconButton(tooltip: 'Call ${x.name.split(' ').first}', icon: const Icon(Icons.call_rounded), onPressed: () => callNumber(x.phone!)),
+              trailing: (x.phone ?? '').isEmpty ? null : IconButton(tooltip: bi('Call ${x.name.split(' ').first}', 'Llamar a ${x.name.split(' ').first}'), icon: const Icon(Icons.call_rounded), onPressed: () => callNumber(x.phone!)),
             ),
           ),
       ]),
@@ -142,7 +143,7 @@ class _DeskRide extends StatelessWidget {
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
                 onPressed: driver.busy ? null : () => pickDriver(context, driver, r),
-                child: const Text('Assign'),
+                child: Text(tr('Assign')),
               )
             else
               const Icon(Icons.chevron_right_rounded),
@@ -164,15 +165,15 @@ Future<void> pickDriver(BuildContext context, Driver d, Ride r) async {
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Who drives ${r.customerName}?', style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          Text(bi('Who drives ${r.customerName}?', '¿Quién lleva a ${r.customerName}?'), style: Theme.of(c).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          if (list.isEmpty) const Text('No drivers yet.'),
+          if (list.isEmpty) Text(tr('No drivers yet.')),
           for (final x in list)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(x.onDuty ? Icons.circle : Icons.circle_outlined, size: 14, color: x.onDuty ? teal : null),
               title: Text(x.name),
-              subtitle: Text('${x.onDuty ? 'On shift${x.vehicleName != null ? ' · ${x.vehicleName}' : ''}' : 'Off shift'} · ${x.openRides} ride${x.openRides == 1 ? '' : 's'}'),
+              subtitle: Text('${x.onDuty ? '${tr('On shift')}${x.vehicleName != null ? ' · ${x.vehicleName}' : ''}' : tr('Off shift')} · ${ridesText(x.openRides)}'),
               trailing: x.id == r.driverId ? const Icon(Icons.check_rounded) : null,
               onTap: () => Navigator.pop(c, x.id),
             ),
@@ -194,7 +195,7 @@ Future<void> showDeskRide(BuildContext context, Driver d, Ride ride) => showModa
         listenable: d,
         builder: (c, _) {
           final r = d.rides.rides.where((x) => x.id == ride.id).firstOrNull;
-          if (r == null) return const Padding(padding: EdgeInsets.all(24), child: Text('This ride is finished or was cancelled.'));
+          if (r == null) return Padding(padding: EdgeInsets.all(24), child: Text(tr('This ride is finished or was cancelled.')));
           final s = d.me!.settings;
           final t = Theme.of(c).textTheme;
           return SafeArea(
@@ -207,30 +208,30 @@ Future<void> showDeskRide(BuildContext context, Driver d, Ride ride) => showModa
                 Text(routeLine(r, s), style: t.titleMedium),
                 if ((r.notes ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(r.notes!)),
                 const SizedBox(height: 10),
-                Text(r.driverName == null ? 'No driver yet' : 'Driver: ${r.driverName}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(r.driverName == null ? tr('No driver yet') : '${tr('Driver')}: ${r.driverName}', style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: d.busy ? null : () => pickDriver(c, d, r),
                   icon: const Icon(Icons.airport_shuttle_rounded),
-                  label: Text(r.driverId == null ? 'Assign a driver' : 'Move to another driver'),
+                  label: Text(r.driverId == null ? tr('Assign a driver') : tr('Move to another driver')),
                 ),
                 if (r.driverId != null && r.status == 'assigned') ...[
                   const SizedBox(height: 8),
                   OutlinedButton(
-                    onPressed: d.busy ? null : () => tell(c, d.act(() => d.api.assign(r, null)), ok: 'Back to waiting for a driver.'),
-                    child: const Text('Take off the driver'),
+                    onPressed: d.busy ? null : () => tell(c, d.act(() => d.api.assign(r, null)), ok: tr('Back to waiting for a driver.')),
+                    child: Text(tr('Take off the driver')),
                   ),
                 ],
                 if ((r.customerPhone ?? '').isNotEmpty && (s.canCall || s.canText)) ...[
                   const SizedBox(height: 8),
                   Row(children: [
-                    if (s.canCall) Expanded(child: OutlinedButton.icon(onPressed: () => callCustomer(c, d, r), icon: const Icon(Icons.call_rounded), label: const Text('Call'))),
+                    if (s.canCall) Expanded(child: OutlinedButton.icon(onPressed: () => callCustomer(c, d, r), icon: const Icon(Icons.call_rounded), label: Text(tr('Call')))),
                     if (s.canCall && s.canText) const SizedBox(width: 8),
-                    if (s.canText) Expanded(child: OutlinedButton.icon(onPressed: () => textCustomer(c, d, r), icon: const Icon(Icons.sms_rounded), label: const Text('Text'))),
+                    if (s.canText) Expanded(child: OutlinedButton.icon(onPressed: () => textCustomer(c, d, r), icon: const Icon(Icons.sms_rounded), label: Text(tr('Text')))),
                   ]),
                 ],
                 const SizedBox(height: 8),
-                TextButton(onPressed: () => cancelRide(c, d, r), child: Text('Cancel ride', style: TextStyle(color: Theme.of(c).colorScheme.error))),
+                TextButton(onPressed: () => cancelRide(c, d, r), child: Text(tr('Cancel ride'), style: TextStyle(color: Theme.of(c).colorScheme.error))),
               ]),
             ),
           );
@@ -301,7 +302,7 @@ class _FullSiteScreenState extends State<FullSiteScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(widget.title),
-          actions: [IconButton(tooltip: 'Reload', onPressed: () => _web.reload(), icon: const Icon(Icons.refresh_rounded))],
+          actions: [IconButton(tooltip: tr('Reload'), onPressed: () => _web.reload(), icon: const Icon(Icons.refresh_rounded))],
           bottom: _progress < 100 ? PreferredSize(preferredSize: const Size.fromHeight(3), child: LinearProgressIndicator(value: _progress / 100)) : null,
         ),
         body: WebViewWidget(controller: _web),

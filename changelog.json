@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.50.0",
+    "date": "2026-12-15",
+    "title": "Driver app 1.7.0: in Spanish",
+    "changes": [
+      "The whole driver app can be in Spanish: every screen, button and message, notifications, and Read stops aloud (with a Spanish voice).",
+      "Each driver picks English or Español on the Me tab (Language · Idioma). It starts in the phone's own language, and the phone remembers the choice.",
+      "Quick texts to customers follow the customer's language, not the driver's: a customer who gets Spanish texts gets \"Llego en unos 2 minutos\", whatever language the driver uses.",
+      "All the Spanish words are in one file (mobile/lib/es.dart), so a native speaker can review and adjust them easily."
+    ]
+  },
+  {
     "version": "3.49.1",
     "date": "2026-12-13",
     "title": "Driver app 1.6.1: read stops aloud",

@@ -13,6 +13,7 @@ import 'offline.dart';
 import 'steps.dart';
 import 'store.dart';
 import 'tracker.dart';
+import 'i18n.dart';
 
 enum Phase { starting, signedOut, notDriver, ready }
 
@@ -93,7 +94,7 @@ class Driver extends ChangeNotifier {
     }
     if (at != null && _toldAtStop.add(at.id)) {
       alerts?.atStop(at); // once per ride
-      if (readAloud) voice?.say("You've reached ${at.firstName}'s stop.");
+      if (readAloud) voice?.say(bi("You've reached ${at.firstName}'s stop.", 'Llegaste a la parada de ${at.firstName}.'));
     }
   }
 
@@ -123,6 +124,13 @@ class Driver extends ChangeNotifier {
   }
 
   // ---------- the driver's own choices on this phone ----------
+  /// English or Spanish (Me tab). Starts in the phone's language; the choice is kept on the phone.
+  Future<void> setSpanish(bool es) async {
+    Lang.es = es;
+    await local.write('lang', es ? 'es' : 'en');
+    _spokenKey = null; // the next stop is said again, in the new language
+    notifyListeners();
+  }
   Future<void> setNavApp(String app) async {
     NavApp.current = NavApp.names.containsKey(app) ? app : 'google';
     await local.write('nav_app', NavApp.current);
@@ -130,6 +138,8 @@ class Driver extends ChangeNotifier {
   }
 
   Future<void> start() async {
+    final lang = await local.read('lang');
+    if (lang == 'es' || lang == 'en') Lang.es = lang == 'es';
     readAloud = await local.read('read_aloud') == '1';
     final nav = await local.read('nav_app');
     if (nav != null && NavApp.names.containsKey(nav)) NavApp.current = nav;
@@ -256,7 +266,7 @@ class Driver extends ChangeNotifier {
       if (o != null && o.id != _lastOfferId) {
         _lastOfferId = o.id;
         alerts?.offer(o);
-        if (readAloud) voice?.say('Ride offer: ${typeLabel[o.type]?.toLowerCase() ?? 'a ride'} for ${o.customerName}, ${o.address}.');
+        if (readAloud) voice?.say(bi('Ride offer: ${typeLabel[o.type]?.toLowerCase() ?? 'a ride'} for ${o.customerName}, ${o.address}.', 'Oferta de viaje: ${typeLabel[o.type]?.toLowerCase() ?? 'un viaje'}, ${o.customerName}, ${o.address}.'));
       }
       offer = o;
       problem = null;
@@ -276,7 +286,7 @@ class Driver extends ChangeNotifier {
       }
       offline = e.noSignal;
       if (e.noSignal && me == null) await _loadCopy();
-      problem = e.noSignal ? 'No signal. ${outbox.items.isEmpty ? 'Showing your run as it was; it updates when you’re back online.' : 'Your saved taps send by themselves when you’re back online.'}' : e.message;
+      problem = e.noSignal ? (outbox.items.isEmpty ? tr('No signal. Showing your run as it was; it updates when you’re back online.') : tr('No signal. Your saved taps send by themselves when you’re back online.')) : e.message;
       if (phase == Phase.starting) phase = Phase.ready;
       notifyListeners();
       if (!quiet) rethrow;
@@ -368,7 +378,7 @@ class Driver extends ChangeNotifier {
       whenSaved?.call();
       offline = true;
       unawaited(_saveCopy());
-      return 'No signal: saved. It sends by itself when you’re back online.';
+      return tr('No signal: saved. It sends by itself when you’re back online.');
     }
 
     busy = true;
@@ -397,7 +407,7 @@ class Driver extends ChangeNotifier {
       whenSaved: () => _patchRide(r.id, {'status': status}));
 
   /// I'm here (or, with [undo], not here yet), even with no signal.
-  Future<String?> rideArrived(Ride r, {bool undo = false}) => send('${r.firstName}: ${undo ? 'not here yet' : 'I’m here'}', 'POST', '/api/rides/${r.id}/arrived', undo ? {'undo': true} : {},
+  Future<String?> rideArrived(Ride r, {bool undo = false}) => send('${r.firstName}: ${undo ? tr('not here yet') : tr('I’m here')}', 'POST', '/api/rides/${r.id}/arrived', undo ? {'undo': true} : {},
       whenSaved: () => _patchRide(r.id, {'arrived_at': undo ? null : DateTime.now().toUtc().toIso8601String()}));
 
   /// The banner's "OK" on taps that couldn't be sent.
@@ -470,7 +480,7 @@ class Driver extends ChangeNotifier {
 
   Future<String?> startShift(int vehicleId) async {
     final ok = await tracker.ask();
-    if (!ok) return 'Location is off for Turas Driver. Turn it on in your phone’s settings so the desk and customers can see the van.';
+    if (!ok) return tr('Location is off for Turas Driver. Turn it on in your phone’s settings so the desk and customers can see the van.');
     await alerts?.ask();
     return act(() => api.startShift(vehicleId));
   }
