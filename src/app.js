@@ -8,6 +8,7 @@ const { toE164, createPhoneLine, xml, PROVIDERS: PHONE_PROVIDERS } = require('./
 const { createPush } = require('./push');
 const { planTrip, KM_TO_MI, STOP_MINUTES } = require('./routing');
 const fs = require('node:fs');
+const { realDay, daysBetween, MAX_REPORT_DAYS } = require('./days');
 const { createStats } = require('./serverstats');
 const { createLive } = require('./live');
 const tunnelKit = require('./tunnel');
@@ -2017,7 +2018,7 @@ function createApp(db, opts = {}) {
       const end = localMidnight(nextDay(localDate(now())), tz());
       where.push(`r.status IN (${OPEN_STATUSES.map(() => '?').join(',')}) AND r.scheduled_at >= ?`); args.push(...OPEN_STATUSES, end.toISOString());
     } else if (scope === 'day') { // one day's rides (the BDC call list), every status
-      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : nextDay(localDate(now()));
+      const day = realDay(req.query.date) || nextDay(localDate(now()));
       where.push('r.scheduled_at >= ? AND r.scheduled_at < ?'); args.push(localMidnight(day, tz()).toISOString(), localMidnight(nextDay(day), tz()).toISOString());
     } else if (scope === 'recent') { // finished in the last 3 days
       where.push("r.status IN ('completed','cancelled') AND COALESCE(r.completed_at, r.cancelled_at, r.updated_at) >= ?");
@@ -2221,10 +2222,11 @@ function createApp(db, opts = {}) {
   // Per BDC person and per day: rides booked, confirm calls made and confirmed, and how confirmed
   // rides went (no-shows) next to unconfirmed ones.
   app.get('/api/bdc/stats', requireRole('advisor'), (req, res) => {
-    const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    const isDay = (d) => !!realDay(d);
     const to = isDay(req.query.to) ? req.query.to : localDate(now());
     let from = isDay(req.query.from) ? req.query.from : localDate(new Date(Date.now() - 13 * 86400000).toISOString());
     if (from > to) from = to;
+    if (daysBetween(from, to) > MAX_REPORT_DAYS) return bad(res, 'Pick up to a year at a time.');
     const lo = localMidnight(from, tz()).toISOString(); const hi = localMidnight(nextDay(to), tz()).toISOString();
     const people = q("SELECT id, name, team, role FROM users WHERE active = 1 AND (team = 'bdc' OR role = 'admin' OR role = 'advisor')").all();
     const name = new Map(people.map((p) => [p.id, p.name]));
@@ -3226,10 +3228,20 @@ function createApp(db, opts = {}) {
 
   // ---------- settings ----------
   app.patch('/api/settings', requireRole('admin'), (req, res) => {
+    // Every value is checked first and only then saved, all together: one bad field saves nothing
+    // (before, the fields ahead of it were saved while the page showed an error).
+    const pending = [];
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) return bad(res, 'Nothing to save.');
     for (const k of Object.keys(DEFAULT_SETTINGS)) {
       if (req.body[k] === undefined) continue;
       let v = String(req.body[k]).slice(0, 300);
-      if ((k === 'dealer_lat' || k === 'dealer_lng') && Number.isNaN(Number(v))) return bad(res, 'Latitude/longitude must be numbers.');
+      if (k === 'dealer_lat' || k === 'dealer_lng') {
+        const n = Number(v); const lim = k === 'dealer_lat' ? 90 : 180;
+        if (String(v).trim() === '' || !Number.isFinite(n) || Math.abs(n) > lim) return bad(res, 'That location isn’t a real place on the map. Search your address again, or tap the map.');
+        v = String(n);
+      }
+      if (k === 'dealer_name' || k === 'brand_name') v = v.replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (k === 'dealer_name' && !v) return bad(res, 'Give your business a name.');
       if (YES_NO_SETTINGS.includes(k)) v = req.body[k] && req.body[k] !== '0' ? '1' : '0';
       if (k === 'look' && v === 'corwin') v = 'branded'; // its old name
       if (k === 'look' && !['classic', 'branded'].includes(v)) return bad(res, 'Pick Classic or Branded.');
@@ -3237,7 +3249,8 @@ function createApp(db, opts = {}) {
       if (k === 'place_word') { v = v.trim().toLowerCase(); if (v && !/^[a-z][a-z '&-]{1,29}$/.test(v)) return bad(res, 'Use a short word for your base, like hotel, office or terminal.'); }
       if (k === 'request_path') {
         v = v.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-        if (v && (!/^[a-z0-9][a-z0-9-]{1,29}$/.test(v) || RESERVED_PATHS.has(v))) return bad(res, 'Use 2–30 letters, numbers or dashes for the short link, and not a word the site already uses (like admin or driver).');
+        const taken = v !== getSettings().request_path && (RESERVED_PATHS.has(v) || fs.existsSync(path.join(__dirname, '..', 'public', v)) || fs.existsSync(path.join(__dirname, '..', 'public', `${v}.html`)));
+        if (v && (!/^[a-z0-9][a-z0-9-]{1,29}$/.test(v) || taken)) return bad(res, 'Use 2–30 letters, numbers or dashes for the short link, and not a word the site already uses (like admin or driver).');
       }
       if (k === 'discord_invite' && v && !/^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[\w-]+$/.test(v.trim())) return bad(res, 'Use a Discord invite link like https://discord.gg/abc123.');
       if ((k === 'brand_color' || k === 'brand_dark') && !/^#[0-9a-f]{6}$/i.test(v)) return bad(res, 'Colors must look like #475569.');
@@ -3285,8 +3298,21 @@ function createApp(db, opts = {}) {
         if (v === '' || Number.isNaN(n) || n < 0 || n > 500) return bad(res, 'The service distance must be a number of miles (0 means no limit).');
         v = String(Math.round(n * 10) / 10);
       }
-      const changed = getSettings()[k] !== v;
-      q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+      pending.push([k, v]);
+    }
+    // The busy meter's three times go up in order: busy, then very busy, then full.
+    const after = { ...getSettings(), ...Object.fromEntries(pending) };
+    if (pending.some(([k]) => k.includes('busy')) && !(Number(after.busy_at_min) <= Number(after.very_busy_at_min) && Number(after.very_busy_at_min) <= Number(after.busy_full_min))) {
+      return bad(res, 'Busy meter times go up in order: busy, then very busy, then full.');
+    }
+    const before = getSettings();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const [k, v] of pending) q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    for (const [k, v] of pending) {
+      const changed = before[k] !== v;
       if (k === 'auto_sign_out' && changed) resetSignOutSchedule(v);
       if (k === 'clear_customer_info' && changed) customerWipe.reset(v);
       if (k === 'backup_time' && changed) nightlyBackup.reset(v);
@@ -3623,7 +3649,7 @@ function createApp(db, opts = {}) {
     res.json({ report: d, built_at: row.built_at });
   });
   app.post('/api/server/daily-reports', requireRole('admin'), (req, res) => {
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.body && req.body.day)) ? req.body.day : localDate(now());
+    const day = realDay(req.body && req.body.day) || localDate(now());
     try { saveServerHours(); } catch { /* fine */ }
     res.json({ report: buildDailyReport(day) });
   });
@@ -3645,11 +3671,12 @@ function createApp(db, opts = {}) {
 
   // ---------- reports ----------
   app.get('/api/reports', requireRole('admin'), (req, res) => {
-    const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    const isDay = (d) => !!realDay(d);
     const today = localDate(now());
     const to = isDay(req.query.to) ? req.query.to : today;
     const from = isDay(req.query.from) ? req.query.from : localDate(new Date(Date.now() - 6 * 86400000).toISOString());
     if (from > to) return bad(res, 'The start date is after the end date.');
+    if (daysBetween(from, to) > MAX_REPORT_DAYS) return bad(res, 'Pick up to a year at a time.');
     // Look a day either side in UTC, then keep rides whose local date is in range.
     const lo = new Date(new Date(from + 'T00:00:00Z').getTime() - 86400000).toISOString();
     const hi = new Date(new Date(to + 'T00:00:00Z').getTime() + 2 * 86400000).toISOString();
@@ -3987,10 +4014,11 @@ function createApp(db, opts = {}) {
 
   // ---------- ride log: every ride, with its times (Reports → Ride log, and CSV) ----------
   app.get('/api/reports/rides', requireRole('admin'), (req, res) => {
-    const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    const isDay = (d) => !!realDay(d);
     const to = isDay(req.query.to) ? req.query.to : localDate(now());
     const from = isDay(req.query.from) ? req.query.from : to;
     if (from > to) return bad(res, 'The start date is after the end date.');
+    if (daysBetween(from, to) > MAX_REPORT_DAYS) return bad(res, 'Pick up to a year at a time.');
     const lo = new Date(new Date(from + 'T00:00:00Z').getTime() - 86400000).toISOString();
     const hi = new Date(new Date(to + 'T00:00:00Z').getTime() + 2 * 86400000).toISOString();
     const type = ['pickup', 'dropoff'].includes(req.query.type) ? req.query.type : null;
@@ -4014,7 +4042,9 @@ function createApp(db, opts = {}) {
         ['driver', 'Driver'], ['vehicle', 'Vehicle'], ['advisor', 'Front desk'], ['booked_by', 'Booked by'], ['booked', 'Booked at'], ['on_the_way', 'On the way'], ['arrived', 'Driver arrived'],
         ['on_board', 'On board'], ['done', 'Done'], ['notice_min', 'Notice (min)'], ['to_pickup_min', 'Drive to pick up (min)'], ['waited_at_pickup_min', 'Wait at pick up (min)'],
         ['ride_min', 'Ride (min)'], ['late_min', 'Late (min)'], ['est_miles', 'Ride miles (est.)'], ['customer_reply', 'Customer answer'], ['cancel_reason', 'Cancel reason']];
-      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      // Names and notes come from customers too: text starting with = + - @ is kept as text, not
+      // run as a spreadsheet formula. (Numbers, like minutes early, stay numbers.)
+      const cell = (v) => (typeof v === 'number' ? String(v) : `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@\t\r])/, "'$1")}"`);
       const csv = [cols.map(([, l]) => cell(l)).join(','), ...rows.map((r) => cols.map(([k]) => cell(r[k])).join(','))].join('\r\n');
       return res.type('text/csv').set('Content-Disposition', `attachment; filename="shuttle-ride-log-${from}-to-${to}.csv"`).send(csv);
     }

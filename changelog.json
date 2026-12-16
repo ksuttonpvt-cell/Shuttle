@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.51.5",
+    "date": "2026-12-16",
+    "title": "Manager settings and reports: fixes found by trying to break them",
+    "changes": [
+      "A report or BDC numbers link with a far-off date (like the year 9999) made the server count millions of days and freeze for everyone. Dates now have to be real days between 2000 and 2100, and a report covers up to a year at a time (\"Pick up to a year at a time.\").",
+      "A made-up date like month 13 crashed three reports with \"Something went wrong.\" It's now ignored, like a blank date.",
+      "Saving settings with one bad field (like a wrong color) still saved the fields ahead of it, while the page showed an error. Now one bad field saves nothing.",
+      "The shop's map spot can't be saved blank or off the map (it would move the shop to the middle of the ocean on every map).",
+      "The business name can't be saved blank, and extra spaces are tidied.",
+      "The busy meter's times have to go up in order: busy, then very busy, then full.",
+      "The customer short link can't be a word one of the site's own pages uses (like track or kiosk), which would have hidden that page. A link you already have keeps working.",
+      "In the ride log download, a name or note that starts like a spreadsheet formula (=, +, -, @) stays plain text, so it can't run when the file is opened. The other downloads already did this.",
+      "New tests for odd settings, odd report dates and the ride log download."
+    ]
+  },
+  {
     "version": "3.51.4",
     "date": "2026-12-16",
     "title": "Customer pages: fixes found by trying to break them",

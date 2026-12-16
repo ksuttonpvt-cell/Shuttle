@@ -26,7 +26,7 @@ const DEFAULTS = { entry: 'type', shop_requests: false, help: 'nearby', signatur
 // Arrival times: straight-line miles × a road factor, at town speed, plus a few minutes at each stop.
 const ROAD = 1.35; const MPH = 28; const DWELL_MIN = 5;
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const { realDay } = require('./days');
 
 function mountParts(app, ctx) {
   const { q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName,
@@ -507,8 +507,8 @@ function mountParts(app, ctx) {
   const avg = (xs) => { const v = xs.filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
   function range(qs) {
     const t = today();
-    let to = DAY.test(qs.to || '') ? qs.to : t;
-    let from = DAY.test(qs.from || '') ? qs.from : new Date(Date.parse(`${to}T12:00:00Z`) - 29 * 86400000).toISOString().slice(0, 10);
+    let to = realDay(qs.to) || t;
+    let from = realDay(qs.from) || new Date(Date.parse(`${to}T12:00:00Z`) - 29 * 86400000).toISOString().slice(0, 10);
     if (from > to) [from, to] = [to, from];
     if (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 366 * 86400000) from = new Date(Date.parse(`${to}T12:00:00Z`) - 366 * 86400000).toISOString().slice(0, 10);
     return { from, to };
