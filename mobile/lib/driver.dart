@@ -67,6 +67,8 @@ class Driver extends ChangeNotifier {
   int _liveFails = 0;
   /// True while the shuttle's live updates are coming in.
   bool liveOn = false;
+  /// False while the app is in the background (another app in front, or the screen off).
+  bool awake = true;
   final Set<String> _seen = {};
   bool _firstLoad = true;
   int? _lastOfferId;
@@ -192,15 +194,45 @@ class Driver extends ChangeNotifier {
 
   // ---------- keeping fresh ----------
 
+  /// How often to check in, when live updates can't tell us. In the background only on shift,
+  /// and slowly: the live line still brings new rides and offers the moment they happen.
+  Duration? get pollEvery {
+    if (awake) return Duration(seconds: liveOn ? 30 : 10);
+    if (me?.onDuty != true) return null; // off shift in the background: nothing at all
+    return Duration(seconds: liveOn ? 120 : 60);
+  }
+
+  /// Whether to keep the live line open: always in front, only on shift behind.
+  bool get _wantLive => awake || me?.onDuty == true;
+
   void _schedule() {
     _poll?.cancel();
-    _poll = Timer.periodic(Duration(seconds: liveOn ? 30 : 6), (_) => refresh(quiet: true));
+    _poll = null;
+    final every = pollEvery;
+    if (every != null && api.session != null) _poll = Timer.periodic(every, (_) => refresh(quiet: true));
+  }
+
+  /// The app went behind another app or the screen went off ([on] false), or came back.
+  /// Off shift, the app then does nothing at all; on shift it keeps sharing the van's location
+  /// and listening for new rides, and nothing else.
+  void setAwake(bool on) {
+    if (on == awake) return;
+    awake = on;
+    if (api.session == null) return;
+    if (on) {
+      refresh(quiet: true);
+      if (_live == null) _listen();
+      _schedule();
+    } else {
+      if (!_wantLive) _stopAll();
+      _schedule();
+    }
   }
 
   void _listen() {
     _live?.cancel();
     _liveRetry?.cancel();
-    if (api.session == null) return;
+    if (api.session == null || !_wantLive) return;
     _live = api.events().listen((event) {
       if (!liveOn) {
         liveOn = true;
@@ -233,6 +265,7 @@ class Driver extends ChangeNotifier {
 
   void _stopAll() {
     _poll?.cancel();
+    _poll = null;
     _live?.cancel();
     _live = null;
     _liveRetry?.cancel();
@@ -273,6 +306,8 @@ class Driver extends ChangeNotifier {
       lastUpdate = DateTime.now();
       unawaited(checkForUpdate());
       await _keepTracking(m);
+      // The shift ended while the app was in the background (a manager ended it): go quiet.
+      if (!awake && !_wantLive) _stopAll();
       phase = Phase.ready;
       speakNext();
       notifyListeners();

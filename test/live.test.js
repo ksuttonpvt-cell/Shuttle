@@ -89,3 +89,21 @@ test('pages get instant updates when rides change, and offers go only to that dr
   await wait(100);
   assert.equal(theApp.locals.live.count, 0, 'closed connections are forgotten');
 });
+
+test('the driver app can skip "a van moved" (it would wake the phone every few seconds)', async () => {
+  const { createLive } = require('../src/live');
+  const live = createLive({ heartbeatMs: 60000 });
+  const fake = (query) => {
+    const out = []; const handlers = {};
+    const res = { writeHead() {}, write: (s) => out.push(s), end() {} };
+    const req = { query, on: (e, fn) => { handlers[e] = fn; } };
+    live.handler(req, res, { id: 1 });
+    return { out, close: () => handlers.close() };
+  };
+  const app = fake({ skip: 'moved' }); const page = fake({});
+  live.send('moved'); live.send('rides');
+  assert.ok(page.out.some((s) => s.startsWith('event: moved')), 'a web page with a map gets it');
+  assert.ok(!app.out.some((s) => s.startsWith('event: moved')), 'the app does not');
+  assert.ok(app.out.some((s) => s.startsWith('event: rides')), 'but it does get ride changes');
+  app.close(); page.close();
+});

@@ -22,7 +22,10 @@ function createLive({ maxClients = 10000, perUser = 6, heartbeatMs = 25000 } = {
     // Tell the page which build of the site is running, so a page from before an update
     // can refresh itself (it connects again after every restart, including updates).
     if (hello) res.write(`event: hello\ndata: ${JSON.stringify(hello)}\n\n`);
-    const c = { id: ++nextId, res, user };
+    // ?skip=moved: a phone that has no map open doesn't need "a van moved" every few seconds
+    // (each message wakes its radio).
+    const skip = new Set(String((req.query && req.query.skip) || '').split(',').filter(Boolean));
+    const c = { id: ++nextId, res, user, skip };
     clients.add(c);
     const beat = setInterval(() => res.write(': ping\n\n'), heartbeatMs);
     beat.unref?.();
@@ -36,6 +39,7 @@ function createLive({ maxClients = 10000, perUser = 6, heartbeatMs = 25000 } = {
     const match = typeof to === 'function' ? to : to && to.userId != null ? (u) => !!u && u.id === to.userId : null;
     for (const c of clients) {
       if (match && !match(c.user)) continue;
+      if (c.skip && c.skip.has(event)) continue;
       try { c.res.write(msg); } catch { clients.delete(c); }
     }
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../awake.dart';
 import '../i18n.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -40,10 +41,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  // Coming back to the app: get the latest right away.
+  // Behind another app or the screen off: the app rests (on shift it only shares the van's
+  // location and listens for new rides). Coming back: the latest right away.
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) widget.driver.refresh(quiet: true);
+    final on = s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+    appAwake.value = on;
+    widget.driver.setAwake(on);
   }
 
   @override

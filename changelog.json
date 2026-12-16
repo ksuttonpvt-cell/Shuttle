@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.51.1",
+    "date": "2026-12-16",
+    "title": "Driver app 1.7.1: easier on the battery",
+    "changes": [
+      "Off shift, the driver app now does nothing at all while it's in the background or the screen is off. Before, it kept checking in with the shuttle every 30 seconds.",
+      "On shift in the background, it only shares the van's location and keeps one quiet line open for new rides and ride offers (they still alert right away). The backup check went from every 30 seconds to every 2 minutes.",
+      "The app no longer gets a \"van moved\" message every few seconds from the shuttle. It has no map of its own, and each message woke the phone's radio. Web pages with a map still get them.",
+      "Location sharing no longer holds the phone's processor awake for the whole shift, which was the main thing warming phones up. A parked van checks in every 30 seconds; a moving one about every 8 seconds, as before.",
+      "The Team map and the full desk page inside the app empty themselves in the background (the desk page after 2 minutes, so a form you're typing survives a quick switch), and come back when you open the app.",
+      "Screens with their own timers (parts, backup calls, the waiting clock) rest in the background too."
+    ]
+  },
+  {
     "version": "3.51.0",
     "date": "2026-12-15",
     "title": "The website in Spanish",

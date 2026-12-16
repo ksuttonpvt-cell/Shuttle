@@ -13,6 +13,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../awake.dart';
 import '../i18n.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -48,7 +49,7 @@ class _PartsBannerState extends State<PartsBanner> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => appAwake.value ? _load() : null);
   }
 
   @override
@@ -133,7 +134,7 @@ class _PartsScreenState extends State<PartsScreen> {
     super.initState();
     d.addListener(_changed);
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => appAwake.value ? _load() : null);
   }
 
   @override

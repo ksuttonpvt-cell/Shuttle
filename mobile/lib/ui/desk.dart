@@ -1,7 +1,10 @@
 // The Desk, for managers, service advisors and BDC: every open ride, who's driving it, and the
 // drivers. Give a ride to a driver, move it, take it off them, cancel it, call the customer.
 // Everything else (booking, people, reports, settings) is in the full site, one tap away.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../awake.dart';
 import '../i18n.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -268,10 +271,38 @@ class FullSiteScreen extends StatefulWidget {
 class _FullSiteScreenState extends State<FullSiteScreen> {
   late final WebViewController _web;
   int _progress = 0;
+  Timer? _restSoon;
+  Uri? _restingAt; // the page it was on, while emptied in the background
+
+  // Two minutes in the background: empty the page so its live line and maps stop (a form being
+  // typed survives a quick switch to another app). Back in front: the same page again.
+  void _awakeChanged() {
+    _restSoon?.cancel();
+    if (!appAwake.value) {
+      _restSoon = Timer(const Duration(minutes: 2), () async {
+        if (!mounted || appAwake.value || _restingAt != null) return;
+        final at = await _web.currentUrl();
+        _restingAt = Uri.tryParse(at ?? '') ?? widget.url;
+        await _web.loadRequest(Uri.parse('about:blank'));
+      });
+    } else if (_restingAt != null) {
+      final at = _restingAt!;
+      _restingAt = null;
+      _web.loadRequest(at.host == widget.url.host ? at : widget.url);
+    }
+  }
+
+  @override
+  void dispose() {
+    _restSoon?.cancel();
+    appAwake.removeListener(_awakeChanged);
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    appAwake.addListener(_awakeChanged);
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(

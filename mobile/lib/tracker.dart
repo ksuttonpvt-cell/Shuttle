@@ -63,15 +63,18 @@ class Tracker {
     }
     final LocationSettings settings;
     if (!kIsWeb && Platform.isAndroid) {
+      // A fix every 8 seconds, parked or moving, without holding the phone awake in between
+      // (no wake lock: that kept the processor running the whole shift, warming the phone).
+      // Parked, only one fix in 30 s is sent (see _got).
       settings = AndroidSettings(
         accuracy: LocationAccuracy.high,
-        distanceFilter: 15,
-        intervalDuration: const Duration(seconds: 5),
+        distanceFilter: 0,
+        intervalDuration: const Duration(seconds: 8),
         foregroundNotificationConfig: ForegroundNotificationConfig(
           notificationTitle: tr('On shift'),
           notificationText: tr('Sharing the van’s location with the desk and your customers.'),
           notificationChannelName: 'On shift',
-          enableWakeLock: true,
+          enableWakeLock: false,
           setOngoing: true,
         ),
       );
@@ -100,9 +103,16 @@ class Tracker {
 
   void _got(Position p) {
     _last = p;
-    final since = DateTime.now().difference(_lastSent);
-    final moved = _lastSentPos == null ? 9999.0 : Geolocator.distanceBetween(_lastSentPos!.latitude, _lastSentPos!.longitude, p.latitude, p.longitude);
-    if (since >= const Duration(seconds: 8) || moved >= 40) _send(p);
+    if (shouldSend(since: DateTime.now().difference(_lastSent), moved: _lastSentPos == null ? null : Geolocator.distanceBetween(_lastSentPos!.latitude, _lastSentPos!.longitude, p.latitude, p.longitude), speed: p.speed)) _send(p);
+  }
+
+  /// Moving: about every 8 seconds (or every 40 m). Parked: once every 30 seconds, so the desk
+  /// knows the phone is fine without the phone's radio waking up for nothing.
+  static bool shouldSend({required Duration since, required double? moved, required double speed}) {
+    if (moved == null || moved >= 40) return true;
+    final moving = speed > 1.5 || moved >= 15;
+    if (moving) return since >= const Duration(seconds: 7);
+    return since >= const Duration(seconds: 28);
   }
 
   Future<void> _send(Position p) async {
