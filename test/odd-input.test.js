@@ -63,3 +63,28 @@ test('odd bookings: impossible places and dates are refused, odd text is kept as
   const old = (await admin('/api/rides', { body: ride({ scheduled_at: new Date(Date.now() - 3 * day).toISOString() }) })).data.ride;
   assert.equal((await admin(`/api/rides/${old.id}`, { method: 'PATCH', body: { notes: 'Gate code 4471' } })).status, 200);
 });
+
+test('odd bookings from customers: a phone the driver can call, a real email, a time from now on', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  await admin('/api/settings', { method: 'PATCH', body: { public_requests: '1' } });
+  const anon = client();
+  const soon = new Date(Date.now() + 90 * 60000).toISOString();
+  const ride = (x) => ({ type: 'pickup', customer_name: 'Pat Rider', customer_phone: '(303) 555-0142', address: '1 Main St, Boulder', lat: 40.03, lng: -105.25, scheduled_at: soon, ...x });
+  const err = async (x) => (await anon('/api/public/rides', { body: ride(x) })).data.error;
+
+  for (const phone of ['5', '555-1234', 'call me maybe']) assert.match(await err({ customer_phone: phone }), /full mobile number/, phone);
+  assert.match(await err({ customer_phone: '555', lang: 'es' }), /número de celular completo/);
+  assert.match(await err({ customer_email: 'pat@' }), /email doesn’t look right/);
+  assert.match(await err({ scheduled_at: new Date(Date.now() - 2 * 3600e3).toISOString() }), /already passed/);
+  // A list or object where text goes is nothing, not "[object Object]".
+  assert.match(await err({ address: { a: 1 }, customer_name: 'Obj' }), /address/i);
+
+  // These go through: a + country code, a real email, a few minutes back ("as soon as possible").
+  // (10 tries in all: the booking page allows 10 an hour from one place.)
+  for (const x of [{ customer_phone: '+52 55 1234 5678' }, { customer_email: 'pat@example.com' },
+    { scheduled_at: new Date(Date.now() - 5 * 60000).toISOString() }]) {
+    const r = await anon('/api/public/rides', { body: ride(x) });
+    assert.equal(r.status, 201, JSON.stringify(x) + ' ' + JSON.stringify(r.data));
+  }
+});

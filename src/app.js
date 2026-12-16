@@ -531,7 +531,8 @@ function createApp(db, opts = {}) {
   // Porters (backup drivers), main or extra role.
   const IS_PORTER = (a = 'u') => `((${a}.role = 'driver' AND ${a}.team = 'porter') OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',porter,') > 0)`;
   const IS_ADVISOR = (a = 'users') => `((${a}.role = 'advisor' AND COALESCE(${a}.team, '') NOT IN ('bdc', 'parts')) OR instr(',' || COALESCE(${a}.extra_roles, '') || ',', ',advisor,') > 0)`;
-  const str = (v, max = 500) => (v == null ? null : String(v).trim().slice(0, max) || null);
+  // Text from a form. A list or object (never sent by our pages) counts as nothing, not "[object Object]".
+  const str = (v, max = 500) => (v == null || typeof v === 'object' ? null : String(v).trim().slice(0, max) || null);
   const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
   function bad(res, msg, code = 400) { return res.status(code).json({ error: msg }); }
 
@@ -1902,6 +1903,12 @@ function createApp(db, opts = {}) {
     set('customer_vehicle', str(b.customer_vehicle, 120));
     set('notes', str(b.notes, 1000));
     if (b.lang !== undefined) r.lang = b.lang === 'es' ? 'es' : null;
+    // Customers type their own number and email: make sure the driver can really reach them.
+    if (forCustomer) {
+      const es = b.lang === 'es';
+      if (b.customer_phone !== undefined && r.customer_phone && !toE164(r.customer_phone)) return { error: es ? 'Escriba su número de celular completo, con código de área.' : 'Please enter your full mobile number, with area code.' };
+      if (b.customer_email !== undefined && r.customer_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.customer_email)) return { error: es ? 'Ese correo no parece correcto. Revíselo o déjelo en blanco.' : 'That email doesn’t look right. Check it, or leave it blank.' };
+    }
     set('urgent_reason', str(b.urgent_reason, 300));
     if (b.scheduled_at !== undefined) {
       const d = new Date(b.scheduled_at);
@@ -1909,6 +1916,8 @@ function createApp(db, opts = {}) {
       // A new time has to be a real one: not long gone (a typo like 1970), not years away.
       // Managers can log a ride after the fact (up to a year back); the desks, up to a day.
       if (d.toISOString() !== existing.scheduled_at) {
+        // A customer books from now on (a few minutes back is "as soon as possible").
+        if (forCustomer && d < Date.now() - 15 * 60000) return { error: b.lang === 'es' ? 'Esa hora ya pasó. Elija una hora a partir de ahora.' : 'That time has already passed. Pick a time from now on.' };
         if (!byAdmin && d < Date.now() - 24 * 3600e3) return { error: 'That time is more than a day ago. Pick today or later.' };
         if (d < Date.now() - 400 * 24 * 3600e3) return { error: 'That time is more than a year ago. Check the date.' };
         if (d > Date.now() + 400 * 24 * 3600e3) return { error: 'That time is more than a year away. Check the date.' };

@@ -118,14 +118,15 @@
   .k-choices { flex-direction: row; }
   .k-choices .k-big { flex: 1; min-height: 180px; }
 }
-.k-idle { width: 100%; margin: 0; padding: 22px 0 8px; box-shadow: none; min-height: 0; }
+.k-idle { width: 100%; margin: 0; padding: 22px 0 8px; box-shadow: none; min-height: 0; overflow: hidden; }
 .k-kicker:empty { display: none; }
 
 /* ---------- welcome screen: slides beside the ride board ---------- */
 .k-idle-grid { display: flex; flex-direction: column; gap: 18px; width: 100%; flex: 1; min-height: 0; justify-content: flex-end; }
 .k-idle-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .k-idle-main[hidden] { display: none; }
-.k-board { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; border-radius: var(--k-r-lg); background: var(--k-solid); color: var(--k-ink); box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+/* A busy day: the board keeps to the space it has (the soonest rides show), and never covers the header. */
+.k-board { min-height: 0; overflow: hidden; flex: 0 1 auto; display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; border-radius: var(--k-r-lg); background: var(--k-solid); color: var(--k-ink); box-shadow: 0 10px 30px rgba(0,0,0,.12); }
 .k-board[hidden] { display: none; }
 .k-board-head { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--k-line); }
 .k-board-head > span { display: flex; flex-direction: column; }
