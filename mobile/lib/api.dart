@@ -261,7 +261,9 @@ class Api {
 
   /// Live updates from the shuttle (server-sent events): yields the name of each change
   /// ('rides', 'drivers', 'moved', 'hello'…). Ends or errors when the connection drops.
-  Stream<String> events() {
+  /// Van-moved messages are left out ([skip]): the app has no map of its own, and each message
+  /// would wake the phone's radio every few seconds.
+  Stream<String> events({String skip = 'moved'}) {
     StreamSubscription<String>? sub;
     var gone = false;
     late final StreamController<String> out;
@@ -275,7 +277,7 @@ class Api {
     out = StreamController<String>(
       onListen: () async {
         try {
-          final req = http.Request('GET', _url('/api/events'));
+          final req = http.Request('GET', _url(skip.isEmpty ? '/api/events' : '/api/events?skip=$skip'));
           req.headers.addAll({..._headers, 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache'});
           final res = await _http.send(req).timeout(_timeout);
           if (gone) return;

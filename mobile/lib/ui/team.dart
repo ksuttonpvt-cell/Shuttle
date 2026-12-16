@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../awake.dart';
 import '../i18n.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -48,7 +49,7 @@ class _TeamTabState extends State<TeamTab> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => appAwake.value ? _load() : null);
   }
 
   @override
@@ -133,6 +134,34 @@ class _TeamMap extends StatefulWidget {
 class _TeamMapState extends State<_TeamMap> {
   WebViewController? _web;
   bool _loading = true;
+  bool _resting = false;
+
+  // In the background the map page would keep its live line and moving vans going: empty it,
+  // and open it again when the app comes back.
+  void _awakeChanged() {
+    final web = _web;
+    if (web == null || !mounted) return;
+    if (!appAwake.value && !_resting) {
+      _resting = true;
+      web.loadRequest(Uri.parse('about:blank'));
+    } else if (appAwake.value && _resting) {
+      _resting = false;
+      setState(() => _loading = true);
+      _open(Theme.of(context).brightness == Brightness.dark ? 'dark' : 'light');
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    appAwake.addListener(_awakeChanged);
+  }
+
+  @override
+  void dispose() {
+    appAwake.removeListener(_awakeChanged);
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {

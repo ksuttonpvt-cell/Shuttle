@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../awake.dart';
 import '../i18n.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -157,7 +158,7 @@ class _BackupCallCardState extends State<BackupCallCard> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => appAwake.value ? _load() : null);
   }
 
   @override

@@ -47,10 +47,14 @@ class LiveClient extends http.BaseClient {
   final http.Client inner;
   StreamController<List<int>>? line;
   String? cookie;
+  Uri? url;
+  int opened = 0;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest req) async {
     if (!req.url.path.endsWith('/api/events')) return inner.send(req);
     cookie = req.headers['Cookie'];
+    url = req.url;
+    opened++;
     line = StreamController<List<int>>();
     return http.StreamedResponse(line!.stream, 200, headers: {'content-type': 'text/event-stream'});
   }
@@ -275,6 +279,53 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(d.liveOn, isFalse);
       d.dispose();
+    });
+
+    test('battery: in the background the app rests (off shift: nothing at all; on shift: only the live line)', () async {
+      Future<(Driver, LiveClient, FakeShuttle)> open({required bool onDuty}) async {
+        final f = FakeShuttle(onDuty: onDuty)..signedIn = true;
+        final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+        final live = LiveClient(f.client);
+        final d = Driver(api: Api(client: live), store: store);
+        await d.start();
+        await Future<void>.delayed(Duration.zero);
+        live.say('event: hello\ndata: {}\n\n');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return (d, live, f);
+      }
+
+      // Off shift.
+      var (d, live, _) = await open(onDuty: false);
+      expect(live.url!.queryParameters['skip'], 'moved', reason: 'no "a van moved" every few seconds');
+      expect(d.pollEvery, const Duration(seconds: 30));
+      d.setAwake(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(live.line!.hasListener, isFalse, reason: 'the live line is closed');
+      expect(d.pollEvery, isNull, reason: 'and no checking in');
+      d.setAwake(true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(live.opened, 2, reason: 'back in front: live again');
+      expect(live.line!.hasListener, isTrue);
+      d.dispose();
+
+      // On shift: still told about new rides right away, and a slow check in case the line drops.
+      (d, live, _) = await open(onDuty: true);
+      d.setAwake(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(live.line!.hasListener, isTrue);
+      expect(live.opened, 1);
+      expect(d.pollEvery, const Duration(seconds: 120));
+      d.dispose();
+    });
+
+    test('battery: parked vans send their location every 30 s, moving ones every 8 s', () {
+      bool send(int secs, double? m, double speed) => Tracker.shouldSend(since: Duration(seconds: secs), moved: m, speed: speed);
+      expect(send(0, null, 0), isTrue, reason: 'the first one');
+      expect(send(8, 3, 0), isFalse, reason: 'parked');
+      expect(send(29, 3, 0), isTrue);
+      expect(send(8, 60, 12), isTrue, reason: 'driving');
+      expect(send(3, 20, 12), isFalse);
+      expect(send(3, 45, 12), isTrue, reason: '40 m already');
     });
 
     test('a newer app on the shuttle PC is offered (Android builds only)', () async {

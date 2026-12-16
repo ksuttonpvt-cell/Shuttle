@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../awake.dart';
 import '../i18n.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -226,7 +227,7 @@ class _NextStopCardState extends State<NextStopCard> {
   void initState() {
     super.initState();
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && widget.ride.arrivedAt != null) setState(() {});
+      if (mounted && appAwake.value && widget.ride.arrivedAt != null) setState(() {});
     });
   }
 
@@ -423,7 +424,7 @@ class _OfferCardState extends State<OfferCard> {
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => mounted && appAwake.value ? setState(() {}) : null);
   }
 
   @override
