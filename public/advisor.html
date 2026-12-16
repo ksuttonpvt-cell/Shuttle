@@ -329,7 +329,7 @@
       rows.push(`<div class="tl-row${h === nowH ? ' is-now' : ''}${h < nowH ? ' is-past' : ''}"><span class="tl-hour">${label}</span><span class="tl-rides">${list.map((x) => {
         const isLate = late.includes(x); const inLobby = lobby.includes(x); const nd = noDriver.includes(x);
         return `<button type="button" class="tl-ride s-${x.status}${isLate ? ' is-late' : ''}${inLobby ? ' is-lobby' : ''}${nd ? ' is-nodriver' : ''}" data-tl="${x.id}" title="${esc(`${App.TYPE_LABEL[x.type]} · ${x.customer_name} · ${x.address}`)}">
-          <span class="tl-time">${App.fmtTime(x.scheduled_at).replace(/^.*?(\d{1,2}:\d{2}\s?[AP]M).*$/i, '$1')}</span> ${x.type === 'pickup' ? '⬆' : '⬇'} ${esc(x.customer_name.split(' ')[0])}${isLate ? ' · late' : ''}${inLobby ? ' · ✓ lobby' : ''}${nd ? ' · no driver' : ''}${x.driver_name ? ` <span class="tl-drv">${esc(x.driver_name.split(' ')[0])}</span>` : ''}</button>`;
+          <span class="tl-time">${App.fmtTime(x.scheduled_at).replace(/^.*?(\d{1,2}:\d{2}\s?[AP]M).*$/i, '$1')}</span> ${x.type === 'pickup' ? '⬆' : '⬇'} ${esc(App.short(x.customer_name.split(' ')[0], 14))}${isLate ? ' · late' : ''}${inLobby ? ' · ✓ lobby' : ''}${nd ? ' · no driver' : ''}${x.driver_name ? ` <span class="tl-drv">${esc(x.driver_name.split(' ')[0])}</span>` : ''}</button>`;
       }).join('') || '<span class="small muted">—</span>'}</span></div>`);
     }
     $('#timeline').innerHTML = rows.join('');

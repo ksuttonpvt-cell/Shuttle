@@ -1,5 +1,19 @@
 [
   {
+    "version": "3.51.3",
+    "date": "2026-12-16",
+    "title": "Desk pages: fixes found by trying to break them",
+    "changes": [
+      "A quick double or triple click on Book (or any save button on the staff pages) booked the same ride two or three times. Now a form saves once, and its button greys out until it's done.",
+      "Tapping \"Ask if they're ready\" twice texted the customer twice. A second tap within 2 minutes no longer sends another text.",
+      "A ride can no longer be booked for a date that's clearly a typo, like 1970 or 9999. The front desk can book from a day ago up to a year ahead; a manager can log rides up to a year back.",
+      "A map spot that isn't a real place (from a broken address lookup) is refused, instead of zooming every map out to the whole world.",
+      "A ride that's very late reads \"3 days late\" or \"2 years late\" instead of a huge number of minutes.",
+      "A very long name, phone or address with no spaces now wraps, instead of pushing the front desk, BDC and manager pages sideways. The hour-by-hour timeline and the BDC numbers table fit on a phone too.",
+      "New tests for odd bookings: impossible places and dates, half a map spot, odd text, and huge numbers."
+    ]
+  },
+  {
     "version": "3.51.2",
     "date": "2026-12-16",
     "title": "Driver app 1.7.2: fixes found by trying to break it",
