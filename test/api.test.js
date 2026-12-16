@@ -120,13 +120,13 @@ test('full shuttle flow', async () => {
   assert.equal((await anon('/api/public/request-qr')).type, 'image/png');
 
   // Public request form, then admin turns it off.
-  r = await anon('/api/public/rides', { body: { type: 'pickup', customer_name: 'Web Walt', customer_phone: '303', address: '3 Elm', scheduled_at: later } });
+  r = await anon('/api/public/rides', { body: { type: 'pickup', customer_name: 'Web Walt', customer_phone: '303-555-0177', address: '3 Elm', scheduled_at: later } });
   assert.equal(r.status, 400, 'customers must pin their address so the distance can be checked');
   assert.match(r.data.error, /15\.5-mile/);
-  r = await anon('/api/public/rides', { body: { type: 'pickup', customer_name: 'Web Walt', customer_phone: '303', address: '3 Elm', scheduled_at: later, lat: 40.03, lng: -105.25 } });
+  r = await anon('/api/public/rides', { body: { type: 'pickup', customer_name: 'Web Walt', customer_phone: '303-555-0177', address: '3 Elm', scheduled_at: later, lat: 40.03, lng: -105.25 } });
   assert.equal(r.status, 201);
   await admin('/api/settings', { method: 'PATCH', body: { public_requests: '0' } });
-  r = await anon('/api/public/rides', { body: { type: 'pickup', customer_name: 'Web Walt', customer_phone: '303', address: '3 Elm', scheduled_at: later } });
+  r = await anon('/api/public/rides', { body: { type: 'pickup', customer_name: 'Web Walt', customer_phone: '303-555-0177', address: '3 Elm', scheduled_at: later } });
   assert.equal(r.status, 403);
 
   // Disabling a user logs them out.

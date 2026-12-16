@@ -1122,7 +1122,8 @@ const App = (() => {
     }
     function valid() {
       for (const el of steps[at].querySelectorAll('input, textarea, select')) {
-        if (el.willValidate && !el.checkValidity()) { el.reportValidity(); return false; }
+        // The browser shows its own note on the field; clear ours so an old one doesn't confuse.
+        if (el.willValidate && !el.checkValidity()) { if (opts.msg) flash(opts.msg, ''); el.reportValidity(); return false; }
       }
       const msg = opts.check?.[steps[at].dataset.step]?.();
       if (msg) { flash(opts.msg || null, msg); return false; }

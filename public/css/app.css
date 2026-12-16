@@ -389,7 +389,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hover) 60%, transparent
 .fb-item p { margin: .2rem 0 0; white-space: pre-wrap; }
 .b-shuttle { background: var(--blue-bg); color: var(--blue); }
 .urgent-why { color: var(--red-fg); font-weight: 600; }
-.review { margin-top: .9rem; padding: .7rem .8rem; border-radius: 10px; background: var(--subtle); display: grid; gap: .2rem; font-size: .95rem; }
+.review { margin-top: .9rem; padding: .7rem .8rem; border-radius: 10px; background: var(--subtle); display: grid; gap: .2rem; font-size: .95rem; overflow-wrap: anywhere; grid-template-columns: minmax(0, 1fr); }
 .chosen { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .7rem .8rem; border-radius: 10px; background: var(--subtle); }
 .qr-grid {display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .qr-grid .card { text-align: center; }
@@ -506,6 +506,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hover) 60%, transparent
 .site-foot b { color: var(--ink); letter-spacing: .12em; }
 .progress { gap: .45rem; }
 .pstep span { font-size: .7rem; padding: 0 1px; }
+@media (max-width: 360px) { .progress { gap: .1rem; } .pstep span { font-size: .62rem; letter-spacing: -.01em; } }
 .choice-icon { background: var(--accent-soft); color: var(--ink); }
 .choice { border-width: 1px; box-shadow: var(--shadow); transition: border-color .12s, box-shadow .12s; }
 .choice:hover { box-shadow: 0 4px 14px rgba(15,23,42,.08); }

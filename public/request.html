@@ -93,7 +93,23 @@
   f.hidden = false;
   const steps = App.stepper(f, {
     msg: $('#msg'), noFocus: false,
-    check: { where: () => (f.elements.lat.value ? null : 'Pick your address from the list, or tap the map to mark the spot.') },
+    check: {
+      // The same checks the server makes, caught on the step where they're typed.
+      you: () => {
+        const raw = f.elements.customer_phone.value.trim(); const d = raw.replace(/\D/g, '');
+        if (!(d.length === 10 || (d.length === 11 && d[0] === '1') || (raw.startsWith('+') && d.length >= 10 && d.length <= 15))) return 'Please enter your full mobile number, with area code.';
+        const em = f.elements.customer_email.value.trim();
+        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return 'That email doesn’t look right. Check it, or leave it blank.';
+        return null;
+      },
+      where: () => (f.elements.lat.value ? null : 'Pick your address from the list, or tap the map to mark the spot.'),
+      when: () => {
+        const t = new Date(f.elements.scheduled_at.value).getTime();
+        if (!Number.isFinite(t)) return 'Pick a date and time.';
+        if (t < Date.now() - 15 * 60000) return 'That time has already passed. Pick a time from now on.';
+        return null;
+      },
+    },
     onShow: (step) => {
       const w = WORDING[f.elements.type.value];
       if (step === 'where') { $('#addrLabel').textContent = w.address; setTimeout(() => map.invalidateSize(), 50); }
@@ -152,7 +168,9 @@
   f.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(f));
-    body.scheduled_at = new Date(body.scheduled_at).toISOString();
+    const at = new Date(body.scheduled_at);
+    if (Number.isNaN(at.getTime())) { steps.go(3); return App.flash($('#msg'), 'Pick a date and time.'); }
+    body.scheduled_at = at.toISOString();
     if (!body.lat) { body.lat = null; body.lng = null; }
     try {
       const { token } = await api('/api/public/rides', { body });

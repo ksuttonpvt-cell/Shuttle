@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.51.4",
+    "date": "2026-12-16",
+    "title": "Customer pages: fixes found by trying to break them",
+    "changes": [
+      "Booking online with a phone number the driver can't call (like \"555-1234\" or just \"303\") is caught on the name and phone step: \"Please enter your full mobile number, with area code.\" The same check is on the server and the lobby kiosk.",
+      "An email like \"pat@\" is caught too (or it can be left blank).",
+      "A customer can't book a ride for a time that's already passed (a few minutes back still counts as \"as soon as possible\"). Before, a ride for yesterday evening was accepted.",
+      "An old warning no longer stays on screen when the browser points out a different field.",
+      "A very long name no longer pushes the review step sideways on a phone.",
+      "On a small phone, the steps on the tracking page (Requested, Driver assigned…) no longer break mid-word.",
+      "On a busy day the lobby kiosk's shuttle board keeps to its space and shows the soonest rides, instead of growing over the header and the English/Español buttons on smaller screens.",
+      "Checked and fine: customers can't set the driver, priority or tracking link; three cancels at once cancel once; nothing changes after a cancel; times off the list are refused; text is capped and HTML never runs.",
+      "New tests for customer bookings with odd phones, emails and times."
+    ]
+  },
+  {
     "version": "3.51.3",
     "date": "2026-12-16",
     "title": "Desk pages: fixes found by trying to break them",
