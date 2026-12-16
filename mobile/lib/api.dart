@@ -280,7 +280,12 @@ class Api {
           final req = http.Request('GET', _url(skip.isEmpty ? '/api/events' : '/api/events?skip=$skip'));
           req.headers.addAll({..._headers, 'Accept': 'text/event-stream', 'Cache-Control': 'no-cache'});
           final res = await _http.send(req).timeout(_timeout);
-          if (gone) return;
+          if (gone) {
+            // Nobody wants it any more (the app went behind while it was opening): close it,
+            // or it would stay open in the background.
+            unawaited(res.stream.listen(null).cancel());
+            return;
+          }
           if (res.statusCode == 401) return fail(ApiError('Please sign in.', status: 401));
           if (res.statusCode != 200) return fail(ApiError('No live updates.', status: res.statusCode));
           var name = 'message';

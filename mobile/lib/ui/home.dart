@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../awake.dart';
 import '../i18n.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -26,29 +25,8 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+class _HomeScreenState extends State<HomeScreen> {
   late int _tab = widget.startTab;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  // Behind another app or the screen off: the app rests (on shift it only shares the van's
-  // location and listens for new rides). Coming back: the latest right away.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    final on = s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
-    appAwake.value = on;
-    widget.driver.setAwake(on);
-  }
 
   @override
   Widget build(BuildContext context) {

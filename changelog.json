@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.51.2",
+    "date": "2026-12-16",
+    "title": "Driver app 1.7.2: fixes found by trying to break it",
+    "changes": [
+      "Every screen now rests in the background, not only the main ones. Before, the \"not a driver\" screen and the start-up screen kept checking in every 30 seconds.",
+      "A live connection that was still opening when the app went to the background was left open there. It's now closed (a test caught 4 left open after quick switching).",
+      "On iPhone, the team map and desk page emptying themselves in the background could try to open a blank page in Safari. Fixed.",
+      "The team map no longer finishes loading behind the scenes if the app went to the background while it was opening.",
+      "New tests: flipping in and out of the app fast, a manager ending the shift while the app is behind, and the live connection dropping and coming back on shift."
+    ]
+  },
+  {
     "version": "3.51.1",
     "date": "2026-12-16",
     "title": "Driver app 1.7.1: easier on the battery",

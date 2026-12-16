@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'i18n.dart';
 
 import 'alerts.dart';
+import 'awake.dart';
 import 'api.dart';
 import 'demo.dart';
 import 'driver.dart';
@@ -73,10 +74,40 @@ void _demo() {
   driver.start();
 }
 
-class TurasDriverApp extends StatelessWidget {
+class TurasDriverApp extends StatefulWidget {
   const TurasDriverApp({super.key, required this.driver, this.startTab = 0});
   final Driver driver;
   final int startTab;
+
+  @override
+  State<TurasDriverApp> createState() => _TurasDriverAppState();
+}
+
+class _TurasDriverAppState extends State<TurasDriverApp> with WidgetsBindingObserver {
+  Driver get driver => widget.driver;
+  int get startTab => widget.startTab;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Behind another app or the screen off, on every screen (signing in, not a driver, the
+  // main screens): the app rests. On shift it only shares the van's location and listens for
+  // new rides. Coming back: the latest right away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    final on = s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+    appAwake.value = on;
+    driver.setAwake(on);
+  }
 
   @override
   Widget build(BuildContext context) {

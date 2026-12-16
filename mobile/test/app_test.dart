@@ -49,13 +49,21 @@ class LiveClient extends http.BaseClient {
   String? cookie;
   Uri? url;
   int opened = 0;
+  final List<StreamController<List<int>>> lines = [];
+  int get openNow => lines.where((l) => l.hasListener).length;
+  /// Lines nobody reads but nobody closed either (they'd stay open on a real phone).
+  int get dangling => lines.where((l) => !l.hasListener && !l.isClosed && !_cancelled.contains(l)).length;
+  final Set<StreamController<List<int>>> _cancelled = {};
   @override
   Future<http.StreamedResponse> send(http.BaseRequest req) async {
     if (!req.url.path.endsWith('/api/events')) return inner.send(req);
     cookie = req.headers['Cookie'];
     url = req.url;
     opened++;
-    line = StreamController<List<int>>();
+    final l = StreamController<List<int>>();
+    l.onCancel = () => _cancelled.add(l);
+    line = l;
+    lines.add(l);
     return http.StreamedResponse(line!.stream, 200, headers: {'content-type': 'text/event-stream'});
   }
   void say(String text) => line!.add(utf8.encode(text));
@@ -318,6 +326,60 @@ void main() {
       d.dispose();
     });
 
+    test('battery: a manager ends the shift while the app is behind: the app goes quiet; the line drops on shift: it comes back', () async {
+      final f = FakeShuttle(onDuty: true)..signedIn = true;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final live = LiveClient(f.client);
+      final d = Driver(api: Api(client: live), store: store);
+      await d.start();
+      await Future<void>.delayed(Duration.zero);
+      live.say('event: hello\ndata: {}\n\n');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      d.setAwake(false);
+      // On shift, the line drops (a tunnel blip): it tries again by itself, slowly checking meanwhile.
+      await live.line!.close();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(d.liveOn, isFalse);
+      expect(d.pollEvery, const Duration(seconds: 60));
+      await Future<void>.delayed(const Duration(milliseconds: 4200)); // the first retry is after 4 s
+      expect(live.opened, 2, reason: 'reconnected in the background, on shift');
+      live.say('event: hello\ndata: {}\n\n');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(d.pollEvery, const Duration(seconds: 120));
+      // The manager ends the shift from the desk.
+      f.onDuty = false;
+      live.say('event: drivers\ndata: {}\n\n');
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(d.me?.onDuty, isFalse);
+      expect(live.line!.hasListener, isFalse, reason: 'off shift behind: the line is closed');
+      expect(d.pollEvery, isNull);
+      d.dispose();
+    });
+
+    test('battery: flipping in and out of the app fast never leaves extra live lines open', () async {
+      for (final onDuty in [false, true]) {
+        final f = FakeShuttle(onDuty: onDuty)..signedIn = true;
+        final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+        final live = LiveClient(f.client);
+        final d = Driver(api: Api(client: live), store: store);
+        await d.start();
+        for (var i = 0; i < 12; i++) {
+          d.setAwake(i.isOdd);
+          if (i % 3 == 0) await Future<void>.delayed(Duration.zero); // some flips before the line even opens
+        }
+        d.setAwake(true);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(live.openNow, 1, reason: 'on shift: $onDuty');
+        d.setAwake(false);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(live.openNow, onDuty ? 1 : 0, reason: 'on shift: $onDuty');
+        d.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(live.openNow, 0, reason: 'closed when the app closes');
+        expect(live.dangling, 0, reason: 'none left open half-way');
+      }
+    });
+
     test('battery: parked vans send their location every 30 s, moving ones every 8 s', () {
       bool send(int secs, double? m, double speed) => Tracker.shouldSend(since: Duration(seconds: secs), moved: m, speed: speed);
       expect(send(0, null, 0), isTrue, reason: 'the first one');
@@ -358,6 +420,29 @@ void main() {
   });
 
   group('screens', () {
+    testWidgets('battery: every screen rests in the background, not only the main one (not a driver, signing in…)', (tester) async {
+      for (final role in ['customer', 'driver']) {
+        final f = FakeShuttle(onDuty: false, role: role)..signedIn = true;
+        final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+        final d = Driver(api: Api(client: f.client), store: store);
+        await tester.pumpWidget(TurasDriverApp(driver: d));
+        await tester.runAsync(d.start);
+        await tester.pumpAndSettle();
+        expect(d.phase, role == 'customer' ? Phase.notDriver : Phase.ready);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        expect(d.awake, isFalse, reason: role);
+        expect(d.pollEvery, isNull, reason: '$role: nothing at all off shift');
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        expect(d.awake, isTrue, reason: role);
+        await tester.pumpWidget(const SizedBox());
+        d.dispose();
+      }
+    });
+
     testWidgets('update banner: the message reads across the screen, with an Update button under it', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.6;
