@@ -174,12 +174,16 @@ class _TeamMapState extends State<_TeamMap> {
     _web = web;
     final uri = await signedInPage(widget.driver, '/driver/map?theme=$theme');
     if (uri == null || !mounted) return;
+    if (!appAwake.value) {
+      _resting = true; // went behind while it was opening: open it when the app comes back
+      return;
+    }
     web.setNavigationDelegate(NavigationDelegate(
       onPageFinished: (_) => mounted ? setState(() => _loading = false) : null,
       // Only the map page itself; anything else (a phone number, another site) opens outside.
       onNavigationRequest: (req) {
         final u = Uri.tryParse(req.url);
-        if (u == null || u.host == uri.host) return NavigationDecision.navigate;
+        if (u == null || u.host == uri.host || u.scheme == 'about') return NavigationDecision.navigate; // about:blank: emptied in the background
         openOutside(u);
         return NavigationDecision.prevent;
       },

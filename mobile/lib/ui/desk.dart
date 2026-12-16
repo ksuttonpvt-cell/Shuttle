@@ -310,7 +310,7 @@ class _FullSiteScreenState extends State<FullSiteScreen> {
         // Links to other sites (maps, phone, texts) open in their own apps.
         onNavigationRequest: (req) {
           final u = Uri.tryParse(req.url);
-          if (u == null || u.host == widget.url.host) return NavigationDecision.navigate;
+          if (u == null || u.host == widget.url.host || u.scheme == 'about') return NavigationDecision.navigate; // about:blank: emptied in the background
           openOutside(u);
           return NavigationDecision.prevent;
         },
