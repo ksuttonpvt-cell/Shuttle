@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.51.7",
+    "date": "2026-12-16",
+    "title": "Sign-in and accounts: fixes found by trying to break them",
+    "changes": [
+      "Changing someone's password in Staff & logins to one that's too short showed an error, but their other changes (like a new name) were already saved. Now nothing is saved until the password is OK.",
+      "A password longer than 200 characters could be set but never used, because sign-in reads the first 200. Now it's refused when it's set (\"Use a password of 200 characters or fewer.\").",
+      "A sign-in with an odd password value (from a broken app or a robot) crashed with \"Something went wrong.\" It's now just a wrong password. The same fix is on the shared Turas Lúbtha sign-in and the change-password form.",
+      "Checked and fine: emails ignore upper and lower case; too many wrong passwords lock that email for 15 minutes; staff can't make themselves managers; managers can't remove or demote themselves; a removed or switched-off person is signed out at once; a new password signs out the other devices; reset links work once; signing up can't ask to be a manager; the first setup needs its code.",
+      "New tests for odd sign-ins, the staff password save and long passwords."
+    ]
+  },
+  {
     "version": "3.51.6",
     "date": "2026-12-16",
     "title": "Driver and parts pages: fixes found by trying to break them",

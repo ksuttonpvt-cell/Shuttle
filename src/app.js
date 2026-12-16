@@ -770,7 +770,7 @@ function createApp(db, opts = {}) {
   // ---------- auth routes ----------
   app.post('/api/login', async (req, res) => {
     const email = str(req.body.email, 200);
-    const password = String(req.body.password || '').slice(0, 200);
+    const password = typeof req.body.password === 'string' ? req.body.password.slice(0, 200) : ''; // text only (a list or object is no password)
     if (!email || !password) return bad(res, 'Enter your email and password.');
     const key = `${clientIp(req)}|${email.toLowerCase()}`;
     const emailKey = `any|${email.toLowerCase()}`;
@@ -827,7 +827,7 @@ function createApp(db, opts = {}) {
     const { current, next: nextPw } = req.body;
     const key = `pw|${req.user.id}`;
     if (throttled(key)) return bad(res, 'Too many attempts. Try again in 15 minutes.', 429);
-    if (!(await verifyPasswordAsync(String(current || '').slice(0, 200), req.user.password_hash))) {
+    if (!(await verifyPasswordAsync(typeof current === 'string' ? current.slice(0, 200) : '', req.user.password_hash))) {
       recordFailure(key);
       return bad(res, 'Current password is incorrect.');
     }
@@ -1135,6 +1135,8 @@ function createApp(db, opts = {}) {
     const before = { ...user };
     const origEmail = String(user.email || '').toLowerCase();
     const b = req.body;
+    // A new password is checked first: a short one used to fail only after the other changes were saved.
+    if (b.password) { const err = validatePassword(b.password); if (err) return bad(res, err); }
     if (b.email != null) {
       const email = str(b.email, 200);
       if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return bad(res, 'Enter a valid email.');
