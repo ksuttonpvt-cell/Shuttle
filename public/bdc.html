@@ -179,7 +179,7 @@
   function showBoard() {
     // Needs attention.
     const a = board.attention; const items = [];
-    for (const x of a.late) items.push(`<button type="button" class="attn attn-late" data-ride="${x.ride_id}">⏰ <b>${esc(x.customer)}</b> · ${x.type === 'pickup' ? 'pick up' : 'drop off'} ${x.late_min} min late${x.driver ? ` · ${esc(x.driver)}` : ' · no driver'}</button>`);
+    for (const x of a.late) items.push(`<button type="button" class="attn attn-late" data-ride="${x.ride_id}">⏰ <b>${esc(x.customer)}</b> · ${x.type === 'pickup' ? 'pick up' : 'drop off'} ${App.spanText(x.late_min)} late${x.driver ? ` · ${esc(x.driver)}` : ' · no driver'}</button>`);
     for (const x of a.waiting) items.push(`<button type="button" class="attn attn-wait" data-ride="${x.ride_id}">🚐 <b>${esc(x.customer)}</b> · no driver yet · ${x.in_min ? `in ${x.in_min} min` : 'due now'}</button>`);
     for (const x of a.said) items.push(`<button type="button" class="attn attn-said" data-ride="${x.ride_id}">💬 <b>${esc(x.customer)}</b> ${esc(x.what)} · ${esc(clock(x.at))}</button>`);
     $('#attention').hidden = !items.length;

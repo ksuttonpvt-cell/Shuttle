@@ -1906,7 +1906,19 @@ function createApp(db, opts = {}) {
     if (b.scheduled_at !== undefined) {
       const d = new Date(b.scheduled_at);
       if (Number.isNaN(d.getTime())) return { error: 'Pick a valid date and time.' };
+      // A new time has to be a real one: not long gone (a typo like 1970), not years away.
+      // Managers can log a ride after the fact (up to a year back); the desks, up to a day.
+      if (d.toISOString() !== existing.scheduled_at) {
+        if (!byAdmin && d < Date.now() - 24 * 3600e3) return { error: 'That time is more than a day ago. Pick today or later.' };
+        if (d < Date.now() - 400 * 24 * 3600e3) return { error: 'That time is more than a year ago. Check the date.' };
+        if (d > Date.now() + 400 * 24 * 3600e3) return { error: 'That time is more than a year away. Check the date.' };
+      }
       r.scheduled_at = d.toISOString();
+    }
+    // A place on the map needs both numbers, and real ones (a bad one hides every van on the map).
+    if ((r.lat == null) !== (r.lng == null)) { r.lat = null; r.lng = null; }
+    if (r.lat != null && !(Number.isFinite(r.lat) && Number.isFinite(r.lng) && Math.abs(r.lat) <= 90 && Math.abs(r.lng) <= 180)) {
+      return { error: 'That location isn’t a real place on the map. Pick the address again.' };
     }
     if (!['pickup', 'dropoff'].includes(r.type)) return { error: 'Choose pick up or drop off.' };
     if (!r.customer_name) return { error: 'Customer name is required.' };
@@ -2105,6 +2117,8 @@ function createApp(db, opts = {}) {
     if (!to) return res.json({ status: 'no_phone' });
     if (!sms.configured || phonePolicy().texts !== 'dealership') return res.json({ status: 'no_texting', message: smsMessage('ready_ask', ride).replace(/Reply READY when/, 'Text us when').replace(/Responda LISTO cuando/, 'Envíenos un texto cuando') });
     const body = smsMessage('ready_ask', ride);
+    // A double tap (or two people on the desk at once) asks once: no second text within 2 minutes.
+    if (ride.ready_asked_at && Date.now() - new Date(ride.ready_asked_at).getTime() < 2 * 60000) return res.json({ status: 'sent', message: body, already: true });
     q('UPDATE rides SET ready_asked_at = ?, updated_at = ? WHERE id = ?').run(now(), now(), ride.id);
     Promise.resolve().then(() => sms.send(to, body)).then(() => smsLog(ride.id, 'ready_ask', to, body, 'sent'))
       .catch((e) => { smsLog(ride.id, 'ready_ask', to, body, 'failed', e.message); console.error('Text failed:', e.message); });

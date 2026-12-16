@@ -154,6 +154,11 @@ test('car ready, reply READY: texted on the drop off, READY or LISTO books the p
   const ask = await ann(`/api/rides/${d.id}/ready-ask`, { body: {} });
   assert.equal(ask.data.status, 'sent');
   await new Promise((r) => setTimeout(r, 100));
+  // A double tap on the desk asks once.
+  const sentSoFar = texts.length;
+  assert.equal((await ann(`/api/rides/${d.id}/ready-ask`, { body: {} })).data.already, true);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(texts.length, sentSoFar, 'no second text');
   assert.match(texts.at(-1).body, /^Hi Dana, your car is ready at .*Reply READY when you'd like the shuttle to pick you up at 44 Oak Ave\./);
   assert.ok((await ann('/api/rides?all=1')).status < 500);
 

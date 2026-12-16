@@ -23,7 +23,27 @@ const App = (() => {
     el.innerHTML = '<span class="slow-dot"></span> Still connecting to the shuttle server…';
     document.body.appendChild(el);
   }
+  // One save at a time per form: a second (or third) quick click on "Book" while the first is
+  // still saving would book the same ride twice. When a form's submit starts a save, the form is
+  // marked busy (its buttons greyed) until the save finishes, and extra submits are ignored.
+  let submitting = null;
+  document.addEventListener('submit', (e) => {
+    const f = e.target;
+    if (f.dataset && f.dataset.busy) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    submitting = f; setTimeout(() => { if (submitting === f) submitting = null; }, 0);
+  }, true);
+  function holdForm(f, done) {
+    f.dataset.busy = '1';
+    const btns = [...f.querySelectorAll('button:not([type=button]), input[type=submit]')].filter((b) => !b.disabled);
+    btns.forEach((b) => { b.disabled = true; });
+    done.finally(() => { delete f.dataset.busy; btns.forEach((b) => { b.disabled = false; }); });
+  }
   async function api(path, opts = {}) {
+    const method = opts.method || (opts.body ? 'POST' : 'GET');
+    if (submitting && method !== 'GET') { const f = submitting; const p = callApi(path, opts); holdForm(f, p.catch(() => {})); return p; }
+    return callApi(path, opts);
+  }
+  async function callApi(path, opts = {}) {
     let res;
     let slow = false;
     const timer = setTimeout(() => { slow = true; slowNote(true); }, 2500);
@@ -612,12 +632,21 @@ const App = (() => {
     const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     return today ? t : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${t}`;
   }
+  // A span of minutes the way people say it: 12 min, 3 hr, 4 days (never "29957313 min").
+  // Cut a long word for a small chip (a full name still shows on hover and in the ride).
+  function short(t, n) { t = String(t || ''); return [...t].length > n ? [...t].slice(0, n - 1).join('') + '…' : t; }
+  function spanText(m) {
+    m = Math.abs(Math.round(m));
+    if (m < 90) return `${m} min`;
+    if (m < 36 * 60) return `${Math.round(m / 60)} hr`;
+    const d = Math.round(m / 1440);
+    return d > 730 ? `${Math.round(d / 365)} years` : `${d} days`;
+  }
   function relTime(iso) {
     const m = Math.round((new Date(iso) - Date.now()) / 60000);
     if (Math.abs(m) < 1) return 'now';
-    if (m < 0) return `<span class="late">${-m} min late</span>`;
-    if (m < 90) return `in ${m} min`;
-    return `in ${Math.round(m / 60)} hr`;
+    if (m < 0) return `<span class="late">${spanText(m)} late</span>`;
+    return `in ${spanText(m)}`;
   }
   const statusBadge = (s) => `<span class="badge s-${s}">${STATUS_LABEL[s] || s}</span>`;
   // Checked in at a lobby kiosk ("I'm here, ready"), until the ride is under way.
@@ -1236,7 +1265,7 @@ const App = (() => {
   return {
     backupHtml, wireBackup,
     featureOn, hideSwitchedOff, vanSvg, vanColor, mapMode,
-    whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, statusBadge, typeBadge, toLocalInput,
+    whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
