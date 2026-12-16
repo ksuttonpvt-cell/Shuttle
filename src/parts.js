@@ -70,7 +70,9 @@ function mountParts(app, ctx) {
     if (['email', 'both'].includes(s.notify) && !s.email) return { error: 'Add the shop’s email to send them emails.' };
     if (b.active !== undefined) s.active = b.active ? 1 : 0;
     // Where it is: looked up once here, so drivers and the map never wait on it.
-    if (b.lat != null && b.lng != null && Number.isFinite(Number(b.lat))) { s.lat = Number(b.lat); s.lng = Number(b.lng); }
+    const okLat = (v) => v != null && v !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 90;
+    const okLng = (v) => v != null && v !== '' && Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 180;
+    if (okLat(b.lat) && okLng(b.lng)) { s.lat = Number(b.lat); s.lng = Number(b.lng); }
     else if (s.address && s.address !== old.address) {
       s.lat = null; s.lng = null;
       try { const f = await geocode(s.address); if (f && f[0]) { s.lat = f[0].lat; s.lng = f[0].lng; } } catch { /* shown without a map pin */ }
@@ -242,6 +244,15 @@ function mountParts(app, ctx) {
   app.patch('/api/parts/tickets/:id', counter, (req, res) => {
     const t = q('SELECT * FROM parts_tickets WHERE id = ?').get(Number(req.params.id)); if (!t) return bad(res, 'Ticket not found.', 404);
     const b = req.body || {};
+    // Everything is checked before anything is saved: one bad field changes nothing.
+    if (b.status !== undefined && !STATUSES.includes(b.status)) return bad(res, 'Bad status.');
+    if (b.status !== undefined && ['out', 'loaded', 'delivered'].includes(b.status)) return bad(res, 'Put it on a run or give it to a driver instead.');
+    if (b.run_id && !q('SELECT 1 FROM parts_runs WHERE id = ?').get(num(b.run_id))) return bad(res, 'Run not found.');
+    if (b.driver_id !== undefined && num(b.driver_id) && !q(`SELECT 1 FROM users u WHERE u.id = ? AND u.active = 1 AND (${IS_DRIVER('u')} OR u.role = 'admin')`).get(num(b.driver_id))) return bad(res, 'Pick one of your drivers.');
+    // A finished ticket stays finished (its details, like the note, can still be fixed).
+    const DONE = { delivered: 'delivered', picked_up: 'picked up', cancelled: 'cancelled' };
+    const moves = b.run_id !== undefined || b.driver_id !== undefined || (b.status !== undefined && b.status !== t.status);
+    if (DONE[t.status] && moves) return bad(res, `This ticket is already ${DONE[t.status]}.`, 409);
     const set = (col, v) => q(`UPDATE parts_tickets SET ${col} = ?, updated_at = ? WHERE id = ?`).run(v, now(), t.id);
     if (b.invoice !== undefined) set('invoice', str(b.invoice, 40));
     if (b.boxes !== undefined) set('boxes', Math.max(1, Math.min(99, Math.round(Number(b.boxes) || 1))));
@@ -270,7 +281,7 @@ function mountParts(app, ctx) {
         quietly(push.notifyUsers([d], { title: 'Parts to deliver', body: `${q('SELECT name FROM parts_shops WHERE id = ?').get(t.shop_id).name}${t.hot || b.hot ? ' · hot shot' : ''}`, tag: `parts-${t.id}`, url: '/driver/parts' }));
       } else q("UPDATE parts_tickets SET driver_id = NULL, status = 'packed', help = NULL, updated_at = ? WHERE id = ?").run(now(), t.id);
     }
-    if (b.status !== undefined) {
+    if (b.status !== undefined && b.status !== t.status) { // the same again (a double tap) changes nothing
       if (!STATUSES.includes(b.status)) return bad(res, 'Bad status.');
       if (['out', 'loaded', 'delivered'].includes(b.status)) return bad(res, 'Put it on a run or give it to a driver instead.');
       if (b.status === 'picked_up') q("UPDATE parts_tickets SET status = 'picked_up', delivered_at = ?, received_by = ?, updated_at = ? WHERE id = ?").run(now(), str(b.received_by, 80), now(), t.id);
@@ -439,7 +450,13 @@ function mountParts(app, ctx) {
     const b = req.body || {};
     const ids = (Array.isArray(b.ticket_ids) ? b.ticket_ids : []).map(Number).filter(Boolean);
     const tickets = ids.map((id) => q("SELECT * FROM parts_tickets WHERE id = ? AND driver_id = ? AND status = 'out'").get(id, req.user.id)).filter(Boolean);
-    if (!tickets.length || tickets.length !== ids.length) return bad(res, 'Those parts aren’t out with you.');
+    if (!tickets.length || tickets.length !== ids.length) {
+      // A second tap (or a delivery saved offline and sent again): already done by this driver just now.
+      const since = new Date(Date.now() - 10 * 60000).toISOString();
+      const done = ids.length && ids.every((id) => q("SELECT 1 FROM parts_tickets WHERE id = ? AND driver_id = ? AND status = 'delivered' AND delivered_at >= ?").get(id, req.user.id, since));
+      if (done) return res.json({ ok: true, already: true, cores_short: 0 });
+      return bad(res, 'Those parts aren’t out with you.');
+    }
     const shop = q('SELECT * FROM parts_shops WHERE id = ?').get(tickets[0].shop_id);
     if (tickets.some((t) => t.shop_id !== shop.id)) return bad(res, 'One stop at a time.');
     const st = settings();

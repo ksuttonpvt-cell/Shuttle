@@ -9,7 +9,8 @@
 <style>
   /* A shop's own page: its parts on the way, and 30 days of deliveries with their photos. */
   body { background: var(--bg); }
-  .ps { max-width: 560px; margin: 0 auto; padding: 1rem max(16px, 4vw) 3rem; }
+  .ps { max-width: 560px; margin: 0 auto; padding: 1rem max(16px, 4vw) 3rem; overflow-wrap: anywhere; }
+  .ps-row > div { min-width: 0; }
   .ps-head { display: flex; align-items: center; gap: .8rem; padding: .4rem 0 1rem; }
   .ps-logo { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 1.3rem; background: var(--k, #6d28d9); flex: none; }
   .ps-head b { font-size: 1.1rem; display: block; }
