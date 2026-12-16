@@ -10,7 +10,7 @@
 //    X miles, and a pre-shift checklist drivers tick before they start (problems tell managers).
 //
 // Mounted by app.js with what it needs (ctx).
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const { realDay, realMonth } = require('./days');
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const DEFAULT_CHECKLIST = ['Tires look OK', 'Lights and signals work', 'Clean inside', 'Fuel or charge is OK', 'No new damage'];
@@ -23,7 +23,7 @@ function mountManager(app, ctx) {
   const managers = () => q("SELECT id, name, email FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all();
   const tellManagers = (msg) => quietly(push.notifyUsers(managers().map((u) => u.id), msg));
   const first = (name) => String(name || '').split(' ')[0];
-  const isoDay = (d) => DAY.test(String(d || '')) ? String(d) : null;
+  const isoDay = (d) => realDay(d);
   const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   // Local hour and minute right now ("HH:MM") in the business's time zone.
   const localHM = (d = new Date()) => new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
@@ -557,7 +557,7 @@ function mountManager(app, ctx) {
   // =====================================================================================
   // Monthly one-pager: the month on one page (PDF), to download any time and emailed on the 1st
   // =====================================================================================
-  const isMonth = (m) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m || '')) ? String(m) : null);
+  const isMonth = (m) => realMonth(m);
   const lastMonth = (at = new Date()) => { const d = localDate(at.toISOString()); const [y, m] = d.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
   const monthBefore = (ym) => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
   const monthDays = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };

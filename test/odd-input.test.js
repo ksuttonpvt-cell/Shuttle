@@ -18,11 +18,13 @@ before(async () => {
 after(() => { server.closeAllConnections?.(); server.close(); });
 function client() {
   let cookie = '';
-  return async (p, { method, body } = {}) => {
+  const call = async (p, { method, body } = {}) => {
     const res = await fetch(base + p, { method: method || (body ? 'POST' : 'GET'), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const set = res.headers.get('set-cookie'); if (set) cookie = set.split(';')[0];
     return { status: res.status, data: await res.json().catch(() => null) };
   };
+  call.cookie = () => cookie;
+  return call;
 }
 
 test('odd bookings: impossible places and dates are refused, odd text is kept as text', async () => {
@@ -87,4 +89,53 @@ test('odd bookings from customers: a phone the driver can call, a real email, a 
     const r = await anon('/api/public/rides', { body: ride(x) });
     assert.equal(r.status, 201, JSON.stringify(x) + ' ' + JSON.stringify(r.data));
   }
+});
+
+test('odd settings: one bad field saves nothing, and the shop stays on the map', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  const settings = async () => (await admin('/api/me')).data.settings;
+  const before = await settings();
+  const save = (body) => admin('/api/settings', { method: 'PATCH', body });
+
+  // Half a save: the address was saved even though the color was refused.
+  assert.equal((await save({ dealer_address: 'Should not save', brand_color: 'red' })).status, 400);
+  assert.equal((await settings()).dealer_address, before.dealer_address);
+
+  for (const lat of ['', 999, 'Infinity', '1e400']) assert.match((await save({ dealer_lat: lat })).data.error, /real place on the map/, String(lat));
+  assert.match((await save({ dealer_name: '   ' })).data.error, /Give your business a name/);
+  assert.match((await save({ busy_at_min: 100, very_busy_at_min: 10, busy_full_min: 5 })).data.error, /go up in order/);
+  // A short link can't hide one of the site's own pages.
+  for (const p of ['track', 'team-map', 'kiosk', 'admin']) assert.equal((await save({ request_path: p })).status, 400, p);
+  assert.equal((await save([1, 2])).status, 400);
+  assert.deepEqual(await settings(), before, 'nothing above changed anything');
+
+  const ok = await save({ dealer_name: '  Pine   Valley  ', dealer_lat: '40.0236', request_path: 'ride' });
+  assert.equal(ok.status, 200);
+  assert.equal((await settings()).dealer_name, 'Pine Valley');
+});
+
+test('odd report dates: no crash, no freeze, a year at a time', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  // A year like 9999 once made the BDC numbers count millions of days and froze the server.
+  const t0 = Date.now();
+  for (const p of ['/api/bdc/stats', '/api/reports', '/api/reports/rides', '/api/reports/rides?csv=1', '/api/schedule/timesheet', '/api/reports/costs', '/api/reports/month']) {
+    for (const qs of ['to=9999-12-31', 'from=0001-01-01', 'to=2026-13-45', 'from=2026-02-31', 'week=9999-12-31', 'month=9999-12']) {
+      const r = await admin(`${p}${p.includes('?') ? '&' : '?'}${qs}`);
+      assert.ok(r.status < 500, `${p} ${qs} -> ${r.status}`);
+    }
+  }
+  assert.ok(Date.now() - t0 < 10000, 'answers quickly');
+  const day = (n) => new Date(Date.now() + n * 86400e3).toISOString().slice(0, 10);
+  assert.match((await admin(`/api/reports?from=${day(-400)}&to=${day(0)}`)).data.error, /up to a year/);
+  assert.match((await admin(`/api/bdc/stats?from=${day(-400)}&to=${day(0)}`)).data.error, /up to a year/);
+  assert.equal((await admin(`/api/reports?from=${day(-300)}&to=${day(0)}`)).status, 200);
+
+  // A name typed as a spreadsheet formula stays text in the ride log download.
+  await admin('/api/rides', { body: { type: 'pickup', customer_name: '=HYPERLINK("http://bad.example","Click")', address: '1 Main St', lat: 40.03, lng: -105.25, scheduled_at: new Date(Date.now() + 3600e3).toISOString() } });
+  const res = await fetch(`${base}/api/reports/rides?format=csv&from=${day(-1)}&to=${day(1)}`, { headers: { Cookie: admin.cookie() } });
+  const csv = await res.text();
+  assert.match(csv, /"'=HYPERLINK/);
+  assert.doesNotMatch(csv, /(^|,)"=HYPERLINK/m);
 });

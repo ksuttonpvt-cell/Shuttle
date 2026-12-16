@@ -12,7 +12,7 @@
 //    takes it out of service. Managers are told right away and mark it fixed.
 //
 // Mounted by app.js with what it needs (ctx).
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const { realDay } = require('./days');
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 const KINDS = { damage: 'Damage', accident: 'Accident', breakdown: 'Breakdown', other: 'Problem' };
 const BACKUP_HOURS = 4; // an unanswered backup call ends after this long
@@ -23,7 +23,7 @@ function mountCrew(app, ctx) {
   const managers = () => q("SELECT id FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all().map((u) => u.id);
   const tell = (ids, msg) => { const list = [...new Set(ids.filter(Boolean))]; if (list.length) quietly(push.notifyUsers(list, msg)); };
   const first = (name) => String(name || '').split(' ')[0];
-  const isoDay = (d) => (DAY.test(String(d || '')) ? String(d) : null);
+  const isoDay = (d) => realDay(d);
   const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const monday = (day) => addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
   const shortDay = (day) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
