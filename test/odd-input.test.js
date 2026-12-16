@@ -165,3 +165,23 @@ test('drivers move a ride forward only, and never leave a customer on board with
   // The desk can still fix it.
   assert.equal((await admin(`/api/rides/${id}`, { method: 'PATCH', body: { status: 'onboard' } })).status, 200);
 });
+
+test('odd sign-ins and staff edits: no crash, no half-save, no password too long to use', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  const anon = client();
+  for (const password of [{ a: 1 }, ['adminpass1'], 12345678, null]) {
+    const r = await anon('/api/login', { body: { email: 'admin@test.local', password } });
+    assert.ok([400, 401].includes(r.status), `${JSON.stringify(password)} -> ${r.status}`);
+  }
+  const made = await admin('/api/users', { body: { first_name: 'Tess', last_name: 'Temp', email: 'tess@t.l', role: 'advisor', password: 'tesspass12' } });
+  const id = made.data.user.id;
+  // A short new password used to fail only after the name change was saved.
+  assert.match((await admin(`/api/users/${id}`, { method: 'PATCH', body: { first_name: 'Half', last_name: 'Saved', password: '1' } })).data.error, /at least 8/);
+  assert.equal((await admin('/api/users')).data.users.find((u) => u.id === id).name, 'Tess Temp');
+  // Sign-in reads 200 characters, so a longer password can't be set (it could never be used).
+  assert.match((await admin(`/api/users/${id}`, { method: 'PATCH', body: { password: 'p'.repeat(201) } })).data.error, /200 characters/);
+  const ok = 'p'.repeat(200);
+  assert.equal((await admin(`/api/users/${id}`, { method: 'PATCH', body: { password: ok } })).status, 200);
+  assert.equal((await anon('/api/login', { body: { email: 'TESS@t.l', password: ok } })).status, 200, 'the longest password works, and the email ignores case');
+});

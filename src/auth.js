@@ -36,6 +36,8 @@ async function verifyPasswordAsync(password, stored) {
 
 function validatePassword(pw) {
   if (typeof pw !== 'string' || pw.length < 8) return 'Password must be at least 8 characters.';
+  // Sign-in reads up to 200 characters, so a longer one could be set but never used.
+  if (pw.length > 200) return 'Use a password of 200 characters or fewer.';
   return null;
 }
 

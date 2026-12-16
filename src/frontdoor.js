@@ -93,8 +93,9 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
   };
 
   app.post('/api/frontdoor/signin', async (req, res) => {
-    const email = String((req.body && req.body.email) || '').trim().slice(0, 200);
-    const password = String((req.body && req.body.password) || '').slice(0, 200);
+    const text = (v) => (typeof v === 'string' ? v : ''); // a list or object is no email or password
+    const email = text(req.body && req.body.email).trim().slice(0, 200);
+    const password = text(req.body && req.body.password).slice(0, 200);
     if (!email || !password) return res.status(400).json({ error: 'Enter your email and password.' });
     const ipKey = `${clientIp(req)}|${email.toLowerCase()}`; const anyKey = `any|${email.toLowerCase()}`;
     if (count(ipKey) >= 10 || count(anyKey) >= 30) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
