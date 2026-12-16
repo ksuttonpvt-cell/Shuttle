@@ -139,3 +139,29 @@ test('odd report dates: no crash, no freeze, a year at a time', async () => {
   assert.match(csv, /"'=HYPERLINK/);
   assert.doesNotMatch(csv, /(^|,)"=HYPERLINK/m);
 });
+
+test('drivers move a ride forward only, and never leave a customer on board with nobody', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  await admin('/api/users', { body: { name: 'Drew Driver', email: 'drew@t.l', role: 'driver', password: 'driverpw12' } });
+  const drew = client();
+  await drew('/api/login', { body: { email: 'drew@t.l', password: 'driverpw12' } });
+  const me = (await drew('/api/me')).data.user.id;
+  const book = async () => (await admin('/api/rides', { body: { type: 'pickup', customer_name: 'Rae Rider', address: '1 Main St', lat: 40.03, lng: -105.25, scheduled_at: new Date(Date.now() + 1800e3).toISOString() } })).data.ride.id;
+  const patch = (id, body) => drew(`/api/rides/${id}`, { method: 'PATCH', body });
+
+  const id = await book();
+  assert.equal((await patch(id, { driver_id: me })).status, 200);
+  assert.equal((await patch(id, { status: 'requested' })).status, 400, 'release it instead');
+  assert.equal((await patch(id, { status: 'onboard' })).status, 200);
+  assert.match((await patch(id, { driver_id: null })).data.error, /customer is on board/);
+  assert.equal((await patch(id, { status: 'onboard' })).status, 200, 'a double tap is fine');
+  const done = await patch(id, { status: 'completed' });
+  const doneAt = done.data.ride.completed_at;
+  // A tap saved offline and sent late can't reopen a finished ride, or move its time.
+  assert.equal((await patch(id, { status: 'onboard' })).status, 409);
+  assert.equal((await patch(id, { status: 'en_route' })).status, 409);
+  assert.equal((await patch(id, { status: 'completed' })).data.ride.completed_at, doneAt);
+  // The desk can still fix it.
+  assert.equal((await admin(`/api/rides/${id}`, { method: 'PATCH', body: { status: 'onboard' } })).status, 200);
+});

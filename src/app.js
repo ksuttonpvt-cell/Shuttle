@@ -2290,6 +2290,17 @@ function createApp(db, opts = {}) {
       for (const f of RIDE_FIELDS) updates[f] = r[f];
     }
 
+    // Drivers move a ride forward only: on the way, on board, done (or cancel it as a no-show).
+    // A finished ride stays finished: a tap saved offline and sent late can't reopen it.
+    if (role === 'driver' && b.status !== undefined) {
+      if (b.status === ride.status && b.driver_id === undefined) return res.json({ ride: withLinks(req, q(`${RIDE_SELECT} WHERE r.id = ?`).get(ride.id)) }); // already so
+      if (['completed', 'cancelled'].includes(ride.status)) return bad(res, `This ride is already ${ride.status === 'completed' ? 'done' : 'cancelled'}. Ask the desk if it needs changing.`, 409);
+      if (!['en_route', 'onboard', 'completed', 'cancelled'].includes(b.status)) return bad(res, 'Take the ride or give it back instead.');
+    }
+    if (role === 'driver' && b.driver_id === null && ride.status === 'onboard') {
+      return bad(res, 'The customer is on board. Finish the ride first, or ask the desk to move it to another driver.', 409);
+    }
+
     // Assignment.
     if (b.driver_id !== undefined) {
       if (role === 'driver') {

@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.51.6",
+    "date": "2026-12-16",
+    "title": "Driver and parts pages: fixes found by trying to break them",
+    "changes": [
+      "A driver could give back a ride while the customer was still on board, leaving it on board with no driver. Now: \"The customer is on board. Finish the ride first, or ask the desk to move it to another driver.\"",
+      "A driver could reopen a finished ride. That also meant a tap saved offline (no signal) and sent later could undo a ride the desk had already finished. Drivers now only move a ride forward, and a finished ride stays finished. The desk can still fix one.",
+      "A double tap on a ride step no longer resets its time.",
+      "A parts ticket that's already delivered, picked up or cancelled can't be put back on a run, given to a driver or moved back. Its note can still be fixed.",
+      "Editing a parts ticket with one bad field (like a run that's gone) no longer saves the other fields.",
+      "A second tap on Delivered (or the offline copy arriving late) says it's done, instead of \"Those parts aren't out with you\".",
+      "A shop's map spot is checked like every other map spot.",
+      "Very long names, notes and invoice numbers wrap on the parts counter and on a shop's own link page, and the driver's \"After that\" list shows two lines of a long name instead of running into the time.",
+      "New tests for the driver ride rules and the parts ticket rules."
+    ]
+  },
+  {
     "version": "3.51.5",
     "date": "2026-12-16",
     "title": "Manager settings and reports: fixes found by trying to break them",

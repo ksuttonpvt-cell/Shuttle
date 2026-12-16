@@ -87,9 +87,18 @@ test('delivered with a photo and a name; the shop sees it on its link', async ()
   assert.equal((await sam('/api/parts/driver/deliver', { body: { ticket_ids: ids, received_by: 'Marco', photo: PHOTO } })).status, 400, 'not out with Sam');
   const ok = await dana('/api/parts/driver/deliver', { body: { ticket_ids: ids, received_by: 'Marco', photo: PHOTO, cores_back: 1 } });
   assert.equal(ok.status, 200); assert.equal(ok.data.cores_short, 1);
+  // A second tap (or the offline copy arriving late) is fine: it's already done.
+  const again = await dana('/api/parts/driver/deliver', { body: { ticket_ids: ids, received_by: 'Marco', photo: PHOTO } });
+  assert.equal(again.status, 200); assert.equal(again.data.already, true);
   const board = (await counter('/api/parts/board')).data;
   const t = board.tickets.find((x) => x.id === ids[0]);
   assert.deepEqual([t.status, t.received_by, t.cores_back], ['delivered', 'Marco', 1]);
+  // A delivered ticket stays delivered; its note can still be fixed. One bad field saves nothing.
+  assert.equal((await counter(`/api/parts/tickets/${t.id}`, { method: 'PATCH', body: { status: 'pulling' } })).status, 409);
+  assert.equal((await counter(`/api/parts/tickets/${t.id}`, { method: 'PATCH', body: { run_id: run.id } })).status, 409);
+  assert.equal((await counter(`/api/parts/tickets/${t.id}`, { method: 'PATCH', body: { note: 'Left with Marco at the back door' } })).status, 200);
+  assert.equal((await counter(`/api/parts/tickets/${t.id}`, { method: 'PATCH', body: { note: 'Should not save', run_id: 999999 } })).status, 400);
+  assert.equal((await counter('/api/parts/board')).data.tickets.find((x) => x.id === t.id).note, 'Left with Marco at the back door');
   assert.equal((await counter(`/api/parts/photos/${t.photo_id}`)).status, 200);
   assert.equal((await sam(`/api/parts/photos/${t.photo_id}`)).status, 404, 'not for other drivers');
   const link = (await counter(`/api/parts/shops/${shop.id}/link`)).data.url;

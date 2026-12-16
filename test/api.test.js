@@ -90,7 +90,7 @@ test('full shuttle flow', async () => {
   assert.equal(r.data.ride.vehicle.plate, 'ABC123');
   r = await driver(`/api/rides/${sue.id}`, { method: 'PATCH', body: { status: 'completed' } });
   assert.ok(r.data.ride.completed_at);
-  assert.equal((await driver(`/api/rides/${sue.id}`, { method: 'PATCH', body: { status: 'cancelled', cancel_reason: 'Customer no-show' } })).status, 400, 'completed rides cannot be cancelled');
+  assert.equal((await driver(`/api/rides/${sue.id}`, { method: 'PATCH', body: { status: 'cancelled', cancel_reason: 'Customer no-show' } })).status, 409, 'completed rides cannot be cancelled');
 
   // Cancelling: drivers can cancel their own rides, and everyone must give a reason.
   const larry = (await advisor('/api/rides')).data.rides.find((x) => x.customer_name === 'Later Larry');
