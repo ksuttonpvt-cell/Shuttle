@@ -480,6 +480,7 @@ function createApp(db, opts = {}) {
     super_admin: u.role === 'admin' && !!u.super_admin,
     owner: !opts.business && u.role === 'admin' && !!u.owner,
     support: !!u.support, // the Turas Lúbtha owner looking in
+    lang: ['es', 'en'].includes(u.lang) ? u.lang : null, // the staff pages' language, once they've picked one (menu → Idioma · Language)
   });
   // BDC team members are advisors (same access) with their own page.
   // Porters move cars around the lot and drive the shuttle when needed (backup drivers): a
@@ -821,6 +822,13 @@ function createApp(db, opts = {}) {
   app.get('/api/me', (req, res) => {
     const isAdmin = req.user?.role === 'admin';
     res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), ...(isAdmin ? { version: APP_VERSION } : {}) });
+  });
+
+  // English or Spanish on the staff pages: saved on the person, so it follows them to any computer.
+  app.post('/api/me/lang', requireRole(), (req, res) => {
+    const lang = req.body && req.body.lang === 'es' ? 'es' : 'en';
+    q('UPDATE users SET lang = ? WHERE id = ?').run(lang, req.user.id);
+    res.json({ ok: true, lang });
   });
 
   app.post('/api/me/password', requireRole(), async (req, res) => {
