@@ -169,6 +169,9 @@ test('the shared sign-in never says which emails or businesses exist', async () 
   assert.deepEqual([wrongPw.status, noEmail.status], [401, 401]);
   assert.equal(wrongPw.data.error, noEmail.data.error);
   assert.equal((await call(SITE, '/api/frontdoor/signin', { body: { email: 'x@y.test' } })).status, 400);
+  // The Spanish sign-in page hears it in Spanish (and still says nothing about who exists).
+  const es = await call(SITE, '/api/frontdoor/signin', { body: { email: 'nobody@nowhere.test', password: 'nope-nope-1', lang: 'es' } });
+  assert.equal(es.status, 401); assert.match(es.data.error, /correo o la contraseña no son correctos/);
   for (let i = 0; i < 10; i++) await call(SITE, '/api/frontdoor/signin', { body: { email: 'guess@me.test', password: `wrong-${i}-pass` } });
   assert.equal((await call(SITE, '/api/frontdoor/signin', { body: { email: 'guess@me.test', password: 'wrong-x-pass' } })).status, 429);
 });

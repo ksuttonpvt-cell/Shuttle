@@ -4,7 +4,7 @@
 // looked up by its English and replaced with the Spanish. Run after changing an English page or
 // es.json:   node scripts/site-es.js          (writes site/es/ and lists anything missing)
 //            node scripts/site-es.js --check  (only lists what has no Spanish yet)
-// Pages without a Spanish version (privacy, terms, the live demo) are linked in English.
+// The live demo has no Spanish version yet and is linked in English.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -12,7 +12,7 @@ const SITE = path.join(__dirname, '..', 'site');
 const OUT = path.join(SITE, 'es');
 const BASE = 'https://turaslubtha.com/';
 // The pages that get a Spanish version (everything else stays English and is linked as is).
-const PAGES = () => fs.readdirSync(SITE).filter((f) => f.endsWith('.html') && !['privacy.html', 'terms.html', 'live.html', 'welcome.html', 'signin.html'].includes(f));
+const PAGES = () => fs.readdirSync(SITE).filter((f) => f.endsWith('.html') && !['live.html'].includes(f));
 
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 // Tags that stay inside a piece of text ("Book a <b>demo</b>"); any other tag ends it.

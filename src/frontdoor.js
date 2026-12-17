@@ -96,9 +96,11 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     const text = (v) => (typeof v === 'string' ? v : ''); // a list or object is no email or password
     const email = text(req.body && req.body.email).trim().slice(0, 200);
     const password = text(req.body && req.body.password).slice(0, 200);
-    if (!email || !password) return res.status(400).json({ error: 'Enter your email and password.' });
+    // The Spanish sign-in page hears back in Spanish.
+    const T = (en, es) => (req.body && req.body.lang === 'es' ? es : en);
+    if (!email || !password) return res.status(400).json({ error: T('Enter your email and password.', 'Escribe tu correo y tu contraseña.') });
     const ipKey = `${clientIp(req)}|${email.toLowerCase()}`; const anyKey = `any|${email.toLowerCase()}`;
-    if (count(ipKey) >= 10 || count(anyKey) >= 30) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+    if (count(ipKey) >= 10 || count(anyKey) >= 30) return res.status(429).json({ error: T('Too many attempts. Try again in 15 minutes.', 'Demasiados intentos. Inténtalo de nuevo en 15 minutos.') });
 
     // Every place this email has an account: the home shuttle and each business.
     const places = [{ slug: '', db: homeDb, name: nameOf(homeDb, 'Your shuttle'), paused: false }];
@@ -117,19 +119,19 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     if (!checked) await verifyPasswordAsync(password, undefined); // same time whether or not the email exists
     const usable = matches.filter((m) => m.user.active);
     if (!usable.length) {
-      if (matches.some((m) => m.user.signup_at)) return res.status(403).json({ error: 'Your account is waiting for a shuttle manager to approve it. You can sign in as soon as they do.' });
+      if (matches.some((m) => m.user.signup_at)) return res.status(403).json({ error: T('Your account is waiting for a shuttle manager to approve it. You can sign in as soon as they do.', 'Tu cuenta está esperando la aprobación de un gerente del shuttle. Podrás entrar en cuanto la apruebe.') });
       fail(ipKey); fail(anyKey);
-      return res.status(401).json({ error: 'Email or password is incorrect.' });
+      return res.status(401).json({ error: T('Email or password is incorrect.', 'El correo o la contraseña no son correctos.') });
     }
     const open = usable.filter((m) => !m.paused);
-    if (!open.length) return res.status(403).json({ error: 'This business is paused right now. Contact Turas Lúbtha to turn it back on.' });
+    if (!open.length) return res.status(403).json({ error: T('This business is paused right now. Contact Turas Lúbtha to turn it back on.', 'Este negocio está en pausa. Contacta a Turas Lúbtha para volver a activarlo.') });
     const choices = [];
     for (const m of open) {
       const base = baseFor(req, m.slug);
       if (!base) continue; // the home shuttle's address isn't known (no Website address set)
       choices.push({ name: m.name, url: `${base}/auth/handoff?t=${encodeURIComponent(businesses.makeHandoff(m.slug, m.user.id))}` });
     }
-    if (!choices.length) return res.status(409).json({ error: 'Sign in at your shuttle’s own address for now.' });
+    if (!choices.length) return res.status(409).json({ error: T('Sign in at your shuttle’s own address for now.', 'Por ahora, entra en la dirección propia de tu shuttle.') });
     fails.delete(ipKey);
     res.json(choices.length === 1 ? { go: choices[0].url } : { choose: choices });
   });

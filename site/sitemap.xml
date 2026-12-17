@@ -35,4 +35,6 @@
   <url><loc>https://turaslubtha.com/es/shuttle-service.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://turaslubtha.com/es/courtesy-shuttle.html</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
   <url><loc>https://turaslubtha.com/es/driver.html</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://turaslubtha.com/es/privacy.html</loc><changefreq>yearly</changefreq><priority>0.1</priority></url>
+  <url><loc>https://turaslubtha.com/es/terms.html</loc><changefreq>yearly</changefreq><priority>0.1</priority></url>
 </urlset>
