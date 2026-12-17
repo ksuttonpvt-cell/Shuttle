@@ -8,63 +8,64 @@
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body>
-<div class="hero"><div data-brand class="brand-block"></div><div class="hero-emoji" style="font-size:2rem">🚐</div><h1>Request a shuttle ride</h1><div id="dealer" class="muted"></div></div>
+<div class="hero"><div data-brand class="brand-block"></div><div class="hero-emoji" style="font-size:2rem">🚐</div><h1 data-es="Pida un viaje en shuttle">Request a shuttle ride</h1><div id="dealer" class="muted"></div>
+  <div class="lang-pick" role="group" aria-label="Language · Idioma" style="margin-top:.7rem"><button type="button" data-lang="en" aria-pressed="true" lang="en">English</button><button type="button" data-lang="es" aria-pressed="false" lang="es">Español</button></div></div>
 <main class="wrap" style="max-width:560px">
-  <div class="card" id="off" hidden><h2>Online requests are off</h2><p>Please call us<span id="offPhone"></span> and we'll get you scheduled.</p></div>
+  <div class="card" id="off" hidden><h2 data-es="Las solicitudes en línea están apagadas">Online requests are off</h2><p><span data-es="Llámenos">Please call us</span><span id="offPhone"></span> <span data-es="y le daremos una hora.">and we'll get you scheduled.</span></p></div>
   <form class="card" id="f" hidden>
     <div class="progress" data-progress></div>
     <input type="hidden" name="type" value="pickup">
-    <section data-step="type" data-title="Ride" data-auto>
-      <h2 class="ask-title">Do you need a pick up or drop off?</h2>
+    <section data-step="type" data-title="Ride" data-title-es="Viaje" data-auto>
+      <h2 class="ask-title" data-es="¿Lo recogemos o lo llevamos?">Do you need a pick up or drop off?</h2>
       <div class="now-wait" id="nowWait" hidden></div>
       <div class="choice-grid">
         <button type="button" class="choice" data-choose="pickup" data-next-on-click>
-          <span class="choice-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span><b>Pick up</b>
-          <span>We'll pick you up and bring you to the <span data-word>dealership</span></span>
+          <span class="choice-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span><b data-es="Recogida">Pick up</b>
+          <span data-es="Lo recogemos y lo traemos al <span data-word>concesionario</span>">We'll pick you up and bring you to the <span data-word>dealership</span></span>
         </button>
         <button type="button" class="choice" data-choose="dropoff" data-next-on-click>
-          <span class="choice-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></span><b>Drop off</b>
-          <span>We'll take you from the <span data-word>dealership</span> to home or work</span>
+          <span class="choice-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></span><b data-es="Traslado">Drop off</b>
+          <span data-es="Lo llevamos del <span data-word>concesionario</span> a su casa o trabajo">We'll take you from the <span data-word>dealership</span> to home or work</span>
         </button>
       </div>
     </section>
-    <section data-step="you" data-title="You" hidden>
-      <h2 class="step-q">Your name and phone</h2>
-      <label>Your name *</label><input name="customer_name" required autocomplete="name">
-      <label>Mobile phone *</label><input name="customer_phone" type="tel" required autocomplete="tel">
-      <label>Email</label><input name="customer_email" type="email" autocomplete="email">
+    <section data-step="you" data-title="You" data-title-es="Usted" hidden>
+      <h2 class="step-q" data-es="Su nombre y teléfono">Your name and phone</h2>
+      <label data-es="Su nombre *">Your name *</label><input name="customer_name" required autocomplete="name">
+      <label data-es="Celular *">Mobile phone *</label><input name="customer_phone" type="tel" required autocomplete="tel">
+      <label data-es="Correo electrónico">Email</label><input name="customer_email" type="email" autocomplete="email">
     </section>
-    <section data-step="where" data-title="Location" hidden>
+    <section data-step="where" data-title="Location" data-title-es="Lugar" hidden>
       <h2 class="step-q" id="addrLabel">Where should we pick you up?</h2>
-      <input name="address" required autocomplete="street-address" placeholder="Street address">
+      <input name="address" required autocomplete="street-address" placeholder="Street address" data-es-ph="Dirección">
       <div data-results></div>
       <input type="hidden" name="lat"><input type="hidden" name="lng">
       <div class="map map-sm" id="map" style="margin-top:.5rem"></div>
-      <div class="small muted" id="pinmsg">Pick your address from the list, or tap the map to mark the spot.</div>
+      <div class="small muted" id="pinmsg"></div>
       <div class="small muted" id="areaNote"></div>
     </section>
-    <section data-step="when" data-title="Time &amp; people" hidden>
+    <section data-step="when" data-title="Time &amp; people" data-title-es="Hora" hidden>
       <div id="waitQuote" hidden></div>
       <div class="row">
-        <div><label>Date &amp; time *</label><input name="scheduled_at" type="datetime-local" required></div>
-        <div><label>People riding</label><input name="passengers" type="number" min="1" max="7" value="1" inputmode="numeric"></div>
+        <div><label data-es="Fecha y hora *">Date &amp; time *</label><input name="scheduled_at" type="datetime-local" required></div>
+        <div><label data-es="Personas">People riding</label><input name="passengers" type="number" min="1" max="7" value="1" inputmode="numeric"></div>
       </div>
       <div class="small muted" id="waitNote" hidden></div>
     </section>
-    <section data-step="review" data-title="Review" hidden>
-      <h2 class="step-q">Anything the driver should know?</h2>
-      <textarea name="notes" placeholder="Building entrance, gate code, car seat…"></textarea>
+    <section data-step="review" data-title="Review" data-title-es="Revisar" hidden>
+      <h2 class="step-q" data-es="¿Algo que deba saber el conductor?">Anything the driver should know?</h2>
+      <textarea name="notes" placeholder="Building entrance, gate code, car seat…" data-es-ph="Entrada del edificio, código del portón, silla de niño…"></textarea>
       <label>Texts in · Mensajes en</label><select name="lang"><option value="en">English</option><option value="es">Español</option></select>
       <div class="review" id="summary"></div>
-      <p class="small muted" id="changeLater" hidden>Need to change it later? The tracking link we text you lets you change the time or cancel any time.</p>
+      <p class="small muted" id="changeLater" data-es="¿Necesita cambiarlo después? Con el enlace que le enviamos por texto puede cambiar la hora o cancelar cuando quiera." hidden>Need to change it later? The tracking link we text you lets you change the time or cancel any time.</p>
     </section>
     <div id="msg"></div>
     <div class="step-nav">
-      <button type="button" class="btn-ghost" data-back>← Back</button>
-      <button type="button" class="btn-dark" data-next>Next →</button>
-      <button type="submit" class="btn-lg" data-submit>Request ride</button>
+      <button type="button" class="btn-ghost" data-back data-es="← Atrás">← Back</button>
+      <button type="button" class="btn-dark" data-next data-es="Siguiente →">Next →</button>
+      <button type="submit" class="btn-lg" data-submit data-es="Pedir viaje">Request ride</button>
     </div>
-    <p class="small muted">A service team member will confirm your ride. You'll get a link to track your driver.</p>
+    <p class="small muted" data-es="Alguien del equipo de servicio confirmará su viaje. Recibirá un enlace para seguir a su conductor.">A service team member will confirm your ride. You'll get a link to track your driver.</p>
   </form>
 </main>
 <footer class="site-foot" data-foot></footer>
@@ -73,13 +74,43 @@
 <script>
 (async () => {
   const { $, api } = App;
+  // English or Spanish: ?lang=es in a link, then what this phone picked before, then the phone's own language.
+  // The same choice carries over to the tracking page.
+  let lang = (() => {
+    const q = new URLSearchParams(location.search).get('lang');
+    if (q === 'es' || q === 'en') return q;
+    try { const l = localStorage.getItem('shuttle.lang'); if (l === 'es' || l === 'en') return l; } catch { /* private mode */ }
+    return /^es\b/i.test(navigator.language || '') ? 'es' : 'en';
+  })();
+  const S = (en, es) => (lang === 'es' ? es : en);
+  const PIN_HINT = () => S('Pick your address from the list, or tap the map to mark the spot.', 'Elija su dirección de la lista, o toque el mapa para marcar el lugar.');
+  // Swap every marked text on the page (the English stays on the element to swap back).
+  function paintLang() {
+    document.documentElement.lang = lang;
+    document.title = S('Request a shuttle ride', 'Pida un viaje en shuttle');
+    document.querySelectorAll('[data-es]').forEach((el) => { if (el.dataset.en == null) el.dataset.en = el.innerHTML; el.innerHTML = lang === 'es' ? el.dataset.es : el.dataset.en; });
+    document.querySelectorAll('[data-es-ph]').forEach((el) => { if (el.dataset.enPh == null) el.dataset.enPh = el.placeholder; el.placeholder = lang === 'es' ? el.dataset.esPh : el.dataset.enPh; });
+    document.querySelectorAll('[data-title-es]').forEach((el) => { if (el.dataset.titleEn == null) el.dataset.titleEn = el.dataset.title; el.dataset.title = lang === 'es' ? el.dataset.titleEs : el.dataset.titleEn; });
+    document.querySelectorAll('span[data-word]').forEach((el) => { el.textContent = App.place(); });
+    document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+  }
+  paintLang();
   const info = await api('/api/public/info');
   App.settings = { dealer_name: info.dealer_name, dealer_address: info.dealer_address, dealer_lat: info.dealer_lat, dealer_lng: info.dealer_lng, service_radius_mi: info.service_radius_mi };
   $('#dealer').textContent = [info.dealer_name, info.dealer_address].filter(Boolean).join(' · ');
   App.applyBrand(info.dealer_name);
+  paintLang();
+  let relang = () => {};
+  function setLang(l) {
+    lang = l === 'es' ? 'es' : 'en';
+    try { localStorage.setItem('shuttle.lang', lang); } catch { /* private mode */ }
+    paintLang(); App.applyBrand(info.dealer_name); relang();
+  }
+  document.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
   if (!info.public_requests) {
     $('#off').hidden = false;
-    if (info.dealer_phone) $('#offPhone').innerHTML = ` at <a href="${App.telLink(info.dealer_phone)}">${App.esc(info.dealer_phone)}</a>`;
+    relang = () => { if (info.dealer_phone) $('#offPhone').innerHTML = ` ${S('at', 'al')} <a href="${App.telLink(info.dealer_phone)}">${App.esc(info.dealer_phone)}</a>`; };
+    relang();
     return;
   }
   const f = $('#f');
@@ -87,8 +118,8 @@
 
   // One question at a time: pick up or drop off -> you -> location -> time & people -> review.
   const WORDING = {
-    pickup: { address: 'Where should we pick you up?', when: 'What time should we pick you up, and how many people?' },
-    dropoff: { address: 'Where are we taking you?', when: `What time do you need to leave the ${App.place()}, and how many people?` },
+    pickup: { address: () => S('Where should we pick you up?', '¿Dónde lo recogemos?') },
+    dropoff: { address: () => S('Where are we taking you?', '¿A dónde lo llevamos?') },
   };
   f.hidden = false;
   const steps = App.stepper(f, {
@@ -97,26 +128,27 @@
       // The same checks the server makes, caught on the step where they're typed.
       you: () => {
         const raw = f.elements.customer_phone.value.trim(); const d = raw.replace(/\D/g, '');
-        if (!(d.length === 10 || (d.length === 11 && d[0] === '1') || (raw.startsWith('+') && d.length >= 10 && d.length <= 15))) return 'Please enter your full mobile number, with area code.';
+        if (!(d.length === 10 || (d.length === 11 && d[0] === '1') || (raw.startsWith('+') && d.length >= 10 && d.length <= 15))) return S('Please enter your full mobile number, with area code.', 'Escriba su número de celular completo, con código de área.');
         const em = f.elements.customer_email.value.trim();
-        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return 'That email doesn’t look right. Check it, or leave it blank.';
+        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return S('That email doesn’t look right. Check it, or leave it blank.', 'Ese correo no parece correcto. Revíselo o déjelo en blanco.');
         return null;
       },
-      where: () => (f.elements.lat.value ? null : 'Pick your address from the list, or tap the map to mark the spot.'),
+      where: () => (f.elements.lat.value ? null : PIN_HINT()),
       when: () => {
         const t = new Date(f.elements.scheduled_at.value).getTime();
-        if (!Number.isFinite(t)) return 'Pick a date and time.';
-        if (t < Date.now() - 15 * 60000) return 'That time has already passed. Pick a time from now on.';
+        if (!Number.isFinite(t)) return S('Pick a date and time.', 'Elija una fecha y hora.');
+        if (t < Date.now() - 15 * 60000) return S('That time has already passed. Pick a time from now on.', 'Esa hora ya pasó. Elija una hora a partir de ahora.');
         return null;
       },
     },
     onShow: (step) => {
       const w = WORDING[f.elements.type.value];
-      if (step === 'where') { $('#addrLabel').textContent = w.address; setTimeout(() => map.invalidateSize(), 50); }
+      if (step === 'where') { $('#addrLabel').textContent = w.address(); setTimeout(() => map.invalidateSize(), 50); }
       if (step === 'when') {
         const wait = Number(info.dropoff_wait_min) || 0;
         $('#waitNote').hidden = !(f.elements.type.value === 'dropoff' && wait > 0);
-        $('#waitNote').textContent = `⏳ Drop offs leave the ${App.place()} at least ${wait} minutes after you ask, so the shuttle can line up rides.`;
+        $('#waitNote').textContent = S(`⏳ Drop offs leave the ${App.place()} at least ${wait} minutes after you ask, so the shuttle can line up rides.`,
+          `⏳ Los traslados salen del ${App.place()} al menos ${wait} minutos después de pedirlos, para que el shuttle pueda organizar los viajes.`);
         // Pick ups: how soon a shuttle could get there, from where the vans are now.
         if (f.elements.type.value === 'pickup') {
           const at = f.elements.lat.value ? { lat: Number(f.elements.lat.value), lng: Number(f.elements.lng.value) } : null;
@@ -125,20 +157,27 @@
       }
       if (step === 'review') {
         const v = Object.fromEntries(new FormData(f));
-        $('#summary').innerHTML = `<b>Your ride</b>
-          <div>${v.type === 'pickup' ? '⬆ Pick up' : '⬇ Drop off'} for <b>${App.esc(v.customer_name)}</b> · ${App.esc(v.customer_phone)}</div>
+        const when = new Date(v.scheduled_at);
+        const people = Number(v.passengers) || 1;
+        $('#summary').innerHTML = `<b>${S('Your ride', 'Su viaje')}</b>
+          <div>${v.type === 'pickup' ? S('⬆ Pick up', '⬆ Recogida') : S('⬇ Drop off', '⬇ Traslado')} ${S('for', 'para')} <b>${App.esc(v.customer_name)}</b> · ${App.esc(v.customer_phone)}</div>
           <div>📍 ${App.esc(v.address)}</div>
-          <div>🕒 ${App.fmtTime(new Date(v.scheduled_at).toISOString())} · ${v.passengers || 1} ${Number(v.passengers) === 1 ? 'person' : 'people'}</div>`;
+          <div>🕒 ${Number.isNaN(when.getTime()) ? '' : App.fmtTime(when.toISOString())} · ${people} ${people === 1 ? S('person', 'persona') : S('people', 'personas')}</div>`;
         $('#changeLater').hidden = !info.customer_actions;
       }
     },
   });
   let quote = null;
   // Before they start: how soon a shuttle could come right now (nothing shown when nobody is on shift).
+  let nowWait = null;
+  const paintNowWait = () => {
+    if (nowWait == null) return;
+    $('#nowWait').innerHTML = S(`🚐 Right now a shuttle can get to you in about <b>${nowWait} min</b>`, `🚐 Ahora mismo un shuttle puede llegar a usted en unos <b>${nowWait} min</b>`);
+    $('#nowWait').hidden = false;
+  };
   api('/api/wait?type=pickup').then((w) => {
     if (!w || w.level === 'closed' || w.wait_min == null) return;
-    $('#nowWait').innerHTML = `🚐 Right now a shuttle can get to you in about <b>${Number(w.wait_min)} min</b>`;
-    $('#nowWait').hidden = false;
+    nowWait = Number(w.wait_min); paintNowWait();
   }).catch(() => {});
   function choose(type) {
     f.elements.type.value = type;
@@ -156,12 +195,24 @@
       $('#pinmsg').textContent = note.text; $('#pinmsg').classList.toggle('late', !note.ok);
     },
   });
-  if (info.service_radius_mi > 0) $('#areaNote').textContent = `The shuttle serves addresses within ${info.service_radius_mi} miles of the ${App.place()} (the dashed circle).`;
+  const paintWhere = () => {
+    if (info.service_radius_mi > 0) $('#areaNote').textContent = S(`The shuttle serves addresses within ${info.service_radius_mi} miles of the ${App.place()} (the dashed circle).`,
+      `El shuttle atiende direcciones a menos de ${info.service_radius_mi} millas del ${App.place()} (el círculo punteado).`);
+    if (f.elements.lat.value) {
+      const note = App.distanceNote(Number(f.elements.lat.value), Number(f.elements.lng.value));
+      $('#pinmsg').textContent = note.text; $('#pinmsg').classList.toggle('late', !note.ok);
+    } else { $('#pinmsg').textContent = PIN_HINT(); $('#pinmsg').classList.remove('late'); }
+  };
+  paintWhere();
   // Typing a new address clears the old pin, so the distance is always checked for the right spot.
   f.elements.address.addEventListener('input', () => {
     f.elements.lat.value = ''; f.elements.lng.value = '';
-    $('#pinmsg').textContent = 'Pick your address from the list, or tap the map to mark the spot.'; $('#pinmsg').classList.remove('late');
+    paintWhere();
   });
+  // Texts come in the page's language; picking the other one on the last step switches the page too.
+  f.elements.lang.value = lang;
+  f.elements.lang.addEventListener('change', () => setLang(f.elements.lang.value));
+  relang = () => { f.elements.lang.value = lang; paintNowWait(); paintWhere(); App.flash($('#msg'), ''); steps.repaint(); };
   // A link can skip the question: /request?type=pickup or /request?type=dropoff
   const preset = new URLSearchParams(location.search).get('type');
   if (WORDING[preset]) { choose(preset); steps.go(1); }
@@ -169,7 +220,7 @@
     e.preventDefault();
     const body = Object.fromEntries(new FormData(f));
     const at = new Date(body.scheduled_at);
-    if (Number.isNaN(at.getTime())) { steps.go(3); return App.flash($('#msg'), 'Pick a date and time.'); }
+    if (Number.isNaN(at.getTime())) { steps.go(3); return App.flash($('#msg'), S('Pick a date and time.', 'Elija una fecha y hora.')); }
     body.scheduled_at = at.toISOString();
     if (!body.lat) { body.lat = null; body.lng = null; }
     try {

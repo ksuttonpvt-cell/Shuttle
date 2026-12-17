@@ -4,7 +4,7 @@
 // looked up by its English and replaced with the Spanish. Run after changing an English page or
 // es.json:   node scripts/site-es.js          (writes site/es/ and lists anything missing)
 //            node scripts/site-es.js --check  (only lists what has no Spanish yet)
-// Pages without a Spanish version (privacy, terms, the live demo) are linked in English.
+// A page script marked <script data-own-es> carries its own Spanish (the live demo) and is left as it is.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -12,7 +12,7 @@ const SITE = path.join(__dirname, '..', 'site');
 const OUT = path.join(SITE, 'es');
 const BASE = 'https://turaslubtha.com/';
 // The pages that get a Spanish version (everything else stays English and is linked as is).
-const PAGES = () => fs.readdirSync(SITE).filter((f) => f.endsWith('.html') && !['privacy.html', 'terms.html', 'live.html', 'welcome.html', 'signin.html'].includes(f));
+const PAGES = () => fs.readdirSync(SITE).filter((f) => f.endsWith('.html'));
 
 const norm = (s) => s.replace(/\s+/g, ' ').trim();
 // Tags that stay inside a piece of text ("Book a <b>demo</b>"); any other tag ends it.
@@ -59,7 +59,10 @@ function translate(file, dict, missing) {
   // Attributes and meta text first (they're inside tags, which the text pass skips).
   html = html.replace(/<title>([^<]*)<\/title>/, (m, t) => `<title>${es(t)}</title>`);
   html = html.replace(META, (m, kind, name, c) => `<meta ${kind}="${name}" content="${es(c)}">`);
+  // (Not inside a script that has its own Spanish: its attributes are built from both languages.)
+  const own = []; html = html.replace(/<script data-own-es>[\s\S]*?<\/script>/g, (m) => `\u0000${own.push(m) - 1}\u0000`);
   html = html.replace(new RegExp(` (${ATTRS.join('|')})="([^"]*[A-Za-z]{2,}[^"]*)"`, 'g'), (m, a, v) => (a === 'title' && /^https?:/.test(v) ? m : ` ${a}="${es(v)}"`));
+  html = html.replace(/\u0000(\d+)\u0000/g, (m, i) => own[Number(i)]);
   // Structured data for Google: its questions and descriptions in Spanish too.
   html = html.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/g, (m, a, json, b) => {
     try {
@@ -111,7 +114,7 @@ function alternates(html, file, lang) {
     ? `<a class="lang-switch" href="es/${p}" hreflang="es" lang="es" title="Ver en español"><span class="ls-long">Español</span><span class="ls-short">ES</span></a>`
     : `<a class="lang-switch" href="../${p}" hreflang="en" lang="en" title="View in English"><span class="ls-long">English</span><span class="ls-short">EN</span></a>`;
   html = html.replace(/\n?\s*<a class="lang-switch"[\s\S]*?<\/a>/g, '');
-  html = html.replace(/(<div class="top-actions">)/, `$1\n      ${sw}`);
+  html = html.replace(/(<div class="top-actions">|<div class="cta">)/, `$1\n      ${sw}`); // the menu, or the live demo's slim bar
   return html;
 }
 

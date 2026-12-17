@@ -158,20 +158,26 @@ test('the website in Spanish: every page has its Spanish twin, linked both ways 
     assert.equal(res.status, 200, `/es/${p}`);
     const es = await res.text();
     assert.match(es, /<html lang="es"/, f);
+    assert.ok(en.includes(`class="lang-switch" href="es/${p}"`), `${f}: a switch to Spanish`);
+    assert.ok(es.includes(`class="lang-switch" href="../${p}"`), `${f}: a switch back to English`);
+    // Pages kept out of Google (sign-in, welcome) need no addresses for it.
+    if (/<meta name="robots" content="noindex">/.test(en)) { assert.match(es, /<meta name="robots" content="noindex">/, f); continue; }
     assert.ok(es.includes(`<link rel="canonical" href="https://turaslubtha.com/es/${p}">`), `${f}: its own address`);
     for (const h of [en, es]) {
       assert.ok(h.includes(`<link rel="alternate" hreflang="es" href="https://turaslubtha.com/es/${p}">`), `${f}: points to the Spanish`);
       assert.ok(h.includes(`<link rel="alternate" hreflang="en" href="https://turaslubtha.com/${p}">`), `${f}: points to the English`);
     }
-    assert.ok(en.includes(`class="lang-switch" href="es/${p}"`), `${f}: a switch to Spanish`);
-    assert.ok(es.includes(`class="lang-switch" href="../${p}"`), `${f}: a switch back to English`);
-    assert.match(es, /href="\.\.\/css\/site\.css\?v=[0-9a-f]{8}"/, `${f}: the shared style, fingerprinted`);
+    if (f !== 'live.html') assert.match(es, /href="\.\.\/css\/site\.css\?v=[0-9a-f]{8}"/, `${f}: the shared style, fingerprinted`); // (the live demo carries its own)
     assert.ok(map.includes(`<loc>https://turaslubtha.com/es/${p}</loc>`), `${f}: Spanish page in the sitemap`);
   }
   // The Spanish home page really is Spanish, and English-only pages are linked in English.
   const home = await (await get('/es/', 'turaslubtha.com')).text();
   assert.match(home, /Maneja el shuttle de tus clientes/);
-  assert.ok(home.includes('href="../live.html'), 'the live demo (English for now) one folder up');
-  assert.ok(home.includes('href="../privacy.html"'));
+  assert.ok(home.includes('href="live.html'), 'the Spanish live demo');
+  // The live demo runs in Spanish on its own (its script has both languages), and finds its road file one folder up.
+  const live = await (await get('/es/live.html', 'turaslubtha.com')).text();
+  assert.match(live, /<script data-own-es>/); assert.match(live, /Hora pico de la mañana/); assert.match(live, /'\.\.\/js\/live-routes\.json'/);
+  assert.ok(home.includes('href="privacy.html"'), 'the Spanish privacy page');
+  assert.ok(home.includes('href="signin.html"'), 'the Spanish sign-in');
   assert.ok(home.includes('href="demo.html"'), 'the Spanish demo page');
 });

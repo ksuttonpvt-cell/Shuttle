@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo en vivo · Turas Lúbtha</title>
+<meta name="description" content="Mira una mañana de shuttle funcionando sola: la recepción, el BDC, el teléfono del conductor, el mensaje del cliente y el quiosco del vestíbulo, todo en vivo. Reserva tú un viaje y síguelo.">
+<link rel="canonical" href="https://turaslubtha.com/es/live.html">
+<link rel="alternate" hreflang="en" href="https://turaslubtha.com/live.html"><link rel="alternate" hreflang="es" href="https://turaslubtha.com/es/live.html"><link rel="alternate" hreflang="x-default" href="https://turaslubtha.com/live.html">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Turas Lúbtha">
+<meta property="og:url" content="https://turaslubtha.com/es/live.html"><meta property="og:title" content="Demo en vivo · Turas Lúbtha">
+<meta property="og:description" content="Mira una mañana de shuttle funcionando sola: la recepción, el BDC, el teléfono del conductor, el mensaje del cliente y el quiosco del vestíbulo, todo en vivo. Reserva tú un viaje y síguelo.">
+<meta property="og:image" content="https://turaslubtha.com/img/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0b0f17">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the product itself, running, the way a visitor would see it on the website
+   IDEA one busy morning at a made-up dealership, seen from every seat: manager, front desk, BDC, driver, customer, lobby kiosk
+   PICTURE the live town map with vans driving to numbered stops; each seat's own screen around it
+   COLOUR the app's night console: #0b0f17 ground, #141a24 panels, brand purple #7c3aed, van colours, pickup blue, drop-off amber
+   TYPE Inter throughout, like the app
+   LAYOUT laptop: controls, seat tabs, then that seat's screen; phone: the same, stacked, with tabs that scroll */
+:root{color-scheme:dark;--bg:#0b0f17;--panel:#141a24;--card:#1a212d;--line:#283141;--ink:#eef2f7;--mut:#94a0b0;--brand:#7c3aed;--brand2:#a78bfa;--blue:#60a5fa;--amber:#f59e0b;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:18px 28px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--brand);display:grid;place-items:center;font-weight:800;font-size:20px;flex:none}
+.brand b{display:block;font-size:17px;letter-spacing:-.01em}
+.brand span{font-size:13px;color:var(--mut)}
+.live{display:inline-flex;align-items:center;gap:6px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(34,197,94,.18);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(34,197,94,0)}}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:0 1 auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;flex:none;font:600 14px Inter,sans-serif;min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none}
+.btn:hover{border-color:#3b475b}
+.btn:focus-visible,.tabs button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid rgba(124,58,237,.5);outline-offset:2px}
+.btn.main{background:var(--brand);border-color:var(--brand)}
+.btn.sm{min-height:34px;padding:0 12px;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{font:600 13px Inter,sans-serif;min-height:40px;padding:0 12px;border:0;background:var(--card);color:var(--mut);cursor:pointer}
+.seg button[aria-pressed=true]{background:#2a2346;color:var(--ink)}
+.area{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:0 4px 0 10px;min-height:40px;background:var(--card);font:600 13px Inter,sans-serif;color:var(--mut)}
+.area select{background:transparent;color:var(--ink);border:0;font:700 13px Inter,sans-serif;min-height:38px;cursor:pointer}
+.area select option{background:#141a24}
+.embed .area{display:none}
+.clock{font-variant-numeric:tabular-nums;font-weight:700;font-size:15px;padding:0 6px}
+.tabs{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;margin:16px 0 14px;padding-bottom:4px;scrollbar-width:none}
+.tabs button{scroll-snap-align:start;flex:none;display:inline-flex;align-items:center;gap:8px;font:600 14px Inter,sans-serif;min-height:44px;padding:0 15px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--mut);cursor:pointer}
+.tabs button svg{width:18px;height:18px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.intro{color:var(--mut);margin:-4px 0 14px;font-size:14px;max-width:70ch}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.stat b{font-size:22px;display:block;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;color:var(--mut)}
+.g2{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px}
+.g2b{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start}
+.g3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-top:14px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel+.panel{margin-top:14px}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.ph h2{font-size:15px;margin:0}
+.ph span{font-size:12px;color:var(--mut)}
+.meter{background:#2b2210;border:1px solid #4a3a14;border-radius:10px;padding:9px 11px;margin-bottom:8px}
+.meter b{font-size:14px}
+.bar{height:6px;border-radius:9px;background:#3a3222;margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--amber);border-radius:9px;transition:width .6s}
+.q{display:grid;gap:2px}
+.row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 6px;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;color:inherit;font:inherit;text-align:left;width:100%}
+button.row{cursor:pointer}
+button.row:hover{background:#18202c}
+.row.on{background:#221a3d;box-shadow:inset 3px 0 0 var(--brand)}
+.row.new{animation:flash 1.6s}
+@keyframes flash{from{background:rgba(124,58,237,.35)}to{background:transparent}}
+.rank{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:#252d3a;color:var(--mut)}
+.row b{font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.when{text-align:right;font-size:13px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.when small{font-weight:400}
+.tags{grid-column:2/4;display:flex;gap:4px;flex-wrap:wrap}
+.pill{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;white-space:nowrap}
+.s-requested{background:#2a2f38;color:#c9d2dd}.s-assigned{background:#1e2a4a;color:#93c5fd}.s-en_route{background:#3b2a0b;color:#fcd34d}.s-arrived{background:#123a3a;color:#5eead4}.s-onboard{background:#2a1f4d;color:#c4b5fd}.s-completed{background:#123622;color:#86efac}.s-late{background:#4a1d1d;color:#fca5a5}
+.src{background:#1c2330;color:var(--mut)}
+.you{background:var(--brand);color:#fff}
+.ahead{background:#1b2b22;color:#86efac}
+.later{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.later .lh{font-size:11px;font-weight:800;letter-spacing:.06em;color:var(--mut);text-transform:uppercase;margin:0 6px 4px}
+.later .row{grid-template-columns:72px minmax(0,1fr);padding:7px 6px}
+.later .at{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.mapbox{position:relative;background:#101722;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:1000/640}
+.mapbox svg{position:absolute;inset:0;width:100%;height:100%}
+#tiles{filter:invert(1) hue-rotate(180deg) brightness(.78) contrast(.92) saturate(.6)} /* a dark map to match the page */
+.osm{position:absolute;right:8px;bottom:6px;font-size:10px;color:#8a96a6;background:rgba(11,15,23,.7);padding:1px 6px;border-radius:6px;text-decoration:none}
+.osm:hover{color:#eef2f7}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;flex-wrap:wrap;background:rgba(11,15,23,.82);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.phone{background:#1d232c;border-radius:34px;padding:9px;max-width:320px;margin:0 auto;width:100%}
+.scr{background:#0e1116;border-radius:26px;overflow:hidden;min-height:400px;display:flex;flex-direction:column}
+.scr.light{background:#f6f7fb;color:#10141b}
+.st{display:flex;justify-content:space-between;padding:12px 18px 6px;font-size:12px;font-weight:700}
+.sb{padding:4px 12px 14px;display:grid;gap:9px;flex:1;align-content:start}
+.sc{background:#161b22;border:1px solid #262e3a;border-radius:16px;padding:12px}
+.light .sc{background:#fff;border-color:#e3e7ec}
+.k{font-size:12px;color:var(--mut)}
+.light .k{color:#5d6876}
+.big{font-size:21px;font-weight:800;letter-spacing:-.02em;margin:2px 0}
+.bigbtn{border-radius:14px;min-height:50px;display:grid;place-items:center;font-weight:800;background:var(--brand);font-size:16px;transition:transform .2s}
+.bigbtn.tap{transform:scale(.96);background:#6d28d9}
+.next{font-size:12px;color:var(--mut);text-align:center}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.three span{border:1px solid #333d4a;border-radius:10px;min-height:38px;display:grid;place-items:center;font-size:13px;font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:8px}
+.steps i{height:6px;border-radius:9px;background:#e3e7ec}
+.steps i.on{background:var(--brand)}
+.slbl{display:grid;grid-template-columns:repeat(4,1fr);font-size:11px;color:#5d6876;margin-top:3px;text-align:center}
+.slbl span:first-child{text-align:left}.slbl span:last-child{text-align:right}
+.navb{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #232b36;margin-top:auto}
+.navb button{background:none;border:0;color:#8b95a3;font:600 11px Inter,sans-serif;padding:10px 0 12px;cursor:pointer}
+.navb button[aria-selected=true]{color:#c4b5fd}
+.feed{display:grid}
+.ev{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:13px}
+.ev:first-child{border-top:0}
+.ev time{color:var(--mut);font-variant-numeric:tabular-nums}
+.ev.fresh{animation:flash 1.6s}
+.ev.warn,.ev.cancel,.ev.info,.ev.good{padding-left:8px}.ev.warn{box-shadow:inset 3px 0 #f59e0b}.ev.cancel{box-shadow:inset 3px 0 #ef4444}.ev.info{box-shadow:inset 3px 0 #60a5fa}.ev.good{box-shadow:inset 3px 0 #22c55e}
+.s-cancelled{background:#3a1d24;color:#fda4af}.s-behind{background:#3b2a0b;color:#fcd34d}.s-break{background:#1e2a4a;color:#93c5fd}
+.row.gone{opacity:.55}.row.gone b{text-decoration:line-through}
+.who{font-weight:700}
+.detail .big{font-size:24px}
+.facts{display:grid;gap:6px;margin:10px 0;font-size:14px}
+.facts span{color:var(--mut)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.toast{margin-top:8px;font-size:13px;color:#86efac;min-height:20px}
+.form{display:grid;gap:8px;margin-top:10px}
+.form label{font-size:13px;color:var(--mut)}
+input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);border:1px solid #333d4a;border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+.search{font-size:17px;min-height:52px}
+.answer{background:#161b22;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+.answer .big{font-size:19px}
+.attn{display:flex;gap:6px;flex-wrap:wrap}
+.attn span{font-size:12px;font-weight:600;padding:6px 10px;border-radius:99px;background:#3b2a0b;color:#fcd34d}
+.drv{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.drv:first-child{border-top:0}
+.drv small{display:block;color:var(--mut);font-size:12px}
+.callb{width:38px;height:38px;border-radius:12px;background:var(--brand);display:grid;place-items:center}
+.sms{display:grid;gap:8px;padding:6px 12px 16px}
+.bub{background:#e9ebf0;border-radius:16px 16px 16px 4px;padding:10px 12px;font-size:13px;max-width:92%}
+.bub a{color:#5b21b6;font-weight:600}
+.tablet{background:#1d232c;border-radius:30px;padding:14px;max-width:560px;margin:0 auto}
+.kio{background:#f4f1ea;color:#1c1917;border-radius:18px;min-height:600px;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.kio-top{display:flex;align-items:center;gap:10px;padding:16px 18px;background:rgba(255,255,255,.75)}
+.kio-top .logo{width:38px;height:38px;font-size:18px;color:#fff}
+.kio-body{padding:18px;display:grid;gap:12px;flex:1;align-content:start}
+.kio h3{font:800 34px/1.05 Georgia,'Times New Roman',serif;margin:6px 0 0;letter-spacing:-.02em}
+.kio-wait{display:inline-flex;gap:8px;align-items:center;background:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:15px}
+.kbtn{display:block;width:100%;text-align:left;border:0;border-radius:18px;padding:18px 20px;font:800 22px Inter,sans-serif;cursor:pointer;background:var(--brand);color:#fff}
+.kbtn small{display:block;font-weight:500;font-size:15px;opacity:.9;margin-top:2px}
+.kbtn.alt{background:#fff;color:#1c1917;border:2px solid #e7e2d6}
+.kbanner{background:#4c1d95;color:#fff;border-radius:12px;padding:10px 14px;font-weight:700;font-size:14px}
+.kio .slide{margin-top:auto;background:var(--brand);color:#fff;border-radius:16px;padding:16px 18px}
+.kio .slide small{opacity:.85;font-weight:700;font-size:12px}
+.kio .slide b{display:block;font:800 22px Georgia,serif}
+.kdone{text-align:center;padding:40px 18px}
+.kdone .big{font-size:30px}
+.note{font-size:12px;color:var(--mut);margin-top:14px;text-align:center}
+.side h3{font-size:16px;margin:0 0 6px}
+.side p,.side li{color:var(--mut);font-size:14px}
+.side ul{padding-left:18px;margin:6px 0}
+@media(max-width:1060px){.g2,.g2b{grid-template-columns:1fr}.g3{grid-template-columns:1fr 1fr}.g3 .feedp{grid-column:1/-1}}
+@media(max-width:640px){.mapbox{aspect-ratio:1/1}.scr{min-height:0}.stats{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}.g3 .feedp{grid-column:auto}.legend{font-size:11px;gap:6px}.kio{min-height:520px}.kio h3{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.live i,.row.new,.ev.fresh{animation:none}}
+
+/* Embedded in another page: just this seat's screen and the map, and a way to the full demo. */
+.embed body{background:#0b0f17}
+.embed .sitebar,.embed .controls .seg,.embed #play,.embed #book,.embed .tabs,.embed #intro,.embed #dNote,.embed .side h3,.embed .side p,.embed .side ul,.embed [data-v="manager"] .g3{display:none!important}
+.embed .band{padding:12px 12px 50px}
+.embed .top{margin-bottom:10px}
+.embed-out{position:fixed;right:12px;bottom:10px;z-index:5;background:#7c3aed;color:#fff;font:700 13px Inter,system-ui,sans-serif;text-decoration:none;padding:8px 14px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.embed-out:hover{background:#6d28d9}
+
+/* The website's bar above the demo: back to the site, and book a real one. */
+.sitebar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px max(4vw,16px);background:#070a11;border-bottom:1px solid var(--line);font-size:14px}
+.sitebar a{color:var(--ink);text-decoration:none}
+.sitebar .home{display:flex;align-items:center;gap:8px;font-weight:800}
+.sitebar .home img{width:28px;height:28px}
+.sitebar .home b{color:#39ff88}
+.early-tag{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:#2a2346;color:#c4b5fd}
+.sitebar .cta{display:flex;gap:8px;align-items:center}
+.sitebar .cta a.btn{min-height:36px}
+.sitebar .lang-switch{font-weight:600;padding:7px 11px;border:1px solid var(--line);border-radius:10px;white-space:nowrap}.sitebar .lang-switch .ls-short{display:none}
+@media (max-width:460px){.sitebar .lang-switch .ls-long{display:none}.sitebar .lang-switch .ls-short{display:inline}}
+</style>
+</head>
+<body>
+<div class="sitebar"><a class="home" href="./"><img src="../img/logo-dark.svg" alt="" width="28" height="28"><span>Turas <b>Lúbtha</b></span><span class="early-tag" title="Listo para usar hoy, y todavía en construcción">Acceso anticipado</span></a>
+  <div class="cta">
+      <a class="lang-switch" href="../live.html" hreflang="en" lang="en" title="View in English"><span class="ls-long">English</span><span class="ls-short">EN</span></a><a href="./#pricing">Precios</a><a class="btn main" href="demo.html">Pide una demo</a></div></div>
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div class="brand"><div class="logo" id="dLogo">P</div><div><b id="dName">Pine Valley Auto</b><span><span id="dCity"></span> · <span class="live"><i></i>Demo en vivo</span></span></div></div>
+    <div class="controls">
+      <span class="clock" id="clock">9:12 a. m.</span>
+      <button class="btn" id="play" aria-pressed="false">Pausa</button>
+      <div class="seg" role="group" aria-label="Velocidad"><button data-sp="1" aria-pressed="true">1×</button><button data-sp="3" aria-pressed="false">3×</button><button data-sp="8" aria-pressed="false">8×</button></div>
+      <label class="area" title="Hasta dónde llega el shuttle"><span>Zona</span><select id="area" aria-label="Zona de servicio"><option value="3">3 mi</option><option value="15">15 mi</option><option value="30">30 mi</option><option value="50">50 mi</option><option value="100">100 mi</option></select></label>
+      <button class="btn main" id="book">Reservar un viaje</button>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="La pantalla de quién">
+    <button role="tab" id="tab-manager" data-view="manager" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Gerente</button>
+    <button role="tab" id="tab-front" data-view="front" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Recepción</button>
+    <button role="tab" id="tab-bdc" data-view="bdc" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>BDC</button>
+    <button role="tab" id="tab-driver" data-view="driver" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16V8a2 2 0 0 1 2-2h10l4 4v6"/><path d="M3 16h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/></svg>Conductor</button>
+    <button role="tab" id="tab-customer" data-view="customer" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Cliente</button>
+    <button role="tab" id="tab-kiosk" data-view="kiosk" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg>Quiosco de vestíbulo</button>
+  </div>
+  <p class="intro" id="intro"></p>
+
+  <!-- the one live map: it moves into whichever screen is showing -->
+  <div id="mapHome" hidden><div class="mapbox" id="mapbox"><svg id="tiles" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><svg id="map" viewBox="0 0 1000 640" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Un mapa real de calles con las vans del shuttle yendo a paradas numeradas"><g id="town"></g><g id="routes"></g><g id="pins"></g><g id="vans"></g></svg>
+    <div class="legend"><span><i style="background:var(--blue)"></i>Recogida</span><span><i style="background:var(--amber)"></i>Traslado</span><span><i style="background:var(--brand)"></i>Base</span></div><a class="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></div></div>
+
+  <!-- Manager: everything at once -->
+  <section data-v="manager">
+    <div class="stats" id="stats"></div>
+    <div class="g2">
+      <div class="panel"><div class="ph"><h2>Fila del shuttle</h2><span>se ordena sola</span></div><div class="meter" data-meter></div><div class="q" id="mQueue" aria-live="polite"></div></div>
+      <div data-mapslot></div>
+    </div>
+    <div class="g3">
+      <div><div class="ph"><h2>El teléfono de Sam</h2><span>Van 1</span></div><div class="phone"><div class="scr" data-driverscreen></div></div></div>
+      <div><div class="ph"><h2 data-custtitle>El teléfono de un cliente</h2><span>enlace de seguimiento</span></div><div class="phone"><div class="scr light" data-custscreen></div></div></div>
+      <section class="panel feedp"><div class="ph"><h2>Lo que acaba de pasar</h2><span>reservados desde todos lados</span></div><div class="feed" data-feed></div></section>
+    </div>
+  </section>
+
+  <!-- Front desk: the queue, the picked ride, a new ride -->
+  <section data-v="front" hidden>
+    <div class="g2b">
+      <div class="panel"><div class="ph"><h2>Fila del shuttle</h2><button class="btn sm main" id="newRideBtn">Nuevo viaje</button></div>
+        <div class="meter" data-meter></div>
+        <form class="form" id="newRide" hidden>
+          <label for="nrName">Cliente</label><input id="nrName" value="Morgan Diaz" maxlength="40">
+          <label for="nrType">Recogida o traslado</label><select id="nrType"><option value="dropoff">Traslado: llevarlos a algún lugar</option><option value="pickup">Recogida: traerlos de vuelta</option></select>
+          <label for="nrWhere">Dónde</label><select id="nrWhere"></select>
+          <div style="display:flex;gap:8px"><button class="btn main">Reservar</button><button type="button" class="btn" id="nrCancel">Cancelar</button></div>
+        </form>
+        <div class="q" id="fQueue"></div></div>
+      <div>
+        <div class="panel detail" id="fDetail"></div>
+        <div class="panel"><div class="ph"><h2>¿Dónde están las vans?</h2><span>en vivo</span></div><div data-mapslot></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BDC: a customer on the phone -->
+  <section data-v="bdc" hidden>
+    <div class="g2b">
+      <div>
+        <div class="panel"><label for="find" class="ph" style="display:block"><h2>Buscar un cliente</h2></label>
+          <input id="find" class="search" type="search" autocomplete="off" placeholder="Nombre, como Ana o Riley">
+          <div id="bAnswer"></div></div>
+        <div class="panel"><div class="ph"><h2>Requiere atención</h2><span>sin conductor todavía, o con retraso</span></div><div class="attn" id="bAttn"></div></div>
+        <div class="panel"><div class="ph"><h2>Conductores en turno</h2><span>toca para llamar</span></div><div id="bDrivers"></div></div>
+      </div>
+      <div class="panel"><div class="ph"><h2>¿Dónde están las vans?</h2><span>dile a quien llama exactamente</span></div><div data-mapslot></div><div class="meter" data-meter style="margin:10px 0 0"></div></div>
+    </div>
+  </section>
+
+  <!-- Driver: the phone app -->
+  <section data-v="driver" hidden>
+    <div class="g2b">
+      <div class="phone" style="max-width:360px"><div class="scr" id="dPhone" style="min-height:640px"></div></div>
+      <div class="side panel">
+        <h3>El día del conductor, una tarjeta a la vez</h3>
+        <p>Sam solo ve la próxima parada y un botón grande. Toca las pestañas del teléfono.</p>
+        <ul><li><b>Hoy:</b> la próxima parada con Navegar, Llamar y Mensaje.</li><li><b>Viajes:</b> la ruta de Sam en orden, y los viajes que esperan conductor.</li><li><b>Equipo:</b> cada van en el mapa, y un botón para llamar a cada conductor.</li></ul>
+        <div class="feed" data-feed style="margin-top:10px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Customer: the text, then the tracking link -->
+  <section data-v="customer" hidden>
+    <div class="g2b">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px">
+        <div><div class="ph"><h2>El mensaje</h2><span>desde el número del negocio</span></div><div class="phone"><div class="scr light" id="cSms"></div></div></div>
+        <div><div class="ph"><h2 data-custtitle>El enlace de seguimiento</h2><span>sin app que descargar</span></div><div class="phone"><div class="scr light" data-custscreen></div></div></div>
+      </div>
+      <div class="side panel"><h3>Lo que ve el cliente</h3><p>Un mensaje con un enlace. La van en camino, a cuántos minutos, el conductor y la placa. “Su shuttle ya llegó” cuando se estaciona.</p>
+        <p>Presiona <b>Reservar un viaje</b> arriba para seguir tu propio viaje aquí.</p><div data-mapslot style="margin-top:10px"></div></div>
+    </div>
+  </section>
+
+  <!-- Kiosk: the lobby tablet -->
+  <section data-v="kiosk" hidden>
+    <div class="g2b">
+      <div class="tablet"><div class="kio" id="kio"></div></div>
+      <div class="side panel"><h3>Los clientes reservan solos</h3><p>Una tableta en el vestíbulo. Toca a dónde vas, escribe un nombre y listo. El viaje llega a la fila de todos con la etiqueta “Quiosco”.</p>
+        <p>Pruébalo: toca la tableta.</p><div data-mapslot style="margin-top:10px"></div></div>
+    </div>
+  </section>
+
+  <p class="note" id="dNote">Todo aquí es una simulación: el negocio, los conductores, los clientes y la ciudad son inventados. El tiempo corre más rápido que en la vida real.</p>
+</div></div>
+
+<script data-own-es>
+{
+  // The Spanish copy of this page (es/live.html) runs the same morning in Spanish: every line below
+  // that people read has its Spanish next to it. (Customers' screens say usted, like the real ones.)
+  const ES = document.documentElement.lang === 'es';
+  const S = (en, es) => (ES ? es : en);
+  // ---------- the town: a real city's grid of main roads ----------
+  // Each visit shows another US city (the next one on every refresh). The streets and the map are
+  // real; the dealership, drivers, customers and house numbers are made up.
+  // Roads: [name, longitude] for the north-south ones, [name, latitude] for the east-west ones.
+  const CITIES = [
+    { id: 'phoenix', towns: [["Glendale", 33.538, -112.186], ["Scottsdale", 33.494, -111.926], ["Tempe", 33.425, -111.94], ["Mesa", 33.415, -111.831], ["Chandler", 33.306, -111.841], ["Gilbert", 33.353, -111.789], ["Peoria", 33.58, -112.237], ["Surprise", 33.63, -112.368], ["Goodyear", 33.435, -112.358], ["Buckeye", 33.37, -112.584], ["Queen Creek", 33.249, -111.634], ["Apache Junction", 33.415, -111.549], ["Maricopa", 33.058, -112.047], ["Casa Grande", 32.879, -111.757], ["Wickenburg", 33.969, -112.73], ["Florence", 33.031, -111.387], ["Payson", 34.231, -111.325], ["Prescott", 34.54, -112.468]], city: 'Phoenix, AZ', dealer: 'Copper Mesa Motors', logo: 'C', plate: 'CMM', area: '602', base: [3, 2],
+      cols: [['51st Ave', -112.16921], ['43rd Ave', -112.1517], ['35th Ave', -112.13436], ['27th Ave', -112.11737], ['19th Ave', -112.09986], ['7th Ave', -112.08303], ['7th St', -112.06501], ['16th St', -112.04802]],
+      rows: [['Northern Ave', 33.55327], ['Glendale Ave', 33.53825], ['Bethany Home Rd', 33.52422], ['Camelback Rd', 33.50948], ['Indian School Rd', 33.49488], ['Thomas Rd', 33.48028]],
+      places: [['Grand Canyon University', 3, 3], ['Light rail · 19th Ave & Northern', 4, 0], ['Light rail · 7th Ave & Camelback', 5, 3]] },
+    { id: 'tulsa', towns: [["Broken Arrow", 36.053, -95.791], ["Sand Springs", 36.14, -96.109], ["Jenks", 36.023, -95.968], ["Bixby", 35.942, -95.883], ["Owasso", 36.27, -95.855], ["Sapulpa", 35.999, -96.114], ["Claremore", 36.313, -95.616], ["Wagoner", 35.959, -95.369], ["Okmulgee", 35.623, -95.961], ["Muskogee", 35.748, -95.37], ["Pryor", 36.308, -95.317], ["Bartlesville", 36.747, -95.981], ["Stillwater", 36.116, -97.058]], city: 'Tulsa, OK', dealer: 'Redbud Auto Center', logo: 'R', plate: 'RAC', area: '918', base: [4, 2],
+      cols: [['Peoria Ave', -95.97553], ['Lewis Ave', -95.95819], ['Harvard Ave', -95.94051], ['Yale Ave', -95.92232], ['Sheridan Rd', -95.90464], ['Memorial Dr', -95.88644], ['Mingo Rd', -95.86876], ['Garnett Rd', -95.85108]],
+      rows: [['E 21st St', 36.13344], ['E 31st St', 36.11916], ['E 41st St', 36.1046], ['E 51st St', 36.08962], ['E 61st St', 36.0756], ['E 71st St', 36.06117]],
+      places: [['Woodland Hills Mall', 5, 5], ['LaFortune Park', 3, 3], ['Park & Ride', 1, 0]] },
+    { id: 'boise', towns: [["Meridian", 43.612, -116.391], ["Eagle", 43.696, -116.354], ["Kuna", 43.492, -116.42], ["Star", 43.692, -116.494], ["Nampa", 43.54, -116.563], ["Caldwell", 43.663, -116.687], ["Emmett", 43.873, -116.499], ["Idaho City", 43.829, -115.837], ["Mountain Home", 43.133, -115.691], ["Payette", 44.078, -116.934], ["Ontario", 44.027, -116.963], ["McCall", 44.911, -116.098]], city: 'Boise, ID', dealer: 'Sawtooth Valley Auto', logo: 'S', plate: 'SVA', area: '208', base: [4, 2],
+      cols: [['Linder Rd', -116.41388], ['Meridian Rd', -116.3938], ['Locust Grove Rd', -116.37457], ['Eagle Rd', -116.35466], ['Cloverdale Rd', -116.33474], ['Five Mile Rd', -116.31466], ['Maple Grove Rd', -116.2944], ['Cole Rd', -116.27398]],
+      rows: [['McMillan Rd', 43.64837], ['Ustick Rd', 43.63396], ['Fairview Ave', 43.61942], ['Franklin Rd', 43.60488], ['Overland Rd', 43.59009], ['Victory Rd', 43.57567]],
+      places: [['The Village at Meridian', 3, 2], ['Downtown Meridian', 1, 3], ['Park & Ride', 6, 4]] },
+    { id: 'lasvegas', towns: [["Henderson", 36.04, -114.982], ["North Las Vegas", 36.199, -115.118], ["Summerlin", 36.169, -115.33], ["Boulder City", 35.979, -114.832], ["Pahrump", 36.208, -115.984], ["Indian Springs", 36.57, -115.671], ["Primm", 35.611, -115.388], ["Overton", 36.544, -114.444], ["Mesquite", 36.806, -114.067], ["Laughlin", 35.168, -114.573]], city: 'Las Vegas, NV', dealer: 'Desert Star Motors', logo: 'D', plate: 'DSM', area: '702', base: [3, 2],
+      cols: [['Fort Apache Rd', -115.29722], ['Durango Dr', -115.27903], ['Buffalo Dr', -115.26066], ['Rainbow Blvd', -115.24281], ['Jones Blvd', -115.22461], ['Decatur Blvd', -115.20796], ['Valley View Blvd', -115.19028]],
+      rows: [['Charleston Blvd', 36.15894], ['Sahara Ave', 36.14425], ['Desert Inn Rd', 36.12969], ['Flamingo Rd', 36.11514], ['Tropicana Ave', 36.10057]],
+      places: [['Sahara Pavilion', 5, 1], ['The Lakes', 0, 1], ['Park & Ride', 1, 3]] },
+    { id: 'fresno', towns: [["Clovis", 36.825, -119.703], ["Fowler", 36.63, -119.678], ["Sanger", 36.708, -119.556], ["Kerman", 36.723, -120.06], ["Madera", 36.961, -120.061], ["Selma", 36.571, -119.612], ["Reedley", 36.596, -119.45], ["Hanford", 36.327, -119.646], ["Visalia", 36.33, -119.292], ["Tulare", 36.208, -119.347], ["Coalinga", 36.14, -120.36], ["Oakhurst", 37.328, -119.649], ["Merced", 37.302, -120.483]], city: 'Fresno, CA', dealer: 'Orchard Valley Auto', logo: 'O', plate: 'OVA', area: '559', base: [2, 2],
+      cols: [['Marks Ave', -119.84436], ['West Ave', -119.82651], ['Palm Ave', -119.80848], ['Blackstone Ave', -119.79097], ['First St', -119.77261], ['Cedar Ave', -119.75441]],
+      rows: [['Herndon Ave', 36.83732], ['Bullard Ave', 36.82289], ['Shaw Ave', 36.80846], ['Ashlan Ave', 36.79403], ['Shields Ave', 36.77973]],
+      places: [['Fashion Fair Mall', 4, 2], ['Fresno State', 5, 2], ['River Park', 3, 0]] },
+  ];
+  // ?embed=1: a small live window inside another website page (just this seat and the map).
+  // ?kind=hotel|bodyshop|repair|parking|shuttle: the same morning at another kind of business.
+  const Q = new URLSearchParams(location.search);
+  const EMBED = Q.get('embed') === '1';
+  if (EMBED) document.documentElement.classList.add('embed');
+  const CITY = (() => {
+    const asked = Q.get('city');
+    let i = CITIES.findIndex((c) => c.id === asked);
+    if (i < 0) {
+      try { const last = localStorage.getItem('turas.liveCity'); const j = CITIES.findIndex((c) => c.id === last); i = j >= 0 ? (j + 1) % CITIES.length : -1; } catch { /* no storage: pick one */ }
+      if (i < 0) i = Math.floor(Math.random() * CITIES.length);
+    }
+    if (!EMBED) try { localStorage.setItem('turas.liveCity', CITIES[i].id); } catch { /* fine */ }
+    return CITIES[i];
+  })();
+  // The made-up business: a dealership unless the page asks for another kind.
+  const town = CITY.city.split(',')[0];
+  const KINDS = {
+    dealership: { name: CITY.dealer, place: 'the dealership', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready',
+      es: { place: 'el concesionario', tag: 'Shuttle gratis para nuestros clientes', who: 'clientes', go: 'A casa o al trabajo mientras espera', later: 'Cuando su auto esté listo' } },
+    hotel: { name: `The ${town} Grand`, place: 'the hotel', tag: 'Free shuttle for our guests', who: 'guests', go: 'The airport, dinner or downtown', later: 'Bring me back to the hotel',
+      es: { place: 'el hotel', tag: 'Shuttle gratis para nuestros huéspedes', who: 'huéspedes', go: 'Al aeropuerto, a cenar o al centro', later: 'Llévenme de vuelta al hotel' } },
+    bodyshop: { name: `${town} Collision`, place: 'the shop', tag: 'Free shuttle while we fix your car', who: 'customers', go: 'Home or work while we fix it', later: 'When your car is ready',
+      es: { place: 'el taller', tag: 'Shuttle gratis mientras arreglamos su auto', who: 'clientes', go: 'A casa o al trabajo mientras lo arreglamos', later: 'Cuando su auto esté listo' } },
+    repair: { name: `${town} Tire & Auto`, place: 'the shop', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready',
+      es: { place: 'el taller', tag: 'Shuttle gratis para nuestros clientes', who: 'clientes', go: 'A casa o al trabajo mientras espera', later: 'Cuando su auto esté listo' } },
+    parking: { name: `${town} Airport Parking`, place: 'the lot', tag: 'Shuttle to the terminal', who: 'travelers', go: 'To my terminal', later: 'Pick me up when I land',
+      es: { place: 'el estacionamiento', tag: 'Shuttle a la terminal', who: 'viajeros', go: 'A mi terminal', later: 'Recójanme cuando aterrice' } },
+    shuttle: { name: `${town} Shuttle Co.`, place: 'the base', tag: 'Book your ride', who: 'riders', go: 'Anywhere in our service area', later: 'Book a ride for later',
+      es: { place: 'la base', tag: 'Reserve su viaje', who: 'pasajeros', go: 'A cualquier lugar de nuestra zona', later: 'Reservar un viaje para más tarde' } },
+    courtesy: { name: `${town} Health Center`, place: 'the center', tag: 'Free shuttle for our patients', who: 'patients', go: 'Home after your visit', later: 'Pick me up for my appointment',
+      es: { place: 'el centro', tag: 'Shuttle gratis para nuestros pacientes', who: 'pacientes', go: 'A casa después de su cita', later: 'Recójanme para mi cita' } },
+  };
+  const KIND0 = KINDS[Q.get('kind')] || KINDS.dealership;
+  const KIND = ES ? { ...KIND0, ...KIND0.es } : KIND0;
+  // How far the shuttle goes: 3 miles (just the town's main roads), 15 (the usual), 30, 50 or 100.
+  const AREAS = [3, 15, 30, 50, 100];
+  const AREA = AREAS.includes(Number(Q.get('mi'))) ? Number(Q.get('mi')) : 15;
+  // Web map math (zoom 13 pixels), fitted into the 1000 × 640 picture.
+  const wx = (lng) => (lng + 180) / 360 * 256 * 8192;
+  const wy = (lat) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 8192; };
+  const CX = CITY.cols.map((c) => wx(c[1])), CY = CITY.rows.map((r) => wy(r[1]));
+  const MILE13 = (wx(1) - wx(0)) / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // zoom-13 units in a mile
+  const BX13 = CX[CITY.base[0]], BY13 = CY[CITY.base[1]];
+  // 3 miles: the street grid fills the picture. Bigger areas: the circle fills it, centered on the base.
+  const SC = AREA === 3 ? Math.min(840 / (CX[CX.length - 1] - CX[0]), 520 / (CY[CY.length - 1] - CY[0])) : 300 / (AREA * MILE13);
+  const OX = AREA === 3 ? 500 - (CX[0] + CX[CX.length - 1]) / 2 * SC : 500 - BX13 * SC;
+  const OY = AREA === 3 ? 335 - (CY[0] + CY[CY.length - 1]) / 2 * SC : 320 - BY13 * SC;
+  const geo = (lat, lng) => ({ x: wx(lng) * SC + OX, y: wy(lat) * SC + OY });
+  const XS = CX.map((x) => x * SC + OX), YS = CY.map((y) => y * SC + OY);
+  const ROW_ST = CITY.rows.map((r) => r[0]); const COL_ST = CITY.cols.map((c) => c[0]);
+  const LASTC = XS.length - 1, LASTR = YS.length - 1;
+  const BASE = { c: CITY.base[0], r: CITY.base[1] };
+  const DEALER = KIND.name; const PLACE = KIND.place; const LOGO = DEALER.replace(/^The /, '')[0];
+  const pt = (n) => (n.x != null ? { x: n.x, y: n.y } : { x: XS[n.c], y: YS[n.r] }); // a street corner in town, or a spot farther out
+  const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const NAMES = ['Kai Near', 'Ana Ruiz', 'Lee Park', 'Pat Quinn', 'Jo Martin', 'Rae Collins', 'Sky Patel', 'Morgan Lee', 'Drew Kim', 'Avery Cole', 'Jordan Fox', 'Riley Hart', 'Casey Ng', 'Quinn Ortiz', 'Taylor Brooks', 'Robin Shaw', 'Jamie Lin', 'Alex Reyes', 'Dana Wells', 'Noah Bell'];
+  const SOURCES = [['Front desk', 4], ['Kiosk', 2], ['BDC call', 2], ['Customer link', 2]];
+  const source = () => { const t = SOURCES.reduce((s, x) => s + x[1], 0); let r = rnd() * t; for (const [n, w] of SOURCES) { if ((r -= w) < 0) return n; } return 'Front desk'; };
+  const addrOf = (n) => n.addr || `${(n.c + 1) * 700 + 15 + n.r * 6} ${ROW_ST[n.r]}`; // made-up house numbers on the real road
+  const PLACES = CITY.places.map(([name, c, r]) => [name, { c, r }]);
+  const bLat = CITY.rows[CITY.base[1]][1], bLng = CITY.cols[CITY.base[0]][1];
+  const milesTo = (lat, lng) => Math.hypot((lat - bLat) * 69.17, (lng - bLng) * 69.17 * Math.cos(bLat * Math.PI / 180));
+  const TOWNS = (CITY.towns || []).map(([name, lat, lng]) => ({ name, lat, lng, mi: milesTo(lat, lng), ...geo(lat, lng) }));
+  const STREETS = ['Main St', 'Center St', '1st Ave', 'Oak Ave', 'Park Rd', 'Elm St', 'Mill Rd', 'Lake Dr'];
+  const phone = (n) => `(${CITY.area}) 555-${String(n).padStart(4, '0')}`;
+  // Words used all over: the kind of ride, where a booking came from, a ride's state.
+  const TYPE = (r) => (r.type === 'pickup' ? S('Pick up', 'Recogida') : S('Drop off', 'Traslado'));
+  const type = (r) => (r.type === 'pickup' ? S('pick up', 'recogida') : S('drop off', 'traslado'));
+  const theType = (r) => (r.type === 'pickup' ? S('pick up', 'la recogida') : S('drop off', 'el traslado')); // "Sam finished Ana's pick up"
+  const SRC_ES = { 'Front desk': 'Recepción', Kiosk: 'Quiosco', 'BDC call': 'Llamada al BDC', 'Customer link': 'Enlace del cliente' };
+  const SRC = (x) => (ES ? SRC_ES[x] || x : x);
+  const BREAK = (k) => S(k, k === 'lunch' ? 'almuerzo' : 'descanso');
+
+  function drawTown() {
+    // The real map: OpenStreetMap pictures, sharper ones on high-resolution screens.
+    const z = Math.max(5, Math.min(14, Math.round(13 + Math.log2(SC)) + ((window.devicePixelRatio || 1) > 1.3 ? 1 : 0))); const k = 2 ** (z - 13); const size = 256 / k * SC;
+    const x0 = Math.floor((-OX / SC) * k / 256) - 1, x1 = Math.floor(((1000 - OX) / SC) * k / 256) + 1;
+    const y0 = Math.floor((-OY / SC) * k / 256) - 1, y1 = Math.floor(((640 - OY) / SC) * k / 256) + 1;
+    const imgs = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      imgs.push(`<image href="https://tile.openstreetmap.org/${z}/${x}/${y}.png" x="${(x * 256 / k * SC + OX).toFixed(2)}" y="${(y * 256 / k * SC + OY).toFixed(2)}" width="${(size + 0.6).toFixed(2)}" height="${(size + 0.6).toFixed(2)}"/>`);
+    }
+    $('#tiles').innerHTML = imgs.join('');
+    // The main roads the vans use, and their names.
+    const roads = [...XS.map((x) => `<line x1="${x}" y1="${YS[0] - 30}" x2="${x}" y2="${YS[LASTR] + 30}"/>`), ...YS.map((y) => `<line x1="${XS[0] - 40}" y1="${y}" x2="${XS[LASTC] + 40}" y2="${y}"/>`)];
+    const lbl = 'font-size="12" font-weight="600" fill="#a9b4c2" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px"';
+    const labels = [...ROW_ST.map((n, r) => `<text x="${XS[LASTC] + 20}" y="${YS[r] - 7}" text-anchor="end" ${lbl}>${esc(n)}</text>`),
+      ...COL_ST.map((n, c) => `<text transform="translate(${XS[c] - 6} ${YS[0] - 34}) rotate(-90)" ${lbl}>${esc(n)}</text>`)];
+    const b = pt(BASE);
+    const near = AREA <= 15; // street names only fit when zoomed in
+    const ring = AREA > 3 ? `<circle cx="${b.x}" cy="${b.y}" r="${(AREA * MILE).toFixed(1)}" fill="none" stroke="rgba(167,139,250,.55)" stroke-width="2" stroke-dasharray="8 8"/><text x="${b.x}" y="${(b.y - AREA * MILE - 8).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${S(`${AREA}-mile service area`, `Zona de servicio de ${AREA} millas`)}</text>` : '';
+    const towns = AREA > 3 ? TOWNS.filter((tn) => tn.mi <= AREA && tn.mi >= AREA * 0.15).map((tn) => `<circle cx="${tn.x}" cy="${tn.y}" r="3.5" fill="#a9b4c2"/><text x="${tn.x + 6}" y="${tn.y - 6}" font-size="12" font-weight="700" fill="#cbd5e1" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${esc(tn.name)}</text>`).join('') : '';
+    const base = `${ring}${towns}<circle cx="${b.x}" cy="${b.y}" r="${AREA > 3 ? 26 : 60}" fill="rgba(124,58,237,.12)" stroke="rgba(167,139,250,.5)" stroke-dasharray="5 6"/>
+      <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${esc(LOGO)}</text>
+      <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(DEALER)}</text>`;
+    $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="${AREA > 3 ? 2 : 4}" stroke-linecap="round">${AREA <= 30 ? roads.join('') : ''}</g>${AREA === 3 ? labels.join('') : ''}${base}`;
+    $('#dName').textContent = DEALER; $('#dLogo').textContent = LOGO; $('#dCity').textContent = CITY.city;
+    $('#dNote').textContent = S(`Everything here is simulated on a real map of ${CITY.city}${AREA > 3 ? ` with a ${AREA}-mile service area and ${vans.length} vans` : ''}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`,
+      `Todo aquí es una simulación sobre un mapa real de ${CITY.city}${AREA > 3 ? ` con una zona de servicio de ${AREA} millas y ${vans.length} vans` : ''}: el negocio, los conductores, los clientes y los números de casa son inventados. El tiempo corre más rápido que en la vida real. Recarga la página para visitar otra ciudad.`);
+  }
+
+  // ---------- the simulation ----------
+  const MILE = (wx(1) - wx(0)) * SC / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // map units in a mile
+  const SPEED = Math.round(MILE * 1.25); // map units per shuttle minute: the demo's usual pace (it runs quicker than real life)
+  const VAN_LIST = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b'], ['Van 4', 'Kim Ortega', '#a78bfa'], ['Van 5', 'Luis Gray', '#22d3ee'], ['Van 6', 'Mae Rossi', '#84cc16'], ['Van 7', 'Omar Diaz', '#f97316'], ['Van 8', 'Ivy Chen', '#f43f5e']];
+  const VAN_COUNT = { 3: 3, 15: 4, 30: 5, 50: 6, 100: 8 }[AREA];
+  const vans = VAN_LIST.slice(0, VAN_COUNT).map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0, behind: 0, slowUntil: 0, breakDue: null, onBreak: null, breakKind: '' }));
+  let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
+  let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
+  const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? S('AM', 'a. m.') : S('PM', 'p. m.')}`; };
+  // Spanish says "a las 9:30" but "a la 1:15".
+  const las = (m) => (clock(m).startsWith('1:') ? 'la ' : 'las ') + clock(m);
+  const say = (html, kind = '') => { feed.unshift({ at: t, html, kind, id: Math.random() }); feed = feed.slice(0, 9); };
+  const gridNode = () => { let n; do { n = { c: Math.floor(rnd() * XS.length), r: Math.floor(rnd() * YS.length) }; } while (Math.abs(n.c - BASE.c) + Math.abs(n.r - BASE.r) < 2); return n; };
+  // Most rides stay in town; with a bigger service area some go to the real towns around it, nearer ones more often.
+  const randomNode = () => {
+    const out = TOWNS.filter((tn) => tn.mi <= AREA);
+    if (AREA === 3 || !out.length || rnd() < (AREA <= 15 ? 0.55 : 0.4)) return gridNode();
+    const w = out.map((tn) => 1 / (tn.mi + 6)); let x = rnd() * w.reduce((a, b) => a + b, 0); let tn = out[0];
+    for (let i = 0; i < out.length; i++) { if ((x -= w[i]) < 0) { tn = out[i]; break; } }
+    const j = 0.8 * MILE; // a short way from the middle of town
+    return { x: tn.x + (rnd() - 0.5) * 2 * j, y: tn.y + (rnd() - 0.5) * 2 * j, addr: `${100 + Math.floor(rnd() * 98) * 10} ${pick(STREETS)}, ${tn.name}`, far: Math.round(tn.mi), town: tn.name };
+  };
+  // Minutes a van needs to get somewhere from the base, at the demo's pace.
+  const driveMin = (n) => { const p = pt(n); const b = pt(BASE); return (Math.abs(p.x - b.x) + Math.abs(p.y - b.y)) / SPEED; };
+
+  function book({ you = false, name, type, node, src } = {}) {
+    type = type || (you || rnd() < .55 ? 'pickup' : 'dropoff');
+    const n = node || randomNode();
+    const used = new Set(rides.map((x) => x.name)); const free = NAMES.filter((x) => !used.has(x));
+    const r = { id: nextId++, name: name || (you ? S('Jordan (you)', 'Jordan (tú)') : pick(free.length ? free : NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)) + Math.round(driveMin(n) * 0.6), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
+    rides.push(r); flashIds.add(r.id);
+    say(S(`<span class="who">${esc(r.src)}</span> · ${esc(r.name)} booked a ${r.type === 'pickup' ? 'pick up from' : 'drop off to'} ${esc(r.addr)}`,
+      `<span class="who">${esc(SRC(r.src))}</span> · ${esc(r.name)} reservó ${r.type === 'pickup' ? 'una recogida en' : 'un traslado a'} ${esc(r.addr)}`));
+    if (r.you) tracked = r.id;
+    return r;
+  }
+  // Booked ahead: a ride for later today (the car will be ready at 2:15, their appointment is at 1:30…).
+  // It waits under "Later today" and moves into the live queue about half an hour before its time.
+  const SOON = 30;
+  const isLater = (r) => r.ahead && r.status === 'requested' && r.due - t > SOON;
+  function bookAhead({ due, src, quiet = false } = {}) {
+    const type = rnd() < .7 ? 'pickup' : 'dropoff'; const n = randomNode();
+    const used = new Set(rides.map((x) => x.name)); const free = NAMES.filter((x) => !used.has(x));
+    const r = { id: nextId++, name: pick(free.length ? free : NAMES), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: due ?? Math.ceil((t + 60 + rnd() * 120) / 15) * 15,
+      src: src || pick(['Front desk', 'Front desk', 'BDC call', 'Customer link']), booked: t, ahead: true };
+    rides.push(r);
+    if (!quiet) say(S(`<span class="who">${esc(r.src)}</span> · booked ahead: ${r.type === 'pickup' ? `${esc(r.name)}'s car will be ready about ${clock(r.due)}, so a pick up from ${esc(r.addr)} is set for then` : `${esc(r.name)} drops their car off at ${clock(r.due)} and needs a ride to ${esc(r.addr)}`}`,
+      `<span class="who">${esc(SRC(r.src))}</span> · reservado con anticipación: ${r.type === 'pickup' ? `el auto de ${esc(r.name)} estará listo a ${las(r.due)}, así que hay una recogida en ${esc(r.addr)} para esa hora` : `${esc(r.name)} deja su auto a ${las(r.due)} y necesita que lo lleven a ${esc(r.addr)}`}`), 'info');
+    return r;
+  }
+  // Real roads out of town: the driving route from the base to each nearby town (js/live-routes.json,
+  // made by scripts/live-routes.js). In town the vans use the street grid.
+  let ROUTE_PTS = {};
+  const pathTo = (v, n) => {
+    const p = pt(n); const b = pt(BASE); const here = v.townAt; v.townAt = n.town || null;
+    if (!here && !n.town) return [{ x: p.x, y: v.y }, p]; // in town: along a street, then the cross street
+    const legs = [];
+    if (here) { if (ROUTE_PTS[here]) legs.push(...[...ROUTE_PTS[here]].reverse()); legs.push(b); } // back into town on the road it came out on
+    else if (!at(v, BASE)) legs.push({ x: b.x, y: v.y }, b); // through town to the road out
+    if (n.town) { if (ROUTE_PTS[n.town]) legs.push(...ROUTE_PTS[n.town]); else legs.push({ x: p.x, y: b.y }); legs.push(p); }
+    else legs.push({ x: p.x, y: b.y }, p);
+    return legs;
+  };
+  const at = (v, n) => { const p = pt(n); return Math.abs(v.x - p.x) < 1 && Math.abs(v.y - p.y) < 1; };
+  const remaining = (v) => { let d = 0; let x = v.x; let y = v.y; for (const p of v.path) { d += Math.hypot(p.x - x, p.y - y); x = p.x; y = p.y; } return d; };
+  const minsAway = (r) => { const v = vans.find((x) => x.id === r.van); if (!v) return null; return Math.max(1, Math.round(remaining(v) / SPEED) + (v.jobs[0] === r ? 0 : 5)); };
+
+  function dispatch() {
+    for (const r of rides.filter((x) => x.status === 'requested' && !(x.ahead && x.due - t > 12)).sort((a, b) => a.due - b.due)) {
+      const free = vans.filter((v) => v.jobs.length < 2 && !v.breakDue && !v.onBreak); if (!free.length) return;
+      const p = pt(r.node);
+      free.sort((a, b) => (a.jobs.length - b.jobs.length) || ((Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y))));
+      const v = free[0]; v.jobs.push(r); r.van = v.id; r.status = 'assigned'; flashIds.add(r.id);
+      if (rnd() < .5 || r.you) say(S(`<span class="who">${esc(v.first)}</span> was given ${esc(r.name)} (${type(r)})`, `<span class="who">${esc(v.first)}</span> recibió a ${esc(r.name)} (${type(r)})`));
+    }
+  }
+  const tap = (v) => { if (v.id === 1) tapAt = performance.now(); };
+  function stepVan(v, dt) {
+    if (v.onBreak) return;
+    if (v.wait > 0) { v.wait -= dt; return; }
+    if (v.path.length) {
+      let move = SPEED * dt * (t < v.slowUntil ? 0.45 : 1);
+      while (move > 0 && v.path.length) {
+        const p = v.path[0]; const dx = p.x - v.x; const dy = p.y - v.y; const d = Math.hypot(dx, dy); // straight along each piece of road
+        if (d <= move) { v.x = p.x; v.y = p.y; v.path.shift(); move -= d; } else { v.x += dx / d * move; v.y += dy / d * move; move = 0; }
+      }
+      return;
+    }
+    const r = v.jobs[0];
+    if (!r) { if (!at(v, BASE)) v.path = pathTo(v, BASE); return; }
+    if (r.type === 'pickup') {
+      if (r.status === 'assigned') { r.status = 'en_route'; v.path = pathTo(v, r.node); tap(v); say(S(`<span class="who">${esc(v.first)}</span> is on the way to ${esc(r.name)}`, `<span class="who">${esc(v.first)}</span> va en camino hacia ${esc(r.name)}`)); return; }
+      if (r.status === 'en_route') { r.status = 'arrived'; v.wait = 1.2; tap(v); say(S(`<span class="who">${esc(v.first)}</span>: “I'm here” at ${esc(r.addr)} · ${esc(r.name)} got a text`, `<span class="who">${esc(v.first)}</span>: “Ya llegué” en ${esc(r.addr)} · ${esc(r.name)} recibió un mensaje`)); return; }
+      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, BASE); tap(v); waits = [...waits.slice(-11), Math.max(2, Math.round(t - r.booked))]; return; }
+      if (r.status === 'onboard') { atDealer++; return finish(v, r); }
+    } else {
+      if (r.status === 'assigned') { if (!at(v, BASE)) { v.path = pathTo(v, BASE); return; } r.status = 'arrived'; v.wait = .8; return; }
+      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, r.node); tap(v); atDealer = Math.max(0, atDealer - 1); say(S(`${esc(r.name)} is riding with <span class="who">${esc(v.first)}</span> to ${esc(r.addr)}`, `${esc(r.name)} va con <span class="who">${esc(v.first)}</span> a ${esc(r.addr)}`)); return; }
+      if (r.status === 'onboard') return finish(v, r);
+    }
+  }
+  function finish(v, r) {
+    r.status = 'completed'; r.doneAt = t; v.jobs.shift(); doneToday++; tap(v);
+    past.unshift(r); past = past.slice(0, 30);
+    say(S(`<span class="who">${esc(v.first)}</span> finished ${esc(r.name)}'s ${type(r)}`, `<span class="who">${esc(v.first)}</span> terminó ${theType(r)} de ${esc(r.name)}`));
+    if (v.behind) { v.behind = Math.max(0, v.behind - 4); if (!v.behind) say(S(`<span class="who">${esc(v.first)}</span> is back on schedule`, `<span class="who">${esc(v.first)}</span> va a tiempo otra vez`), 'good'); }
+  }
+
+  // ---------- a real day: rushes, cancellations, traffic, breaks ----------
+  const SHOW = t + 55; // the page opens about 55 minutes in (the warm-up at the bottom)
+  let rush = null; let nextRush = SHOW + 18; let nextCancel = SHOW + 3; let nextSlow = SHOW + 9;
+  let cancelledToday = 2; let gone = [];
+  // Each driver gets a break or lunch; it comes round again two hours later.
+  const breakPlan = [[2, 6, 15, 'break'], [1, 45, 30, 'lunch'], [0, 90, 15, 'break']].map(([i, after, len, kind]) => ({ v: vans[i], at: SHOW + after, len, kind }));
+  const breakName = (b) => (b.kind === 'lunch' ? S(`lunch (${b.len} min)`, `su almuerzo (${b.len} min)`) : S(`a ${b.len}-minute break`, `un descanso de ${b.len} minutos`));
+  function cancel(r, how) {
+    const v = vanOf(r); if (v) v.jobs = v.jobs.filter((x) => x !== r);
+    rides = rides.filter((x) => x !== r); r.status = 'cancelled'; r.van = null; gone.unshift({ r, at: t }); gone = gone.slice(0, 3); cancelledToday++;
+    say(`${esc(r.name)} ${how}${v && v.jobs.length ? S(` · <span class="who">${esc(v.first)}</span>'s next stop moved up`, ` · la siguiente parada de <span class="who">${esc(v.first)}</span> se adelantó`) : ''}`, 'cancel');
+  }
+  function events() {
+    // Busier than normal for a while: more bookings, longer waits everywhere.
+    if (!rush && t >= nextRush) {
+      const h = Math.floor(t / 60) % 24;
+      rush = { until: t + 16 + rnd() * 8, name: h < 11 ? S('Morning rush', 'Hora pico de la mañana') : h < 14 ? S('Lunch-hour rush', 'Hora pico del almuerzo') : S('After-work rush', 'Hora pico de la tarde') };
+      say(S(`<b>${rush.name}:</b> busier than normal. The wait time on every screen and the kiosk goes up by itself.`, `<b>${rush.name}:</b> más movimiento de lo normal. El tiempo de espera sube solo en cada pantalla y en el quiosco.`), 'warn'); nextBooking = t;
+    }
+    if (rush && t >= rush.until) { rush = null; nextRush = t + 45 + rnd() * 25; say(S('The rush is over. Wait times are back to normal.', 'Pasó la hora pico. Los tiempos de espera vuelven a la normalidad.'), 'good'); }
+    // Customers cancel.
+    if (t >= nextCancel) {
+      nextCancel = t + 14 + rnd() * 10;
+      const can = rides.filter((r) => !r.you && (r.status === 'requested' || r.status === 'assigned') && t - r.booked > 2);
+      if (can.length) cancel(pick(can), pick([S('cancelled by texting CANCEL', 'canceló con un mensaje que dice CANCEL'), S('cancelled from their tracking link', 'canceló desde su enlace de seguimiento'),
+        S('called the BDC to cancel: their car was ready early', 'llamó al BDC para cancelar: su auto estuvo listo antes'), S('cancelled on the phone: a friend is picking them up', 'canceló por teléfono: un amigo pasa por él')]));
+    }
+    // Traffic: a driver falls behind. The customer is told, and the next ride goes to a free driver.
+    if (t >= nextSlow) {
+      nextSlow = t + 18 + rnd() * 12;
+      const can = vans.filter((v) => !v.onBreak && v.jobs.length && v.path.length && !v.behind);
+      if (can.length) {
+        const v = pick(can); const len = 6 + rnd() * 4; const road = pick([...ROW_ST, ...COL_ST]);
+        v.slowUntil = t + len; v.behind = Math.round(len * 0.55) + 2;
+        const r = v.jobs[0]; for (const x of v.jobs) x.toldLate = v.behind;
+        const why = pick([S(`heavy traffic on ${road}`, `mucho tráfico en ${road}`), S(`road work on ${road}`, `obras en ${road}`), S(`a crash on ${road}`, `un choque en ${road}`), S('a train at the crossing', 'un tren en el cruce')]);
+        say(S(`<span class="who">${esc(v.first)}</span> is running about ${v.behind} min behind (${why}). ${esc(r.name)} got a text with the new time.`, `<span class="who">${esc(v.first)}</span> va unos ${v.behind} min atrasado (${why}). ${esc(r.name)} recibió un mensaje con la nueva hora.`), 'warn');
+        const next = v.jobs[1]; const o = vans.filter((x) => x !== v && !x.onBreak && !x.breakDue && x.jobs.length < 2).sort((a, b) => a.jobs.length - b.jobs.length)[0];
+        if (next && o) { v.jobs = v.jobs.filter((x) => x !== next); o.jobs.push(next); next.van = o.id; next.toldLate = 0; flashIds.add(next.id); say(S(`Moved ${esc(next.name)} from ${esc(v.first)} to <span class="who">${esc(o.first)}</span> so it stays on time`, `${esc(next.name)} pasó de ${esc(v.first)} a <span class="who">${esc(o.first)}</span> para que llegue a tiempo`), 'good'); }
+      }
+    }
+    // Breaks and lunch: no new rides once asked; it starts back at the dealership.
+    for (const b of breakPlan) {
+      const v = b.v;
+      if (!v.breakDue && !v.onBreak && t >= b.at) { v.breakDue = b; say(S(`<span class="who">${esc(v.first)}</span> asked for ${breakName(b)}. ${v.jobs.length ? 'After this ride, no' : 'No'} new rides go to ${esc(v.first)}; the others pick them up.`,
+        `<span class="who">${esc(v.first)}</span> pidió ${breakName(b)}. ${v.jobs.length ? 'Después de este viaje, ya no' : 'Ya no'} le llegan viajes nuevos a ${esc(v.first)}; los demás los toman.`), 'info'); }
+    }
+    for (const v of vans) {
+      if (v.breakDue && !v.jobs.length && !v.path.length && at(v, BASE)) {
+        const b = v.breakDue; v.onBreak = t + b.len; v.breakKind = b.kind; b.at += 120; v.breakDue = null;
+        say(S(`<span class="who">${esc(v.first)}</span> started ${breakName(b)} · back at ${clock(v.onBreak)}`, `<span class="who">${esc(v.first)}</span> empezó ${breakName(b)} · vuelve a ${las(v.onBreak)}`), 'info');
+      }
+      if (v.onBreak && t >= v.onBreak) { v.onBreak = null; say(S(`<span class="who">${esc(v.first)}</span> is back from ${v.breakKind} and taking rides`, `<span class="who">${esc(v.first)}</span> volvió ${v.breakKind === 'lunch' ? 'del almuerzo' : 'del descanso'} y está tomando viajes`), 'good'); }
+    }
+    gone = gone.filter((g) => t - g.at < 3);
+    // Now and then a ride gets booked for later today.
+    if (t >= nextAhead) { nextAhead = t + 12 + rnd() * 14; if (rides.filter(isLater).length < 6) bookAhead(); }
+    // A booked-ahead ride's time is getting close: it moves into the live queue.
+    for (const r of rides) if (r.ahead && r.status === 'requested' && !r.inQueue && !isLater(r)) {
+      r.inQueue = true; flashIds.add(r.id);
+      say(S(`Coming up: ${esc(r.name)}'s ${type(r)} at ${clock(r.due)} (booked ${r.booked < SHOW ? 'this morning' : `at ${clock(r.booked)}`}) is in the queue now`,
+        `Ya viene: ${theType(r)} de ${esc(r.name)} a ${las(r.due)} (reservado ${r.booked < SHOW ? 'esta mañana' : `a ${las(r.booked)}`}) ya está en la fila`), 'info');
+    }
+  }
+  let nextAhead = SHOW + 6;
+  let nextBooking = 0;
+  function tick(dt) {
+    t += dt;
+    if (t >= SHOW) events();
+    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed' && !isLater(r)).length < (rush ? 14 : 9) + (vans.length - 3) * 2) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3) * 3 / (3 + (vans.length - 3) * 0.5); }
+    dispatch();
+    for (const v of vans) stepVan(v, dt);
+    rides = rides.filter((r) => r.status !== 'completed' || t - r.doneAt < (r.id === tracked ? 3 : 0.01));
+  }
+
+  // ---------- shared pieces ----------
+  const laterToday = () => rides.filter(isLater).sort((a, b) => a.due - b.due);
+  const order = () => rides.filter((r) => r.status !== 'completed' && !isLater(r)).sort((a, b) => {
+    const w = (r) => (r.status === 'onboard' ? 0 : r.status === 'en_route' || r.status === 'arrived' ? 1 : 2);
+    return (w(a) - w(b)) || (a.due - b.due);
+  });
+  const LABEL = ES ? { requested: 'Esperando', assigned: 'Asignado', en_route: 'En camino', arrived: 'Llegó', onboard: 'A bordo', completed: 'Listo' }
+    : { requested: 'Waiting', assigned: 'Assigned', en_route: 'On the way', arrived: 'Here', onboard: 'On board', completed: 'Done' };
+  const vanOf = (r) => vans.find((x) => x.id === r.van);
+  const vanSvg = (c) => `<path d="M-15 6V-3c0-2.2 1.8-4 4-4h14l7 6h1c1.1 0 2 .9 2 2v5z" fill="${c}" stroke="rgba(0,0,0,.4)"/><rect x="-11" y="-4" width="10" height="5" rx="1" fill="#0b0f17"/><rect x="1" y="-4" width="5" height="5" rx="1" fill="#0b0f17"/><circle cx="-8" cy="7" r="3" fill="#0b0f17" stroke="${c}" stroke-width="1.5"/><circle cx="7" cy="7" r="3" fill="#0b0f17" stroke="${c}" stroke-width="1.5"/>`;
+  const vanIcon = (c, w = 30) => `<svg width="${w}" height="${Math.round(w * .66)}" viewBox="-17 -9 36 20" aria-hidden="true">${vanSvg(c)}</svg>`;
+  function drawMap() {
+    const list = order();
+    $('#pins').innerHTML = list.map((r, i) => {
+      const p = pt(r.node); const c = r.type === 'pickup' ? '#60a5fa' : '#f59e0b';
+      return `<g transform="translate(${p.x} ${p.y - 22})"><path d="M0 18 C-4 10 -13 6 -13 -3 a13 13 0 0 1 26 0 C13 6 4 10 0 18z" fill="${c}" stroke="#0b0f17" stroke-width="2"/><text y="2" text-anchor="middle" font-size="12" font-weight="800" fill="#0b0f17">${i + 1}</text>${r.you ? '<text y="-18" text-anchor="middle" font-size="11" font-weight="800" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">' + S('You', 'Tú') + '</text>' : ''}</g>`;
+    }).join('');
+    $('#routes').innerHTML = vans.filter((v) => v.path.length).map((v) => `<polyline points="${[{ x: v.x, y: v.y }, ...v.path].map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${v.color}" stroke-width="4" stroke-opacity=".55" stroke-dasharray="8 7" stroke-linecap="round"/>`).join('');
+    $('#vans').innerHTML = vans.map((v) => {
+      const p = v.path[0]; const flip = p && p.x < v.x - .5 ? -1 : 1;
+      const off = v.onBreak ? ` · ${BREAK(v.breakKind)}` : ''; const lbl = 'text-anchor="middle" font-size="12" font-weight="700" style="paint-order:stroke;stroke:#101722;stroke-width:4px"';
+      const bp = pt(BASE); const px = v.onBreak ? bp.x + 82 : v.x, py = v.onBreak ? bp.y - 10 : v.y; // on a break: parked beside the dealership
+      return `<g transform="translate(${px} ${py})"${v.onBreak ? ' opacity=".7"' : ''}><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" ${lbl} fill="#eef2f7">${esc(v.first + off)}</text>${v.behind ? `<text y="41" ${lbl} fill="#fcd34d">+${v.behind} min</text>` : ''}</g>`;
+    }).join('');
+  }
+  const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === vans.length ? 6 : 0) + 3)); };
+  function meters() {
+    const est = estimate(); const busy = rush ? S(`${rush.name}: busier than normal`, `${rush.name}: más movimiento de lo normal`) : est > 20 ? S('Shuttle is busy', 'El shuttle tiene mucho trabajo') : est > 10 ? S('Shuttle is steady', 'El shuttle va a ritmo normal') : S('Shuttle is quiet', 'El shuttle está tranquilo');
+    const html = `<b>${busy}: ${S('about', 'unos')} ${est} min</b><div class="k">${S(`A pick up booked now would start in about ${est} minutes.`, `Una recogida reservada ahora empezaría en unos ${est} minutos.`)}</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
+    $$('[data-meter]').forEach((m) => { m.innerHTML = html; });
+  }
+  const late = (r) => r.status === 'requested' && r.due < t;
+  const doing = (v) => (v.onBreak ? S(`On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'} until ${clock(v.onBreak)}`, `${v.breakKind === 'lunch' ? 'En el almuerzo' : 'En descanso'} hasta ${las(v.onBreak)}`) : '') || (v.breakDue && !v.jobs.length ? S('Heading back for a break', 'Volviendo para su descanso') : '');
+  function queueRows(list, { clickable = false, selected = null } = {}) {
+    return (list.map((r, i) => {
+      const v = vanOf(r); const mins = Math.round(r.due - t); const tag = clickable ? 'button' : 'div';
+      return `<${tag} class="row${flashIds.has(r.id) ? ' new' : ''}${selected === r.id ? ' on' : ''}" ${clickable ? `data-ride="${r.id}"` : ''}><span class="rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${TYPE(r)} · ${esc(r.addr)}</small></div>
+        <div class="when">${clock(r.due)}<small>${mins > 0 ? S(`in ${mins} min`, `en ${mins} min`) : mins === 0 ? S('now', 'ahora') : S(`${-mins} min late`, `${-mins} min tarde`)}</small></div>
+        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<span class="pill s-behind">${S(`${v.behind} min behind`, `${v.behind} min atrasado`)}</span>` : ''}${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(SRC(r.src))}</span>${r.ahead ? `<span class="pill ahead">${S('Booked ahead', 'Con anticipación')}</span>` : ''}</div></${tag}>`;
+    }).join('') + gone.map(({ r }) => `<div class="row gone"><span class="rank">–</span><div><b>${esc(r.name)}</b><small>${TYPE(r)} · ${esc(r.addr)}</small></div><div class="when">${clock(r.due)}</div><div class="tags"><span class="pill s-cancelled">${S('Cancelled', 'Cancelado')}</span></div></div>`).join('') || `<p class="k">${S('All caught up.', 'Todo al día.')}</p>`) + laterRows();
+  }
+  // Later today: rides booked ahead, each with its time. They join the queue above about half an hour before.
+  function laterRows() {
+    const l = laterToday(); if (!l.length) return '';
+    const by = ES ? { 'Customer link': 'el cliente', 'BDC call': 'el BDC', 'Front desk': 'la recepción' } : { 'Customer link': 'the customer', 'BDC call': 'the BDC', 'Front desk': 'the front desk' };
+    return `<div class="later"><div class="lh">${S(`Later today · booked ahead (${l.length})`, `Más tarde hoy · con anticipación (${l.length})`)}</div>${l.map((r) => `<div class="row${flashIds.has(r.id) ? ' new' : ''}"><span class="at">${clock(r.due)}</span><div><b>${esc(r.name)}</b><small>${TYPE(r)} · ${esc(r.addr)}</small><small>${S('Booked by', 'Reservado por')} ${esc(by[r.src] || SRC(r.src))} · ${r.booked < SHOW ? S('this morning', 'esta mañana') : clock(r.booked)}</small></div></div>`).join('')}</div>`;
+  }
+  function feeds() { const html = feed.map((e, i) => `<div class="ev${e.kind ? ` ${e.kind}` : ''}${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM|a\. m\.|p\. m\.)$/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
+
+  // ---------- the driver's phone ----------
+  const BTN = ES ? { assigned: 'Empezar · Voy en camino', en_route: 'Ya llegué', arrived: 'El cliente subió', onboard: 'Viaje terminado' }
+    : { assigned: "Start · I'm on my way", en_route: "I'm here", arrived: 'Customer is on board', onboard: 'Ride complete' };
+  let dTab = 'today';
+  function driverScreen(withNav) {
+    const v = vans[0]; const r = v.jobs[0];
+    const head = `<div class="st"><span>${clock(t)}</span><span>${esc(DEALER.toUpperCase())}</span></div>`;
+    const nav = withNav ? `<div class="navb" role="tablist">${[['today', S('Today', 'Hoy')], ['rides', S('Rides', 'Viajes')], ['team', S('Team', 'Equipo')], ['me', S('Me', 'Yo')]].map(([k, l]) => `<button role="tab" data-dtab="${k}" aria-selected="${dTab === k}">${l}</button>`).join('')}</div>` : '';
+    if (withNav && dTab === 'rides') {
+      const mine = v.jobs; const waiting = order().filter((x) => x.status === 'requested');
+      return `${head}<div class="sb"><div class="k" style="font-weight:700">${S('YOUR RUN', 'TU RUTA')} (${mine.length})</div>${mine.map((x, i) => `<div class="sc"><b>${i + 1}. ${esc(x.name)}</b><div class="k">${TYPE(x)} · ${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || `<div class="k">${S('Nothing yet.', 'Nada todavía.')}</div>`}
+        <div class="k" style="font-weight:700;margin-top:6px">${S('WAITING FOR A DRIVER', 'ESPERANDO CONDUCTOR')} (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || `<div class="k">${S('None right now.', 'Ninguno por ahora.')}</div>`}
+        ${laterToday().length ? `<div class="k" style="font-weight:700;margin-top:6px">${S('LATER TODAY', 'MÁS TARDE HOY')} (${laterToday().length})</div>${laterToday().slice(0, 4).map((x) => `<div class="sc"><b>${clock(x.due)} · ${esc(x.name)}</b><div class="k">${TYPE(x)} · ${esc(x.addr)}</div></div>`).join('')}` : ''}</div>${nav}`;
+    }
+    if (withNav && dTab === 'team') {
+      return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${doing(o) || (o.jobs.length ? (o.jobs[0].status === 'onboard' ? S('With a customer', 'Con un cliente') : S('On the way to a ' + type(o.jobs[0]), 'En camino a ' + (o.jobs[0].type === 'pickup' ? 'una recogida' : 'un traslado'))) + (o.behind ? S(` · ${o.behind} min behind`, ` · ${o.behind} min atrasado`) : '') : S('Free', 'Libre'))}</small></div><span class="callb" aria-label="${S('Call', 'Llamar')}">${phoneIco}</span></div>`).join('')}<div class="k">${S("Please only call when you're parked.", 'Llama solo cuando estés estacionado.')}</div></div>${nav}`;
+    }
+    if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">${S('On shift since 7:02 AM · Van 1 · white Ford Transit', 'En turno desde las 7:02 a. m. · Van 1 · Ford Transit blanca')} · ${CITY.plate}-101</div></div><div class="sc"><b>${S(`${doneToday - 24} rides today`, `${doneToday - 24} viajes hoy`)}</b><div class="k">${S('Sharing your location · battery 82%', 'Compartiendo tu ubicación · batería 82%')}</div></div><div class="bigbtn" style="background:#2a3446">${S('End shift', 'Terminar turno')}</div></div>${nav}`;
+    if (v.onBreak) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">${S(`On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'}`, v.breakKind === 'lunch' ? 'En el almuerzo' : 'En descanso')}</div><div class="k">${S(`Back at ${clock(v.onBreak)}. No new rides until then.`, `Vuelves a ${las(v.onBreak)}. Sin viajes nuevos hasta entonces.`)}</div></div><div class="bigbtn" style="background:#2a3446">${S('End break early', 'Terminar el descanso antes')}</div></div>${nav}`;
+    if (!r) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">${S('All caught up', 'Todo al día')}</div><div class="k">${S('Back at the base. New rides pop up here with a beep.', 'De vuelta en la base. Los viajes nuevos aparecen aquí con un pitido.')}</div></div></div>${nav}`;
+    const after = v.jobs[1]; const tapped = performance.now() - tapAt < 450;
+    const mins = Math.max(1, Math.round(remaining(v) / SPEED));
+    return `${head}<div class="sb">
+      <div class="k" style="font-weight:700;padding:0 4px">${S('NEXT STOP', 'PRÓXIMA PARADA')}</div>
+      <div class="sc"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${r.type === 'pickup' ? 's-assigned' : 's-en_route'}">${TYPE(r)}</span><span class="pill s-${r.status}">${LABEL[r.status]}</span></div>
+        <div class="big">${esc(r.name)}</div>
+        <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → ${PLACE}` : `${PLACE[0].toUpperCase() + PLACE.slice(1)} → ${esc(r.addr)}`}${v.path.length ? S(` · ${mins} min away`, ` · a ${mins} min`) : ''}</div>
+        <div class="three" style="margin-top:10px"><span>${S('Navigate', 'Navegar')}</span><span>${S('Call', 'Llamar')}</span><span>${S('Text', 'Mensaje')}</span></div></div>
+      <div class="bigbtn${tapped ? ' tap' : ''}">${BTN[r.status] || BTN.onboard}</div>
+      ${v.behind ? `<div class="next" style="color:#fcd34d">${S(`Running ${v.behind} min behind · the customer was texted`, `${v.behind} min atrasado · se le avisó al cliente por mensaje`)}</div>` : ''}
+      ${v.breakDue ? `<div class="next">${S('Break after this ride', 'Descanso después de este viaje')}</div>` : after ? `<div class="next">${S('After that', 'Después')}: ${esc(after.name)} · ${type(after)}</div>` : `<div class="next">${S('Nothing else lined up', 'Nada más en la fila')}</div>`}</div>${nav}`;
+  }
+  const phoneIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
+
+  // ---------- the customer's phone ----------
+  function trackedRide() {
+    let r = rides.find((x) => x.id === tracked);
+    if (!r || (r.status === 'completed' && t - r.doneAt > 3)) { r = order().find((x) => x.type === 'pickup' && x.van); tracked = r ? r.id : null; }
+    return r;
+  }
+  function customerScreen() {
+    const r = trackedRide();
+    const head = `<div class="st"><span>${clock(t)}</span><span>${esc(DEALER)}</span></div>`;
+    if (!r) return `${head}<div class="sb"><div class="sc"><div class="big" style="color:#5b21b6">${S('Waiting for the next ride…', 'Esperando el próximo viaje…')}</div></div></div>`;
+    const v = vanOf(r);
+    const step = { requested: 1, assigned: 1, en_route: 2, arrived: 3, onboard: 4, completed: 4 }[r.status];
+    const mins = minsAway(r);
+    const big = r.status === 'requested' ? S('Booked! Finding your driver', '¡Reservado! Buscando su conductor') : r.status === 'assigned' ? S(`${esc(v.first)} is next to come for you`, `${esc(v.first)} es quien viene por usted`) : r.status === 'en_route' ? S(`Arriving in about ${mins} min`, `Llega en unos ${mins} min`)
+      : r.status === 'arrived' ? S('Your shuttle is here', 'Su shuttle ya llegó') : r.status === 'onboard' ? S('On your way', 'Va en camino') : S('Thanks for riding!', '¡Gracias por viajar con nosotros!');
+    return `${head}<div class="sb">
+      <div class="sc"><div class="k">${S('Hi', 'Hola')} ${esc(r.name.split(' ')[0])}, ${r.type === 'pickup' ? S('your pick up', 'su recogida') : S('your ride', 'su viaje')}</div>
+        <div class="big" style="color:#5b21b6">${big}</div>
+        ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · ${S(`white ${esc(v.name)} · plate`, `${esc(v.name)} blanca · placa`)} ${CITY.plate}-10${v.id}</div>` : ''}
+        ${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<div class="k" style="color:#b45309;font-weight:700">${S(`Running about ${v.behind} min late because of traffic. Sorry!`, `Va unos ${v.behind} min tarde por el tráfico. ¡Lo sentimos!`)}</div>` : ''}
+        <div class="steps">${[1, 2, 3, 4].map((i) => `<i class="${step >= i ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="slbl"><span>${S('Booked', 'Reservado')}</span><span>${S('On the way', 'En camino')}</span><span>${S('Here', 'Llegó')}</span><span>${S('Riding', 'A bordo')}</span></div></div>
+      <div class="sc"><div class="k">${r.type === 'pickup' ? S('Pick up at', 'Recogida en') : S('Going to', 'Destino')}</div><b>${esc(r.addr)}</b></div>
+      <div class="three" style="grid-template-columns:1fr 1fr"><span style="border-color:#d5dbe2">${S("I'm running late", 'Voy tarde')}</span><span style="border-color:#d5dbe2">${S('Call us', 'Llámenos')}</span></div></div>`;
+  }
+  function smsScreen() {
+    const r = trackedRide(); const head = `<div class="st"><span>${clock(t)}</span><span>${S('Messages', 'Mensajes')}</span></div>`;
+    if (!r) return `${head}<div class="sms"><div class="k">${S('No texts yet.', 'Sin mensajes todavía.')}</div></div>`;
+    const v = vanOf(r); const code = (r.id * 7919).toString(36).toUpperCase().slice(-4);
+    const msgs = [S(`${esc(DEALER)}: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>turaslubtha.com/t/${code}</a>`,
+      `${esc(DEALER)}: ${r.type === 'pickup' ? 'su recogida en el shuttle está reservada' : 'su viaje en el shuttle está reservado'} para ${las(r.due)}. Sígalo aquí: <a>turaslubtha.com/t/${code}</a>`)];
+    if (r.toldLate) msgs.push(S(`Sorry, your driver is running about ${r.toldLate} min behind because of traffic. New time: about ${clock(r.due + r.toldLate)}.`, `Lo sentimos, su conductor va unos ${r.toldLate} min atrasado por el tráfico. Nueva hora: alrededor de ${las(r.due + r.toldLate)}.`));
+    if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(S(`${esc(v.first)} is on the way in ${esc(v.name)} (plate ${CITY.plate}-10${v.id}).`, `${esc(v.first)} va en camino en la ${esc(v.name)} (placa ${CITY.plate}-10${v.id}).`));
+    if (['arrived', 'onboard', 'completed'].includes(r.status)) msgs.push(S(`Your shuttle is here! ${esc(v.first)} can wait about 5 minutes.`, `¡Su shuttle ya llegó! ${esc(v.first)} puede esperar unos 5 minutos.`));
+    if (r.status === 'completed') msgs.push(S(`Thanks for riding with ${esc(DEALER)}.`, `Gracias por viajar con ${esc(DEALER)}.`));
+    return `${head}<div class="k" style="text-align:center">${phone(100)}</div><div class="sms">${msgs.map((m) => `<div class="bub">${m}</div>`).join('')}</div>`;
+  }
+
+  // ---------- front desk ----------
+  let selected = null;
+  $('#nrWhere').innerHTML = [...PLACES.map(([n, node]) => `<option value="${node.c},${node.r}">${esc(n)}</option>`), ...[[2, 1], [LASTC - 2, 3], [0, LASTR - 1], [LASTC, LASTR]].map(([c, r]) => `<option value="${c},${r}">${esc(addrOf({ c, r }))}</option>`)].join('');
+  $('#newRideBtn').onclick = () => { $('#newRide').hidden = !$('#newRide').hidden; };
+  $('#nrCancel').onclick = () => { $('#newRide').hidden = true; };
+  $('#newRide').onsubmit = (e) => {
+    e.preventDefault();
+    const [c, r] = $('#nrWhere').value.split(',').map(Number);
+    const ride = book({ name: ($('#nrName').value.trim() || 'Morgan Diaz') + S(' (you)', ' (tú)'), type: $('#nrType').value, node: { c, r }, src: 'Front desk' });
+    selected = ride.id; $('#newRide').hidden = true; dispatch(); render(true);
+  };
+  function frontDetail() {
+    const list = order(); let r = rides.find((x) => x.id === selected) || list[0];
+    if (r) selected = r.id;
+    if (!r) return `<div class="k">${S('Pick a ride to see it here.', 'Elige un viaje para verlo aquí.')}</div>`;
+    const v = vanOf(r); const i = list.indexOf(r);
+    const m = minsAway(r);
+    const how = ES ? { 'Front desk': 'reservado en la recepción', Kiosk: 'reservado en el quiosco del vestíbulo', 'BDC call': 'reservado por el BDC en una llamada', 'Customer link': 'el cliente lo reservó desde su enlace' }
+      : { 'Front desk': 'booked at the front desk', Kiosk: 'booked on the lobby kiosk', 'BDC call': 'booked by the BDC on a call', 'Customer link': 'the customer booked it from their link' };
+    return `<div class="k">#${i + 1} ${S('in line', 'en la fila')} · ${TYPE(r)} · ${esc(how[r.src] || '')}</div>
+      <div class="big">${esc(r.name)} <span class="pill s-${r.status}" style="vertical-align:4px">${LABEL[r.status]}</span></div>
+      <div class="facts"><div><span>${S('When', 'Hora')}</span> ${clock(r.due)}</div><div><span>${S('Where', 'Dónde')}</span> ${esc(r.addr)}</div><div><span>${S('Phone', 'Teléfono')}</span> ${phone(100 + (r.id * 37) % 800)}</div>
+      <div><span>${S('Driver', 'Conductor')}</span> ${v ? `${esc(v.driver)} ${S('in', 'en la')} ${esc(v.name)}${m && ['assigned', 'en_route'].includes(r.status) ? S(` · about ${m} min away`, ` · a unos ${m} min`) : ''}` : S('Waiting for a driver', 'Esperando conductor')}</div></div>
+      <div class="acts"><button class="btn sm main" data-act="link">${S('Send link / QR', 'Enviar enlace / QR')}</button><button class="btn sm" data-act="edit">${S('Edit', 'Editar')}</button><button class="btn sm" data-act="cancel">${S('Cancel ride', 'Cancelar viaje')}</button></div>
+      <div class="toast" id="fToast" role="status"></div>
+      <div class="k" style="margin-top:10px">${S(`At ${PLACE} now`, `En ${PLACE} ahora`)}: <b>${atDealer}</b> ${S(`${KIND.who} waiting for their ride`, `${KIND.who} esperando su viaje`)}</div>`;
+  }
+  $('#fQueue').addEventListener('click', (e) => { const b = e.target.closest('[data-ride]'); if (b) { selected = Number(b.dataset.ride); render(true); } });
+  $('#fDetail').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const r = rides.find((x) => x.id === selected); if (!r) return;
+    if (b.dataset.act === 'link') { $('#fToast').textContent = S(`Texted ${r.name.split(' ')[0]} the tracking link (demo).`, `Le enviamos a ${r.name.split(' ')[0]} el enlace de seguimiento (demo).`); return; }
+    if (b.dataset.act === 'cancel') { cancel(r, S('was cancelled by the front desk', 'fue cancelado por la recepción')); selected = null; render(true); return; }
+    $('#fToast').textContent = S('In the real app this opens the ride to change the time, address or notes.', 'En la app real, esto abre el viaje para cambiar la hora, la dirección o las notas.');
+  });
+
+  // ---------- BDC ----------
+  let query = '';
+  $('#find').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); render(true); });
+  function bdcAnswer() {
+    const all = [...order(), ...past];
+    const hits = query ? all.filter((r) => r.name.toLowerCase().includes(query)).slice(0, 3) : [];
+    if (!query) { const r = order().find((x) => x.van && x.status !== 'onboard'); return r ? `<p class="k" style="margin:8px 0 0">${S('Try', 'Prueba')} “${esc(r.name.split(' ')[0])}”.</p>` : ''; }
+    if (!hits.length) return `<div class="answer"><b>${S('No ride for that name.', 'No hay viaje con ese nombre.')}</b><div class="k">${S('Book them one from here.', 'Resérvale uno desde aquí.')}</div></div>`;
+    return hits.map((r) => {
+      const v = vanOf(r); const m = minsAway(r);
+      const what = r.status === 'completed' ? S(`Done at ${clock(r.doneAt)}`, `Terminado a ${las(r.doneAt)}`) : r.status === 'requested' ? S(`Booked for ${clock(r.due)}. No driver yet: about ${estimate()} min.`, `Reservado para ${las(r.due)}. Sin conductor todavía: unos ${estimate()} min.`) : r.status === 'assigned' ? S(`${esc(v.first)} has it next, about ${m} min away.`, `${esc(v.first)} lo tiene como siguiente, a unos ${m} min.`)
+        : r.status === 'en_route' ? S(`${esc(v.first)} is about ${m} min from ${esc(r.addr)}.`, `${esc(v.first)} está a unos ${m} min de ${esc(r.addr)}.`) : r.status === 'arrived' ? S(`${esc(v.first)} is there now.`, `${esc(v.first)} ya está ahí.`) : S(`Riding with ${esc(v.first)} now.`, `Va con ${esc(v.first)} ahora.`);
+      return `<div class="answer"><div class="k">${esc(r.name)} · ${type(r)} · ${esc(r.addr)}</div><div class="big">${what}</div><div class="acts"><button class="btn sm main" data-text="${r.id}">${S('Text them the link', 'Enviarle el enlace')}</button><span class="pill s-${r.status}">${LABEL[r.status]}</span></div></div>`;
+    }).join('');
+  }
+  $('#bAnswer').addEventListener('click', (e) => { const b = e.target.closest('[data-text]'); if (b) { b.textContent = S('Sent (demo)', 'Enviado (demo)'); b.disabled = true; } });
+
+  // ---------- kiosk ----------
+  let kStep = 'start'; let kRide = null; let kTimer = null; let kPlace = null; let kType = 'dropoff';
+  const kioWait = () => `${vanIcon('#7c3aed', 26)} ${S(`Shuttle leaves in about ${estimate()} min`, `El shuttle sale en unos ${estimate()} min`)}`;
+  function kiosk() {
+    const top = `<div class="kio-top"><div class="logo">${esc(LOGO)}</div><div><b>${esc(DEALER)}</b><div style="font-size:13px;color:#57534e">${esc(KIND.tag)}</div></div></div>`;
+    if (kStep === 'start') return `${top}<div class="kio-body"><div class="kbanner">${S('Holiday hours: closed Thursday', 'Horario festivo: cerrado el jueves')}</div><div style="color:#57534e;font-weight:600">${new Date().toLocaleDateString(ES ? 'es-US' : [], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+      <h3>${S("Need a ride?<br>We'll take you there.", '¿Necesita transporte?<br>Lo llevamos.')}</h3><span class="kio-wait">${kioWait()}</span>
+      <button class="kbtn" data-k="drop">${S('Take me somewhere', 'Lléveme a algún lugar')}<small>${esc(KIND.go)}</small></button><button class="kbtn alt" data-k="pick">${S('Pick me up later', 'Recójame más tarde')}<small>${esc(KIND.later)}</small></button>
+      <div class="slide"><small>${S('ASK US ABOUT', 'PREGÚNTENOS POR')}</small><b>${S('Free coffee and Wi-Fi in the lounge', 'Café y Wi-Fi gratis en la sala de espera')}</b></div></div>`;
+    if (kStep === 'where') return `${top}<div class="kio-body"><h3>${S('Where to?', '¿A dónde va?')}</h3>${PLACES.map(([n], i) => `<button class="kbtn alt" data-place="${i}">${esc(n)}</button>`).join('')}<button class="kbtn alt" data-place="any">${S('Somewhere else', 'Otro lugar')}<small>${S('Type the address', 'Escriba la dirección')}</small></button><button class="btn" data-k="back">${S('Back', 'Atrás')}</button></div>`;
+    if (kStep === 'who') return `${top}<div class="kio-body"><h3>${S("Who's riding?", '¿Quién viaja?')}</h3><input id="kName" value="Jordan" aria-label="${S('Your name', 'Su nombre')}" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="${phone(177)}" aria-label="${S('Mobile number', 'Celular')}" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">${S('Book my ride', 'Reservar mi viaje')}</button><button class="btn" data-k="back">${S('Back', 'Atrás')}</button></div>`;
+    const r = rides.find((x) => x.id === kRide);
+    return `${top}<div class="kio-body kdone"><div class="big">${S("You're booked!", '¡Listo, reservado!')}</div><p style="font-size:17px">${r ? `${r.type === 'pickup' ? S('Pick up', 'Recogida en') : S('Drop off to', 'Traslado a')} ${esc(r.addr)} · ${clock(r.due)}` : ''}</p><p style="color:#57534e">${S("We texted you a link to follow the van. Have a seat, we'll call your name.", 'Le enviamos un enlace para seguir la van. Tome asiento, lo llamaremos por su nombre.')}</p><p style="color:#57534e">${S('How was your visit?', '¿Cómo fue su visita?')} ★★★★★</p></div>`;
+  }
+  $('#kio').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k],[data-place]'); if (!b) return;
+    if (b.dataset.k === 'drop') { kType = 'dropoff'; kStep = 'where'; }
+    else if (b.dataset.k === 'pick') { kType = 'pickup'; kPlace = randomNode(); kStep = 'who'; }
+    else if (b.dataset.k === 'back') kStep = 'start';
+    else if (b.dataset.place !== undefined) { kPlace = b.dataset.place === 'any' ? randomNode() : PLACES[Number(b.dataset.place)][1]; kStep = 'who'; }
+    else if (b.dataset.k === 'book') {
+      const name = ($('#kName') && $('#kName').value.trim()) || 'Jordan';
+      kRide = book({ name: `${name}${S(' (you)', ' (tú)')}`, type: kType, node: kPlace, src: 'Kiosk' }).id; dispatch(); kStep = 'done';
+      clearTimeout(kTimer); kTimer = setTimeout(() => { kStep = 'start'; $('#kio').innerHTML = kiosk(); }, 9000);
+    }
+    $('#kio').innerHTML = kiosk();
+  });
+
+  // ---------- views ----------
+  const INTRO = ES ? {
+    manager: 'El gerente ve todo a la vez: la fila que se ordena sola, cada van en el mapa y lo que cada conductor y cliente está viendo ahora mismo. Fíjate en las horas pico, las cancelaciones, un conductor atrapado en el tráfico y los almuerzos.',
+    front: 'La recepción reserva un viaje en segundos y lo ve avanzar. Elige un viaje a la izquierda o presiona Nuevo viaje.',
+    bdc: 'Llama un cliente: “¿Dónde está mi shuttle?” Escribe su nombre y la respuesta está ahí, con la van en el mapa.',
+    driver: 'La app del conductor en el teléfono de Sam. Avanza sola mientras Sam maneja.',
+    customer: 'El cliente recibe un mensaje con un enlace. Sin app que descargar.',
+    kiosk: 'El quiosco del vestíbulo. Los clientes reservan su propio viaje y aparece en todas las pantallas.',
+  } : {
+    manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now. Watch for rushes, cancellations, a driver stuck in traffic and lunch breaks.',
+    front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride.',
+    bdc: 'A customer calls: “Where’s my shuttle?” Type their name and the answer is right there, with the van on the map.',
+    driver: 'The driver app on Sam’s phone. It moves on its own as Sam drives.',
+    customer: 'The customer gets a text with a link. No app to download.',
+    kiosk: 'The lobby kiosk. Customers book their own ride, and it shows up on every screen.',
+  };
+  let view = 'manager';
+  function placeMap() {
+    const slot = $(`section[data-v="${view}"] [data-mapslot]`) || (view === 'driver' && dTab === 'team' ? $('#dPhone [data-mapslot]') : null);
+    const box = $('#mapbox');
+    const target = view === 'driver' ? (dTab === 'team' ? $('#dPhone [data-mapslot]') : $('#mapHome')) : (slot || $('#mapHome'));
+    if (box.parentElement !== target) target.appendChild(box);
+  }
+  function show(v) {
+    view = v;
+    $$('.tabs [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
+    $$('section[data-v]').forEach((s) => { s.hidden = s.dataset.v !== v; });
+    $('#intro').textContent = INTRO[v];
+    if (v === 'kiosk') $('#kio').innerHTML = kiosk();
+    render(true);
+    if (!EMBED) try { history.replaceState(null, '', `#${v}`); } catch { /* the address can't change here */ }
+    const out = document.querySelector('.embed-out'); if (out) out.href = out.href.replace(/#.*$/, `#${v}`);
+  }
+  $$('.tabs [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
+  $('.tabs').addEventListener('keydown', (e) => {
+    const tabs = $$('.tabs [data-view]'); const i = tabs.findIndex((b) => b.dataset.view === view);
+    const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
+    if (n >= 0 && n < tabs.length) { show(tabs[n].dataset.view); tabs[n].focus(); tabs[n].scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  });
+  $('#dPhone').addEventListener('click', (e) => { const b = e.target.closest('[data-dtab]'); if (b) { dTab = b.dataset.dtab; render(true); } });
+
+  function render() {
+    // The driver's phone is redrawn below: take the map out of it first so it isn't thrown away.
+    if ($('#mapbox').closest('#dPhone')) $('#mapHome').appendChild($('#mapbox'));
+    $('#clock').textContent = clock(t);
+    meters();
+    const list = order();
+    if (view === 'manager') {
+      const out = vans.filter((v) => v.jobs.length || v.path.length).length; const avg = Math.round(waits.reduce((a, b) => a + b, 0) / waits.length);
+      const onBreak = vans.filter((v) => v.onBreak).length;
+      $('#stats').innerHTML = [[doneToday, S(`rides done today · ${cancelledToday} cancelled`, `viajes hechos hoy · ${cancelledToday} cancelados`)], [list.length, rush ? S('open right now · rush', 'abiertos ahora · hora pico') : S('open right now', 'abiertos ahora')],
+        [`${out} ${S('of', 'de')} ${vans.length}`, onBreak ? S(`vans out · ${onBreak} on break`, `vans fuera · ${onBreak} en descanso`) : S('vans out', 'vans fuera')], [`${avg} min`, S('average wait', 'espera promedio')]].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+      $('#mQueue').innerHTML = queueRows(list);
+      $('[data-v="manager"] [data-driverscreen]').innerHTML = driverScreen(false);
+    }
+    if (view === 'front') {
+      if (document.activeElement && document.activeElement.closest('#fDetail')) { /* keep the buttons steady while pressed */ } else $('#fDetail').innerHTML = frontDetail();
+      $('#fQueue').innerHTML = queueRows(list, { clickable: true, selected });
+    }
+    if (view === 'bdc') {
+      if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
+      const attn = list.filter((r) => (r.status === 'requested' && !(r.ahead && r.due - t > 12)) || late(r)); // booked-ahead rides aren't a worry until close to their time
+      $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? S(`${Math.round(t - r.due)} min late`, `${Math.round(t - r.due)} min tarde`) : S(`no driver yet · ${clock(r.due)}`, `sin conductor · ${clock(r.due)}`)}</span>`).join('') || `<span style="background:#123622;color:#86efac">${S('Nothing right now', 'Nada por ahora')}</span>`;
+      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · ${S('then', 'luego')} ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? S(' · break after this', ' · descanso después') : ''}${v.behind ? ` · <span style="color:#fcd34d">${S(`${v.behind} min behind`, `${v.behind} min atrasado`)}</span>` : ''}` : S(`Free at ${PLACE}`, `Libre en ${PLACE}`))}</small></div><span class="callb" aria-label="${S('Call', 'Llamar a')} ${esc(v.first)}">${phoneIco}</span></div>`).join('');
+    }
+    if (view === 'driver') $('#dPhone').innerHTML = driverScreen(true);
+    if (view === 'customer') $('#cSms').innerHTML = smsScreen();
+    if (view === 'kiosk' && kStep === 'start') { const w = $('#kio .kio-wait'); if (w) w.innerHTML = kioWait(); }
+    $$('[data-custscreen]').forEach((c) => { if (!c.closest('[hidden]')) c.innerHTML = customerScreen(); });
+    const r = trackedRide();
+    $$('[data-custtitle]').forEach((h) => { h.textContent = r && r.you ? S('Your phone (you booked this)', 'Tu teléfono (tú lo reservaste)') : h.closest('[data-v="customer"]') ? S('The tracking link', 'El enlace de seguimiento') : S('A customer’s phone', 'El teléfono de un cliente'); });
+    feeds();
+    flashIds.clear();
+    placeMap();
+  }
+
+  // ---------- running it ----------
+  let speed = 1; let playing = true; let last = performance.now(); let acc = 0;
+  const RATE = 0.55; // shuttle minutes per real second at 1×
+  function frame(now) {
+    const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
+    if (playing) {
+      let dt = dtReal * RATE * speed;
+      while (dt > 0) { const s = Math.min(dt, 0.05); tick(s); dt -= s; }
+      drawMap();
+      acc += dtReal; if (acc > 0.3) { acc = 0; render(); }
+    }
+    requestAnimationFrame(frame);
+  }
+  if (EMBED) {
+    // Tell the page around us how tall we are, so it fits without a scroll bar.
+    const tell = () => { try { parent.postMessage({ turasLive: document.documentElement.scrollHeight }, '*'); } catch { /* not framed */ } };
+    new ResizeObserver(tell).observe(document.body); setInterval(tell, 1500);
+    const full = `live.html${Q.get('kind') ? `?kind=${encodeURIComponent(Q.get('kind'))}` : ''}`;
+    document.body.insertAdjacentHTML('beforeend', `<a class="embed-out" target="_top" href="${full}#${(location.hash || '#manager').slice(1)}">${S('Open the full live demo ↗', 'Abrir la demo en vivo completa ↗')}</a>`);
+  }
+  function go() {
+    drawTown();
+    for (let i = 0; i < 6; i++) book();
+    // Booked earlier this morning for later today.
+    for (const m of [22, 48, 75, 105, 150]) bookAhead({ due: Math.round((SHOW + m) / 5) * 5, quiet: true });
+    for (let i = 0; i < 1100; i++) tick(0.05);
+    feed = feed.slice(0, 7);
+    const start = (location.hash || '').slice(1);
+    show(INTRO[start] ? start : 'manager');
+    drawMap();
+    requestAnimationFrame(frame);
+  }
+  // Load the real roads out of town first (only needed when the area reaches past the town).
+  const routes = AREA === 3 ? Promise.resolve(null) : Promise.race([fetch(ES ? '../js/live-routes.json' : 'js/live-routes.json').then((x) => x.json()), new Promise((res) => setTimeout(res, 2500))]);
+  routes.then((all) => {
+    for (const [name, r] of Object.entries((all && all[CITY.id]) || {})) ROUTE_PTS[name] = r.pts.map(([la, ln]) => geo(la, ln));
+  }).catch(() => { /* no routes: straight lines out of town */ }).finally(go);
+
+  // A new service area starts the morning over, in the same city and seat.
+  $('#area').value = String(AREA);
+  $('#area').onchange = (e) => { const q = new URLSearchParams(location.search); q.set('mi', e.target.value); q.set('city', CITY.id); location.href = `${location.pathname}?${q}${location.hash}`; };
+  $('#play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? S('Pause', 'Pausa') : S('Play', 'Seguir'); e.target.setAttribute('aria-pressed', String(!playing)); last = performance.now(); };
+  $$('[data-sp]').forEach((b) => b.onclick = () => { speed = Number(b.dataset.sp); $$('[data-sp]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
+  $('#book').onclick = () => {
+    book({ you: true }); dispatch(); drawMap();
+    if (view === 'front' || view === 'kiosk' || view === 'bdc') show('customer'); else render(true);
+    if (!playing) $('#play').click();
+  };
+}
+</script>
+</body>
+</html>

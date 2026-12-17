@@ -185,3 +185,24 @@ test('odd sign-ins and staff edits: no crash, no half-save, no password too long
   assert.equal((await admin(`/api/users/${id}`, { method: 'PATCH', body: { password: ok } })).status, 200);
   assert.equal((await anon('/api/login', { body: { email: 'TESS@t.l', password: ok } })).status, 200, 'the longest password works, and the email ignores case');
 });
+
+test('the booking page in Spanish gets its refusals in Spanish (the desks stay English)', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  await admin('/api/settings', { method: 'PATCH', body: { public_requests: '1' } });
+  const soon = new Date(Date.now() + 90 * 60000).toISOString();
+  const ride = (x) => ({ type: 'pickup', customer_name: 'Lucía Pérez', customer_phone: '(303) 555-0161', address: '1 Main St, Boulder', lat: 40.03, lng: -105.25, scheduled_at: soon, lang: 'es', ...x });
+  // Its own address (through the tunnel), so the hourly limit of the other tests doesn't apply.
+  const send = async (x) => (await (await fetch(base + '/api/public/rides', { method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.77' }, body: JSON.stringify(ride(x)) })).json()).error;
+  assert.match(await send({ customer_phone: '' }), /número de teléfono/);
+  assert.match(await send({ customer_name: '' }), /Escriba su nombre/);
+  assert.match(await send({ address: '' }), /Escriba su dirección/);
+  assert.match(await send({ type: 'taxi' }), /recogemos o lo llevamos/);
+  assert.match(await send({ scheduled_at: 'mañana' }), /fecha y hora válidas/);
+  assert.match(await send({ lat: 41.5, lng: -105.25 }), /millas del concesionario.*departamento de servicio/);
+  assert.match(await send({ lat: null, lng: null }), /Elija su dirección de la lista/);
+  assert.match(await send({ customer_name: '', lang: 'en' }), /Customer name is required/);
+  // The desk booking the same bad ride hears it in English.
+  const r = await admin('/api/rides', { body: { ...ride({ customer_name: '' }) } });
+  assert.match(r.data.error, /Customer name is required/);
+});

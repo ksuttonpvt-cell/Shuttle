@@ -1906,6 +1906,9 @@ function createApp(db, opts = {}) {
     set('customer_vehicle', str(b.customer_vehicle, 120));
     set('notes', str(b.notes, 1000));
     if (b.lang !== undefined) r.lang = b.lang === 'es' ? 'es' : null;
+    // What a customer sees comes back in their language (the desks always get English).
+    const T = (en, es) => (forCustomer && b.lang === 'es' ? es : en);
+    const placeEs = () => (placeWord() === 'dealership' ? 'concesionario' : placeWord());
     // Customers type their own number and email: make sure the driver can really reach them.
     if (forCustomer) {
       const es = b.lang === 'es';
@@ -1915,7 +1918,7 @@ function createApp(db, opts = {}) {
     set('urgent_reason', str(b.urgent_reason, 300));
     if (b.scheduled_at !== undefined) {
       const d = new Date(b.scheduled_at);
-      if (Number.isNaN(d.getTime())) return { error: 'Pick a valid date and time.' };
+      if (Number.isNaN(d.getTime())) return { error: T('Pick a valid date and time.', 'Elija una fecha y hora válidas.') };
       // A new time has to be a real one: not long gone (a typo like 1970), not years away.
       // Managers can log a ride after the fact (up to a year back); the desks, up to a day.
       if (d.toISOString() !== existing.scheduled_at) {
@@ -1930,12 +1933,12 @@ function createApp(db, opts = {}) {
     // A place on the map needs both numbers, and real ones (a bad one hides every van on the map).
     if ((r.lat == null) !== (r.lng == null)) { r.lat = null; r.lng = null; }
     if (r.lat != null && !(Number.isFinite(r.lat) && Number.isFinite(r.lng) && Math.abs(r.lat) <= 90 && Math.abs(r.lng) <= 180)) {
-      return { error: 'That location isn’t a real place on the map. Pick the address again.' };
+      return { error: T('That location isn’t a real place on the map. Pick the address again.', 'Esa ubicación no es un lugar real en el mapa. Elija la dirección otra vez.') };
     }
-    if (!['pickup', 'dropoff'].includes(r.type)) return { error: 'Choose pick up or drop off.' };
-    if (!r.customer_name) return { error: 'Customer name is required.' };
-    if (!r.address) return { error: 'Address is required.' };
-    if (!r.scheduled_at) return { error: 'Pick a date and time.' };
+    if (!['pickup', 'dropoff'].includes(r.type)) return { error: T('Choose pick up or drop off.', 'Elija si lo recogemos o lo llevamos.') };
+    if (!r.customer_name) return { error: T('Customer name is required.', 'Escriba su nombre.') };
+    if (!r.address) return { error: T('Address is required.', 'Escriba su dirección.') };
+    if (!r.scheduled_at) return { error: T('Pick a date and time.', 'Elija una fecha y hora.') };
     r.priority = r.priority === 'urgent' ? 'urgent' : 'normal';
     // Urgent needs a reason, so everyone knows why it jumped the line.
     if (r.priority === 'urgent' && !r.urgent_reason) return { error: 'Give a reason for making this ride urgent.' };
@@ -1960,8 +1963,9 @@ function createApp(db, opts = {}) {
       const mi = milesFromDealer(r.lat, r.lng);
       if (mi > radius) {
         const phone = contactPhone();
-        return { error: `That address is ${mi.toFixed(1)} miles from the ${placeWord()}. The shuttle only goes up to ${radius} miles. ${
-          forCustomer ? `Please call the service department${phone ? ` at ${phone}` : ''} and we'll help you make other arrangements.` : '(A manager can book it if needed.)'}` };
+        return { error: T(`That address is ${mi.toFixed(1)} miles from the ${placeWord()}. The shuttle only goes up to ${radius} miles. ${
+          forCustomer ? `Please call the service department${phone ? ` at ${phone}` : ''} and we'll help you make other arrangements.` : '(A manager can book it if needed.)'}`,
+        `Esa dirección está a ${mi.toFixed(1)} millas del ${placeEs()}. El shuttle llega hasta ${radius} millas. Llame al departamento de servicio${phone ? ` al ${phone}` : ''} y le ayudaremos con otra opción.`) };
       }
     }
     return { r, adjusted };
@@ -2524,16 +2528,18 @@ function createApp(db, opts = {}) {
   });
 
   app.post('/api/public/rides', (req, res) => {
-    if (getSettings().public_requests !== '1') return bad(res, 'Online ride requests are turned off. Please call us.', 403);
+    const T = (en, es) => (req.body && req.body.lang === 'es' ? es : en);
+    if (getSettings().public_requests !== '1') return bad(res, T('Online ride requests are turned off. Please call us.', 'Las solicitudes en línea están apagadas. Llámenos, por favor.'), 403);
     const key = `public|${clientIp(req)}`;
-    if (limits.count(key, 3600000) >= 10) return bad(res, 'Too many requests. Please call us.', 429);
+    if (limits.count(key, 3600000) >= 10) return bad(res, T('Too many requests. Please call us.', 'Demasiadas solicitudes. Llámenos, por favor.'), 429);
     limits.hit(key, 3600000);
-    if (!str(req.body.customer_phone)) return bad(res, 'A phone number is required so the driver can reach you.');
+    if (!str(req.body.customer_phone)) return bad(res, T('A phone number is required so the driver can reach you.', 'Necesitamos un número de teléfono para que el conductor pueda comunicarse con usted.'));
     const body = { ...req.body, priority: 'normal', urgent_reason: null };
     const { r, error } = cleanRide(body, {}, { forCustomer: true });
     if (error) return bad(res, error);
     if (serviceRadius() > 0 && (r.lat == null || r.lng == null)) {
-      return bad(res, `Please choose your address from the suggestions, or tap the map, so we can check it's within our ${serviceRadius()}-mile shuttle area.`);
+      return bad(res, T(`Please choose your address from the suggestions, or tap the map, so we can check it's within our ${serviceRadius()}-mile shuttle area.`,
+        `Elija su dirección de la lista, o toque el mapa, para confirmar que está dentro de nuestra área de ${serviceRadius()} millas.`));
     }
     const ride = insertRide(r, { source: 'customer' });
     notifyCustomer(ride.id, 'booked', baseUrl(req));
