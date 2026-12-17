@@ -137,10 +137,10 @@ const App = (() => {
       const pct = w.pct != null ? w.pct : Math.min(100, Math.round((w.out / Math.max(1, w.on_duty)) * 100));
       el.hidden = false;
       el.innerHTML = `<div class="wait-meter wait-${tone}">
-        <div class="wait-top"><b>${customer ? `We can get to you in about ${w.wait_min} min` : `${label}: about ${w.wait_min} min`}</b>
+        <div class="wait-top"><b>${customer ? (isEs() ? `Podemos llegar a usted en unos ${w.wait_min} min` : `We can get to you in about ${w.wait_min} min`) : `${label}: about ${w.wait_min} min`}</b>
           ${customer ? '' : `<span class="wait-vans">${w.out} of ${w.on_duty} van${w.on_duty === 1 ? '' : 's'} out</span>`}</div>
         <div class="wait-bar" aria-hidden="true"><i style="width:${Math.max(8, pct)}%"></i></div>
-        <span>${customer ? 'Based on where the shuttles are right now. It can change a little.' : `A ${kind === 'dropoff' ? 'drop off' : 'pick up'} booked now would start in about ${w.wait_min} minutes.`}</span>
+        <span>${customer ? (isEs() ? 'Según dónde están los shuttles ahora mismo. Puede cambiar un poco.' : 'Based on where the shuttles are right now. It can change a little.') : `A ${kind === 'dropoff' ? 'drop off' : 'pick up'} booked now would start in about ${w.wait_min} minutes.`}</span>
       </div>`;
     }
     refresh();
@@ -510,7 +510,9 @@ const App = (() => {
   }
 
   // What riders call the base: "dealership", or a shuttle service's own word (hotel, office…).
-  const place = () => document.documentElement.dataset.place || 'dealership';
+  // A customer page in Spanish (<html lang="es">) says "concesionario"; a business's own word stays as typed.
+  const isEs = () => document.documentElement.lang === 'es';
+  const place = () => { const p = document.documentElement.dataset.place || 'dealership'; return isEs() && p === 'dealership' ? 'concesionario' : p; };
   const Place = () => place().charAt(0).toUpperCase() + place().slice(1);
 
   // ---------- your branding (the Branded look) ----------
@@ -534,7 +536,7 @@ const App = (() => {
   function applyBrand(dealerName) {
     $$('[data-brand]').forEach((el) => { el.innerHTML = brandMark(dealerName, el.dataset.brand || '', { light: !(document.documentElement.dataset.banner && el.closest('.hero')) }); });
     const name = document.documentElement.dataset.brandName || dealerName;
-    $$('[data-foot]').forEach((el) => { el.innerHTML = `${name ? `<b>${esc(name)}</b> · ` : ''}${place() === 'dealership' ? 'Service shuttle' : 'Shuttle'}`; });
+    $$('[data-foot]').forEach((el) => { el.innerHTML = `${name ? `<b>${esc(name)}</b> · ` : ''}${isEs() ? (place() === 'concesionario' ? 'Shuttle de servicio' : 'Shuttle') : place() === 'dealership' ? 'Service shuttle' : 'Shuttle'}`; });
     $$('span[data-word]').forEach((el) => { el.textContent = el.dataset.word === 'cap' ? Place() : place(); });
     // There's one look for everyone now; forget any old "preview the look" choice on this device.
     try { localStorage.removeItem('shuttle.look'); delete document.documentElement.dataset.look; } catch { /* storage blocked */ }
@@ -629,8 +631,9 @@ const App = (() => {
   function fmtTime(iso) {
     const d = new Date(iso);
     const today = new Date().toDateString() === d.toDateString();
-    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return today ? t : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${t}`;
+    const loc = isEs() ? 'es-US' : [];
+    const t = d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' });
+    return today ? t : `${d.toLocaleDateString(loc, { weekday: 'short', month: 'short', day: 'numeric' })} ${t}`;
   }
   // A span of minutes the way people say it: 12 min, 3 hr, 4 days (never "29957313 min").
   // Cut a long word for a small chip (a full name still shows on hover and in the ride).
@@ -786,8 +789,10 @@ const App = (() => {
     const mi = milesFromDealer(lat, lng, s); const max = Number(s.service_radius_mi) || 0;
     if (max > 0 && mi > max) {
       const admin = App.user && App.user.role === 'admin';
+      if (isEs()) return { ok: false, text: `⚠️ A ${mi.toFixed(1)} millas del ${place()}. Eso está fuera del área de ${max} millas del shuttle.` };
       return { ok: false, text: `⚠️ ${mi.toFixed(1)} miles from the ${place()}. That's outside the ${max}-mile shuttle area.${admin ? ' As a manager you can still book it.' : ''}` };
     }
+    if (isEs()) return { ok: true, text: `📍 Lugar marcado · a ${mi.toFixed(1)} millas del ${place()}` };
     return { ok: true, text: `📍 Spot marked · ${mi.toFixed(1)} miles from the ${place()}` };
   }
 
@@ -1106,7 +1111,7 @@ const App = (() => {
     const bar = $('[data-progress]', form);
     const back = $('[data-back]', form); const next = $('[data-next]', form); const submit = $('[data-submit]', form);
     let at = 0; let reached = 0;
-    function paint() {
+    function paint(quiet = false) {
       steps.forEach((s, i) => { s.hidden = i !== at; });
       if (bar) {
         bar.innerHTML = steps.map((s, i) => `<button type="button" class="pstep ${i === at ? 'now' : i < at ? 'done' : ''}" data-goto="${i}" ${i > reached ? 'disabled' : ''}
@@ -1117,6 +1122,7 @@ const App = (() => {
       if (submit) submit.hidden = at !== steps.length - 1;
       if (opts.onShow) opts.onShow(steps[at].dataset.step, at);
       const first = steps[at].querySelector('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea, select');
+      if (quiet) return; // only the words changed (e.g. a new language): don't move the page
       if (first && !opts.noFocus) setTimeout(() => first.focus({ preventScroll: true }), 30);
       (opts.scrollTo || form).scrollIntoView?.({ block: 'nearest' });
     }
@@ -1143,7 +1149,7 @@ const App = (() => {
       e.preventDefault(); forward();
     });
     paint();
-    return { go, next: forward, reset() { reached = 0; go(0); }, get step() { return steps[at].dataset.step; }, valid };
+    return { go, next: forward, repaint: () => paint(true), reset() { reached = 0; go(0); }, get step() { return steps[at].dataset.step; }, valid };
   }
 
   // ---------- Easter egg ----------
