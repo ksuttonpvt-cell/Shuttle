@@ -315,7 +315,9 @@ const App = (() => {
     // device that was already set to Spanish before they signed in saves that on their account.
     const SL = window.StaffLang;
     if (SL) {
-      if (user.lang) { if (SL.remember(user.lang)) { location.reload(); return new Promise(() => {}); } }
+      const mine = SL.es ? 'es' : 'en';
+      if (SL.picked) { SL.donePicking(); if (user.lang !== mine) api('/api/me/lang', { body: { lang: mine } }).catch(() => {}); } // just picked on the sign-in page
+      else if (user.lang) { if (SL.remember(user.lang)) { location.reload(); return new Promise(() => {}); } } // the account's choice, on any computer
       else if (SL.es) api('/api/me/lang', { body: { lang: 'es' } }).catch(() => {});
     }
     // No Call / Text buttons until calls and texts are set up.

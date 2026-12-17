@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.51.11",
+    "date": "2026-12-17",
+    "title": "Staff pages in Spanish, part 3: the manager page",
+    "changes": [
+      "The manager page now switches to Spanish for anyone who picked Español: Overview, Rides, Reports, People, Schedule, Vehicles, QR codes & links, every Settings section and the Server pages.",
+      "Feature names, plan descriptions and the kinds of traffic on the Server page are in Spanish too.",
+      "The Spanish word list now loads only when someone uses Spanish, so English pages stay as quick as before.",
+      "Picking English or Español on the sign-in page now saves on the account when they sign in, instead of the account's older choice switching it back.",
+      "Names of buttons in other services (Stripe, Discord, Cloudflare) stay in English, the same as on those sites. The changelog and server log stay as written."
+    ]
+  },
+  {
     "version": "3.51.10",
     "date": "2026-12-17",
     "title": "Staff pages in Spanish, part 2: BDC, driver and parts pages",
