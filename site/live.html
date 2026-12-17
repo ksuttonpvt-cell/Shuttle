@@ -6,6 +6,7 @@
 <title>Live demo · Turas Lúbtha</title>
 <meta name="description" content="Watch a shuttle morning run itself: the front desk, the BDC, the driver's phone, the customer's text and the lobby kiosk, all live. Book a ride yourself and follow it.">
 <link rel="canonical" href="https://turaslubtha.com/live.html">
+<link rel="alternate" hreflang="en" href="https://turaslubtha.com/live.html"><link rel="alternate" hreflang="es" href="https://turaslubtha.com/es/live.html"><link rel="alternate" hreflang="x-default" href="https://turaslubtha.com/live.html">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Turas Lúbtha">
 <meta property="og:url" content="https://turaslubtha.com/live.html"><meta property="og:title" content="Live demo · Turas Lúbtha">
 <meta property="og:description" content="Watch a shuttle morning run itself: the front desk, the BDC, the driver's phone, the customer's text and the lobby kiosk, all live. Book a ride yourself and follow it.">
@@ -192,11 +193,14 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 .early-tag{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:99px;background:#2a2346;color:#c4b5fd}
 .sitebar .cta{display:flex;gap:8px;align-items:center}
 .sitebar .cta a.btn{min-height:36px}
+.sitebar .lang-switch{font-weight:600;padding:7px 11px;border:1px solid var(--line);border-radius:10px;white-space:nowrap}.sitebar .lang-switch .ls-short{display:none}
+@media (max-width:460px){.sitebar .lang-switch .ls-long{display:none}.sitebar .lang-switch .ls-short{display:inline}}
 </style>
 </head>
 <body>
 <div class="sitebar"><a class="home" href="./"><img src="img/logo-dark.svg" alt="" width="28" height="28"><span>Turas <b>Lúbtha</b></span><span class="early-tag" title="Ready to use today, and still being built">Early access</span></a>
-  <div class="cta"><a href="./#pricing">Pricing</a><a class="btn main" href="demo.html">Book a demo</a></div></div>
+  <div class="cta">
+      <a class="lang-switch" href="es/live.html" hreflang="es" lang="es" title="Ver en español"><span class="ls-long">Español</span><span class="ls-short">ES</span></a><a href="./#pricing">Pricing</a><a class="btn main" href="demo.html">Book a demo</a></div></div>
 <div class="band"><div class="wrap">
   <div class="top">
     <div class="brand"><div class="logo" id="dLogo">P</div><div><b id="dName">Pine Valley Auto</b><span><span id="dCity"></span> · <span class="live"><i></i>Live demo</span></span></div></div>
@@ -307,8 +311,12 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   <p class="note" id="dNote">Everything here is simulated: a made-up business, drivers, customers and town. Times run faster than real life.</p>
 </div></div>
 
-<script>
+<script data-own-es>
 {
+  // The Spanish copy of this page (es/live.html) runs the same morning in Spanish: every line below
+  // that people read has its Spanish next to it. (Customers' screens say usted, like the real ones.)
+  const ES = document.documentElement.lang === 'es';
+  const S = (en, es) => (ES ? es : en);
   // ---------- the town: a real city's grid of main roads ----------
   // Each visit shows another US city (the next one on every refresh). The streets and the map are
   // real; the dealership, drivers, customers and house numbers are made up.
@@ -353,15 +361,23 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // The made-up business: a dealership unless the page asks for another kind.
   const town = CITY.city.split(',')[0];
   const KINDS = {
-    dealership: { name: CITY.dealer, place: 'the dealership', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready' },
-    hotel: { name: `The ${town} Grand`, place: 'the hotel', tag: 'Free shuttle for our guests', who: 'guests', go: 'The airport, dinner or downtown', later: 'Bring me back to the hotel' },
-    bodyshop: { name: `${town} Collision`, place: 'the shop', tag: 'Free shuttle while we fix your car', who: 'customers', go: 'Home or work while we fix it', later: 'When your car is ready' },
-    repair: { name: `${town} Tire & Auto`, place: 'the shop', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready' },
-    parking: { name: `${town} Airport Parking`, place: 'the lot', tag: 'Shuttle to the terminal', who: 'travelers', go: 'To my terminal', later: 'Pick me up when I land' },
-    shuttle: { name: `${town} Shuttle Co.`, place: 'the base', tag: 'Book your ride', who: 'riders', go: 'Anywhere in our service area', later: 'Book a ride for later' },
-    courtesy: { name: `${town} Health Center`, place: 'the center', tag: 'Free shuttle for our patients', who: 'patients', go: 'Home after your visit', later: 'Pick me up for my appointment' },
+    dealership: { name: CITY.dealer, place: 'the dealership', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready',
+      es: { place: 'el concesionario', tag: 'Shuttle gratis para nuestros clientes', who: 'clientes', go: 'A casa o al trabajo mientras espera', later: 'Cuando su auto esté listo' } },
+    hotel: { name: `The ${town} Grand`, place: 'the hotel', tag: 'Free shuttle for our guests', who: 'guests', go: 'The airport, dinner or downtown', later: 'Bring me back to the hotel',
+      es: { place: 'el hotel', tag: 'Shuttle gratis para nuestros huéspedes', who: 'huéspedes', go: 'Al aeropuerto, a cenar o al centro', later: 'Llévenme de vuelta al hotel' } },
+    bodyshop: { name: `${town} Collision`, place: 'the shop', tag: 'Free shuttle while we fix your car', who: 'customers', go: 'Home or work while we fix it', later: 'When your car is ready',
+      es: { place: 'el taller', tag: 'Shuttle gratis mientras arreglamos su auto', who: 'clientes', go: 'A casa o al trabajo mientras lo arreglamos', later: 'Cuando su auto esté listo' } },
+    repair: { name: `${town} Tire & Auto`, place: 'the shop', tag: 'Free shuttle for our customers', who: 'customers', go: 'Home or work while you wait', later: 'When your car is ready',
+      es: { place: 'el taller', tag: 'Shuttle gratis para nuestros clientes', who: 'clientes', go: 'A casa o al trabajo mientras espera', later: 'Cuando su auto esté listo' } },
+    parking: { name: `${town} Airport Parking`, place: 'the lot', tag: 'Shuttle to the terminal', who: 'travelers', go: 'To my terminal', later: 'Pick me up when I land',
+      es: { place: 'el estacionamiento', tag: 'Shuttle a la terminal', who: 'viajeros', go: 'A mi terminal', later: 'Recójanme cuando aterrice' } },
+    shuttle: { name: `${town} Shuttle Co.`, place: 'the base', tag: 'Book your ride', who: 'riders', go: 'Anywhere in our service area', later: 'Book a ride for later',
+      es: { place: 'la base', tag: 'Reserve su viaje', who: 'pasajeros', go: 'A cualquier lugar de nuestra zona', later: 'Reservar un viaje para más tarde' } },
+    courtesy: { name: `${town} Health Center`, place: 'the center', tag: 'Free shuttle for our patients', who: 'patients', go: 'Home after your visit', later: 'Pick me up for my appointment',
+      es: { place: 'el centro', tag: 'Shuttle gratis para nuestros pacientes', who: 'pacientes', go: 'A casa después de su cita', later: 'Recójanme para mi cita' } },
   };
-  const KIND = KINDS[Q.get('kind')] || KINDS.dealership;
+  const KIND0 = KINDS[Q.get('kind')] || KINDS.dealership;
+  const KIND = ES ? { ...KIND0, ...KIND0.es } : KIND0;
   // How far the shuttle goes: 3 miles (just the town's main roads), 15 (the usual), 30, 50 or 100.
   const AREAS = [3, 15, 30, 50, 100];
   const AREA = AREAS.includes(Number(Q.get('mi'))) ? Number(Q.get('mi')) : 15;
@@ -396,6 +412,13 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const TOWNS = (CITY.towns || []).map(([name, lat, lng]) => ({ name, lat, lng, mi: milesTo(lat, lng), ...geo(lat, lng) }));
   const STREETS = ['Main St', 'Center St', '1st Ave', 'Oak Ave', 'Park Rd', 'Elm St', 'Mill Rd', 'Lake Dr'];
   const phone = (n) => `(${CITY.area}) 555-${String(n).padStart(4, '0')}`;
+  // Words used all over: the kind of ride, where a booking came from, a ride's state.
+  const TYPE = (r) => (r.type === 'pickup' ? S('Pick up', 'Recogida') : S('Drop off', 'Traslado'));
+  const type = (r) => (r.type === 'pickup' ? S('pick up', 'recogida') : S('drop off', 'traslado'));
+  const theType = (r) => (r.type === 'pickup' ? S('pick up', 'la recogida') : S('drop off', 'el traslado')); // "Sam finished Ana's pick up"
+  const SRC_ES = { 'Front desk': 'Recepción', Kiosk: 'Quiosco', 'BDC call': 'Llamada al BDC', 'Customer link': 'Enlace del cliente' };
+  const SRC = (x) => (ES ? SRC_ES[x] || x : x);
+  const BREAK = (k) => S(k, k === 'lunch' ? 'almuerzo' : 'descanso');
 
   function drawTown() {
     // The real map: OpenStreetMap pictures, sharper ones on high-resolution screens.
@@ -414,14 +437,15 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       ...COL_ST.map((n, c) => `<text transform="translate(${XS[c] - 6} ${YS[0] - 34}) rotate(-90)" ${lbl}>${esc(n)}</text>`)];
     const b = pt(BASE);
     const near = AREA <= 15; // street names only fit when zoomed in
-    const ring = AREA > 3 ? `<circle cx="${b.x}" cy="${b.y}" r="${(AREA * MILE).toFixed(1)}" fill="none" stroke="rgba(167,139,250,.55)" stroke-width="2" stroke-dasharray="8 8"/><text x="${b.x}" y="${(b.y - AREA * MILE - 8).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${AREA}-mile service area</text>` : '';
+    const ring = AREA > 3 ? `<circle cx="${b.x}" cy="${b.y}" r="${(AREA * MILE).toFixed(1)}" fill="none" stroke="rgba(167,139,250,.55)" stroke-width="2" stroke-dasharray="8 8"/><text x="${b.x}" y="${(b.y - AREA * MILE - 8).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${S(`${AREA}-mile service area`, `Zona de servicio de ${AREA} millas`)}</text>` : '';
     const towns = AREA > 3 ? TOWNS.filter((tn) => tn.mi <= AREA && tn.mi >= AREA * 0.15).map((tn) => `<circle cx="${tn.x}" cy="${tn.y}" r="3.5" fill="#a9b4c2"/><text x="${tn.x + 6}" y="${tn.y - 6}" font-size="12" font-weight="700" fill="#cbd5e1" style="paint-order:stroke;stroke:#0b0f17;stroke-width:4px">${esc(tn.name)}</text>`).join('') : '';
     const base = `${ring}${towns}<circle cx="${b.x}" cy="${b.y}" r="${AREA > 3 ? 26 : 60}" fill="rgba(124,58,237,.12)" stroke="rgba(167,139,250,.5)" stroke-dasharray="5 6"/>
       <rect x="${b.x - 17}" y="${b.y - 17}" width="34" height="34" rx="9" fill="#7c3aed"/><text x="${b.x}" y="${b.y + 6}" text-anchor="middle" font-size="17" font-weight="800" fill="#fff">${esc(LOGO)}</text>
       <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(DEALER)}</text>`;
     $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="${AREA > 3 ? 2 : 4}" stroke-linecap="round">${AREA <= 30 ? roads.join('') : ''}</g>${AREA === 3 ? labels.join('') : ''}${base}`;
     $('#dName').textContent = DEALER; $('#dLogo').textContent = LOGO; $('#dCity').textContent = CITY.city;
-    $('#dNote').textContent = `Everything here is simulated on a real map of ${CITY.city}${AREA > 3 ? ` with a ${AREA}-mile service area and ${vans.length} vans` : ''}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`;
+    $('#dNote').textContent = S(`Everything here is simulated on a real map of ${CITY.city}${AREA > 3 ? ` with a ${AREA}-mile service area and ${vans.length} vans` : ''}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`,
+      `Todo aquí es una simulación sobre un mapa real de ${CITY.city}${AREA > 3 ? ` con una zona de servicio de ${AREA} millas y ${vans.length} vans` : ''}: el negocio, los conductores, los clientes y los números de casa son inventados. El tiempo corre más rápido que en la vida real. Recarga la página para visitar otra ciudad.`);
   }
 
   // ---------- the simulation ----------
@@ -432,7 +456,9 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   const vans = VAN_LIST.slice(0, VAN_COUNT).map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0, behind: 0, slowUntil: 0, breakDue: null, onBreak: null, breakKind: '' }));
   let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
   let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
-  const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`; };
+  const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? S('AM', 'a. m.') : S('PM', 'p. m.')}`; };
+  // Spanish says "a las 9:30" but "a la 1:15".
+  const las = (m) => (clock(m).startsWith('1:') ? 'la ' : 'las ') + clock(m);
   const say = (html, kind = '') => { feed.unshift({ at: t, html, kind, id: Math.random() }); feed = feed.slice(0, 9); };
   const gridNode = () => { let n; do { n = { c: Math.floor(rnd() * XS.length), r: Math.floor(rnd() * YS.length) }; } while (Math.abs(n.c - BASE.c) + Math.abs(n.r - BASE.r) < 2); return n; };
   // Most rides stay in town; with a bigger service area some go to the real towns around it, nearer ones more often.
@@ -451,9 +477,10 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     type = type || (you || rnd() < .55 ? 'pickup' : 'dropoff');
     const n = node || randomNode();
     const used = new Set(rides.map((x) => x.name)); const free = NAMES.filter((x) => !used.has(x));
-    const r = { id: nextId++, name: name || (you ? 'Jordan (you)' : pick(free.length ? free : NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)) + Math.round(driveMin(n) * 0.6), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
+    const r = { id: nextId++, name: name || (you ? S('Jordan (you)', 'Jordan (tú)') : pick(free.length ? free : NAMES)), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: t + (you || name ? 3 : 4 + Math.floor(rnd() * 30)) + Math.round(driveMin(n) * 0.6), src: src || (you ? 'Customer link' : source()), booked: t, you: !!you || !!name };
     rides.push(r); flashIds.add(r.id);
-    say(`<span class="who">${esc(r.src)}</span> · ${esc(r.name)} booked a ${r.type === 'pickup' ? 'pick up from' : 'drop off to'} ${esc(r.addr)}`);
+    say(S(`<span class="who">${esc(r.src)}</span> · ${esc(r.name)} booked a ${r.type === 'pickup' ? 'pick up from' : 'drop off to'} ${esc(r.addr)}`,
+      `<span class="who">${esc(SRC(r.src))}</span> · ${esc(r.name)} reservó ${r.type === 'pickup' ? 'una recogida en' : 'un traslado a'} ${esc(r.addr)}`));
     if (r.you) tracked = r.id;
     return r;
   }
@@ -467,7 +494,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const r = { id: nextId++, name: pick(free.length ? free : NAMES), type, node: n, addr: addrOf(n), status: 'requested', van: null, due: due ?? Math.ceil((t + 60 + rnd() * 120) / 15) * 15,
       src: src || pick(['Front desk', 'Front desk', 'BDC call', 'Customer link']), booked: t, ahead: true };
     rides.push(r);
-    if (!quiet) say(`<span class="who">${esc(r.src)}</span> · booked ahead: ${r.type === 'pickup' ? `${esc(r.name)}'s car will be ready about ${clock(r.due)}, so a pick up from ${esc(r.addr)} is set for then` : `${esc(r.name)} drops their car off at ${clock(r.due)} and needs a ride to ${esc(r.addr)}`}`, 'info');
+    if (!quiet) say(S(`<span class="who">${esc(r.src)}</span> · booked ahead: ${r.type === 'pickup' ? `${esc(r.name)}'s car will be ready about ${clock(r.due)}, so a pick up from ${esc(r.addr)} is set for then` : `${esc(r.name)} drops their car off at ${clock(r.due)} and needs a ride to ${esc(r.addr)}`}`,
+      `<span class="who">${esc(SRC(r.src))}</span> · reservado con anticipación: ${r.type === 'pickup' ? `el auto de ${esc(r.name)} estará listo a ${las(r.due)}, así que hay una recogida en ${esc(r.addr)} para esa hora` : `${esc(r.name)} deja su auto a ${las(r.due)} y necesita que lo lleven a ${esc(r.addr)}`}`), 'info');
     return r;
   }
   // Real roads out of town: the driving route from the base to each nearby town (js/live-routes.json,
@@ -493,7 +521,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       const p = pt(r.node);
       free.sort((a, b) => (a.jobs.length - b.jobs.length) || ((Math.abs(a.x - p.x) + Math.abs(a.y - p.y)) - (Math.abs(b.x - p.x) + Math.abs(b.y - p.y))));
       const v = free[0]; v.jobs.push(r); r.van = v.id; r.status = 'assigned'; flashIds.add(r.id);
-      if (rnd() < .5 || r.you) say(`<span class="who">${esc(v.first)}</span> was given ${esc(r.name)} (${r.type === 'pickup' ? 'pick up' : 'drop off'})`);
+      if (rnd() < .5 || r.you) say(S(`<span class="who">${esc(v.first)}</span> was given ${esc(r.name)} (${type(r)})`, `<span class="who">${esc(v.first)}</span> recibió a ${esc(r.name)} (${type(r)})`));
     }
   }
   const tap = (v) => { if (v.id === 1) tapAt = performance.now(); };
@@ -511,21 +539,21 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const r = v.jobs[0];
     if (!r) { if (!at(v, BASE)) v.path = pathTo(v, BASE); return; }
     if (r.type === 'pickup') {
-      if (r.status === 'assigned') { r.status = 'en_route'; v.path = pathTo(v, r.node); tap(v); say(`<span class="who">${esc(v.first)}</span> is on the way to ${esc(r.name)}`); return; }
-      if (r.status === 'en_route') { r.status = 'arrived'; v.wait = 1.2; tap(v); say(`<span class="who">${esc(v.first)}</span>: “I'm here” at ${esc(r.addr)} · ${esc(r.name)} got a text`); return; }
+      if (r.status === 'assigned') { r.status = 'en_route'; v.path = pathTo(v, r.node); tap(v); say(S(`<span class="who">${esc(v.first)}</span> is on the way to ${esc(r.name)}`, `<span class="who">${esc(v.first)}</span> va en camino hacia ${esc(r.name)}`)); return; }
+      if (r.status === 'en_route') { r.status = 'arrived'; v.wait = 1.2; tap(v); say(S(`<span class="who">${esc(v.first)}</span>: “I'm here” at ${esc(r.addr)} · ${esc(r.name)} got a text`, `<span class="who">${esc(v.first)}</span>: “Ya llegué” en ${esc(r.addr)} · ${esc(r.name)} recibió un mensaje`)); return; }
       if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, BASE); tap(v); waits = [...waits.slice(-11), Math.max(2, Math.round(t - r.booked))]; return; }
       if (r.status === 'onboard') { atDealer++; return finish(v, r); }
     } else {
       if (r.status === 'assigned') { if (!at(v, BASE)) { v.path = pathTo(v, BASE); return; } r.status = 'arrived'; v.wait = .8; return; }
-      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, r.node); tap(v); atDealer = Math.max(0, atDealer - 1); say(`${esc(r.name)} is riding with <span class="who">${esc(v.first)}</span> to ${esc(r.addr)}`); return; }
+      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, r.node); tap(v); atDealer = Math.max(0, atDealer - 1); say(S(`${esc(r.name)} is riding with <span class="who">${esc(v.first)}</span> to ${esc(r.addr)}`, `${esc(r.name)} va con <span class="who">${esc(v.first)}</span> a ${esc(r.addr)}`)); return; }
       if (r.status === 'onboard') return finish(v, r);
     }
   }
   function finish(v, r) {
     r.status = 'completed'; r.doneAt = t; v.jobs.shift(); doneToday++; tap(v);
     past.unshift(r); past = past.slice(0, 30);
-    say(`<span class="who">${esc(v.first)}</span> finished ${esc(r.name)}'s ${r.type === 'pickup' ? 'pick up' : 'drop off'}`);
-    if (v.behind) { v.behind = Math.max(0, v.behind - 4); if (!v.behind) say(`<span class="who">${esc(v.first)}</span> is back on schedule`, 'good'); }
+    say(S(`<span class="who">${esc(v.first)}</span> finished ${esc(r.name)}'s ${type(r)}`, `<span class="who">${esc(v.first)}</span> terminó ${theType(r)} de ${esc(r.name)}`));
+    if (v.behind) { v.behind = Math.max(0, v.behind - 4); if (!v.behind) say(S(`<span class="who">${esc(v.first)}</span> is back on schedule`, `<span class="who">${esc(v.first)}</span> va a tiempo otra vez`), 'good'); }
   }
 
   // ---------- a real day: rushes, cancellations, traffic, breaks ----------
@@ -534,25 +562,26 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   let cancelledToday = 2; let gone = [];
   // Each driver gets a break or lunch; it comes round again two hours later.
   const breakPlan = [[2, 6, 15, 'break'], [1, 45, 30, 'lunch'], [0, 90, 15, 'break']].map(([i, after, len, kind]) => ({ v: vans[i], at: SHOW + after, len, kind }));
-  const breakName = (b) => (b.kind === 'lunch' ? `lunch (${b.len} min)` : `a ${b.len}-minute break`);
+  const breakName = (b) => (b.kind === 'lunch' ? S(`lunch (${b.len} min)`, `su almuerzo (${b.len} min)`) : S(`a ${b.len}-minute break`, `un descanso de ${b.len} minutos`));
   function cancel(r, how) {
     const v = vanOf(r); if (v) v.jobs = v.jobs.filter((x) => x !== r);
     rides = rides.filter((x) => x !== r); r.status = 'cancelled'; r.van = null; gone.unshift({ r, at: t }); gone = gone.slice(0, 3); cancelledToday++;
-    say(`${esc(r.name)} ${how}${v && v.jobs.length ? ` · <span class="who">${esc(v.first)}</span>'s next stop moved up` : ''}`, 'cancel');
+    say(`${esc(r.name)} ${how}${v && v.jobs.length ? S(` · <span class="who">${esc(v.first)}</span>'s next stop moved up`, ` · la siguiente parada de <span class="who">${esc(v.first)}</span> se adelantó`) : ''}`, 'cancel');
   }
   function events() {
     // Busier than normal for a while: more bookings, longer waits everywhere.
     if (!rush && t >= nextRush) {
       const h = Math.floor(t / 60) % 24;
-      rush = { until: t + 16 + rnd() * 8, name: h < 11 ? 'Morning rush' : h < 14 ? 'Lunch-hour rush' : 'After-work rush' };
-      say(`<b>${rush.name}:</b> busier than normal. The wait time on every screen and the kiosk goes up by itself.`, 'warn'); nextBooking = t;
+      rush = { until: t + 16 + rnd() * 8, name: h < 11 ? S('Morning rush', 'Hora pico de la mañana') : h < 14 ? S('Lunch-hour rush', 'Hora pico del almuerzo') : S('After-work rush', 'Hora pico de la tarde') };
+      say(S(`<b>${rush.name}:</b> busier than normal. The wait time on every screen and the kiosk goes up by itself.`, `<b>${rush.name}:</b> más movimiento de lo normal. El tiempo de espera sube solo en cada pantalla y en el quiosco.`), 'warn'); nextBooking = t;
     }
-    if (rush && t >= rush.until) { rush = null; nextRush = t + 45 + rnd() * 25; say('The rush is over. Wait times are back to normal.', 'good'); }
+    if (rush && t >= rush.until) { rush = null; nextRush = t + 45 + rnd() * 25; say(S('The rush is over. Wait times are back to normal.', 'Pasó la hora pico. Los tiempos de espera vuelven a la normalidad.'), 'good'); }
     // Customers cancel.
     if (t >= nextCancel) {
       nextCancel = t + 14 + rnd() * 10;
       const can = rides.filter((r) => !r.you && (r.status === 'requested' || r.status === 'assigned') && t - r.booked > 2);
-      if (can.length) cancel(pick(can), pick(['cancelled by texting CANCEL', 'cancelled from their tracking link', 'called the BDC to cancel: their car was ready early', 'cancelled on the phone: a friend is picking them up']));
+      if (can.length) cancel(pick(can), pick([S('cancelled by texting CANCEL', 'canceló con un mensaje que dice CANCEL'), S('cancelled from their tracking link', 'canceló desde su enlace de seguimiento'),
+        S('called the BDC to cancel: their car was ready early', 'llamó al BDC para cancelar: su auto estuvo listo antes'), S('cancelled on the phone: a friend is picking them up', 'canceló por teléfono: un amigo pasa por él')]));
     }
     // Traffic: a driver falls behind. The customer is told, and the next ride goes to a free driver.
     if (t >= nextSlow) {
@@ -562,22 +591,24 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
         const v = pick(can); const len = 6 + rnd() * 4; const road = pick([...ROW_ST, ...COL_ST]);
         v.slowUntil = t + len; v.behind = Math.round(len * 0.55) + 2;
         const r = v.jobs[0]; for (const x of v.jobs) x.toldLate = v.behind;
-        say(`<span class="who">${esc(v.first)}</span> is running about ${v.behind} min behind (${pick([`heavy traffic on ${road}`, `road work on ${road}`, `a crash on ${road}`, 'a train at the crossing'])}). ${esc(r.name)} got a text with the new time.`, 'warn');
+        const why = pick([S(`heavy traffic on ${road}`, `mucho tráfico en ${road}`), S(`road work on ${road}`, `obras en ${road}`), S(`a crash on ${road}`, `un choque en ${road}`), S('a train at the crossing', 'un tren en el cruce')]);
+        say(S(`<span class="who">${esc(v.first)}</span> is running about ${v.behind} min behind (${why}). ${esc(r.name)} got a text with the new time.`, `<span class="who">${esc(v.first)}</span> va unos ${v.behind} min atrasado (${why}). ${esc(r.name)} recibió un mensaje con la nueva hora.`), 'warn');
         const next = v.jobs[1]; const o = vans.filter((x) => x !== v && !x.onBreak && !x.breakDue && x.jobs.length < 2).sort((a, b) => a.jobs.length - b.jobs.length)[0];
-        if (next && o) { v.jobs = v.jobs.filter((x) => x !== next); o.jobs.push(next); next.van = o.id; next.toldLate = 0; flashIds.add(next.id); say(`Moved ${esc(next.name)} from ${esc(v.first)} to <span class="who">${esc(o.first)}</span> so it stays on time`, 'good'); }
+        if (next && o) { v.jobs = v.jobs.filter((x) => x !== next); o.jobs.push(next); next.van = o.id; next.toldLate = 0; flashIds.add(next.id); say(S(`Moved ${esc(next.name)} from ${esc(v.first)} to <span class="who">${esc(o.first)}</span> so it stays on time`, `${esc(next.name)} pasó de ${esc(v.first)} a <span class="who">${esc(o.first)}</span> para que llegue a tiempo`), 'good'); }
       }
     }
     // Breaks and lunch: no new rides once asked; it starts back at the dealership.
     for (const b of breakPlan) {
       const v = b.v;
-      if (!v.breakDue && !v.onBreak && t >= b.at) { v.breakDue = b; say(`<span class="who">${esc(v.first)}</span> asked for ${breakName(b)}. ${v.jobs.length ? 'After this ride, no' : 'No'} new rides go to ${esc(v.first)}; the others pick them up.`, 'info'); }
+      if (!v.breakDue && !v.onBreak && t >= b.at) { v.breakDue = b; say(S(`<span class="who">${esc(v.first)}</span> asked for ${breakName(b)}. ${v.jobs.length ? 'After this ride, no' : 'No'} new rides go to ${esc(v.first)}; the others pick them up.`,
+        `<span class="who">${esc(v.first)}</span> pidió ${breakName(b)}. ${v.jobs.length ? 'Después de este viaje, ya no' : 'Ya no'} le llegan viajes nuevos a ${esc(v.first)}; los demás los toman.`), 'info'); }
     }
     for (const v of vans) {
       if (v.breakDue && !v.jobs.length && !v.path.length && at(v, BASE)) {
         const b = v.breakDue; v.onBreak = t + b.len; v.breakKind = b.kind; b.at += 120; v.breakDue = null;
-        say(`<span class="who">${esc(v.first)}</span> started ${breakName(b)} · back at ${clock(v.onBreak)}`, 'info');
+        say(S(`<span class="who">${esc(v.first)}</span> started ${breakName(b)} · back at ${clock(v.onBreak)}`, `<span class="who">${esc(v.first)}</span> empezó ${breakName(b)} · vuelve a ${las(v.onBreak)}`), 'info');
       }
-      if (v.onBreak && t >= v.onBreak) { v.onBreak = null; say(`<span class="who">${esc(v.first)}</span> is back from ${v.breakKind} and taking rides`, 'good'); }
+      if (v.onBreak && t >= v.onBreak) { v.onBreak = null; say(S(`<span class="who">${esc(v.first)}</span> is back from ${v.breakKind} and taking rides`, `<span class="who">${esc(v.first)}</span> volvió ${v.breakKind === 'lunch' ? 'del almuerzo' : 'del descanso'} y está tomando viajes`), 'good'); }
     }
     gone = gone.filter((g) => t - g.at < 3);
     // Now and then a ride gets booked for later today.
@@ -585,7 +616,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     // A booked-ahead ride's time is getting close: it moves into the live queue.
     for (const r of rides) if (r.ahead && r.status === 'requested' && !r.inQueue && !isLater(r)) {
       r.inQueue = true; flashIds.add(r.id);
-      say(`Coming up: ${esc(r.name)}'s ${r.type === 'pickup' ? 'pick up' : 'drop off'} at ${clock(r.due)} (booked ${r.booked < SHOW ? 'this morning' : `at ${clock(r.booked)}`}) is in the queue now`, 'info');
+      say(S(`Coming up: ${esc(r.name)}'s ${type(r)} at ${clock(r.due)} (booked ${r.booked < SHOW ? 'this morning' : `at ${clock(r.booked)}`}) is in the queue now`,
+        `Ya viene: ${theType(r)} de ${esc(r.name)} a ${las(r.due)} (reservado ${r.booked < SHOW ? 'esta mañana' : `a ${las(r.booked)}`}) ya está en la fila`), 'info');
     }
   }
   let nextAhead = SHOW + 6;
@@ -605,7 +637,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const w = (r) => (r.status === 'onboard' ? 0 : r.status === 'en_route' || r.status === 'arrived' ? 1 : 2);
     return (w(a) - w(b)) || (a.due - b.due);
   });
-  const LABEL = { requested: 'Waiting', assigned: 'Assigned', en_route: 'On the way', arrived: 'Here', onboard: 'On board', completed: 'Done' };
+  const LABEL = ES ? { requested: 'Esperando', assigned: 'Asignado', en_route: 'En camino', arrived: 'Llegó', onboard: 'A bordo', completed: 'Listo' }
+    : { requested: 'Waiting', assigned: 'Assigned', en_route: 'On the way', arrived: 'Here', onboard: 'On board', completed: 'Done' };
   const vanOf = (r) => vans.find((x) => x.id === r.van);
   const vanSvg = (c) => `<path d="M-15 6V-3c0-2.2 1.8-4 4-4h14l7 6h1c1.1 0 2 .9 2 2v5z" fill="${c}" stroke="rgba(0,0,0,.4)"/><rect x="-11" y="-4" width="10" height="5" rx="1" fill="#0b0f17"/><rect x="1" y="-4" width="5" height="5" rx="1" fill="#0b0f17"/><circle cx="-8" cy="7" r="3" fill="#0b0f17" stroke="${c}" stroke-width="1.5"/><circle cx="7" cy="7" r="3" fill="#0b0f17" stroke="${c}" stroke-width="1.5"/>`;
   const vanIcon = (c, w = 30) => `<svg width="${w}" height="${Math.round(w * .66)}" viewBox="-17 -9 36 20" aria-hidden="true">${vanSvg(c)}</svg>`;
@@ -613,69 +646,71 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const list = order();
     $('#pins').innerHTML = list.map((r, i) => {
       const p = pt(r.node); const c = r.type === 'pickup' ? '#60a5fa' : '#f59e0b';
-      return `<g transform="translate(${p.x} ${p.y - 22})"><path d="M0 18 C-4 10 -13 6 -13 -3 a13 13 0 0 1 26 0 C13 6 4 10 0 18z" fill="${c}" stroke="#0b0f17" stroke-width="2"/><text y="2" text-anchor="middle" font-size="12" font-weight="800" fill="#0b0f17">${i + 1}</text>${r.you ? '<text y="-18" text-anchor="middle" font-size="11" font-weight="800" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">You</text>' : ''}</g>`;
+      return `<g transform="translate(${p.x} ${p.y - 22})"><path d="M0 18 C-4 10 -13 6 -13 -3 a13 13 0 0 1 26 0 C13 6 4 10 0 18z" fill="${c}" stroke="#0b0f17" stroke-width="2"/><text y="2" text-anchor="middle" font-size="12" font-weight="800" fill="#0b0f17">${i + 1}</text>${r.you ? '<text y="-18" text-anchor="middle" font-size="11" font-weight="800" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">' + S('You', 'Tú') + '</text>' : ''}</g>`;
     }).join('');
     $('#routes').innerHTML = vans.filter((v) => v.path.length).map((v) => `<polyline points="${[{ x: v.x, y: v.y }, ...v.path].map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${v.color}" stroke-width="4" stroke-opacity=".55" stroke-dasharray="8 7" stroke-linecap="round"/>`).join('');
     $('#vans').innerHTML = vans.map((v) => {
       const p = v.path[0]; const flip = p && p.x < v.x - .5 ? -1 : 1;
-      const off = v.onBreak ? ` · ${v.breakKind}` : ''; const lbl = 'text-anchor="middle" font-size="12" font-weight="700" style="paint-order:stroke;stroke:#101722;stroke-width:4px"';
+      const off = v.onBreak ? ` · ${BREAK(v.breakKind)}` : ''; const lbl = 'text-anchor="middle" font-size="12" font-weight="700" style="paint-order:stroke;stroke:#101722;stroke-width:4px"';
       const bp = pt(BASE); const px = v.onBreak ? bp.x + 82 : v.x, py = v.onBreak ? bp.y - 10 : v.y; // on a break: parked beside the dealership
       return `<g transform="translate(${px} ${py})"${v.onBreak ? ' opacity=".7"' : ''}><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" ${lbl} fill="#eef2f7">${esc(v.first + off)}</text>${v.behind ? `<text y="41" ${lbl} fill="#fcd34d">+${v.behind} min</text>` : ''}</g>`;
     }).join('');
   }
   const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === vans.length ? 6 : 0) + 3)); };
   function meters() {
-    const est = estimate(); const busy = rush ? `${rush.name}: busier than normal` : est > 20 ? 'Shuttle is busy' : est > 10 ? 'Shuttle is steady' : 'Shuttle is quiet';
-    const html = `<b>${busy}: about ${est} min</b><div class="k">A pick up booked now would start in about ${est} minutes.</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
+    const est = estimate(); const busy = rush ? S(`${rush.name}: busier than normal`, `${rush.name}: más movimiento de lo normal`) : est > 20 ? S('Shuttle is busy', 'El shuttle tiene mucho trabajo') : est > 10 ? S('Shuttle is steady', 'El shuttle va a ritmo normal') : S('Shuttle is quiet', 'El shuttle está tranquilo');
+    const html = `<b>${busy}: ${S('about', 'unos')} ${est} min</b><div class="k">${S(`A pick up booked now would start in about ${est} minutes.`, `Una recogida reservada ahora empezaría en unos ${est} minutos.`)}</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
     $$('[data-meter]').forEach((m) => { m.innerHTML = html; });
   }
   const late = (r) => r.status === 'requested' && r.due < t;
-  const doing = (v) => (v.onBreak ? `On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'} until ${clock(v.onBreak)}` : '') || (v.breakDue && !v.jobs.length ? 'Heading back for a break' : '');
+  const doing = (v) => (v.onBreak ? S(`On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'} until ${clock(v.onBreak)}`, `${v.breakKind === 'lunch' ? 'En el almuerzo' : 'En descanso'} hasta ${las(v.onBreak)}`) : '') || (v.breakDue && !v.jobs.length ? S('Heading back for a break', 'Volviendo para su descanso') : '');
   function queueRows(list, { clickable = false, selected = null } = {}) {
     return (list.map((r, i) => {
       const v = vanOf(r); const mins = Math.round(r.due - t); const tag = clickable ? 'button' : 'div';
-      return `<${tag} class="row${flashIds.has(r.id) ? ' new' : ''}${selected === r.id ? ' on' : ''}" ${clickable ? `data-ride="${r.id}"` : ''}><span class="rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div>
-        <div class="when">${clock(r.due)}<small>${mins > 0 ? `in ${mins} min` : mins === 0 ? 'now' : `${-mins} min late`}</small></div>
-        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<span class="pill s-behind">${v.behind} min behind</span>` : ''}${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(r.src)}</span>${r.ahead ? '<span class="pill ahead">Booked ahead</span>' : ''}</div></${tag}>`;
-    }).join('') + gone.map(({ r }) => `<div class="row gone"><span class="rank">–</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small></div><div class="when">${clock(r.due)}</div><div class="tags"><span class="pill s-cancelled">Cancelled</span></div></div>`).join('') || '<p class="k">All caught up.</p>') + laterRows();
+      return `<${tag} class="row${flashIds.has(r.id) ? ' new' : ''}${selected === r.id ? ' on' : ''}" ${clickable ? `data-ride="${r.id}"` : ''}><span class="rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${TYPE(r)} · ${esc(r.addr)}</small></div>
+        <div class="when">${clock(r.due)}<small>${mins > 0 ? S(`in ${mins} min`, `en ${mins} min`) : mins === 0 ? S('now', 'ahora') : S(`${-mins} min late`, `${-mins} min tarde`)}</small></div>
+        <div class="tags"><span class="pill s-${r.status}">${LABEL[r.status]}</span>${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<span class="pill s-behind">${S(`${v.behind} min behind`, `${v.behind} min atrasado`)}</span>` : ''}${v ? `<span class="pill src">${esc(v.first)} · ${esc(v.name)}</span>` : ''}<span class="pill ${r.you ? 'you' : 'src'}">${esc(SRC(r.src))}</span>${r.ahead ? `<span class="pill ahead">${S('Booked ahead', 'Con anticipación')}</span>` : ''}</div></${tag}>`;
+    }).join('') + gone.map(({ r }) => `<div class="row gone"><span class="rank">–</span><div><b>${esc(r.name)}</b><small>${TYPE(r)} · ${esc(r.addr)}</small></div><div class="when">${clock(r.due)}</div><div class="tags"><span class="pill s-cancelled">${S('Cancelled', 'Cancelado')}</span></div></div>`).join('') || `<p class="k">${S('All caught up.', 'Todo al día.')}</p>`) + laterRows();
   }
   // Later today: rides booked ahead, each with its time. They join the queue above about half an hour before.
   function laterRows() {
     const l = laterToday(); if (!l.length) return '';
-    return `<div class="later"><div class="lh">Later today · booked ahead (${l.length})</div>${l.map((r) => `<div class="row${flashIds.has(r.id) ? ' new' : ''}"><span class="at">${clock(r.due)}</span><div><b>${esc(r.name)}</b><small>${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(r.addr)}</small><small>Booked by ${esc({ 'Customer link': 'the customer', 'BDC call': 'the BDC', 'Front desk': 'the front desk' }[r.src] || r.src)} · ${r.booked < SHOW ? 'this morning' : clock(r.booked)}</small></div></div>`).join('')}</div>`;
+    const by = ES ? { 'Customer link': 'el cliente', 'BDC call': 'el BDC', 'Front desk': 'la recepción' } : { 'Customer link': 'the customer', 'BDC call': 'the BDC', 'Front desk': 'the front desk' };
+    return `<div class="later"><div class="lh">${S(`Later today · booked ahead (${l.length})`, `Más tarde hoy · con anticipación (${l.length})`)}</div>${l.map((r) => `<div class="row${flashIds.has(r.id) ? ' new' : ''}"><span class="at">${clock(r.due)}</span><div><b>${esc(r.name)}</b><small>${TYPE(r)} · ${esc(r.addr)}</small><small>${S('Booked by', 'Reservado por')} ${esc(by[r.src] || SRC(r.src))} · ${r.booked < SHOW ? S('this morning', 'esta mañana') : clock(r.booked)}</small></div></div>`).join('')}</div>`;
   }
-  function feeds() { const html = feed.map((e, i) => `<div class="ev${e.kind ? ` ${e.kind}` : ''}${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM)/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
+  function feeds() { const html = feed.map((e, i) => `<div class="ev${e.kind ? ` ${e.kind}` : ''}${i === 0 && t - e.at < .5 ? ' fresh' : ''}"><time>${clock(e.at).replace(/ (AM|PM|a\. m\.|p\. m\.)$/, '')}</time><span>${e.html}</span></div>`).join(''); $$('[data-feed]').forEach((f) => { f.innerHTML = html; }); }
 
   // ---------- the driver's phone ----------
-  const BTN = { assigned: "Start · I'm on my way", en_route: "I'm here", arrived: 'Customer is on board', onboard: 'Ride complete' };
+  const BTN = ES ? { assigned: 'Empezar · Voy en camino', en_route: 'Ya llegué', arrived: 'El cliente subió', onboard: 'Viaje terminado' }
+    : { assigned: "Start · I'm on my way", en_route: "I'm here", arrived: 'Customer is on board', onboard: 'Ride complete' };
   let dTab = 'today';
   function driverScreen(withNav) {
     const v = vans[0]; const r = v.jobs[0];
     const head = `<div class="st"><span>${clock(t)}</span><span>${esc(DEALER.toUpperCase())}</span></div>`;
-    const nav = withNav ? `<div class="navb" role="tablist">${[['today', 'Today'], ['rides', 'Rides'], ['team', 'Team'], ['me', 'Me']].map(([k, l]) => `<button role="tab" data-dtab="${k}" aria-selected="${dTab === k}">${l}</button>`).join('')}</div>` : '';
+    const nav = withNav ? `<div class="navb" role="tablist">${[['today', S('Today', 'Hoy')], ['rides', S('Rides', 'Viajes')], ['team', S('Team', 'Equipo')], ['me', S('Me', 'Yo')]].map(([k, l]) => `<button role="tab" data-dtab="${k}" aria-selected="${dTab === k}">${l}</button>`).join('')}</div>` : '';
     if (withNav && dTab === 'rides') {
       const mine = v.jobs; const waiting = order().filter((x) => x.status === 'requested');
-      return `${head}<div class="sb"><div class="k" style="font-weight:700">YOUR RUN (${mine.length})</div>${mine.map((x, i) => `<div class="sc"><b>${i + 1}. ${esc(x.name)}</b><div class="k">${x.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">Nothing yet.</div>'}
-        <div class="k" style="font-weight:700;margin-top:6px">WAITING FOR A DRIVER (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || '<div class="k">None right now.</div>'}
-        ${laterToday().length ? `<div class="k" style="font-weight:700;margin-top:6px">LATER TODAY (${laterToday().length})</div>${laterToday().slice(0, 4).map((x) => `<div class="sc"><b>${clock(x.due)} · ${esc(x.name)}</b><div class="k">${x.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(x.addr)}</div></div>`).join('')}` : ''}</div>${nav}`;
+      return `${head}<div class="sb"><div class="k" style="font-weight:700">${S('YOUR RUN', 'TU RUTA')} (${mine.length})</div>${mine.map((x, i) => `<div class="sc"><b>${i + 1}. ${esc(x.name)}</b><div class="k">${TYPE(x)} · ${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || `<div class="k">${S('Nothing yet.', 'Nada todavía.')}</div>`}
+        <div class="k" style="font-weight:700;margin-top:6px">${S('WAITING FOR A DRIVER', 'ESPERANDO CONDUCTOR')} (${waiting.length})</div>${waiting.map((x) => `<div class="sc"><b>${esc(x.name)}</b><div class="k">${esc(x.addr)} · ${clock(x.due)}</div></div>`).join('') || `<div class="k">${S('None right now.', 'Ninguno por ahora.')}</div>`}
+        ${laterToday().length ? `<div class="k" style="font-weight:700;margin-top:6px">${S('LATER TODAY', 'MÁS TARDE HOY')} (${laterToday().length})</div>${laterToday().slice(0, 4).map((x) => `<div class="sc"><b>${clock(x.due)} · ${esc(x.name)}</b><div class="k">${TYPE(x)} · ${esc(x.addr)}</div></div>`).join('')}` : ''}</div>${nav}`;
     }
     if (withNav && dTab === 'team') {
-      return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${doing(o) || (o.jobs.length ? (o.jobs[0].status === 'onboard' ? 'With a customer' : 'On the way to a ' + (o.jobs[0].type === 'pickup' ? 'pick up' : 'drop off')) + (o.behind ? ` · ${o.behind} min behind` : '') : 'Free')}</small></div><span class="callb" aria-label="Call">${phoneIco}</span></div>`).join('')}<div class="k">Please only call when you're parked.</div></div>${nav}`;
+      return `${head}<div class="sb"><div data-mapslot></div>${vans.slice(1).map((o) => `<div class="drv"><span>${vanIcon(o.color)}</span><div><b>${esc(o.driver)}</b><small>${doing(o) || (o.jobs.length ? (o.jobs[0].status === 'onboard' ? S('With a customer', 'Con un cliente') : S('On the way to a ' + type(o.jobs[0]), 'En camino a ' + (o.jobs[0].type === 'pickup' ? 'una recogida' : 'un traslado'))) + (o.behind ? S(` · ${o.behind} min behind`, ` · ${o.behind} min atrasado`) : '') : S('Free', 'Libre'))}</small></div><span class="callb" aria-label="${S('Call', 'Llamar')}">${phoneIco}</span></div>`).join('')}<div class="k">${S("Please only call when you're parked.", 'Llama solo cuando estés estacionado.')}</div></div>${nav}`;
     }
-    if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">On shift since 7:02 AM · Van 1 · white Ford Transit · ${CITY.plate}-101</div></div><div class="sc"><b>${doneToday - 24} rides today</b><div class="k">Sharing your location · battery 82%</div></div><div class="bigbtn" style="background:#2a3446">End shift</div></div>${nav}`;
-    if (v.onBreak) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'}</div><div class="k">Back at ${clock(v.onBreak)}. No new rides until then.</div></div><div class="bigbtn" style="background:#2a3446">End break early</div></div>${nav}`;
-    if (!r) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">All caught up</div><div class="k">Back at the base. New rides pop up here with a beep.</div></div></div>${nav}`;
+    if (withNav && dTab === 'me') return `${head}<div class="sb"><div class="sc"><div class="big">Sam Rivera</div><div class="k">${S('On shift since 7:02 AM · Van 1 · white Ford Transit', 'En turno desde las 7:02 a. m. · Van 1 · Ford Transit blanca')} · ${CITY.plate}-101</div></div><div class="sc"><b>${S(`${doneToday - 24} rides today`, `${doneToday - 24} viajes hoy`)}</b><div class="k">${S('Sharing your location · battery 82%', 'Compartiendo tu ubicación · batería 82%')}</div></div><div class="bigbtn" style="background:#2a3446">${S('End shift', 'Terminar turno')}</div></div>${nav}`;
+    if (v.onBreak) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">${S(`On ${v.breakKind === 'lunch' ? 'lunch' : 'a break'}`, v.breakKind === 'lunch' ? 'En el almuerzo' : 'En descanso')}</div><div class="k">${S(`Back at ${clock(v.onBreak)}. No new rides until then.`, `Vuelves a ${las(v.onBreak)}. Sin viajes nuevos hasta entonces.`)}</div></div><div class="bigbtn" style="background:#2a3446">${S('End break early', 'Terminar el descanso antes')}</div></div>${nav}`;
+    if (!r) return `${head}<div class="sb"><div class="sc" style="text-align:center;padding:26px 12px"><div class="big">${S('All caught up', 'Todo al día')}</div><div class="k">${S('Back at the base. New rides pop up here with a beep.', 'De vuelta en la base. Los viajes nuevos aparecen aquí con un pitido.')}</div></div></div>${nav}`;
     const after = v.jobs[1]; const tapped = performance.now() - tapAt < 450;
     const mins = Math.max(1, Math.round(remaining(v) / SPEED));
     return `${head}<div class="sb">
-      <div class="k" style="font-weight:700;padding:0 4px">NEXT STOP</div>
-      <div class="sc"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${r.type === 'pickup' ? 's-assigned' : 's-en_route'}">${r.type === 'pickup' ? 'Pick up' : 'Drop off'}</span><span class="pill s-${r.status}">${LABEL[r.status]}</span></div>
+      <div class="k" style="font-weight:700;padding:0 4px">${S('NEXT STOP', 'PRÓXIMA PARADA')}</div>
+      <div class="sc"><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="pill ${r.type === 'pickup' ? 's-assigned' : 's-en_route'}">${TYPE(r)}</span><span class="pill s-${r.status}">${LABEL[r.status]}</span></div>
         <div class="big">${esc(r.name)}</div>
-        <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → ${PLACE}` : `${PLACE[0].toUpperCase() + PLACE.slice(1)} → ${esc(r.addr)}`}${v.path.length ? ` · ${mins} min away` : ''}</div>
-        <div class="three" style="margin-top:10px"><span>Navigate</span><span>Call</span><span>Text</span></div></div>
-      <div class="bigbtn${tapped ? ' tap' : ''}">${BTN[r.status] || 'Ride complete'}</div>
-      ${v.behind ? `<div class="next" style="color:#fcd34d">Running ${v.behind} min behind · the customer was texted</div>` : ''}
-      ${v.breakDue ? '<div class="next">Break after this ride</div>' : after ? `<div class="next">After that: ${esc(after.name)} · ${after.type === 'pickup' ? 'pick up' : 'drop off'}</div>` : '<div class="next">Nothing else lined up</div>'}</div>${nav}`;
+        <div class="k">${r.type === 'pickup' ? `${esc(r.addr)} → ${PLACE}` : `${PLACE[0].toUpperCase() + PLACE.slice(1)} → ${esc(r.addr)}`}${v.path.length ? S(` · ${mins} min away`, ` · a ${mins} min`) : ''}</div>
+        <div class="three" style="margin-top:10px"><span>${S('Navigate', 'Navegar')}</span><span>${S('Call', 'Llamar')}</span><span>${S('Text', 'Mensaje')}</span></div></div>
+      <div class="bigbtn${tapped ? ' tap' : ''}">${BTN[r.status] || BTN.onboard}</div>
+      ${v.behind ? `<div class="next" style="color:#fcd34d">${S(`Running ${v.behind} min behind · the customer was texted`, `${v.behind} min atrasado · se le avisó al cliente por mensaje`)}</div>` : ''}
+      ${v.breakDue ? `<div class="next">${S('Break after this ride', 'Descanso después de este viaje')}</div>` : after ? `<div class="next">${S('After that', 'Después')}: ${esc(after.name)} · ${type(after)}</div>` : `<div class="next">${S('Nothing else lined up', 'Nada más en la fila')}</div>`}</div>${nav}`;
   }
   const phoneIco = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
 
@@ -688,31 +723,32 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   function customerScreen() {
     const r = trackedRide();
     const head = `<div class="st"><span>${clock(t)}</span><span>${esc(DEALER)}</span></div>`;
-    if (!r) return `${head}<div class="sb"><div class="sc"><div class="big" style="color:#5b21b6">Waiting for the next ride…</div></div></div>`;
+    if (!r) return `${head}<div class="sb"><div class="sc"><div class="big" style="color:#5b21b6">${S('Waiting for the next ride…', 'Esperando el próximo viaje…')}</div></div></div>`;
     const v = vanOf(r);
     const step = { requested: 1, assigned: 1, en_route: 2, arrived: 3, onboard: 4, completed: 4 }[r.status];
     const mins = minsAway(r);
-    const big = r.status === 'requested' ? 'Booked! Finding your driver' : r.status === 'assigned' ? `${esc(v.first)} is next to come for you` : r.status === 'en_route' ? `Arriving in about ${mins} min`
-      : r.status === 'arrived' ? 'Your shuttle is here' : r.status === 'onboard' ? 'On your way' : 'Thanks for riding!';
+    const big = r.status === 'requested' ? S('Booked! Finding your driver', '¡Reservado! Buscando su conductor') : r.status === 'assigned' ? S(`${esc(v.first)} is next to come for you`, `${esc(v.first)} es quien viene por usted`) : r.status === 'en_route' ? S(`Arriving in about ${mins} min`, `Llega en unos ${mins} min`)
+      : r.status === 'arrived' ? S('Your shuttle is here', 'Su shuttle ya llegó') : r.status === 'onboard' ? S('On your way', 'Va en camino') : S('Thanks for riding!', '¡Gracias por viajar con nosotros!');
     return `${head}<div class="sb">
-      <div class="sc"><div class="k">Hi ${esc(r.name.split(' ')[0])}, ${r.type === 'pickup' ? 'your pick up' : 'your ride'}</div>
+      <div class="sc"><div class="k">${S('Hi', 'Hola')} ${esc(r.name.split(' ')[0])}, ${r.type === 'pickup' ? S('your pick up', 'su recogida') : S('your ride', 'su viaje')}</div>
         <div class="big" style="color:#5b21b6">${big}</div>
-        ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · white ${esc(v.name)} · plate ${CITY.plate}-10${v.id}</div>` : ''}
-        ${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<div class="k" style="color:#b45309;font-weight:700">Running about ${v.behind} min late because of traffic. Sorry!</div>` : ''}
+        ${v && r.status !== 'requested' ? `<div class="k">${esc(v.first)} · ${S(`white ${esc(v.name)} · plate`, `${esc(v.name)} blanca · placa`)} ${CITY.plate}-10${v.id}</div>` : ''}
+        ${v && v.behind && (r.status === 'assigned' || r.status === 'en_route') ? `<div class="k" style="color:#b45309;font-weight:700">${S(`Running about ${v.behind} min late because of traffic. Sorry!`, `Va unos ${v.behind} min tarde por el tráfico. ¡Lo sentimos!`)}</div>` : ''}
         <div class="steps">${[1, 2, 3, 4].map((i) => `<i class="${step >= i ? 'on' : ''}"></i>`).join('')}</div>
-        <div class="slbl"><span>Booked</span><span>On the way</span><span>Here</span><span>Riding</span></div></div>
-      <div class="sc"><div class="k">${r.type === 'pickup' ? 'Pick up at' : 'Going to'}</div><b>${esc(r.addr)}</b></div>
-      <div class="three" style="grid-template-columns:1fr 1fr"><span style="border-color:#d5dbe2">I'm running late</span><span style="border-color:#d5dbe2">Call us</span></div></div>`;
+        <div class="slbl"><span>${S('Booked', 'Reservado')}</span><span>${S('On the way', 'En camino')}</span><span>${S('Here', 'Llegó')}</span><span>${S('Riding', 'A bordo')}</span></div></div>
+      <div class="sc"><div class="k">${r.type === 'pickup' ? S('Pick up at', 'Recogida en') : S('Going to', 'Destino')}</div><b>${esc(r.addr)}</b></div>
+      <div class="three" style="grid-template-columns:1fr 1fr"><span style="border-color:#d5dbe2">${S("I'm running late", 'Voy tarde')}</span><span style="border-color:#d5dbe2">${S('Call us', 'Llámenos')}</span></div></div>`;
   }
   function smsScreen() {
-    const r = trackedRide(); const head = `<div class="st"><span>${clock(t)}</span><span>Messages</span></div>`;
-    if (!r) return `${head}<div class="sms"><div class="k">No texts yet.</div></div>`;
+    const r = trackedRide(); const head = `<div class="st"><span>${clock(t)}</span><span>${S('Messages', 'Mensajes')}</span></div>`;
+    if (!r) return `${head}<div class="sms"><div class="k">${S('No texts yet.', 'Sin mensajes todavía.')}</div></div>`;
     const v = vanOf(r); const code = (r.id * 7919).toString(36).toUpperCase().slice(-4);
-    const msgs = [`${esc(DEALER)}: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>turaslubtha.com/t/${code}</a>`];
-    if (r.toldLate) msgs.push(`Sorry, your driver is running about ${r.toldLate} min behind because of traffic. New time: about ${clock(r.due + r.toldLate)}.`);
-    if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(`${esc(v.first)} is on the way in ${esc(v.name)} (plate ${CITY.plate}-10${v.id}).`);
-    if (['arrived', 'onboard', 'completed'].includes(r.status)) msgs.push(`Your shuttle is here! ${esc(v.first)} can wait about 5 minutes.`);
-    if (r.status === 'completed') msgs.push(`Thanks for riding with ${esc(DEALER)}.`);
+    const msgs = [S(`${esc(DEALER)}: your shuttle ${r.type === 'pickup' ? 'pick up' : 'ride'} is booked for ${clock(r.due)}. Follow it here: <a>turaslubtha.com/t/${code}</a>`,
+      `${esc(DEALER)}: ${r.type === 'pickup' ? 'su recogida en el shuttle está reservada' : 'su viaje en el shuttle está reservado'} para ${las(r.due)}. Sígalo aquí: <a>turaslubtha.com/t/${code}</a>`)];
+    if (r.toldLate) msgs.push(S(`Sorry, your driver is running about ${r.toldLate} min behind because of traffic. New time: about ${clock(r.due + r.toldLate)}.`, `Lo sentimos, su conductor va unos ${r.toldLate} min atrasado por el tráfico. Nueva hora: alrededor de ${las(r.due + r.toldLate)}.`));
+    if (['en_route', 'arrived', 'onboard', 'completed'].includes(r.status) && v) msgs.push(S(`${esc(v.first)} is on the way in ${esc(v.name)} (plate ${CITY.plate}-10${v.id}).`, `${esc(v.first)} va en camino en la ${esc(v.name)} (placa ${CITY.plate}-10${v.id}).`));
+    if (['arrived', 'onboard', 'completed'].includes(r.status)) msgs.push(S(`Your shuttle is here! ${esc(v.first)} can wait about 5 minutes.`, `¡Su shuttle ya llegó! ${esc(v.first)} puede esperar unos 5 minutos.`));
+    if (r.status === 'completed') msgs.push(S(`Thanks for riding with ${esc(DEALER)}.`, `Gracias por viajar con ${esc(DEALER)}.`));
     return `${head}<div class="k" style="text-align:center">${phone(100)}</div><div class="sms">${msgs.map((m) => `<div class="bub">${m}</div>`).join('')}</div>`;
   }
 
@@ -724,30 +760,32 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   $('#newRide').onsubmit = (e) => {
     e.preventDefault();
     const [c, r] = $('#nrWhere').value.split(',').map(Number);
-    const ride = book({ name: ($('#nrName').value.trim() || 'Morgan Diaz') + ' (you)', type: $('#nrType').value, node: { c, r }, src: 'Front desk' });
+    const ride = book({ name: ($('#nrName').value.trim() || 'Morgan Diaz') + S(' (you)', ' (tú)'), type: $('#nrType').value, node: { c, r }, src: 'Front desk' });
     selected = ride.id; $('#newRide').hidden = true; dispatch(); render(true);
   };
   function frontDetail() {
     const list = order(); let r = rides.find((x) => x.id === selected) || list[0];
     if (r) selected = r.id;
-    if (!r) return '<div class="k">Pick a ride to see it here.</div>';
+    if (!r) return `<div class="k">${S('Pick a ride to see it here.', 'Elige un viaje para verlo aquí.')}</div>`;
     const v = vanOf(r); const i = list.indexOf(r);
     const m = minsAway(r);
-    return `<div class="k">#${i + 1} in line · ${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc({ 'Front desk': 'booked at the front desk', Kiosk: 'booked on the lobby kiosk', 'BDC call': 'booked by the BDC on a call', 'Customer link': 'the customer booked it from their link' }[r.src] || '')}</div>
+    const how = ES ? { 'Front desk': 'reservado en la recepción', Kiosk: 'reservado en el quiosco del vestíbulo', 'BDC call': 'reservado por el BDC en una llamada', 'Customer link': 'el cliente lo reservó desde su enlace' }
+      : { 'Front desk': 'booked at the front desk', Kiosk: 'booked on the lobby kiosk', 'BDC call': 'booked by the BDC on a call', 'Customer link': 'the customer booked it from their link' };
+    return `<div class="k">#${i + 1} ${S('in line', 'en la fila')} · ${TYPE(r)} · ${esc(how[r.src] || '')}</div>
       <div class="big">${esc(r.name)} <span class="pill s-${r.status}" style="vertical-align:4px">${LABEL[r.status]}</span></div>
-      <div class="facts"><div><span>When</span> ${clock(r.due)}</div><div><span>Where</span> ${esc(r.addr)}</div><div><span>Phone</span> ${phone(100 + (r.id * 37) % 800)}</div>
-      <div><span>Driver</span> ${v ? `${esc(v.driver)} in ${esc(v.name)}${m && ['assigned', 'en_route'].includes(r.status) ? ` · about ${m} min away` : ''}` : 'Waiting for a driver'}</div></div>
-      <div class="acts"><button class="btn sm main" data-act="link">Send link / QR</button><button class="btn sm" data-act="edit">Edit</button><button class="btn sm" data-act="cancel">Cancel ride</button></div>
+      <div class="facts"><div><span>${S('When', 'Hora')}</span> ${clock(r.due)}</div><div><span>${S('Where', 'Dónde')}</span> ${esc(r.addr)}</div><div><span>${S('Phone', 'Teléfono')}</span> ${phone(100 + (r.id * 37) % 800)}</div>
+      <div><span>${S('Driver', 'Conductor')}</span> ${v ? `${esc(v.driver)} ${S('in', 'en la')} ${esc(v.name)}${m && ['assigned', 'en_route'].includes(r.status) ? S(` · about ${m} min away`, ` · a unos ${m} min`) : ''}` : S('Waiting for a driver', 'Esperando conductor')}</div></div>
+      <div class="acts"><button class="btn sm main" data-act="link">${S('Send link / QR', 'Enviar enlace / QR')}</button><button class="btn sm" data-act="edit">${S('Edit', 'Editar')}</button><button class="btn sm" data-act="cancel">${S('Cancel ride', 'Cancelar viaje')}</button></div>
       <div class="toast" id="fToast" role="status"></div>
-      <div class="k" style="margin-top:10px">At ${PLACE} now: <b>${atDealer}</b> ${KIND.who} waiting for their ride</div>`;
+      <div class="k" style="margin-top:10px">${S(`At ${PLACE} now`, `En ${PLACE} ahora`)}: <b>${atDealer}</b> ${S(`${KIND.who} waiting for their ride`, `${KIND.who} esperando su viaje`)}</div>`;
   }
   $('#fQueue').addEventListener('click', (e) => { const b = e.target.closest('[data-ride]'); if (b) { selected = Number(b.dataset.ride); render(true); } });
   $('#fDetail').addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const r = rides.find((x) => x.id === selected); if (!r) return;
-    if (b.dataset.act === 'link') { $('#fToast').textContent = `Texted ${r.name.split(' ')[0]} the tracking link (demo).`; return; }
-    if (b.dataset.act === 'cancel') { cancel(r, 'was cancelled by the front desk'); selected = null; render(true); return; }
-    $('#fToast').textContent = 'In the real app this opens the ride to change the time, address or notes.';
+    if (b.dataset.act === 'link') { $('#fToast').textContent = S(`Texted ${r.name.split(' ')[0]} the tracking link (demo).`, `Le enviamos a ${r.name.split(' ')[0]} el enlace de seguimiento (demo).`); return; }
+    if (b.dataset.act === 'cancel') { cancel(r, S('was cancelled by the front desk', 'fue cancelado por la recepción')); selected = null; render(true); return; }
+    $('#fToast').textContent = S('In the real app this opens the ride to change the time, address or notes.', 'En la app real, esto abre el viaje para cambiar la hora, la dirección o las notas.');
   });
 
   // ---------- BDC ----------
@@ -756,29 +794,30 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   function bdcAnswer() {
     const all = [...order(), ...past];
     const hits = query ? all.filter((r) => r.name.toLowerCase().includes(query)).slice(0, 3) : [];
-    if (!query) { const r = order().find((x) => x.van && x.status !== 'onboard'); return r ? `<p class="k" style="margin:8px 0 0">Try “${esc(r.name.split(' ')[0])}”.</p>` : ''; }
-    if (!hits.length) return '<div class="answer"><b>No ride for that name.</b><div class="k">Book them one from here.</div></div>';
+    if (!query) { const r = order().find((x) => x.van && x.status !== 'onboard'); return r ? `<p class="k" style="margin:8px 0 0">${S('Try', 'Prueba')} “${esc(r.name.split(' ')[0])}”.</p>` : ''; }
+    if (!hits.length) return `<div class="answer"><b>${S('No ride for that name.', 'No hay viaje con ese nombre.')}</b><div class="k">${S('Book them one from here.', 'Resérvale uno desde aquí.')}</div></div>`;
     return hits.map((r) => {
       const v = vanOf(r); const m = minsAway(r);
-      const what = r.status === 'completed' ? `Done at ${clock(r.doneAt)}` : r.status === 'requested' ? `Booked for ${clock(r.due)}. No driver yet: about ${estimate()} min.` : r.status === 'assigned' ? `${esc(v.first)} has it next, about ${m} min away.`
-        : r.status === 'en_route' ? `${esc(v.first)} is about ${m} min from ${esc(r.addr)}.` : r.status === 'arrived' ? `${esc(v.first)} is there now.` : `Riding with ${esc(v.first)} now.`;
-      return `<div class="answer"><div class="k">${esc(r.name)} · ${r.type === 'pickup' ? 'pick up' : 'drop off'} · ${esc(r.addr)}</div><div class="big">${what}</div><div class="acts"><button class="btn sm main" data-text="${r.id}">Text them the link</button><span class="pill s-${r.status}">${LABEL[r.status]}</span></div></div>`;
+      const what = r.status === 'completed' ? S(`Done at ${clock(r.doneAt)}`, `Terminado a ${las(r.doneAt)}`) : r.status === 'requested' ? S(`Booked for ${clock(r.due)}. No driver yet: about ${estimate()} min.`, `Reservado para ${las(r.due)}. Sin conductor todavía: unos ${estimate()} min.`) : r.status === 'assigned' ? S(`${esc(v.first)} has it next, about ${m} min away.`, `${esc(v.first)} lo tiene como siguiente, a unos ${m} min.`)
+        : r.status === 'en_route' ? S(`${esc(v.first)} is about ${m} min from ${esc(r.addr)}.`, `${esc(v.first)} está a unos ${m} min de ${esc(r.addr)}.`) : r.status === 'arrived' ? S(`${esc(v.first)} is there now.`, `${esc(v.first)} ya está ahí.`) : S(`Riding with ${esc(v.first)} now.`, `Va con ${esc(v.first)} ahora.`);
+      return `<div class="answer"><div class="k">${esc(r.name)} · ${type(r)} · ${esc(r.addr)}</div><div class="big">${what}</div><div class="acts"><button class="btn sm main" data-text="${r.id}">${S('Text them the link', 'Enviarle el enlace')}</button><span class="pill s-${r.status}">${LABEL[r.status]}</span></div></div>`;
     }).join('');
   }
-  $('#bAnswer').addEventListener('click', (e) => { const b = e.target.closest('[data-text]'); if (b) { b.textContent = 'Sent (demo)'; b.disabled = true; } });
+  $('#bAnswer').addEventListener('click', (e) => { const b = e.target.closest('[data-text]'); if (b) { b.textContent = S('Sent (demo)', 'Enviado (demo)'); b.disabled = true; } });
 
   // ---------- kiosk ----------
   let kStep = 'start'; let kRide = null; let kTimer = null; let kPlace = null; let kType = 'dropoff';
+  const kioWait = () => `${vanIcon('#7c3aed', 26)} ${S(`Shuttle leaves in about ${estimate()} min`, `El shuttle sale en unos ${estimate()} min`)}`;
   function kiosk() {
     const top = `<div class="kio-top"><div class="logo">${esc(LOGO)}</div><div><b>${esc(DEALER)}</b><div style="font-size:13px;color:#57534e">${esc(KIND.tag)}</div></div></div>`;
-    if (kStep === 'start') return `${top}<div class="kio-body"><div class="kbanner">Holiday hours: closed Thursday</div><div style="color:#57534e;font-weight:600">${new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-      <h3>Need a ride?<br>We'll take you there.</h3><span class="kio-wait">${vanIcon('#7c3aed', 26)} Shuttle leaves in about ${estimate()} min</span>
-      <button class="kbtn" data-k="drop">Take me somewhere<small>${esc(KIND.go)}</small></button><button class="kbtn alt" data-k="pick">Pick me up later<small>${esc(KIND.later)}</small></button>
-      <div class="slide"><small>ASK US ABOUT</small><b>Free coffee and Wi-Fi in the lounge</b></div></div>`;
-    if (kStep === 'where') return `${top}<div class="kio-body"><h3>Where to?</h3>${PLACES.map(([n], i) => `<button class="kbtn alt" data-place="${i}">${esc(n)}</button>`).join('')}<button class="kbtn alt" data-place="any">Somewhere else<small>Type the address</small></button><button class="btn" data-k="back">Back</button></div>`;
-    if (kStep === 'who') return `${top}<div class="kio-body"><h3>Who's riding?</h3><input id="kName" value="Jordan" aria-label="Your name" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="${phone(177)}" aria-label="Mobile number" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">Book my ride</button><button class="btn" data-k="back">Back</button></div>`;
+    if (kStep === 'start') return `${top}<div class="kio-body"><div class="kbanner">${S('Holiday hours: closed Thursday', 'Horario festivo: cerrado el jueves')}</div><div style="color:#57534e;font-weight:600">${new Date().toLocaleDateString(ES ? 'es-US' : [], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+      <h3>${S("Need a ride?<br>We'll take you there.", '¿Necesita transporte?<br>Lo llevamos.')}</h3><span class="kio-wait">${kioWait()}</span>
+      <button class="kbtn" data-k="drop">${S('Take me somewhere', 'Lléveme a algún lugar')}<small>${esc(KIND.go)}</small></button><button class="kbtn alt" data-k="pick">${S('Pick me up later', 'Recójame más tarde')}<small>${esc(KIND.later)}</small></button>
+      <div class="slide"><small>${S('ASK US ABOUT', 'PREGÚNTENOS POR')}</small><b>${S('Free coffee and Wi-Fi in the lounge', 'Café y Wi-Fi gratis en la sala de espera')}</b></div></div>`;
+    if (kStep === 'where') return `${top}<div class="kio-body"><h3>${S('Where to?', '¿A dónde va?')}</h3>${PLACES.map(([n], i) => `<button class="kbtn alt" data-place="${i}">${esc(n)}</button>`).join('')}<button class="kbtn alt" data-place="any">${S('Somewhere else', 'Otro lugar')}<small>${S('Type the address', 'Escriba la dirección')}</small></button><button class="btn" data-k="back">${S('Back', 'Atrás')}</button></div>`;
+    if (kStep === 'who') return `${top}<div class="kio-body"><h3>${S("Who's riding?", '¿Quién viaja?')}</h3><input id="kName" value="Jordan" aria-label="${S('Your name', 'Su nombre')}" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><input value="${phone(177)}" aria-label="${S('Mobile number', 'Celular')}" style="background:#fff;color:#1c1917;border-color:#e7e2d6"><button class="kbtn" data-k="book">${S('Book my ride', 'Reservar mi viaje')}</button><button class="btn" data-k="back">${S('Back', 'Atrás')}</button></div>`;
     const r = rides.find((x) => x.id === kRide);
-    return `${top}<div class="kio-body kdone"><div class="big">You're booked!</div><p style="font-size:17px">${r ? `${r.type === 'pickup' ? 'Pick up' : 'Drop off'} to ${esc(r.addr)} · ${clock(r.due)}` : ''}</p><p style="color:#57534e">We texted you a link to follow the van. Have a seat, we'll call your name.</p><p style="color:#57534e">How was your visit? ★★★★★</p></div>`;
+    return `${top}<div class="kio-body kdone"><div class="big">${S("You're booked!", '¡Listo, reservado!')}</div><p style="font-size:17px">${r ? `${r.type === 'pickup' ? S('Pick up', 'Recogida en') : S('Drop off to', 'Traslado a')} ${esc(r.addr)} · ${clock(r.due)}` : ''}</p><p style="color:#57534e">${S("We texted you a link to follow the van. Have a seat, we'll call your name.", 'Le enviamos un enlace para seguir la van. Tome asiento, lo llamaremos por su nombre.')}</p><p style="color:#57534e">${S('How was your visit?', '¿Cómo fue su visita?')} ★★★★★</p></div>`;
   }
   $('#kio').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k],[data-place]'); if (!b) return;
@@ -788,14 +827,21 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     else if (b.dataset.place !== undefined) { kPlace = b.dataset.place === 'any' ? randomNode() : PLACES[Number(b.dataset.place)][1]; kStep = 'who'; }
     else if (b.dataset.k === 'book') {
       const name = ($('#kName') && $('#kName').value.trim()) || 'Jordan';
-      kRide = book({ name: `${name} (you)`, type: kType, node: kPlace, src: 'Kiosk' }).id; dispatch(); kStep = 'done';
+      kRide = book({ name: `${name}${S(' (you)', ' (tú)')}`, type: kType, node: kPlace, src: 'Kiosk' }).id; dispatch(); kStep = 'done';
       clearTimeout(kTimer); kTimer = setTimeout(() => { kStep = 'start'; $('#kio').innerHTML = kiosk(); }, 9000);
     }
     $('#kio').innerHTML = kiosk();
   });
 
   // ---------- views ----------
-  const INTRO = {
+  const INTRO = ES ? {
+    manager: 'El gerente ve todo a la vez: la fila que se ordena sola, cada van en el mapa y lo que cada conductor y cliente está viendo ahora mismo. Fíjate en las horas pico, las cancelaciones, un conductor atrapado en el tráfico y los almuerzos.',
+    front: 'La recepción reserva un viaje en segundos y lo ve avanzar. Elige un viaje a la izquierda o presiona Nuevo viaje.',
+    bdc: 'Llama un cliente: “¿Dónde está mi shuttle?” Escribe su nombre y la respuesta está ahí, con la van en el mapa.',
+    driver: 'La app del conductor en el teléfono de Sam. Avanza sola mientras Sam maneja.',
+    customer: 'El cliente recibe un mensaje con un enlace. Sin app que descargar.',
+    kiosk: 'El quiosco del vestíbulo. Los clientes reservan su propio viaje y aparece en todas las pantallas.',
+  } : {
     manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now. Watch for rushes, cancellations, a driver stuck in traffic and lunch breaks.',
     front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride.',
     bdc: 'A customer calls: “Where’s my shuttle?” Type their name and the answer is right there, with the van on the map.',
@@ -836,7 +882,9 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const list = order();
     if (view === 'manager') {
       const out = vans.filter((v) => v.jobs.length || v.path.length).length; const avg = Math.round(waits.reduce((a, b) => a + b, 0) / waits.length);
-      $('#stats').innerHTML = [[doneToday, `rides done today · ${cancelledToday} cancelled`], [list.length, rush ? 'open right now · rush' : 'open right now'], [`${out} of ${vans.length}`, vans.some((v) => v.onBreak) ? `vans out · ${vans.filter((v) => v.onBreak).length} on break` : 'vans out'], [`${avg} min`, 'average wait']].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
+      const onBreak = vans.filter((v) => v.onBreak).length;
+      $('#stats').innerHTML = [[doneToday, S(`rides done today · ${cancelledToday} cancelled`, `viajes hechos hoy · ${cancelledToday} cancelados`)], [list.length, rush ? S('open right now · rush', 'abiertos ahora · hora pico') : S('open right now', 'abiertos ahora')],
+        [`${out} ${S('of', 'de')} ${vans.length}`, onBreak ? S(`vans out · ${onBreak} on break`, `vans fuera · ${onBreak} en descanso`) : S('vans out', 'vans fuera')], [`${avg} min`, S('average wait', 'espera promedio')]].map(([v, l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('');
       $('#mQueue').innerHTML = queueRows(list);
       $('[data-v="manager"] [data-driverscreen]').innerHTML = driverScreen(false);
     }
@@ -847,15 +895,15 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (view === 'bdc') {
       if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
       const attn = list.filter((r) => (r.status === 'requested' && !(r.ahead && r.due - t > 12)) || late(r)); // booked-ahead rides aren't a worry until close to their time
-      $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? `${Math.round(t - r.due)} min late` : `no driver yet · ${clock(r.due)}`}</span>`).join('') || '<span style="background:#123622;color:#86efac">Nothing right now</span>';
-      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · then ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? ' · break after this' : ''}${v.behind ? ` · <span style="color:#fcd34d">${v.behind} min behind</span>` : ''}` : `Free at ${PLACE}`)}</small></div><span class="callb" aria-label="Call ${esc(v.first)}">${phoneIco}</span></div>`).join('');
+      $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? S(`${Math.round(t - r.due)} min late`, `${Math.round(t - r.due)} min tarde`) : S(`no driver yet · ${clock(r.due)}`, `sin conductor · ${clock(r.due)}`)}</span>`).join('') || `<span style="background:#123622;color:#86efac">${S('Nothing right now', 'Nada por ahora')}</span>`;
+      $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · ${S('then', 'luego')} ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? S(' · break after this', ' · descanso después') : ''}${v.behind ? ` · <span style="color:#fcd34d">${S(`${v.behind} min behind`, `${v.behind} min atrasado`)}</span>` : ''}` : S(`Free at ${PLACE}`, `Libre en ${PLACE}`))}</small></div><span class="callb" aria-label="${S('Call', 'Llamar a')} ${esc(v.first)}">${phoneIco}</span></div>`).join('');
     }
     if (view === 'driver') $('#dPhone').innerHTML = driverScreen(true);
     if (view === 'customer') $('#cSms').innerHTML = smsScreen();
-    if (view === 'kiosk' && kStep === 'start') { const w = $('#kio .kio-wait'); if (w) w.innerHTML = `${vanIcon('#7c3aed', 26)} Shuttle leaves in about ${estimate()} min`; }
+    if (view === 'kiosk' && kStep === 'start') { const w = $('#kio .kio-wait'); if (w) w.innerHTML = kioWait(); }
     $$('[data-custscreen]').forEach((c) => { if (!c.closest('[hidden]')) c.innerHTML = customerScreen(); });
     const r = trackedRide();
-    $$('[data-custtitle]').forEach((h) => { h.textContent = r && r.you ? 'Your phone (you booked this)' : h.closest('[data-v="customer"]') ? 'The tracking link' : 'A customer’s phone'; });
+    $$('[data-custtitle]').forEach((h) => { h.textContent = r && r.you ? S('Your phone (you booked this)', 'Tu teléfono (tú lo reservaste)') : h.closest('[data-v="customer"]') ? S('The tracking link', 'El enlace de seguimiento') : S('A customer’s phone', 'El teléfono de un cliente'); });
     feeds();
     flashIds.clear();
     placeMap();
@@ -879,7 +927,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const tell = () => { try { parent.postMessage({ turasLive: document.documentElement.scrollHeight }, '*'); } catch { /* not framed */ } };
     new ResizeObserver(tell).observe(document.body); setInterval(tell, 1500);
     const full = `live.html${Q.get('kind') ? `?kind=${encodeURIComponent(Q.get('kind'))}` : ''}`;
-    document.body.insertAdjacentHTML('beforeend', `<a class="embed-out" target="_top" href="${full}#${(location.hash || '#manager').slice(1)}">Open the full live demo ↗</a>`);
+    document.body.insertAdjacentHTML('beforeend', `<a class="embed-out" target="_top" href="${full}#${(location.hash || '#manager').slice(1)}">${S('Open the full live demo ↗', 'Abrir la demo en vivo completa ↗')}</a>`);
   }
   function go() {
     drawTown();
@@ -894,7 +942,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     requestAnimationFrame(frame);
   }
   // Load the real roads out of town first (only needed when the area reaches past the town).
-  const routes = AREA === 3 ? Promise.resolve(null) : Promise.race([fetch('js/live-routes.json').then((x) => x.json()), new Promise((res) => setTimeout(res, 2500))]);
+  const routes = AREA === 3 ? Promise.resolve(null) : Promise.race([fetch(ES ? '../js/live-routes.json' : 'js/live-routes.json').then((x) => x.json()), new Promise((res) => setTimeout(res, 2500))]);
   routes.then((all) => {
     for (const [name, r] of Object.entries((all && all[CITY.id]) || {})) ROUTE_PTS[name] = r.pts.map(([la, ln]) => geo(la, ln));
   }).catch(() => { /* no routes: straight lines out of town */ }).finally(go);
@@ -902,7 +950,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // A new service area starts the morning over, in the same city and seat.
   $('#area').value = String(AREA);
   $('#area').onchange = (e) => { const q = new URLSearchParams(location.search); q.set('mi', e.target.value); q.set('city', CITY.id); location.href = `${location.pathname}?${q}${location.hash}`; };
-  $('#play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? 'Pause' : 'Play'; e.target.setAttribute('aria-pressed', String(!playing)); last = performance.now(); };
+  $('#play').onclick = (e) => { playing = !playing; e.target.textContent = playing ? S('Pause', 'Pausa') : S('Play', 'Seguir'); e.target.setAttribute('aria-pressed', String(!playing)); last = performance.now(); };
   $$('[data-sp]').forEach((b) => b.onclick = () => { speed = Number(b.dataset.sp); $$('[data-sp]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); });
   $('#book').onclick = () => {
     book({ you: true }); dispatch(); drawMap();
