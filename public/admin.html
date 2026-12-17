@@ -955,7 +955,7 @@
         <div id="verMsg"></div>
         <div class="actions"><button type="button" class="btn-ghost" id="checkUpdates">Check for updates now</button>
           <button type="button" class="btn-dark" id="srvRestart">Restart the site</button></div>
-        <details style="margin-top:.6rem"><summary class="small">Recent changes installed</summary><ol class="small" id="srvHistory" style="padding-left:1.2rem"></ol></details>
+        <details style="margin-top:.6rem"><summary class="small">Recent changes installed</summary><ol class="small" id="srvHistory" style="padding-left:1.2rem" translate="no"></ol></details>
       </div>
       <div data-srv="backups" class="card">
         <div class="card-head"><h2>Backups</h2><button class="btn-blue btn-sm" id="srvBackupNow">Back up now</button></div>
@@ -1023,7 +1023,7 @@
         </div>
         <input type="search" id="srvLogSearch" placeholder="Search the log…" style="max-width:260px">
       </div>
-      <div class="logview" id="srvLog" role="log" aria-live="polite"></div>
+      <div class="logview" id="srvLog" role="log" aria-live="polite" translate="no"></div>
       <div class="small muted" id="srvLogFiles" style="margin-top:.5rem"></div>
     </div>
     </div>
@@ -1031,6 +1031,7 @@
 
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/js/es.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/rides.js"></script>
 <script>
@@ -3029,7 +3030,7 @@
   };
   function peopleLine(p) {
     if (!p) return '';
-    const bits = [plural(p.managers, 'manager'), `${p.desk} desk`, plural(p.drivers, 'driver'), plural(p.vans, 'van')];
+    const bits = [plural(p.managers, 'manager'), plural(p.desk, 'desk person', 'desk people'), plural(p.drivers, 'driver'), plural(p.vans, 'van')];
     const busy = [`${plural(p.rides_30d, 'ride')} in 30 days`];
     if (p.on_shift) busy.push(`${p.on_shift} on shift now`);
     if (p.waiting_approval) busy.push(`${p.waiting_approval} waiting for approval`);

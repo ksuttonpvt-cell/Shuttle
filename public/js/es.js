@@ -19,6 +19,10 @@
       try { localStorage.setItem(KEY, next); } catch { /* fine */ }
       const changed = next !== lang; lang = next; return changed;
     },
+    // Picked with the English / Español buttons before signing in: that choice goes onto the
+    // account at sign-in, instead of the account's older choice winning.
+    get picked() { try { return localStorage.getItem(KEY + '.picked') === '1'; } catch { return false; } },
+    donePicking() { try { localStorage.removeItem(KEY + '.picked'); } catch { /* fine */ } },
     t: (s) => s,
   };
   window.StaffLang = Lang;
@@ -27,33 +31,47 @@
   const picker = () => document.querySelectorAll('[data-staff-lang]').forEach((el) => {
     el.className = 'lang-pick'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Idioma · Language'); el.setAttribute('translate', 'no');
     el.innerHTML = `<button type="button" data-l="en" lang="en" aria-pressed="${lang === 'en'}">English</button><button type="button" data-l="es" lang="es" aria-pressed="${lang === 'es'}">Español</button>`;
-    el.onclick = (e) => { const b = e.target.closest('[data-l]'); if (b && Lang.remember(b.dataset.l)) location.reload(); };
+    el.onclick = (e) => {
+      const b = e.target.closest('[data-l]'); if (!b) return;
+      try { localStorage.setItem(KEY + '.picked', '1'); } catch { /* fine */ }
+      if (Lang.remember(b.dataset.l)) location.reload();
+    };
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', picker); else picker();
   if (lang !== 'es') return;
 
-  const TEXT = window.ES_TEXT || {};
+  // The word list is big, so only Spanish pages load it. Written in while the page is still being
+  // read, it arrives before the page's own scripts run.
+  if (!window.ES_TEXT) {
+    if (document.readyState === 'loading') document.write('<script src="/js/es-text.js"><\/script>');
+    else { const sc = document.createElement('script'); sc.src = '/js/es-text.js'; sc.onload = () => { all(); }; document.head.appendChild(sc); }
+  }
   document.documentElement.lang = 'es'; // dates, times and "concesionario" in common.js follow this
 
   // Entries with {0}, {1}… become patterns. Grouped by the first word so each lookup tries only a few.
-  const exact = new Map(); const patterns = new Map(); const loose = [];
+  // Built on the first lookup, once the word list has arrived.
+  const exact = new Map(); const patterns = new Map(); const loose = []; let built = false;
   const reEsc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
-  for (const [en, es] of Object.entries(TEXT)) {
-    if (!/\{\d+\}/.test(en)) { exact.set(en, es); continue; }
-    const order = []; const re = new RegExp(`^${reEsc(en).replace(/\\\{(\d+)\\\}/g, (m, d) => { order.push(Number(d)); return '((?:(?! · )[\\s\\S])+?)'; })}$`); // a {0} never spans a " · " (that's two pieces)
-    const p = { re, order, es, fixed: en.replace(/\{\d+\}/g, '').length };
-    const first = en.split(' ')[0]; const head = /\{\d+\}/.test(first) ? '' : first; // "#{0} in line" has no fixed first word
-    if (head) { if (!patterns.has(head)) patterns.set(head, []); patterns.get(head).push(p); } else loose.push(p);
+  function build() {
+    if (built || !window.ES_TEXT) return; built = true;
+    for (const [en, es] of Object.entries(window.ES_TEXT)) {
+      if (!/\{\d+\}/.test(en)) { exact.set(en, es); continue; }
+      const order = []; const re = new RegExp(`^${reEsc(en).replace(/\\\{(\d+)\\\}/g, (m, d) => { order.push(Number(d)); return '((?:(?! · )[\\s\\S])+?)'; })}$`); // a {0} never spans a " · " (that's two pieces)
+      const p = { re, order, es, fixed: en.replace(/\{\d+\}/g, '').length };
+      const first = en.split(' ')[0]; const head = /\{\d+\}/.test(first) ? '' : first; // "#{0} in line" has no fixed first word
+      if (head) { if (!patterns.has(head)) patterns.set(head, []); patterns.get(head).push(p); } else loose.push(p);
+    }
+    // The most specific first: "{0} to send back" before "{0} back".
+    const bySize = (a, b) => b.fixed - a.fixed;
+    patterns.forEach((list) => list.sort(bySize)); loose.sort(bySize);
   }
-  // The most specific first: "{0} to send back" before "{0} back".
-  const bySize = (a, b) => b.fixed - a.fixed;
-  patterns.forEach((list) => list.sort(bySize)); loose.sort(bySize);
   const cache = new Map();
   function t(raw) {
     if (raw == null) return raw;
     const s = String(raw);
     const key = s.replace(/\s+/g, ' ').trim();
     if (!key || !/[A-Za-z]/.test(key)) return s;
+    build(); if (!built) return s;
     let out = cache.get(key);
     if (out === undefined) {
       out = exact.get(key);
@@ -65,11 +83,12 @@
           }
           return undefined;
         };
-        out = tryAll(patterns.get(key.split(' ')[0])) ?? tryAll(loose);
-        // Labels made of pieces ("⬆ Pat · late · no driver"): each piece on its own.
-        // A piece can also start or end with the dot ("· 3 rides", "#1 in line ·").
+        // A piece that starts or ends with the dot ("· 3 rides", "#1 in line ·"): the words without it.
         const pre = key.startsWith('· ') ? '· ' : ''; const post = key.endsWith(' ·') ? ' ·' : '';
         const core = key.slice(pre.length, key.length - post.length);
+        if ((pre || post) && core) { const c = t(core); if (c !== core) out = pre + c + post; }
+        if (out === undefined) out = tryAll(patterns.get(key.split(' ')[0])) ?? tryAll(loose);
+        // Labels made of pieces ("⬆ Pat · late · no driver"): each piece on its own.
         if (out === undefined && core && (pre || post || core.includes(' · '))) {
           const parts = core.split(' · '); const done = parts.map((x) => t(x));
           if (done.some((y, i) => y !== parts[i])) out = pre + done.join(' · ') + post;
