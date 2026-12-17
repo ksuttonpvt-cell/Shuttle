@@ -53,7 +53,7 @@ test('the Spanish word list is well-formed and loads before the pages that use i
     const holes = (s) => (s.match(/\{\d+\}/g) || []).sort().join();
     assert.equal(holes(es), holes(en), `"${en}" and its Spanish should have the same {0}… places`);
   }
-  for (const page of ['login.html', 'reset.html', 'setup.html', 'advisor.html']) {
+  for (const page of ['login.html', 'reset.html', 'setup.html', 'advisor.html', 'bdc.html', 'driver.html', 'team-map.html', 'spectate.html', 'parts.html', 'parts-driver.html', 'parts-reports.html', 'parts-shop.html']) {
     const html = fs.readFileSync(path.join(pub, page), 'utf8');
     const at = (s) => html.indexOf(s);
     assert.ok(at('/js/es-text.js') > 0 && at('/js/es-text.js') < at('/js/es.js') && at('/js/es.js') < at('/js/common.js'), `${page}: es-text.js, es.js, then common.js`);
