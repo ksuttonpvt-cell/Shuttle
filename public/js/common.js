@@ -311,6 +311,13 @@ const App = (() => {
     const can = user.can || [user.role]; // every role they have (several for some people)
     if (roles.length && !roles.some((r) => can.includes(r))) { go(user.home || '/' + user.role); return new Promise(() => {}); }
     App.user = user; App.settings = settings;
+    // English or Spanish follows the person (Me → Language). A new device picks it up here; a
+    // device that was already set to Spanish before they signed in saves that on their account.
+    const SL = window.StaffLang;
+    if (SL) {
+      if (user.lang) { if (SL.remember(user.lang)) { location.reload(); return new Promise(() => {}); } }
+      else if (SL.es) api('/api/me/lang', { body: { lang: 'es' } }).catch(() => {});
+    }
     // No Call / Text buttons until calls and texts are set up.
     document.documentElement.classList.toggle('no-call', settings.can_call === false);
     document.documentElement.classList.toggle('no-text', settings.can_text === false);
@@ -385,6 +392,7 @@ const App = (() => {
           <button type="button" role="menuitem" id="helpBtn">Help &amp; ideas</button>
           <button type="button" role="menuitem" id="themeBtn">Screen <span class="acct-val" id="themeVal"></span></button>
           <button type="button" role="menuitem" id="pwBtn">Change password</button>
+          ${window.StaffLang ? `<button type="button" role="menuitem" id="langBtn" translate="no">Idioma · Language <span class="acct-val">${window.StaffLang.es ? 'Español' : 'English'}</span></button>` : ''}
           ${App.version ? `<button type="button" role="menuitem" id="verBtn">What's new <span class="acct-val">v${esc(App.version)}${isNew ? ' <span class="ver-new">NEW</span>' : ''}</span></button>` : ''}
           <div class="acct-sep"></div>
           <button type="button" role="menuitem" id="logoutBtn" class="acct-out">Sign out</button>
@@ -401,6 +409,12 @@ const App = (() => {
     $('#logoutBtn').onclick = async () => { await api('/api/logout', { body: {} }); go('/login'); };
     applyBrand(settings.dealer_name);
     $('#pwBtn').onclick = pick(changePassword);
+    // English ⇄ Español: saved on the person (every computer they use), then the page reloads in it.
+    if ($('#langBtn')) $('#langBtn').onclick = pick(async () => {
+      const next = window.StaffLang.es ? 'en' : 'es';
+      try { await api('/api/me/lang', { body: { lang: next } }); } catch { /* still switch this device */ }
+      window.StaffLang.remember(next); location.reload();
+    });
     $('#helpBtn').onclick = pick(() => helpWindow(settings));
     if (!featureOn('help') && !settings.support_on) $('#helpBtn').hidden = true; // nobody to send it to
     const paintTheme = () => { $('#themeVal').textContent = { auto: 'Auto', dark: 'Dark', light: 'Light' }[getTheme()]; };
