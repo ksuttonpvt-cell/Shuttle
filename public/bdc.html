@@ -82,6 +82,8 @@
   </section>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/js/es-text.js"></script>
+<script src="/js/es.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/rides.js"></script>
 <script>
@@ -100,33 +102,40 @@
     if (v === 'confirm') loadConfirm().catch(() => {}); if (v === 'numbers') loadNumbers().catch(() => {}); if (v === 'calls' && map) map.invalidateSize();
   }, 0));
   const keep = Number(App.settings.keep_customer_days) || 0;
-  if (App.settings.clear_customer_info) $('#findHelp').textContent += keep ? ` Customer details are kept ${keep} days after a ride is done.` : ' Customer details are cleared each night once a ride is done.';
+  if (App.settings.clear_customer_info) $('#findHelp').append(keep ? ` Customer details are kept ${keep} days after a ride is done.` : ' Customer details are cleared each night once a ride is done.'); // its own piece of text, so it can be translated
   let scope = 'today'; let rides = []; let found = [];
   const byId = (id) => rides.concat(found).find((r) => r.id === id);
   const sortTime = (list, newestFirst) => list.slice().sort((a, b) => (newestFirst ? -1 : 1) * (new Date(a.scheduled_at) - new Date(b.scheduled_at)));
   // The desk board: drivers, what needs attention, and how far along each open ride is.
   let board = { drivers: [], attention: { late: [], waiting: [], said: [] }, progress: {} };
-  const place = App.settings.place || 'dealership';
-  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const place = ((p) => (window.StaffLang && StaffLang.es && p === 'dealership' ? 'concesionario' : p))(App.settings.place || 'dealership');
+  // What the BDC person reads to the customer is written whole in each language (it's built from
+  // pieces, so the shared word list can't put it together); the customer is spoken to as usted.
+  const ES = !!(window.StaffLang && StaffLang.es);
+  const L = (en, es) => (ES ? es : en);
+  const clock = (iso) => new Date(iso).toLocaleTimeString(ES ? 'es-US' : [], { hour: 'numeric', minute: '2-digit' });
   const minsTo = (iso) => Math.max(1, Math.round((new Date(iso) - Date.now()) / 60000));
-  const van = (r) => { const v = [r.vehicle_color, r.vehicle_make_model].filter(Boolean).join(' ') || r.vehicle_name; return v ? `the ${v}${r.vehicle_plate ? ` (plate ${r.vehicle_plate})` : ''}` : ''; };
-  const when = (r) => { const p = board.progress[r.id]; if (!p || !p.eta) return ''; const m = minsTo(p.eta); return m <= 60 ? `about ${m} minute${m === 1 ? '' : 's'} away` : `around ${clock(p.eta)}`; };
+  const van = (r) => { const v = [r.vehicle_color, r.vehicle_make_model].filter(Boolean).join(' ') || r.vehicle_name; return v ? `${L('the', 'la')} ${v}${r.vehicle_plate ? ` (${L('plate', 'placa')} ${r.vehicle_plate})` : ''}` : ''; };
+  const when = (r) => { const p = board.progress[r.id]; if (!p || !p.eta) return ''; const m = minsTo(p.eta); const s = m === 1 ? '' : 's'; return m <= 60 ? L(`about ${m} minute${s} away`, `a unos ${m} minuto${s}`) : L(`around ${clock(p.eta)}`, `a eso de las ${clock(p.eta)}`); };
   // A sentence the BDC person can read to the customer, as it is right now.
   function sayLine(r) {
     const p = board.progress[r.id] || {};
-    const d = r.driver_name ? r.driver_name.split(' ')[0] : 'Your driver';
-    const v = van(r); const eta = when(r);
-    const stops = p.stops_before > 0 ? ` They have ${p.stops_before} stop${p.stops_before === 1 ? '' : 's'} before you.` : '';
+    const d = r.driver_name ? r.driver_name.split(' ')[0] : L('Your driver', 'Su conductor');
+    const v = van(r); const eta = when(r); const inV = v ? ` ${L('in', 'en')} ${v}` : '';
+    const n = p.stops_before; const s = n === 1 ? '' : 's';
+    const stops = n > 0 ? ' ' + L(`They have ${n} stop${s} before you.`, `Tiene${n === 1 ? '' : 'n'} ${n} parada${s} antes de usted.`) : '';
+    const line = p.place_in_line;
     let t;
     const behind = Date.now() - new Date(r.scheduled_at) > 5 * 60000;
-    if (r.status === 'requested' && behind) t = `We're running a little behind. Your ride is next up for a driver${p.place_in_line ? ` (number ${p.place_in_line} in line)` : ''}, and we'll have someone on the way as soon as we can.`;
-    else if (r.status === 'requested') t = `Your ride is booked for ${App.fmtTime(r.scheduled_at)}${p.place_in_line ? `, and it's number ${p.place_in_line} in line` : ''}. A driver will be assigned shortly.`;
-    else if (r.status === 'assigned') t = `${d}${v ? ` in ${v}` : ''} will ${r.type === 'pickup' ? 'pick you up' : 'take you'}${eta ? `, ${eta}` : ` at ${App.fmtTime(r.scheduled_at)}`}.${stops}`;
-    else if (r.status === 'en_route' && r.arrived_at) t = `${d} is there now${v ? ` in ${v}` : ''}, waiting for you.`;
-    else if (r.status === 'en_route') t = `${d} is on the way${v ? ` in ${v}` : ''}${eta ? `, ${eta}` : ''}.${stops}`;
-    else if (r.status === 'onboard') t = r.type === 'pickup' ? `You're on board with ${d}, heading to the ${place}${eta ? `, ${eta}` : ''}.` : `${d} is taking you home${eta ? `, ${eta}` : ''}.`;
-    else if (r.status === 'completed') t = `That ride was finished${r.completed_at ? ` at ${clock(r.completed_at)}` : ''}.`;
-    else t = `That ride was cancelled${r.cancel_reason ? ` (${r.cancel_reason})` : ''}.`;
+    if (r.status === 'requested' && behind) t = L(`We're running a little behind. Your ride is next up for a driver${line ? ` (number ${line} in line)` : ''}, and we'll have someone on the way as soon as we can.`, `Vamos un poco atrasados. Su viaje es el siguiente para un conductor${line ? ` (número ${line} en la fila)` : ''}, y le mandaremos a alguien lo antes posible.`);
+    else if (r.status === 'requested') t = L(`Your ride is booked for ${App.fmtTime(r.scheduled_at)}${line ? `, and it's number ${line} in line` : ''}. A driver will be assigned shortly.`, `Su viaje está reservado para ${App.fmtTime(r.scheduled_at)}${line ? `, y es el número ${line} en la fila` : ''}. En breve se le asigna un conductor.`);
+    else if (r.status === 'assigned') t = L(`${d}${inV} will ${r.type === 'pickup' ? 'pick you up' : 'take you'}${eta ? `, ${eta}` : ` at ${App.fmtTime(r.scheduled_at)}`}.${stops}`, `${d}${inV} ${r.type === 'pickup' ? 'pasará por usted' : 'lo llevará'}${eta ? `, ${eta}` : ` ${new Date(r.scheduled_at).toDateString() === new Date().toDateString() ? 'a las' : 'el'} ${App.fmtTime(r.scheduled_at)}`}.${stops}`);
+    else if (r.status === 'en_route' && r.arrived_at) t = L(`${d} is there now${inV}, waiting for you.`, `${d} ya está ahí${inV}, esperándolo.`);
+    else if (r.status === 'en_route') t = L(`${d} is on the way${inV}${eta ? `, ${eta}` : ''}.${stops}`, `${d} va en camino${inV}${eta ? `, ${eta}` : ''}.${stops}`);
+    else if (r.status === 'onboard') t = r.type === 'pickup' ? L(`You're on board with ${d}, heading to the ${place}${eta ? `, ${eta}` : ''}.`, `Va a bordo con ${d}, rumbo al ${place}${eta ? `, ${eta}` : ''}.`) : L(`${d} is taking you home${eta ? `, ${eta}` : ''}.`, `${d} lo está llevando a casa${eta ? `, ${eta}` : ''}.`);
+    else if (r.status === 'completed') t = L(`That ride was finished${r.completed_at ? ` at ${clock(r.completed_at)}` : ''}.`, `Ese viaje terminó${r.completed_at ? ` a las ${clock(r.completed_at)}` : ''}.`);
+    else t = L(`That ride was cancelled${r.cancel_reason ? ` (${r.cancel_reason})` : ''}.`, `Ese viaje se canceló${r.cancel_reason ? ` (${StaffLang.t(r.cancel_reason)})` : ''}.`);
+    t = t.replace(/\.\.$/, '.'); // a time ending in "p.m." already has its dot
     // Calm grey normally; red only when the ride is running late or is urgent, so those stand out.
     const late = (r.status === 'requested' && behind) || (r.priority === 'urgent' && OPEN.includes(r.status));
     return `<div class="bdc-say${late ? ' late' : ''}"><span class="small muted">Tell them:</span> <b>${esc(t)}</b></div>`;

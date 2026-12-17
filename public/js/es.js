@@ -40,11 +40,14 @@
   const reEsc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
   for (const [en, es] of Object.entries(TEXT)) {
     if (!/\{\d+\}/.test(en)) { exact.set(en, es); continue; }
-    const order = []; const re = new RegExp(`^${reEsc(en).replace(/\\\{(\d+)\\\}/g, (m, d) => { order.push(Number(d)); return '([\\s\\S]+?)'; })}$`);
-    const p = { re, order, es };
+    const order = []; const re = new RegExp(`^${reEsc(en).replace(/\\\{(\d+)\\\}/g, (m, d) => { order.push(Number(d)); return '((?:(?! · )[\\s\\S])+?)'; })}$`); // a {0} never spans a " · " (that's two pieces)
+    const p = { re, order, es, fixed: en.replace(/\{\d+\}/g, '').length };
     const first = en.split(' ')[0]; const head = /\{\d+\}/.test(first) ? '' : first; // "#{0} in line" has no fixed first word
     if (head) { if (!patterns.has(head)) patterns.set(head, []); patterns.get(head).push(p); } else loose.push(p);
   }
+  // The most specific first: "{0} to send back" before "{0} back".
+  const bySize = (a, b) => b.fixed - a.fixed;
+  patterns.forEach((list) => list.sort(bySize)); loose.sort(bySize);
   const cache = new Map();
   function t(raw) {
     if (raw == null) return raw;
@@ -64,9 +67,12 @@
         };
         out = tryAll(patterns.get(key.split(' ')[0])) ?? tryAll(loose);
         // Labels made of pieces ("⬆ Pat · late · no driver"): each piece on its own.
-        if (out === undefined && / ·( |$)/.test(key)) {
-          const parts = key.split(/ · | ·$/); const done = parts.map((x) => { const y = t(x); return y; });
-          if (done.some((y, i) => y !== parts[i])) out = done.join(' · ');
+        // A piece can also start or end with the dot ("· 3 rides", "#1 in line ·").
+        const pre = key.startsWith('· ') ? '· ' : ''; const post = key.endsWith(' ·') ? ' ·' : '';
+        const core = key.slice(pre.length, key.length - post.length);
+        if (out === undefined && core && (pre || post || core.includes(' · '))) {
+          const parts = core.split(' · '); const done = parts.map((x) => t(x));
+          if (done.some((y, i) => y !== parts[i])) out = pre + done.join(' · ') + post;
         }
       }
       if (out === undefined) out = null;
