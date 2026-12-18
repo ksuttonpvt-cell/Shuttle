@@ -1013,6 +1013,8 @@ void main() {
       }
       await show(find.widgetWithText(TextField, 'What happened'));
       await tester.enterText(find.widgetWithText(TextField, 'What happened'), 'Rear-ended at a light');
+      FocusManager.instance.primaryFocus?.unfocus(); // a focused box scrolls itself back into view
+      await tester.pumpAndSettle();
       await show(find.widgetWithText(FilledButton, 'Send to managers'));
       await tapAsync(tester, find.widgetWithText(FilledButton, 'Send to managers'));
       final p = f.problemsSent.single;
