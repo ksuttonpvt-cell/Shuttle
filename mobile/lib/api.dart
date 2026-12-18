@@ -190,8 +190,10 @@ class Api {
     return (r['filled'] == true, r['you'] == true, r['by']?.toString());
   }
   Future<List<Incident>> myProblems() async => ((await get('/api/driver/incidents'))['incidents'] as List? ?? const []).cast<Map<String, dynamic>>().map(Incident.fromJson).toList();
-  Future<void> reportProblem({required String kind, int? vehicleId, String? note, List<String> photos = const [], bool cantDrive = false, double? lat, double? lng}) =>
-      post('/api/driver/incidents', {'kind': kind, 'vehicle_id': ?vehicleId, 'note': ?note, 'photos': photos, 'cant_drive': cantDrive, 'lat': ?lat, 'lng': ?lng});
+  Future<void> reportProblem({required String kind, int? vehicleId, String? note, List<String> photos = const [], bool cantDrive = false, double? lat, double? lng, Map<String, dynamic>? details}) =>
+      post('/api/driver/incidents', {'kind': kind, 'vehicle_id': ?vehicleId, 'note': ?note, 'photos': photos, 'cant_drive': cantDrive, 'lat': ?lat, 'lng': ?lng, 'details': ?details});
+  /// A photo on one of my rides (damage a rider caused, something left behind, the customer's car).
+  Future<void> addRidePhoto(int rideId, String photo) => post('/api/driver/rides/$rideId/photos', {'photo': photo});
   Future<void> answerOffer(int id, bool take) => post('/api/offers/$id/${take ? 'accept' : 'decline'}', {});
 
   Future<void> take(Ride r, int myId) => patch('/api/rides/${r.id}', {'driver_id': myId});

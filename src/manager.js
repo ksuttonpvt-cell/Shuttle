@@ -207,6 +207,13 @@ function mountManager(app, ctx) {
   // Cost per ride: the van's cost per mile and drivers' pay per hour (managers only: kept out of
   // the settings everyone's page gets), then miles x rate + hours on shift x pay (+ fuel logged).
   const costRates = () => { const s = getSettings(); const n = (v) => (v === undefined || v === null || v === '' ? null : Number(v)); return { per_mile: n(s.cost_per_mile), hourly: n(s.cost_hourly) }; };
+  // What the same rides would have cost by Uber or Lyft: a rough fare (base + per mile + per minute, with a
+  // minimum). The defaults are close to a typical US fare; managers can change them to match their area.
+  const RS_DEFAULT = { base: 6, per_mile: 2, per_min: 0.35, min: 10 };
+  const RS_LIMIT = { base: 50, per_mile: 20, per_min: 5, min: 100 };
+  const rsRates = () => { const s = getSettings(); const out = {}; for (const k of Object.keys(RS_DEFAULT)) { const v = s[`rs_${k}`]; out[k] = v === undefined || v === '' ? RS_DEFAULT[k] : Number(v); } return out; };
+  // One way: the ride's estimated miles are the round trip, so half; about 2 minutes a mile plus 5 to get going.
+  const rsFare = (roundMiles, r = rsRates()) => { const mi = Math.max(0, (roundMiles || 0) / 2); return Math.max(r.min, r.base + mi * r.per_mile + (mi * 2 + 5) * r.per_min); };
   app.put('/api/reports/costs/rates', requireRole('admin'), (req, res) => {
     const b = req.body || {};
     for (const [k, key, max] of [['per_mile', 'cost_per_mile', 20], ['hourly', 'cost_hourly', 500]]) {
@@ -215,7 +222,15 @@ function mountManager(app, ctx) {
       const v = Number(b[k]); if (!(v >= 0 && v <= max)) return bad(res, k === 'per_mile' ? 'Cost per mile is $0 to $20.' : 'Pay per hour is $0 to $500.');
       setSetting(key, String(Math.round(v * 100) / 100));
     }
-    res.json({ rates: costRates() });
+    if (b.rideshare && typeof b.rideshare === 'object') {
+      for (const k of Object.keys(RS_DEFAULT)) {
+        const raw = b.rideshare[k]; if (raw === undefined) continue;
+        if (raw === '' || raw === null) { setSetting(`rs_${k}`, ''); continue; }
+        const v = Number(raw); if (!(v >= 0 && v <= RS_LIMIT[k])) return bad(res, 'Those rideshare prices don’t look right.');
+        setSetting(`rs_${k}`, String(Math.round(v * 100) / 100));
+      }
+    }
+    res.json({ rates: costRates(), rideshare: rsRates() });
   });
   app.get('/api/reports/costs', requireRole('admin'), (req, res) => {
     const to = isoDay(req.query.to) || localDate(now()); const from = isoDay(req.query.from) || addDays(to, -27);
@@ -228,28 +243,59 @@ function mountManager(app, ctx) {
     const nowIso = now();
     const shifts = q('SELECT started_at, ended_at, miles FROM shifts WHERE started_at >= ? AND started_at < ?').all(lo, hi);
     const breaks = q('SELECT started_at, ended_at FROM breaks WHERE started_at >= ? AND started_at < ?').all(lo, hi);
-    const rides = q("SELECT scheduled_at FROM rides WHERE status = 'completed' AND scheduled_at >= ? AND scheduled_at < ?").all(lo, hi);
+    const done = q("SELECT scheduled_at, est_miles, passengers, driver_id, en_route_at, onboard_at, completed_at, rideshare, rideshare_cost FROM rides WHERE status = 'completed' AND scheduled_at >= ? AND scheduled_at < ?").all(lo, hi);
+    const rides = done.filter((r) => !r.rideshare);
+    const sentOut = done.filter((r) => r.rideshare);
     const fuel = featureOn('fuel') ? q('SELECT at, cost FROM fuel_log WHERE at >= ? AND at < ?').all(lo, hi) : [];
     const long = (Date.parse(to) - Date.parse(from)) / 86400000 > 62;
     const periodOf = (iso) => { const d = localDate(iso); return long ? d.slice(0, 7) : monday(d); };
     const mins = (a, b) => Math.max(0, (Date.parse(b || nowIso) - Date.parse(a)) / 60000);
     const P = new Map();
-    const get = (k) => { if (!P.has(k)) P.set(k, { period: k, rides: 0, miles: 0, hours: 0, fuel: 0 }); return P.get(k); };
+    const get = (k) => { if (!P.has(k)) P.set(k, { period: k, rides: 0, miles: 0, hours: 0, fuel: 0, rs: 0 }); return P.get(k); };
+    const rs = rsRates();
+    const known = rides.filter((r) => r.est_miles > 0); const avgMiles = known.length ? known.reduce((n, r) => n + r.est_miles, 0) / known.length : 10;
     for (const s of shifts) { const p = get(periodOf(s.started_at)); p.miles += s.miles || 0; p.hours += mins(s.started_at, s.ended_at) / 60; }
     for (const b of breaks) get(periodOf(b.started_at)).hours -= mins(b.started_at, b.ended_at) / 60;
-    for (const r of rides) get(periodOf(r.scheduled_at)).rides++;
+    for (const r of rides) { const p = get(periodOf(r.scheduled_at)); p.rides++; p.rs += rsFare(r.est_miles > 0 ? r.est_miles : avgMiles, rs); }
     for (const f of fuel) get(periodOf(f.at)).fuel += f.cost || 0;
     const money = (n) => Math.round(n * 100) / 100;
     const cost = (p) => {
       const van = rates.per_mile != null ? p.miles * rates.per_mile : 0; const pay = rates.hourly != null ? Math.max(0, p.hours) * rates.hourly : 0;
       const total = van + pay + p.fuel;
-      return { ...p, miles: Math.round(p.miles * 10) / 10, hours: Math.round(Math.max(0, p.hours) * 10) / 10, fuel: money(p.fuel), van: money(van), pay: money(pay), total: money(total), per_ride: p.rides ? money(total / p.rides) : null };
+      return { ...p, miles: Math.round(p.miles * 10) / 10, hours: Math.round(Math.max(0, p.hours) * 10) / 10, fuel: money(p.fuel), van: money(van), pay: money(pay), total: money(total), per_ride: p.rides ? money(total / p.rides) : null,
+        rideshare: money(p.rs), rideshare_per_ride: p.rides ? money(p.rs / p.rides) : null };
     };
     // Weeks (or months) with no shift time or fuel have nothing to divide: shown, but left out of the totals.
     const raw = [...P.values()].sort((a, b) => a.period.localeCompare(b.period)).map((p) => ({ ...p, tracked: p.hours > 0 || p.miles > 0 || p.fuel > 0 }));
     const periods = raw.map((p) => ({ ...cost(p), tracked: p.tracked }));
-    const all = cost(raw.filter((p) => p.tracked).reduce((t, p) => ({ period: 'all', rides: t.rides + p.rides, miles: t.miles + p.miles, hours: t.hours + p.hours, fuel: t.fuel + p.fuel }), { period: 'all', rides: 0, miles: 0, hours: 0, fuel: 0 }));
-    return { from, to, by: long ? 'month' : 'week', rates, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, totals: all, periods };
+    const all = cost(raw.filter((p) => p.tracked).reduce((t, p) => ({ period: 'all', rides: t.rides + p.rides, miles: t.miles + p.miles, hours: t.hours + p.hours, fuel: t.fuel + p.fuel, rs: t.rs + p.rs }), { period: 'all', rides: 0, miles: 0, hours: 0, fuel: 0, rs: 0 }));
+    // How full each trip was, and how much of the time on shift drivers were out on rides. Rides a driver
+    // had going at the same time count as one trip (picked up together, or dropped off on the way).
+    const ms = (iso) => (iso ? Date.parse(iso) : NaN);
+    const runs = [];
+    const byDriver = new Map();
+    for (const r of rides) { if (!r.driver_id || !r.completed_at) continue; if (!byDriver.has(r.driver_id)) byDriver.set(r.driver_id, []); byDriver.get(r.driver_id).push(r); }
+    for (const list of byDriver.values()) {
+      const spans = list.map((r) => { const end = ms(r.completed_at); let start = ms(r.en_route_at || r.onboard_at); if (!(start <= end)) start = end - 20 * 60000; return { start: Math.max(start, end - 3 * 3600000), end, people: Math.max(1, r.passengers || 1) }; })
+        .sort((a, b) => a.start - b.start);
+      let cur = null;
+      for (const x of spans) {
+        if (cur && x.start < cur.end) { cur.end = Math.max(cur.end, x.end); cur.people += x.people; cur.rides++; } else { cur = { ...x, rides: 1 }; runs.push(cur); }
+      }
+    }
+    const busyHours = runs.reduce((n, x) => n + (x.end - x.start) / 3600000, 0);
+    const shiftHours = Math.max(0, all.hours);
+    const usage = runs.length ? {
+      trips: runs.length,
+      riders: runs.reduce((n, x) => n + x.people, 0),
+      riders_per_trip: Math.round((runs.reduce((n, x) => n + x.people, 0) / runs.length) * 10) / 10,
+      shared_trips: runs.filter((x) => x.rides > 1).length,
+      busy_hours: Math.round(busyHours * 10) / 10,
+      idle_pct: shiftHours > 0 ? Math.max(0, Math.min(100, Math.round((1 - busyHours / shiftHours) * 100))) : null,
+    } : null;
+    const rsSpent = sentOut.reduce((n, r) => n + (r.rideshare_cost || 0), 0);
+    return { from, to, by: long ? 'month' : 'week', rates, rideshare_rates: rs, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, totals: all, periods, usage,
+      sent_rideshare: { rides: sentOut.length, spent: money(rsSpent), priced: sentOut.filter((r) => r.rideshare_cost != null).length } };
   }
 
   // Fuel / charging log: drivers add a fill-up; managers see the list (and a CSV) on Vehicles.

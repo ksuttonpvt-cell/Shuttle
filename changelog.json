@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.51.16",
+    "date": "2026-12-18",
+    "title": "Shuttle vs. Uber costs, rideshare instead, text-in replies, accident reports, ride photos, RO numbers",
+    "changes": [
+      "Reports → Cost per ride now shows what the same rides would have cost by Uber or Lyft, how many people each trip carried, and how much shift time drivers spent waiting. The Uber prices can be changed under Rates to match your area.",
+      "New \"Rideshare instead\" button on a ride: when the van is full or it's after hours, book the Uber, Lyft or taxi as usual and mark it here with the fare. The driver is told, and Reports count what it cost.",
+      "Customers who text in get an answer on their own: \"where's my shuttle?\" gets their tracking link, and \"pick up\" gets the booking link, in English or Spanish (Settings → Phone & email). At most one answer a minute per number.",
+      "Accident reports (driver page and driver app 1.7.5) walk the driver through what to do, and keep the other driver's details, police report number, injuries and witnesses. Managers can download the full register for their insurer (Vehicles → Problems reported → Register).",
+      "Drivers can add photos to a ride: damage a rider caused, something left in the van, or the customer's car if they drive it. The desk sees them on the ride. They're cleared with the customer's details.",
+      "RO numbers are back as an option (Settings → Rides, off unless turned on), with a warranty claims download under Reports → Ride log, for automakers that pay back shuttle rides on warranty repairs."
+    ]
+  },
+  {
     "version": "3.51.15",
     "date": "2026-12-18",
     "title": "Reminder texts, a monthly backup check, Spanish rides in Reports, and printable how-to sheets",

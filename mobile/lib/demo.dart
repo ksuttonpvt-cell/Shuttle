@@ -21,6 +21,7 @@ class FakeShuttle {
   final List<int> swapsTaken = [];
   final List<Map<String, dynamic>> backupAnswers = [];
   final List<Map<String, dynamic>> problemsSent = [];
+  final List<Map<String, dynamic>> ridePhotos = [];
   final List<Map<String, dynamic>> fuelSent = [];
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
@@ -229,6 +230,10 @@ class FakeShuttle {
       return json({'incidents': [
         for (final (i, p) in problemsSent.indexed) {'id': 40 + i, 'kind': p['kind'], 'kind_name': '${p['kind']}'[0].toUpperCase() + '${p['kind']}'.substring(1), 'vehicle_name': 'Shuttle 1', 'at': now.toUtc().toIso8601String(), 'status': 'open'},
       ]});
+    }
+    if (api.startsWith('/api/driver/rides/') && api.endsWith('/photos')) {
+      ridePhotos.add({'ride': api.split('/')[4], ...body()});
+      return json({'photos': [for (final (i, _) in ridePhotos.indexed) {'id': i + 1}]}, 201);
     }
     if (api == '/api/driver/incidents') {
       problemsSent.add(body());

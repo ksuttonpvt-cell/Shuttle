@@ -991,6 +991,42 @@ void main() {
       d.dispose();
     });
 
+    testWidgets('an accident: the steps to follow, and the other driver and police for the insurer', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Report a problem'), 200, scrollable: find.byType(Scrollable).first);
+      await tapAsync(tester, find.text('Report a problem'));
+      final list = find.descendant(of: find.byType(ReportProblemScreen), matching: find.byType(Scrollable)).first;
+      Future<void> show(Finder x) => tester.scrollUntilVisible(x, 120, scrollable: list);
+      expect(find.text('After an accident'), findsNothing);
+      await tester.tap(find.text('Accident'));
+      await tester.pumpAndSettle();
+      expect(find.text('After an accident'), findsOneWidget);
+      await show(find.text('Police came or were called'));
+      await tester.tap(find.text('Police came or were called'));
+      await tester.pumpAndSettle();
+      for (final (k, v) in [('acc_police_report', 'BPD-2291'), ('acc_other_name', 'Pat Doe'), ('acc_other_insurance', 'Sample Mutual')]) {
+        await show(find.byKey(Key(k)));
+        await tester.enterText(find.byKey(Key(k)), v);
+      }
+      await show(find.widgetWithText(TextField, 'What happened'));
+      await tester.enterText(find.widgetWithText(TextField, 'What happened'), 'Rear-ended at a light');
+      await show(find.widgetWithText(FilledButton, 'Send to managers'));
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Send to managers'));
+      final p = f.problemsSent.single;
+      expect(p['kind'], 'accident');
+      final det = p['details'] as Map;
+      expect(det['police_called'], true);
+      expect(det['injuries'], false);
+      expect(det['police_report'], 'BPD-2291');
+      expect(det['other_name'], 'Pat Doe');
+      expect(det['other_insurance'], 'Sample Mutual');
+      expect(det.containsKey('injuries_note'), false);
+      d.dispose();
+    });
+
     testWidgets('switched off in Settings → Features: swaps and problem reports are gone, the rest stays', (tester) async {
       final (_, d) = await signedIn(tester, parts: false, off: {'swaps', 'incidents'});
       await tester.tap(find.text('Me'));

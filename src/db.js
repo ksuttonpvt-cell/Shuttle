@@ -96,8 +96,7 @@ function openDb(file) {
   addColumn('rides', 'return_of', 'INTEGER');  // a drop off booked from this pick up ("Customer ready")
   addColumn('rides', 'no_return', 'INTEGER NOT NULL DEFAULT 0'); // pick up whose customer doesn't need a ride back
   addColumn('rides', 'cleared_at', 'TEXT');    // when the customer's details were wiped overnight
-  // RO numbers are no longer asked for, shown or searched; clear any saved before.
-  db.exec('UPDATE rides SET ro_number = NULL WHERE ro_number IS NOT NULL');
+  // RO numbers: only when a manager turns them on (Settings → Rides). Cleared with the customer's details.
   addColumn('rides', 'urgent_reason', 'TEXT'); // why an advisor made the ride urgent
   addColumn('rides', 'city', 'TEXT');          // for reports; kept after the nightly customer-info clear
   addColumn('rides', 'est_miles', 'REAL');     // estimated round trip dealership <-> customer
@@ -438,6 +437,21 @@ function openDb(file) {
     CREATE INDEX IF NOT EXISTS fuel_log_at ON fuel_log(vehicle_id, at);`);
   addColumn('rides', 'lang', 'TEXT');
   addColumn('rides', 'reminded_at', 'TEXT'); // the reminder text an hour before was sent
+  // Sent by Uber, Lyft or a taxi instead of the shuttle (the van was full, or after hours): what it cost.
+  addColumn('rides', 'rideshare', 'TEXT');        // uber | lyft | taxi | other
+  addColumn('rides', 'rideshare_cost', 'REAL');
+  addColumn('rides', 'rideshare_by', 'INTEGER');
+  // An accident's details for the insurer: the other driver, police report, injuries, witnesses (JSON).
+  addColumn('incidents', 'details', 'TEXT');
+  // Photos of the customer's car when the driver picks it up or drops it off (proof of its condition).
+  db.exec(`CREATE TABLE IF NOT EXISTS ride_photos (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      ride_id    INTEGER NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+      driver_id  INTEGER,
+      data       TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ride_photos_ride ON ride_photos(ride_id);`);
   addColumn('rides', 'ready_asked_at', 'TEXT'); // "your car is ready, reply READY" was texted (on the drop off) // the customer's language for texts and the tracking page: en (default) | es
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');

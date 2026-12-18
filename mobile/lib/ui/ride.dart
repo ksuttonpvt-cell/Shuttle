@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:flutter/material.dart';
 import '../awake.dart';
@@ -342,6 +345,7 @@ class _NextStopCardState extends State<NextStopCard> {
             if (here && canNoShow(r, s, now)) TextButton(onPressed: () => noShow(context, d, r), child: Text(tr("Customer didn't come out"))),
             if (here) TextButton(onPressed: () => tell(context, d.rideArrived(r, undo: true)), child: Text(tr('Not here yet'))),
             if (mine && r.status == 'assigned') TextButton(onPressed: () => tell(context, d.act(() => d.api.giveBack(r))), child: Text(tr('Give back'))),
+            if (mine) TextButton(key: const Key('ridePhoto'), onPressed: () => ridePhoto(context, d, r), child: Text(tr('Add a photo'))),
             if (mine) TextButton(onPressed: () => cancelRide(context, d, r), child: Text(tr('Cancel ride'), style: TextStyle(color: Theme.of(context).colorScheme.error))),
           ]),
         ]),
@@ -480,6 +484,19 @@ class _OfferCardState extends State<OfferCard> {
       ),
     );
   }
+}
+
+/// The camera for a ride photo. Tests and the demo swap it for a pretend camera.
+Future<Uint8List?> Function() takeRidePhoto = () async {
+  final f = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 1600, maxHeight: 1600, imageQuality: 70);
+  return f == null ? null : await f.readAsBytes();
+};
+
+/// A photo on a ride: damage a rider caused, something left in the van, the customer's car if you drive it.
+Future<void> ridePhoto(BuildContext context, Driver d, Ride r) async {
+  final p = await takeRidePhoto();
+  if (p == null || !context.mounted) return;
+  await tell(context, d.act(() => d.api.addRidePhoto(r.id, 'data:image/jpeg;base64,${base64Encode(p)}')), ok: tr('Photo saved. The desk can see it on the ride.'));
 }
 
 Future<void> callNumber(String phone) async {
