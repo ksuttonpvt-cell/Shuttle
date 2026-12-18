@@ -302,7 +302,7 @@ const Rides = (() => {
     // Returning customers: fill in who they are, and (one tap) the same ride as last time.
     let regulars = []; let rqTimer = null;
     const rq = form.querySelector('[data-regular]'); const rlist = form.querySelector('[data-regulars]');
-    const fillWho = (c) => { form.elements.customer_name.value = c.name; form.elements.customer_phone.value = c.phone; form.elements.customer_email.value = c.email; form.elements.passengers.value = c.passengers || 1; };
+    const fillWho = (c) => { form.elements.customer_name.value = c.name; form.elements.customer_phone.value = c.phone; form.elements.customer_email.value = c.email; form.elements.passengers.value = c.passengers || 1; if (form.elements.lang && c.lang) form.elements.lang.value = c.lang; };
     const chooseType = (t) => { form.querySelector(`[name=type][value=${t}]`).checked = true; form.querySelectorAll('[data-choose]').forEach((x) => x.classList.toggle('picked', x.dataset.choose === t)); };
     rq.addEventListener('input', () => {
       clearTimeout(rqTimer); const v = rq.value.trim();
@@ -311,7 +311,7 @@ const Rides = (() => {
         try {
           regulars = (await api(`/api/customers/lookup?q=${encodeURIComponent(v)}`)).customers;
           rlist.innerHTML = regulars.length ? regulars.map((c, i) => `<div class="regular-row" data-ri="${i}">
-              <div><b>${esc(c.name)}</b> <span class="small muted">${esc(c.phone || 'no phone')} · ${c.rides} ride${c.rides === 1 ? '' : 's'} · last ${esc(App.fmtTime(c.last_at))}</span>
+              <div><b>${esc(c.name)}</b>${c.lang === 'es' ? ' <span class="badge b-lang" translate="no">Español</span>' : ''} <span class="small muted">${esc(c.phone || 'no phone')} · ${c.rides} ride${c.rides === 1 ? '' : 's'} · last ${esc(App.fmtTime(c.last_at))}</span>
                 <div class="small">${c.places.map((p, j) => `<button type="button" class="btn-ghost btn-sm" data-rplace="${j}" title="${esc(p.address)}">📍 ${esc(p.address.split(',')[0])}</button>`).join(' ')}</div></div>
               <div class="actions" style="margin:0"><button type="button" class="btn-sm" data-again title="${esc(App.TYPE_LABEL[c.last.type])} · ${esc(c.last.address)}">Same as last time</button><button type="button" class="btn-ghost btn-sm" data-fill>Fill in</button></div></div>`).join('')
             : '<div class="small muted">No past rides found. Fill in the form below.</div>';

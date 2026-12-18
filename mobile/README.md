@@ -1,17 +1,7 @@
-# turas_driver
+# Turas Lúbtha Driver
 
-Turas Lúbtha Driver
+The driver app (Flutter, Android and iPhone). What it does, how it's built and how Android phones get
+updates: see **The driver app** in the main [README](../README.md).
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- Putting it on iPhones: [IPHONE.md](IPHONE.md)
+- Tests: `flutter test` (Flutter 3.47)

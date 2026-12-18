@@ -306,7 +306,21 @@
     }
     drawBreak();
     if (me.on_duty) {
-      $('#endShift').onclick = async () => { ({ user: me } = await api('/api/driver/shift', { body: { on_duty: false } })); wake.update(); drawShift(); route.clearLocal(); refresh(); };
+      $('#endShift').onclick = () => {
+        const end = async (handBack) => {
+          const r = await api('/api/driver/shift', { body: { on_duty: false, ...(handBack ? { hand_back: true } : {}) } }); me = r.user;
+          wake.update(); drawShift(); route.clearLocal(); refresh();
+        };
+        // Rides still with me: hand them back in one tap, so none are left open overnight.
+        const mine = rides.filter((x) => x.driver_id === me.id && ['assigned', 'en_route', 'onboard'].includes(x.status));
+        if (!mine.length) return end(false).catch((err) => alert(err.message));
+        const onboard = mine.filter((x) => x.status === 'onboard').length; const back = mine.length - onboard;
+        const m = App.modal(`<h2>Rides still with you</h2>
+          <ul class="small" style="padding-left:1.1rem">${mine.slice(0, 6).map((x) => `<li><b>${esc(x.customer_name)}</b> ${typeBadge(x.type)} ${statusBadge(x.status)}</li>`).join('')}${mine.length > 6 ? `<li>and ${mine.length - 6} more</li>` : ''}</ul>
+          <p class="small muted">${[onboard ? (onboard === 1 ? 'The ride with a customer on board is marked done.' : `The ${onboard} rides with a customer on board are marked done.`) : '', back ? (onboard ? (back === 1 ? 'The other ride goes back in line for another driver.' : `The other ${back} rides go back in line for another driver.`) : (back === 1 ? 'It goes back in line for another driver.' : 'They go back in line for another driver.')) : ''].filter(Boolean).map((t) => `<span>${t}</span>`).join(' ')}</p>
+          <div class="msg"></div><div class="actions"><button type="button" data-hand>Hand them back and end shift</button><button type="button" class="btn-ghost" data-close>Stay on shift</button></div>`);
+        $('[data-hand]', m).onclick = async () => { try { await end(true); m.close(); } catch (err) { App.flash($('.msg', m), err.message); } };
+      };
       if ($('#fuelBtn')) $('#fuelBtn').onclick = logFuel;
       if ($('#wakeBtn')) $('#wakeBtn').onclick = () => { wake.set(!wake.wanted); drawShift(); };
       $('#alertBtn').onclick = () => { alerts.set(!alerts.on); drawShift(); };

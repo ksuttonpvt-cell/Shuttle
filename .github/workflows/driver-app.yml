@@ -2,7 +2,7 @@
 #
 # Every run checks and tests the app, then makes:
 #   - turas-driver.apk  : installs on any Android phone (allow "install unknown apps")
-#   - the iPhone build  : checked on a Mac; installing it needs an Apple Developer account (see README)
+#   - the iPhone build  : checked on a Mac; with the Apple secrets in mobile/IPHONE.md, builds from main go to TestFlight
 # With these repository secrets (Settings → Secrets and variables → Actions) the Android app is
 # signed with your Google Play upload key and a turas-driver.aab for the Play Console is made too:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
@@ -136,6 +136,11 @@ jobs:
     needs: test
     runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
     defaults: { run: { working-directory: mobile } }
     steps:
       - uses: actions/checkout@v4
@@ -143,6 +148,34 @@ jobs:
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', channel: stable, cache: true }
       - run: flutter pub get
       - name: Build (unsigned)
+        if: env.ASC_KEY_ID == '' || github.ref != 'refs/heads/main'
         run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
       - name: Summary
-        run: echo "The iPhone app builds. To put it on iPhones it needs signing with an Apple Developer account (see README)." >> "$GITHUB_STEP_SUMMARY"
+        if: env.ASC_KEY_ID == '' || github.ref != 'refs/heads/main'
+        run: echo "The iPhone app builds. To put it on iPhones, set up an Apple Developer account and four secrets (see mobile/IPHONE.md)." >> "$GITHUB_STEP_SUMMARY"
+      # With the Apple secrets (mobile/IPHONE.md), builds from main are signed and sent to TestFlight.
+      # Apple makes and keeps the signing certificate (automatic signing with the API key).
+      - name: Signed build, sent to TestFlight
+        if: env.ASC_KEY_ID != '' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          flutter build ios --release --config-only --build-number=${{ github.run_number }}
+          cd ios
+          xcodebuild -workspace Runner.xcworkspace -scheme Runner -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic "${AUTH[@]}" archive
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Runner.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/ipa" "${AUTH[@]}"
+          rm -f "$KEY"
+          echo "The iPhone app was signed and sent to Apple. It shows in App Store Connect → TestFlight in about 15 minutes." >> "$GITHUB_STEP_SUMMARY"

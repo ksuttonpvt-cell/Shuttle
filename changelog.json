@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.51.14",
+    "date": "2026-12-18",
+    "title": "Customers' language remembered, hand back rides at end of shift, Spanish summary email, iPhone guide",
+    "changes": [
+      "Booking a returning customer (front desk search, BDC book-ahead by phone) now starts in the language of their last ride, with an Español tag in the search results.",
+      "Ending a shift with rides still on you (driver page and driver app 1.7.4): one tap hands them back. Rides with a customer on board are marked done, the rest go back in line for another driver.",
+      "The daily summary email comes in Spanish to managers who picked Español for the staff pages. The preview and test email follow your own language.",
+      "Putting the driver app on iPhones: a step-by-step guide (mobile/IPHONE.md). Once the Apple account and four secrets are set up, builds go to TestFlight on their own.",
+      "Fixes from trying to break the new pieces: saving only the Spanish quick texts no longer resets the English ones; odd values are ignored; the end-of-shift note reads right in Spanish."
+    ]
+  },
+  {
     "version": "3.51.13",
     "date": "2026-12-18",
     "title": "BDC lines in the customer's language, and a nightly clean-up of rides left open",

@@ -150,7 +150,7 @@ class Api {
   }
 
   Future<void> startShift(int vehicleId) => post('/api/driver/shift', {'on_duty': true, 'vehicle_id': vehicleId});
-  Future<void> endShift() => post('/api/driver/shift', {'on_duty': false});
+  Future<void> endShift({bool handBack = false}) => post('/api/driver/shift', {'on_duty': false, if (handBack) 'hand_back': true});
   /// On a break (or lunch) for about [minutes]: no rides are offered until I'm back.
   Future<void> startBreak(String kind, int minutes) => post('/api/driver/break', {'kind': kind, 'minutes': minutes});
   Future<void> endBreak() => post('/api/driver/break/end', {});
