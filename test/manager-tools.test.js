@@ -6,11 +6,11 @@ const { seedTestSite } = require('./helpers');
 const { openDb } = require('../src/db');
 const { createApp, ensureAdmin } = require('../src/app');
 
-let server; let base; let db;
+let server; let base; let db; let app;
 before(async () => {
   db = seedTestSite(openDb(':memory:'));
   ensureAdmin(db, { email: 'boss@tools.test', password: 'adminpass1', name: 'Boss' });
-  const app = createApp(db, { publicUrl: 'https://shuttle.test', noTimers: true });
+  app = createApp(db, { publicUrl: 'https://shuttle.test', noTimers: true });
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -71,4 +71,22 @@ test('today by the hour: rides booked each hour, for managers', async () => {
   assert.ok(r.data.rides_per_hour > 0);
   const advisor = await advisorClient();
   assert.equal((await advisor('/api/today-plan')).status, 403);
+});
+
+test('the nightly clean-up closes rides left open, only when turned on, once a night', async () => {
+  const a = await boss();
+  const old = new Date(Date.now() - 2 * 86400000).toISOString();
+  const id = (await a('/api/rides', { type: 'pickup', customer_name: 'Night Nell', address: '2 Pearl St', scheduled_at: old, lat: 40.02, lng: -105.25 })).data.ride.id;
+  const status = () => db.prepare('SELECT status, cancel_reason FROM rides WHERE id = ?').get(id);
+  // 1am and 10am in Boulder (Mountain time, UTC-7 in winter), on a winter day.
+  const oneAm = new Date('2027-01-15T08:00:00Z'); const tenAm = new Date('2027-01-15T17:00:00Z');
+  assert.equal(app.locals.closeStaleNightly(oneAm), null, 'off until a manager turns it on');
+  assert.equal(status().status, 'requested');
+  await a('/api/settings', { auto_close_stale: '1' }, 'PATCH');
+  assert.equal(app.locals.closeStaleNightly(tenAm), null, 'not during the day');
+  const r = app.locals.closeStaleNightly(oneAm);
+  assert.ok(r.closed >= 1);
+  assert.equal(status().status, 'cancelled'); assert.match(status().cancel_reason, /automatically/);
+  assert.equal(app.locals.closeStaleNightly(new Date('2027-01-15T09:00:00Z')), null, 'once a night');
+  assert.ok(app.locals.closeStaleNightly(new Date('2027-01-16T08:00:00Z')), 'and again the next night');
 });

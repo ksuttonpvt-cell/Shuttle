@@ -315,6 +315,8 @@
       <label class="check"><input type="checkbox" name="customer_actions"> Let customers say they're running late or cancel from their tracking page (the driver gets a notification)</label>
       <h3 style="margin:1.2rem 0 .2rem">Ride offers</h3>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="ride_offers"> Offer waiting rides to the closest free driver (they get a ding and can take it or pass; if they pass, it goes to the next closest)</label>
+      <h3 style="margin:1.2rem 0 .2rem">Rides left open</h3>
+      <label class="check" style="margin-top:.6rem"><input type="checkbox" name="auto_close_stale"> Close rides left open more than a day past their time, each night after midnight (rides that got going are marked done, the rest are cancelled; customers aren't texted)</label>
       </div>
       <div data-sub="drivers">
         <h2>Drivers</h2>
@@ -1487,6 +1489,7 @@
       <p class="muted" style="margin-top:0">Rides that got going are marked done. Rides that never started are cancelled (“Left open: closed by a manager”). Customers aren't texted. Untick any you want to keep open.</p>
       <div class="stale-list">${stale.map((x) => `<label class="stale-row"><input type="checkbox" value="${x.id}" checked>
         <span class="stale-text"><b>${esc(x.customer_name)}</b> · ${typeBadge(x.type)} ${statusBadge(x.status)}<br><span class="small muted">${fmtTime(x.scheduled_at)}${x.driver_name ? ` · ${esc(x.driver_name)}` : ''} · ${started(x) ? 'will be marked done' : 'will be cancelled'}</span></span></label>`).join('')}</div>
+      ${App.settings.auto_close_stale === '1' ? '<p class="small muted">These close by themselves tonight (Settings → Rides).</p>' : '<p class="small muted">To have them close by themselves each night, turn it on under <a href="#settings/rides" data-close>Settings → Rides</a>.</p>'}
       <div class="msg"></div><div class="actions"><button type="button" data-stale-close>Close them</button><button type="button" class="btn-ghost" data-close>Not now</button></div>`);
     $('[data-stale-close]', m).onclick = async () => {
       const ids = [...m.querySelectorAll('.stale-row input:checked')].map((x) => Number(x.value));
@@ -2502,6 +2505,7 @@
     sf.elements.gps_low_battery_mode.value = settings.gps_low_battery_mode || 'slow';
     sf.elements.driver_gps_toggle.checked = settings.driver_gps_toggle === '1';
     sf.elements.ride_offers.checked = settings.ride_offers !== '0';
+    sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
     const at = [Number(settings.dealer_lat), Number(settings.dealer_lng)];
     if (!setMap) {
       setMap = App.makeMap($('#setMap'), { lat: at[0], lng: at[1] }, 15);
@@ -3884,6 +3888,7 @@
     body.gps_low_battery_mode = sf.elements.gps_low_battery_mode.value;
     body.driver_gps_toggle = sf.elements.driver_gps_toggle.checked ? '1' : '0';
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
+    body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
     { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));
       if (!(b1 <= b2 && b2 <= b3)) { location.hash = 'settings/rides'; return App.flash($('#setMsg'), 'Busy meter: “busy” has to come before “very busy”, and the meter fills last.'); } }
     try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; App.flash($('#setMsg'), 'Saved.', true); }

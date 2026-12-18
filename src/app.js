@@ -85,6 +85,7 @@ const DEFAULT_SETTINGS = {
   sms_en_route: '1',
   sms_cancelled: '1',
   sms_arrived: '1',
+  auto_close_stale: '0',    // each night, close rides left open more than a day past their time (off until a manager turns it on)
   arrive_wait_min: '5',     // how long a driver waits after "I'm here" before they can mark a no-show
   busy_at_min: '20',        // busy meter: "busy" from this wait (minutes)
   very_busy_at_min: '45',   // ..."very busy" from this wait
@@ -92,7 +93,7 @@ const DEFAULT_SETTINGS = {
   features_off: '',         // parts the business switched off (Settings → Features), comma-separated keys
   features_on: '',          // features that start off (driver tips) that a manager switched on
 };
-const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived'];
+const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'auto_close_stale'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -2407,23 +2408,46 @@ function createApp(db, opts = {}) {
   // rides that got going (on the way or on board) are marked done, with no finish time so they don't skew ride times;
   // rides that never started are cancelled. Customers aren't texted: these are old.
   const STALE_MS = 24 * 3600000;
-  app.post('/api/rides/close-stale', requireRole('admin'), (req, res) => {
-    const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
-    if (!ids.length) return bad(res, 'Pick the rides to close.');
+  // ids: the rides a manager ticked, or null for every stale ride (the nightly clean-up).
+  function closeStale(ids, byUserId, reason) {
     const cutoff = new Date(Date.now() - STALE_MS).toISOString();
-    const rows = q(`SELECT id, status, scheduled_at FROM rides WHERE id IN (${ids.map(() => '?').join(',')})
-      AND status IN ('requested','assigned','en_route','onboard')`).all(...ids).filter((r) => r.scheduled_at < cutoff);
+    const rows = (ids ? q(`SELECT id, status, scheduled_at FROM rides WHERE id IN (${ids.map(() => '?').join(',')})
+      AND status IN ('requested','assigned','en_route','onboard')`).all(...ids)
+      : q("SELECT id, status, scheduled_at FROM rides WHERE status IN ('requested','assigned','en_route','onboard') AND scheduled_at < ?").all(cutoff))
+      .filter((r) => r.scheduled_at < cutoff);
     const at = now(); let done = 0; let cancelled = 0;
     for (const r of rows) {
       if (['en_route', 'onboard'].includes(r.status)) {
         q("UPDATE rides SET status = 'completed', completed_at = NULL, updated_at = ? WHERE id = ?").run(at, r.id); done++;
       } else {
-        q("UPDATE rides SET status = 'cancelled', cancel_reason = 'Left open: closed by a manager', cancelled_by = ?, cancelled_at = ?, updated_at = ? WHERE id = ?").run(req.user.id, at, at, r.id); cancelled++;
+        q("UPDATE rides SET status = 'cancelled', cancel_reason = ?, cancelled_by = ?, cancelled_at = ?, updated_at = ? WHERE id = ?").run(reason, byUserId || null, at, at, r.id); cancelled++;
       }
     }
-    if (rows.length) scheduleOfferSweep(); // open pages hear about it on their own (see the live updates above)
-    res.json({ ok: true, closed: rows.length, done, cancelled });
+    if (rows.length) scheduleOfferSweep();
+    return { closed: rows.length, done, cancelled };
+  }
+  app.post('/api/rides/close-stale', requireRole('admin'), (req, res) => {
+    const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+    if (!ids.length) return bad(res, 'Pick the rides to close.');
+    res.json({ ok: true, ...closeStale(ids, req.user.id, 'Left open: closed by a manager') }); // open pages hear about it on their own (see the live updates above)
   });
+  // The nightly clean-up (a manager turns it on): once a night, in the first minutes after midnight (or the first
+  // minute the server is up before 6am). Turning it on during the day waits for that night.
+  const staleNightly = (() => {
+    const LAST = 'auto_close_last';
+    return { tick(at = new Date()) {
+      const s = getSettings();
+      if (s.auto_close_stale !== '1') return null;
+      const today = localDate(at.toISOString());
+      const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(at));
+      if (s[LAST] === today || hour >= 6) return null;
+      q("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(LAST, today);
+      const r = closeStale(null, null, 'Left open: closed automatically overnight');
+      if (r.closed) { ridesChanged(); live.soon('rides', 300); console.log(new Date().toLocaleString(), `[rides] Closed ${r.closed} ride(s) left open (${r.done} done, ${r.cancelled} cancelled).`); }
+      return r;
+    } };
+  })();
+  app.locals.closeStaleNightly = staleNightly.tick;
 
   app.delete('/api/rides/:id', requireRole('admin'), (req, res) => {
     q('DELETE FROM rides WHERE id = ?').run(Number(req.params.id));
@@ -3716,6 +3740,7 @@ function createApp(db, opts = {}) {
       if (!rest) try { autoEndShifts(); } catch (e) { console.error('Auto end of shift failed:', e.message); }
       try { autoSignOut(); } catch (e) { console.error('Auto sign-out failed:', e.message); }
       if (!rest) try { dailyReport.tick(); } catch (e) { console.error('Building the daily report failed:', e.message); } // before the clear and the backup
+      if (!rest) try { staleNightly.tick(); } catch (e) { console.error('Closing rides left open failed:', e.message); }
       try { customerWipe.tick(); } catch (e) { console.error('Clearing customer info failed:', e.message); }
       let backedUp = null;
       if (!rest) try { backedUp = nightlyBackup.tick(); } catch (e) { console.error('Nightly backup failed:', e.message); }

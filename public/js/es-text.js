@@ -810,6 +810,7 @@ window.ES_TEXT = {
   'around {0}': 'a eso de las {0}',
   'Your driver': 'Tu conductor',
   'Tell them:': 'Dile:',
+  'Tell them, in Spanish:': 'Dile, en español:',
   '+15 min later': '+15 min más tarde',
   '“Can you come a bit later?”': '“¿Puede venir un poco más tarde?”',
   'They’re coming out': 'Ya va a salir',
@@ -3122,4 +3123,10 @@ window.ES_TEXT = {
   'Bars: rides booked each hour. Drivers on duty now: {0}.': 'Barras: viajes reservados por hora. Conductores en turno ahora: {0}.',
   '{0} booked ({1} pick up, {2} drop off)': '{0} reservados ({1} para recoger, {2} para dejar)',
   '{0} planned, {1} needed': '{0} planeados, {1} necesarios',
+  'Rides left open': 'Viajes que quedaron abiertos',
+  "Close rides left open more than a day past their time, each night after midnight (rides that got going are marked done, the rest are cancelled; customers aren't texted)": 'Cerrar cada noche, después de la medianoche, los viajes que quedaron abiertos más de un día después de su hora (los que ya habían arrancado se marcan como terminados y los demás se cancelan; no se les manda mensaje a los clientes)',
+  'These close by themselves tonight (Settings → Rides).': 'Estos se cierran solos esta noche (Ajustes → Viajes).',
+  'To have them close by themselves each night, turn it on under': 'Para que se cierren solos cada noche, actívalo en',
+  'Settings → Rides': 'Ajustes → Viajes',
+  'Left open: closed automatically overnight': 'Quedó abierto: se cerró solo durante la noche',
 };
