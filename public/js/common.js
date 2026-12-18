@@ -952,6 +952,54 @@ const App = (() => {
     });
   }
 
+  // "Rideshare instead": the van is full or it's after hours, so the desk books an Uber, Lyft or taxi.
+  // The ride is marked done (sent by rideshare) with the fare, so Reports can compare costs.
+  function rideshareRide(ride) {
+    return new Promise((resolve) => {
+      const m = modal(`
+        <h2>Send ${esc(ride.customer_name.split(' ')[0])} by rideshare?</h2>
+        <p class="muted small">${TYPE_LABEL[ride.type]} · ${fmtTime(ride.scheduled_at)} · ${esc(ride.address)}</p>
+        <p class="small">Book it in your Uber, Lyft or taxi account as usual, then mark it here. The ride comes off the shuttle's list${ride.driver_name ? ` and ${esc(ride.driver_name.split(' ')[0])} is told` : ''}.</p>
+        <form>
+          <label>Went by *</label>
+          <div class="chips" role="radiogroup">${[['uber', 'Uber'], ['lyft', 'Lyft'], ['taxi', 'Taxi'], ['other', 'Other']].map(([k, l], i) => `<label class="check" style="margin-right:.8rem"><input type="radio" name="service" value="${k}" ${i === 0 ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+          <label>Fare ($) <span class="muted">(add it later if you don't have it yet)</span></label>
+          <input name="cost" type="number" min="0" max="1000" step="0.01" inputmode="decimal" placeholder="e.g. 18.50">
+          <label>Note <span class="muted">(optional)</span></label><input name="note" maxlength="200" placeholder="e.g. Van full at 8 AM">
+          <div class="msg"></div>
+          <div class="actions"><button class="btn-dark">Mark as sent</button><button type="button" class="btn-ghost" data-close>Keep on the shuttle</button></div>
+        </form>`);
+      const form = $('form', m);
+      m.addEventListener('close', () => resolve(false));
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api(`/api/rides/${ride.id}/rideshare`, { body: { service: form.elements.service.value, cost: form.elements.cost.value, note: form.elements.note.value } }); resolve(true); m.close(); }
+        catch (err) { flash($('.msg', m), err.message); }
+      };
+    });
+  }
+  function rideshareFare(ride) {
+    return new Promise((resolve) => {
+      const m = modal(`<h2>Rideshare fare</h2><p class="muted small">${esc(ride.customer_name)} · ${fmtTime(ride.scheduled_at)}</p>
+        <form><label>Fare ($)</label><input name="cost" type="number" min="0" max="1000" step="0.01" inputmode="decimal" value="${ride.rideshare_cost ?? ''}">
+        <div class="msg"></div><div class="actions"><button>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
+      const form = $('form', m);
+      m.addEventListener('close', () => resolve(false));
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api(`/api/rides/${ride.id}/rideshare`, { method: 'PATCH', body: { cost: form.elements.cost.value } }); resolve(true); m.close(); }
+        catch (err) { flash($('.msg', m), err.message); }
+      };
+    });
+  }
+  // The driver's photos on a ride.
+  async function ridePhotos(ride) {
+    let list = []; try { list = (await api(`/api/rides/${ride.id}/photos`)).photos; } catch (err) { return alert(err.message); }
+    modal(`<h2>Photos: ${esc(ride.customer_name)}</h2><p class="muted small">${TYPE_LABEL[ride.type]} · ${fmtTime(ride.scheduled_at)}</p>
+      <div class="ride-photos">${list.map((p) => `<a href="/api/ride-photos/${p.id}" target="_blank" rel="noopener"><img src="/api/ride-photos/${p.id}" alt="Photo from the driver" loading="lazy"><span class="small muted">${fmtTime(p.created_at)}</span></a>`).join('') || '<div class="empty">No photos.</div>'}</div>
+      <div class="actions"><button data-close>Close</button></div>`);
+  }
+
   function cancelNote(r) {
     if (r.status !== 'cancelled' || !r.cancel_reason) return '';
     return `<div class="cancel-note">❌ Cancelled${r.cancelled_by_name ? ' by ' + esc(r.cancelled_by_name) : ''}${r.cancelled_at ? ' at ' + fmtTime(r.cancelled_at) : ''}: ${esc(r.cancel_reason)}</div>`;
@@ -1304,7 +1352,7 @@ const App = (() => {
     backupHtml, wireBackup,
     featureOn, hideSwitchedOff, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
-    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
+    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
 })();

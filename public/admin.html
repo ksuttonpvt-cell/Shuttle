@@ -118,7 +118,7 @@
       <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service (a tire rotation for electric vans) to start the count again.</p>
     </div>
     <div class="card" style="grid-column:1/-1" data-feature="incidents">
-      <div class="card-head"><h2>Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label></div></div>
+      <div class="card-head"><h2>Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label><button type="button" class="btn-ghost btn-sm" id="probCsv" title="Every report this year, with accident details and links to the photos: for your insurer">Register (CSV)</button></div></div>
       <div class="prob-list" id="probList"><div class="empty">Loading…</div></div>
       <p class="small muted" style="margin-bottom:0">Drivers report damage, accidents and breakdowns from the driver page or the app, with photos. If they say it can't be driven, the van comes off the road until you mark it fixed.</p>
     </div>
@@ -245,7 +245,7 @@
       <div id="repCosts"><div class="empty">Loading…</div></div>
     </div>
     <div class="card">
-      <div class="card-head"><h2>Ride log</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="logCsv">Download ride log (CSV)</button></div></div>
+      <div class="card-head"><h2>Ride log</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="logCsv">Download ride log (CSV)</button><button type="button" class="btn-ghost btn-sm" id="warrantyCsv" hidden title="Finished rides with an RO number, for warranty shuttle claims">Warranty claims (CSV)</button></div></div>
       <p class="small muted" style="margin-top:-.4rem">Every ride in the range with its times. Customer names are cleared once a ride is older than the Privacy setting.</p>
       <div class="table-wrap" id="repLog"></div>
     </div>
@@ -318,6 +318,7 @@
       <h3 style="margin:1.2rem 0 .2rem">Ride offers</h3>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="ride_offers"> Offer waiting rides to the closest free driver (they get a ding and can take it or pass; if they pass, it goes to the next closest)</label>
       <h3 style="margin:1.2rem 0 .2rem">Rides left open</h3>
+      <label class="check" style="margin-top:.6rem"><input type="checkbox" name="ro_numbers"> Ask for RO numbers on rides (for warranty shuttle claims: Reports → Ride log → Warranty claims). They're cleared with the customer's details.</label>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="auto_close_stale"> Close rides left open more than a day past their time, each night after midnight (rides that got going are marked done, the rest are cancelled; customers aren't texted)</label>
       </div>
       <div data-sub="drivers">
@@ -715,6 +716,7 @@
       <label class="check"><input type="checkbox" name="sms_en_route"> the driver is on the way (driver's name, vehicle, plate)</label>
       <label class="check"><input type="checkbox" name="sms_arrived"> the driver is here (“I'm here”, with a button to say they're coming out)</label>
       <label class="check"><input type="checkbox" name="sms_cancelled"> their ride is cancelled</label>
+      <label class="check"><input type="checkbox" name="sms_auto_reply"> they text in: “where's my shuttle?” gets their tracking link, and “pick up” gets the booking link (in English or Spanish)</label>
       <label class="check"><input type="checkbox" name="sms_reminder"> about an hour before their ride, as a reminder (only for rides booked 3+ hours ahead, and not ones the BDC already called about; they can reply YES to confirm)</label>
       <div class="actions"><button class="btn-dark btn-sm">Save text settings</button></div>
       <div id="smsMsg"></div>
@@ -2054,6 +2056,7 @@
     : '<div class="empty">No rides in this range.</div>';
   const repChips = App.typeChips($('#repChips'), 'shuttle.reportType', () => loadReport());
   async function loadReport() {
+    $('#warrantyCsv').hidden = !App.settings || App.settings.ro_numbers !== '1';
     if (!rf.elements.from.value) setRange(6);
     try { report = await api(`/api/reports?from=${rf.elements.from.value}&to=${rf.elements.to.value}&type=${repChips.value}`); }
     catch (err) { $('#repStats').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
@@ -2123,16 +2126,35 @@
   function links() { const v = $('#monthPick').value; $('#monthPdf').href = `/api/reports/month.pdf?month=${v}`; $('#monthView').href = `/api/reports/month.pdf?month=${v}&view=1`; }
   $('#monthEmail').onchange = async (e) => { try { await api('/api/reports/month/settings', { method: 'PUT', body: { email: e.target.checked } }); App.flash($('#monthMsg'), e.target.checked ? 'It will come on the 1st.' : 'Monthly email off.', true); } catch (err) { App.flash($('#monthMsg'), err.message); } };
   // Cost per ride: miles x the van's cost per mile, plus hours on shift x drivers' pay, plus fuel logged.
+  // The shuttle next to Uber or Lyft for the same rides: the question every rideshare salesperson asks.
+  function costCompare(c, $m) {
+    const t = c.totals;
+    if (!t.rides || !t.rideshare) return '';
+    const save = Math.round((t.rideshare - t.total) * 100) / 100;
+    const sent = c.sent_rideshare && c.sent_rideshare.rides ? `<p class="small" style="margin:.3rem 0 0">${c.sent_rideshare.rides} ride${c.sent_rideshare.rides === 1 ? '' : 's'} went by rideshare instead${c.sent_rideshare.priced ? `, for ${$m(c.sent_rideshare.spent)}${c.sent_rideshare.priced < c.sent_rideshare.rides ? ` (${c.sent_rideshare.priced} with a fare added)` : ''}` : ' (no fares added yet)'}.</p>` : '';
+    return `<div class="cmp-box">
+      <div class="stats"><div class="stat"><b>${$m(t.per_ride)}</b><span>Shuttle, per ride</span></div><div class="stat"><b>${$m(t.rideshare_per_ride)}</b><span>Uber or Lyft, per ride (est.)</span></div>
+        <div class="stat"><b class="${save >= 0 ? 'good-text' : 'bad-text'}">${$m(Math.abs(save))}</b><span>${save >= 0 ? 'saved by the shuttle' : 'more than rideshare'}</span></div></div>
+      <p class="small muted" style="margin:.3rem 0 0">The same ${t.rides} rides by rideshare would have been about ${$m(t.rideshare)}. ${save >= 0 ? 'The shuttle wins when it carries more people per trip and keeps drivers busy.' : 'Sharing trips and trimming quiet hours brings the shuttle\'s cost down. Rideshare for the quiet hours can help too.'}</p>${sent}</div>`;
+  }
+  function costUsage(c) {
+    const u = c.usage; if (!u) return '';
+    return `<div class="stats" style="margin:.6rem 0 .2rem"><div class="stat"><b>${u.riders_per_trip}</b><span>people per trip</span></div><div class="stat"><b>${u.shared_trips}</b><span>of ${u.trips} trips shared</span></div>
+      ${u.idle_pct != null ? `<div class="stat"><b>${u.idle_pct}%</b><span>of shift time waiting</span></div>` : ''}</div>
+      <p class="small muted" style="margin:0 0 .4rem">Rides a driver had going at the same time count as one trip. Waiting is time on shift with no ride going (some is normal: it's what keeps pick ups quick).</p>`;
+  }
   async function loadCosts() {
     let c; try { c = await api(`/api/reports/costs?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); } catch (err) { $('#repCosts').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
     const $m = (n) => (n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
-    if (!c.set && !c.fuel_logged) { $('#repCosts').innerHTML = '<div class="empty">Add your van’s cost per mile and drivers’ pay per hour (Rates) to see what each ride costs.</div>'; return; }
+    const usage = costUsage(c);
+    if (!c.set && !c.fuel_logged) { $('#repCosts').innerHTML = '<div class="empty">Add your van’s cost per mile and drivers’ pay per hour (Rates) to see what each ride costs, and how that compares with Uber or Lyft.</div>' + usage; return; }
     const t = c.totals;
     const label = (p) => (c.by === 'month' ? new Date(`${p}-15T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `Week of ${new Date(`${p}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}`);
     $('#repCosts').innerHTML = `<div class="stats" style="margin-bottom:.8rem"><div class="stat"><b>${$m(t.per_ride)}</b><span>per ride</span></div><div class="stat"><b>${$m(t.total)}</b><span>total</span></div><div class="stat"><b>${t.rides}</b><span>rides done</span></div></div>
       <div class="table-wrap"><table><tr><th>${c.by === 'month' ? 'Month' : 'Week'}</th><th>Rides</th><th>Miles</th><th>Hours</th><th>Van</th><th>Pay</th>${c.fuel_logged ? '<th>Fuel</th>' : ''}<th>Total</th><th>Per ride</th></tr>
         ${c.periods.map((p) => p.tracked ? `<tr><td>${label(p.period)}</td><td>${p.rides}</td><td>${p.miles}</td><td>${p.hours}</td><td>${$m(p.van)}</td><td>${$m(p.pay)}</td>${c.fuel_logged ? `<td>${$m(p.fuel)}</td>` : ''}<td><b>${$m(p.total)}</b></td><td>${$m(p.per_ride)}</td></tr>`
           : `<tr class="muted"><td>${label(p.period)}</td><td>${p.rides}</td><td colspan="${c.fuel_logged ? 7 : 6}" class="small">No shifts or fuel recorded, so it's left out of the totals</td></tr>`).join('')}</table></div>
+      ${costCompare(c, $m)}${usage}
       <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · plus fuel drivers logged' : ''}. Miles are GPS miles on shift; hours are time on shift less breaks.</p>`;
   }
   $('#costRates').onclick = async () => {
@@ -2141,10 +2163,18 @@
       <label>Van cost per mile ($)</label><input type="number" min="0" max="20" step="0.01" inputmode="decimal" data-mile value="${c.rates.per_mile ?? ''}" placeholder="For example 0.35">
       <p class="small muted" style="margin-top:0">Insurance, payments, wear and service. ${featureOn('fuel') ? 'Leave fuel out if drivers log it: logged fuel is added on top.' : 'Include fuel.'}</p>
       <label>Driver pay per hour ($)</label><input type="number" min="0" max="500" step="0.01" inputmode="decimal" data-hour value="${c.rates.hourly ?? ''}" placeholder="For example 18">
+      <details style="margin:.4rem 0"><summary class="small"><b>Uber or Lyft prices to compare with</b></summary>
+        <p class="small muted" style="margin:.2rem 0">Close to a typical US fare. Change them to match a few real receipts from your area.</p>
+        <div class="row"><div><label>Base and booking ($)</label><input type="number" min="0" max="50" step="0.01" inputmode="decimal" data-rs="base" value="${c.rideshare_rates.base}"></div>
+          <div><label>Per mile ($)</label><input type="number" min="0" max="20" step="0.01" inputmode="decimal" data-rs="per_mile" value="${c.rideshare_rates.per_mile}"></div></div>
+        <div class="row"><div><label>Per minute ($)</label><input type="number" min="0" max="5" step="0.01" inputmode="decimal" data-rs="per_min" value="${c.rideshare_rates.per_min}"></div>
+          <div><label>Smallest fare ($)</label><input type="number" min="0" max="100" step="0.01" inputmode="decimal" data-rs="min" value="${c.rideshare_rates.min}"></div></div>
+      </details>
       <p class="small muted" style="margin-top:0">Only managers see these.</p>
       <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     $('[data-save]', m).onclick = async () => {
-      try { await api('/api/reports/costs/rates', { method: 'PUT', body: { per_mile: $('[data-mile]', m).value, hourly: $('[data-hour]', m).value } }); m.close(); loadCosts(); }
+      const rideshare = {}; m.querySelectorAll('[data-rs]').forEach((i) => { rideshare[i.dataset.rs] = i.value; });
+      try { await api('/api/reports/costs/rates', { method: 'PUT', body: { per_mile: $('[data-mile]', m).value, hourly: $('[data-hour]', m).value, rideshare } }); m.close(); loadCosts(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };
   };
@@ -2391,6 +2421,24 @@
       };
     }; });
   }
+  // An accident's details from the driver: injuries, police, the other driver, witnesses.
+  function accidentLines(d) {
+    if (!d) return '';
+    const row = (label, v) => (v ? `<div><span class="muted">${label}:</span> <span translate="no">${esc(v)}</span></div>` : '');
+    const other = [d.other_name, d.other_phone].filter(Boolean).join(', ');
+    const ins = [d.other_insurance, d.other_policy ? `#${d.other_policy}` : ''].filter(Boolean).join(' ');
+    const car = [d.other_vehicle, d.other_plate ? `plate ${d.other_plate}` : ''].filter(Boolean).join(', ');
+    return `<div class="small acc-details" style="margin-top:.3rem">
+      ${d.injuries ? `<div class="bad-text">🩹 <b>Someone was hurt</b>${d.injuries_note ? `: <span translate="no">${esc(d.injuries_note)}</span>` : ''}</div>` : d.injuries === false ? '<div>Nobody hurt</div>' : ''}
+      ${d.police_called ? `<div>🚓 <span>Police came or were called</span>${d.police_report ? ` · <span>report</span> <span translate="no">${esc(d.police_report)}</span>` : ''}</div>` : ''}
+      ${row('Other driver', other)}${row('Their insurance', ins)}${row('Their vehicle', car)}${row('Witnesses', d.witnesses)}</div>`;
+  }
+  $('#probCsv').onclick = async () => {
+    const to = new Date().toLocaleDateString('en-CA'); const from = `${to.slice(0, 4)}-01-01`;
+    const r = await fetch(`/api/incidents/register.csv?from=${from}&to=${to}`, { credentials: 'same-origin' });
+    if (!r.ok) return alert('Could not make the file. Try again.');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = `incidents-${from}-to-${to}.csv`; a.click();
+  };
   // Problems drivers reported (damage, accidents, breakdowns), with photos.
   async function loadProblems() {
     let r; try { r = await api(`/api/incidents${$('#probAll').checked ? '?status=all' : ''}`); } catch (err) { $('#probList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
@@ -2399,6 +2447,7 @@
       <h3>${ICON[i.kind] || '⚠️'} ${esc(i.kind_name)} · ${esc(i.vehicle_name || 'No van picked')}${i.cant_drive && i.status === 'open' ? ' <span class="badge" style="background:var(--red-bg);color:var(--red-fg)">Off the road</span>' : ''}</h3>
       <div class="small muted">${esc(i.driver || '—')} · ${App.fmtTime(i.at)}${i.lat != null ? ` · <a href="https://maps.google.com/?q=${i.lat},${i.lng}" target="_blank" rel="noopener">Where</a>` : ''}</div>
       ${i.note ? `<div style="margin-top:.25rem">${esc(i.note)}</div>` : ''}
+      ${accidentLines(i.details)}
       ${i.photos.length ? `<div class="prob-photos">${i.photos.map((p) => `<img src="/api/incidents/photos/${p}" alt="Photo" loading="lazy" data-big="${p}">`).join('')}</div>` : ''}
       ${i.status === 'fixed' ? `<div class="small" style="margin-top:.3rem">✓ Fixed ${App.fmtTime(i.fixed_at)}${i.fixed_by ? ` by ${esc(i.fixed_by)}` : ''}${i.fixed_note ? `: ${esc(i.fixed_note)}` : ''}</div>`
         : `<div class="actions" style="margin:.4rem 0 0"><button type="button" class="btn-sm" data-fixed="${i.id}">Mark fixed</button></div>`}</div>`).join('')
@@ -2436,6 +2485,12 @@
       ${shown.map((r) => `<tr><td>${dayName(r.day)}</td>${logCols.map(([k]) => `<td>${esc(r[k] ?? '') || '—'}</td>`).join('')}</tr>`).join('')}</table>
       ${rideLog.length > 300 ? `<p class="small muted">Showing the latest 300 of ${rideLog.length}. Download the CSV for all of them.</p>` : ''}` : '<div class="empty">No rides in this range.</div>';
   }
+  $('#warrantyCsv').onclick = async () => {
+    const r = await fetch(`/api/reports/warranty.csv?from=${rf.elements.from.value}&to=${rf.elements.to.value}`, { credentials: 'same-origin' });
+    if (!r.ok) return alert('Could not make the file. Try again.');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob());
+    a.download = `warranty-shuttle-${rf.elements.from.value}-to-${rf.elements.to.value}.csv`; a.click();
+  };
   $('#logCsv').onclick = async () => {
     const r = await fetch(`/api/reports/rides?from=${rf.elements.from.value}&to=${rf.elements.to.value}&type=${repChips.value}&format=csv`, { credentials: 'same-origin' });
     if (!r.ok) return alert('Could not make the file. Try again.');
@@ -2477,20 +2532,20 @@
   const smsF = $('#smsForm');
   async function loadSms() {
     const [{ settings }, s] = await Promise.all([api('/api/me'), api('/api/sms')]);
-    for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled', 'sms_reminder']) smsF.elements[k].checked = settings[k] === '1';
+    for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled', 'sms_reminder', 'sms_auto_reply']) smsF.elements[k].checked = settings[k] === '1';
     $('#smsInfo').innerHTML = s.configured
       ? `✅ Texts come from the dealership number <b>${esc(s.from)}</b>.`
       : '⚠️ <b>No dealership number yet</b>, so no automatic texts are sent. Add one above.';
     $('#smsTest').classList.toggle('hidden', !s.configured);
     $('#smsLog').innerHTML = s.log.length ? `<div class="table-wrap"><table><tr><th>When</th><th>Who</th><th>What</th><th>Result</th></tr>
       ${s.log.map((l) => `<tr title="${esc(l.body || '')}"><td class="small">${fmtTime(l.created_at.replace(' ', 'T') + (l.created_at.endsWith('Z') ? '' : 'Z'))}</td>
-        <td>${esc(l.customer_name || '')}<br><span class="small muted">${esc(l.to_number || '')}</span></td><td>${esc({ booked: 'Text: booked', en_route: 'Text: on the way', arrived: 'Text: I\'m here', cancelled: 'Text: cancelled', reminder: 'Text: reminder', test: 'Test text', 'test-call': 'Test call', staff: 'Text from staff', call: 'Call from staff', 'incoming-call': 'Call in', 'incoming-text': 'Text in' }[l.event] || l.event)}</td>
+        <td>${esc(l.customer_name || '')}<br><span class="small muted">${esc(l.to_number || '')}</span></td><td>${esc({ booked: 'Text: booked', en_route: 'Text: on the way', arrived: 'Text: I\'m here', cancelled: 'Text: cancelled', reminder: 'Text: reminder', 'auto-reply': 'Text: answered by itself', test: 'Test text', 'test-call': 'Test call', staff: 'Text from staff', call: 'Call from staff', 'incoming-call': 'Call in', 'incoming-text': 'Text in' }[l.event] || l.event)}</td>
         <td>${l.status === 'sent' ? '<span class="badge s-completed">Sent</span>' : `<span class="badge s-cancelled">${esc(l.status)}</span><div class="small">${esc(l.error || '')}</div>`}</td></tr>`).join('')}
       </table></div>` : '<p class="small muted">Nothing yet.</p>';
   }
   smsF.onsubmit = async (e) => {
     e.preventDefault();
-    const body = {}; for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled', 'sms_reminder']) body[k] = smsF.elements[k].checked ? '1' : '0';
+    const body = {}; for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled', 'sms_reminder', 'sms_auto_reply']) body[k] = smsF.elements[k].checked ? '1' : '0';
     try { await api('/api/settings', { method: 'PATCH', body }); App.flash($('#smsMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#smsMsg'), err.message); }
   };
@@ -2521,6 +2576,7 @@
     sf.elements.driver_gps_toggle.checked = settings.driver_gps_toggle === '1';
     sf.elements.ride_offers.checked = settings.ride_offers !== '0';
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
+    sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
     const at = [Number(settings.dealer_lat), Number(settings.dealer_lng)];
     if (!setMap) {
       setMap = App.makeMap($('#setMap'), { lat: at[0], lng: at[1] }, 15);
@@ -3920,6 +3976,7 @@
     body.driver_gps_toggle = sf.elements.driver_gps_toggle.checked ? '1' : '0';
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
+    body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';
     { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));
       if (!(b1 <= b2 && b2 <= b3)) { location.hash = 'settings/rides'; return App.flash($('#setMsg'), 'Busy meter: “busy” has to come before “very busy”, and the meter fills last.'); } }
     try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; App.flash($('#setMsg'), 'Saved.', true); }

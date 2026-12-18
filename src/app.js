@@ -86,6 +86,8 @@ const DEFAULT_SETTINGS = {
   sms_cancelled: '1',
   sms_arrived: '1',
   sms_reminder: '0',        // a reminder about an hour before rides booked ahead (off until a manager turns it on: texts cost money)
+  sms_auto_reply: '1',      // texts in answered on their own: "where's my shuttle?" gets the tracking link, "pick up" gets the booking link
+  ro_numbers: '0',          // RO numbers on rides, for warranty shuttle claims (off: not asked for or shown)
   auto_close_stale: '0',    // each night, close rides left open more than a day past their time (off until a manager turns it on)
   arrive_wait_min: '5',     // how long a driver waits after "I'm here" before they can mark a no-show
   busy_at_min: '20',        // busy meter: "busy" from this wait (minutes)
@@ -94,7 +96,7 @@ const DEFAULT_SETTINGS = {
   features_off: '',         // parts the business switched off (Settings → Features), comma-separated keys
   features_on: '',          // features that start off (driver tips) that a manager switched on
 };
-const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'auto_close_stale'];
+const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -241,7 +243,7 @@ function createApp(db, opts = {}) {
   // Routes that take pictures or files read their own (bigger) bodies.
   const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver', '/api/driver/incidents'];
   app.use((req, res, next) => (OWN_BODY.includes(req.path) ? next()
-    : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : '100kb' })(req, res, next)));
+    : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : /^\/api\/driver\/rides\/\d+\/photos$/.test(req.path) ? '3mb' : '100kb' })(req, res, next)));
   // Live numbers for Admin → Server.
   const stats = opts.stats || createStats({ timers: !opts.noTimers });
   const logbook = opts.logbook || createLogbook();
@@ -547,6 +549,7 @@ function createApp(db, opts = {}) {
            c.name AS cancelled_by_name,
            (SELECT x.id FROM rides x WHERE x.return_of = r.id AND x.status <> 'cancelled' LIMIT 1) AS return_ride_id,
            (SELECT ou.name FROM ride_offers o JOIN users ou ON ou.id = o.driver_id WHERE o.ride_id = r.id AND o.status = 'pending' LIMIT 1) AS offered_to,
+           (SELECT COUNT(*) FROM ride_photos rp WHERE rp.ride_id = r.id) AS photos,
            (SELECT COUNT(*) FROM sms_log s WHERE s.ride_id = r.id AND s.status = 'sent' AND s.event NOT IN ('call', 'incoming-call', 'test', 'test-call')) AS texts
     FROM rides r
     LEFT JOIN users c ON c.id = r.cancelled_by
@@ -1932,6 +1935,7 @@ function createApp(db, opts = {}) {
     set('passengers', num(b.passengers));
     set('customer_vehicle', str(b.customer_vehicle, 120));
     set('notes', str(b.notes, 1000));
+    if (!forCustomer && getSettings().ro_numbers === '1') set('ro_number', str(b.ro_number, 30) || null);
     if (b.lang !== undefined) r.lang = b.lang === 'es' ? 'es' : null;
     // What a customer sees comes back in their language (the desks always get English).
     const T = (en, es) => (forCustomer && b.lang === 'es' ? es : en);
@@ -1999,7 +2003,7 @@ function createApp(db, opts = {}) {
   }
 
   const RIDE_FIELDS = ['type', 'customer_name', 'customer_phone', 'customer_email', 'address', 'lat', 'lng',
-    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang'];
+    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang', 'ro_number'];
 
   // City and estimated miles for reports (kept when customer details are cleared).
   function stampPlace(id) {
@@ -2449,6 +2453,66 @@ function createApp(db, opts = {}) {
     const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
     if (!ids.length) return bad(res, 'Pick the rides to close.');
     res.json({ ok: true, ...closeStale(ids, req.user.id, 'Left open: closed by a manager') }); // open pages hear about it on their own (see the live updates above)
+  });
+
+  // "Sent a rideshare instead": the van was full, or it was after hours, so the desk booked an Uber, Lyft
+  // or taxi. The ride is done (the customer got their ride), no driver, with what it cost for Reports.
+  const RIDESHARE = { uber: 'Uber', lyft: 'Lyft', taxi: 'Taxi', other: 'Other' };
+  const fare = (v) => { if (v === undefined || v === null || v === '') return { cost: null }; const n = Number(v); return n >= 0 && n <= 1000 ? { cost: Math.round(n * 100) / 100 } : { error: 'That fare doesn’t look right ($0 to $1,000).' }; };
+  app.post('/api/rides/:id/rideshare', requireRole('advisor'), atomic((req, res) => {
+    const ride = q('SELECT * FROM rides WHERE id = ?').get(Number(req.params.id));
+    if (!ride) return bad(res, 'Ride not found.', 404);
+    if (!['requested', 'assigned', 'en_route'].includes(ride.status)) return bad(res, ride.status === 'onboard' ? 'The customer is already in the shuttle.' : 'This ride is already finished.', 409);
+    const b = req.body || {};
+    const service = Object.hasOwn(RIDESHARE, b.service) ? b.service : null;
+    if (!service) return bad(res, 'Pick Uber, Lyft, taxi or other.');
+    const { cost, error } = fare(b.cost); if (error) return bad(res, error);
+    const note = str(b.note, 200);
+    const at = now();
+    const line = `[${fmtWhen(at)}] Sent by ${RIDESHARE[service]}${cost != null ? ` ($${cost.toFixed(2)})` : ''}${note ? `: ${note}` : ''}`;
+    q(`UPDATE rides SET status = 'completed', completed_at = ?, driver_id = NULL, rideshare = ?, rideshare_cost = ?, rideshare_by = ?,
+       notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes || char(10) || ? END, updated_at = ? WHERE id = ?`)
+      .run(at, service, cost, req.user.id, line, line, at, ride.id);
+    q("UPDATE ride_offers SET status = 'expired' WHERE ride_id = ? AND status = 'pending'").run(ride.id);
+    if (ride.driver_id && ride.driver_id !== req.user.id) quietly(push.notifyUsers([ride.driver_id], { title: `🚗 ${String(ride.customer_name).split(' ')[0]} is going by ${RIDESHARE[service]}`, body: 'The desk took this ride off your list.', tag: `ride-${ride.id}` }));
+    scheduleOfferSweep();
+    res.json({ ride: withLinks(req, q(`${RIDE_SELECT} WHERE r.id = ?`).get(ride.id)) });
+  }));
+  // Fix the fare later (the receipt came in after).
+  app.patch('/api/rides/:id/rideshare', requireRole('advisor'), (req, res) => {
+    const ride = q('SELECT * FROM rides WHERE id = ? AND rideshare IS NOT NULL').get(Number(req.params.id));
+    if (!ride) return bad(res, 'Ride not found.', 404);
+    const { cost, error } = fare((req.body || {}).cost); if (error) return bad(res, error);
+    q('UPDATE rides SET rideshare_cost = ?, updated_at = ? WHERE id = ?').run(cost, now(), ride.id);
+    res.json({ ride: withLinks(req, q(`${RIDE_SELECT} WHERE r.id = ?`).get(ride.id)) });
+  });
+
+  // Photos on a ride (the driver's): damage a rider caused, a lost item, the customer's car if they drive it.
+  // Up to 6 a ride; staff see them on the ride, and they go with the customer's details overnight.
+  const RIDE_PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  app.post('/api/driver/rides/:id/photos', requireRole('driver'), (req, res) => {
+    const ride = q('SELECT id, driver_id, cleared_at FROM rides WHERE id = ?').get(Number(req.params.id));
+    if (!ride || ride.cleared_at) return bad(res, 'Ride not found.', 404);
+    if (ride.driver_id !== req.user.id && req.user.role !== 'admin') return bad(res, 'Only the ride’s driver can add photos.', 403);
+    const photo = (req.body || {}).photo;
+    if (typeof photo !== 'string' || !RIDE_PHOTO.test(photo) || photo.length > 2_800_000) return bad(res, 'That photo didn’t come through. Try again.');
+    if (q('SELECT COUNT(*) AS n FROM ride_photos WHERE ride_id = ?').get(ride.id).n >= 6) return bad(res, 'Up to 6 photos a ride.');
+    q('INSERT INTO ride_photos (ride_id, driver_id, data, created_at) VALUES (?, ?, ?, ?)').run(ride.id, req.user.id, photo, now());
+    ridesChanged(); live.soon('rides', 300);
+    res.status(201).json({ photos: q('SELECT id, created_at FROM ride_photos WHERE ride_id = ? ORDER BY id').all(ride.id) });
+  });
+  app.get('/api/rides/:id/photos', requireRole(), (req, res) => {
+    const ride = q('SELECT id, driver_id FROM rides WHERE id = ?').get(Number(req.params.id));
+    if (!ride) return bad(res, 'Ride not found.', 404);
+    if (req.user.role === 'driver' && ride.driver_id !== req.user.id) return bad(res, 'Not allowed.', 403);
+    res.json({ photos: q('SELECT id, created_at FROM ride_photos WHERE ride_id = ? ORDER BY id').all(ride.id) });
+  });
+  app.get('/api/ride-photos/:id', requireRole(), (req, res) => {
+    const p = q('SELECT p.data, r.driver_id FROM ride_photos p JOIN rides r ON r.id = p.ride_id WHERE p.id = ?').get(Number(req.params.id));
+    if (!p) return res.status(404).end();
+    if (req.user.role === 'driver' && p.driver_id !== req.user.id) return res.status(403).end();
+    const m = /^data:([^;]+);base64,(.*)$/s.exec(p.data);
+    res.type(m[1]).set('Cache-Control', 'private, max-age=86400').send(Buffer.from(m[2], 'base64'));
   });
   // The nightly clean-up (a manager turns it on): once a night, in the first minutes after midnight (or the first
   // minute the server is up before 6am). Turning it on during the day waits for that night.
@@ -3535,7 +3599,8 @@ function createApp(db, opts = {}) {
                       address = '(cleared)', lat = NULL, lng = NULL, notes = NULL, ro_number = NULL,
                       customer_vehicle = NULL, track_token = ?, cleared_at = ? WHERE id = ?`);
     const stamp = now();
-    for (const id of ids) wipe.run(CLEARED_NAME, randomToken(18), stamp, id);
+    const dropPhotos = q('DELETE FROM ride_photos WHERE ride_id = ?');
+    for (const id of ids) { wipe.run(CLEARED_NAME, randomToken(18), stamp, id); dropPhotos.run(id); }
     const texts = (before ? q("DELETE FROM sms_log WHERE datetime(created_at) <= datetime(?)").run(before) : q('DELETE FROM sms_log').run()).changes;
     geoCache.clear(); // searched addresses
     // Hand-made and before-restore backups still hold the day's customer details: remove them.
@@ -4147,6 +4212,9 @@ function createApp(db, opts = {}) {
       return res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
     }
     const ride = openRideFor(from);
+    // Answered on their own (Settings → Phone & email): "where's my shuttle?" or "pick up" from someone with
+    // a ride gets its tracking link; "pick up" from someone without one gets the booking link.
+    const reply = autoReply(ride, from, body, baseUrl(req));
     if (ride) {
       const line = `[${fmtWhen(now())}] Customer texted: ${body}`;
       q('UPDATE rides SET notes = ?, updated_at = ? WHERE id = ?').run(ride.notes ? `${ride.notes}\n${line}` : line, now(), ride.id);
@@ -4161,7 +4229,69 @@ function createApp(db, opts = {}) {
       quietly(push.notifyUsers(admins, { title: `💬 Text to the shuttle number from ${prettyPhone(from)}`, body: body.slice(0, 140), tag: 'shuttle-line', url: '/admin#comms' }));
     }
     smsLog(ride ? ride.id : null, 'incoming-text', toE164(from) || String(from || '').slice(0, 20), body, 'sent');
+    if (reply && sms.configured && toE164(from)) {
+      const to = toE164(from); const rid = ride ? ride.id : null;
+      Promise.resolve().then(() => sms.send(to, reply)).then(() => smsLog(rid, 'auto-reply', to, reply, 'sent'))
+        .catch((e) => { smsLog(rid, 'auto-reply', to, reply, 'failed', e.message); console.error('Text failed:', e.message); });
+    }
     res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+  });
+  const WHERE_RE = /^[\s¿¡"'“]*(where|where's|wheres|eta|status|d[oó]nde)(?![\p{L}\d])/iu;
+  const PICKUP_RE = /^[\s¿¡"'“]*(pick\s*-?\s*up|ride|shuttle|landed|i\s*(have|'ve|’ve)?\s*landed|recoger|recogida|recójanme|recojanme|aterric\p{L}*|ya\s+aterric\p{L}*|viaje)(?![\p{L}\d])/iu;
+  const ES_RE = /^[\s¿¡"'“]*(d[oó]nde|recog|rec[oó]jan|aterric|ya\s+aterric|viaje)/iu;
+  // A number gets at most one answer a minute and 6 an hour, so nobody can run up the texting bill.
+  const replied = new Map();
+  function mayReply(num) {
+    const t = Date.now(); const list = (replied.get(num) || []).filter((x) => t - x < 3600000);
+    if (replied.size > 5000) replied.clear();
+    if (list.length >= 6 || (list.length && t - list[list.length - 1] < 60000)) { replied.set(num, list); return false; }
+    list.push(t); replied.set(num, list); return true;
+  }
+  function autoReply(ride, from, body, base) {
+    const s = getSettings();
+    if (s.sms_auto_reply === '0') return null;
+    const where = WHERE_RE.test(body); const pickup = PICKUP_RE.test(body);
+    if (!where && !pickup) return null;
+    if (!mayReply(toE164(from) || String(from || ''))) return null;
+    const es = ride ? ride.lang === 'es' || ES_RE.test(body) : ES_RE.test(body);
+    const dealer = s.dealer_name || '';
+    if (ride) {
+      const url = `${base}/t/${ride.track_token}`;
+      const drv = ride.driver_name ? ride.driver_name.split(' ')[0] : null;
+      if (es) {
+        const st = ride.status === 'onboard' ? 'Su viaje está en camino.' : ride.status === 'en_route' ? `${drv || 'Su conductor'} va en camino.` : `Su viaje es ${fmtWhenEs(ride.scheduled_at)}${drv ? `, con ${drv}` : ''}.`;
+        return `${dealer}: ${st} Sígalo aquí: ${url}`;
+      }
+      const st = ride.status === 'onboard' ? 'Your ride is under way.' : ride.status === 'en_route' ? `${drv || 'Your driver'} is on the way.` : `Your ride is set for ${fmtWhen(ride.scheduled_at)}${drv ? `, with ${drv}` : ''}.`;
+      return `${dealer}: ${st} Track it here: ${url}`;
+    }
+    if (!pickup || s.public_requests !== '1') return null;
+    const phone = toE164(from);
+    const link = `${base}/request?type=pickup${phone ? `&phone=${encodeURIComponent(phone)}` : ''}${es ? '&lang=es' : ''}`;
+    const call = contactPhone();
+    return es ? `${dealer}: para pedir el shuttle, use este enlace: ${link}${call ? ` ¿Preguntas? Llame al ${call}.` : ''}`
+      : `${dealer}: book your shuttle pick up here: ${link}${call ? ` Questions? Call ${call}.` : ''}`;
+  }
+
+  // ---------- warranty shuttle claims: finished rides with an RO number, one line each way ----------
+  // Some automakers pay back shuttle or rideshare rides on warranty repairs; this is the list to file from.
+  app.get('/api/reports/warranty.csv', requireRole('admin'), (req, res) => {
+    const isDay = (d) => !!realDay(d);
+    const to = isDay(req.query.to) ? req.query.to : localDate(now());
+    const from = isDay(req.query.from) ? req.query.from : `${to.slice(0, 7)}-01`;
+    if (from > to) return bad(res, 'The start date is after the end date.');
+    if (daysBetween(from, to) > MAX_REPORT_DAYS) return bad(res, 'Pick up to a year at a time.');
+    const lo = new Date(new Date(from + 'T00:00:00Z').getTime() - 86400000).toISOString();
+    const hi = new Date(new Date(to + 'T00:00:00Z').getTime() + 2 * 86400000).toISOString();
+    const rows = q(`${RIDE_SELECT} WHERE r.status = 'completed' AND r.ro_number IS NOT NULL AND r.ro_number <> '' AND r.scheduled_at >= ? AND r.scheduled_at < ? ORDER BY r.ro_number, r.scheduled_at`).all(lo, hi)
+      .filter((r) => { const d = localDate(r.scheduled_at); return d >= from && d <= to; });
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@\t\r])/, "'$1")}"`;
+    const time = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: tz(), hour: 'numeric', minute: '2-digit' });
+    const out = [['RO number', 'Date', 'Time', 'Trip', 'Customer', 'How', 'Driver', 'Vehicle', 'Miles one way (est.)', 'Rideshare fare'],
+      ...rows.map((r) => [r.ro_number, localDate(r.scheduled_at), time(r.scheduled_at), r.type === 'pickup' ? 'To the ' + placeWord() : 'From the ' + placeWord(), r.customer_name,
+        r.rideshare ? ({ uber: 'Uber', lyft: 'Lyft', taxi: 'Taxi' }[r.rideshare] || 'Rideshare') : 'Shuttle', r.driver_name || '', r.vehicle_name || '',
+        r.est_miles != null ? Math.round(r.est_miles / 2 * 10) / 10 : '', r.rideshare_cost != null ? r.rideshare_cost.toFixed(2) : ''])];
+    res.type('text/csv').set('Content-Disposition', `attachment; filename="warranty-shuttle-${from}-to-${to}.csv"`).send(out.map((r) => r.map(cell).join(',')).join('\r\n'));
   });
 
   // ---------- ride log: every ride, with its times (Reports → Ride log, and CSV) ----------

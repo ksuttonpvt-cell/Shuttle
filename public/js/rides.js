@@ -15,6 +15,7 @@ const Rides = (() => {
         <div><label>Mobile phone</label><input name="customer_phone" type="tel" value="${esc(r.customer_phone)}"></div>
       </div>
       <label>Email</label><input name="customer_email" type="email" value="${esc(r.customer_email)}">
+      ${roField(r.ro_number)}
       <label data-addr-label>Address *</label>
       <input name="address" required autocomplete="off" placeholder="Start typing, or tap the map" value="${esc(r.address)}">
       <div data-results></div>
@@ -30,6 +31,10 @@ const Rides = (() => {
       <label class="check"><input type="checkbox" name="priority" value="urgent" ${r.priority === 'urgent' ? 'checked' : ''}> Urgent — move to the front of the line</label>
       <div data-urgent-wrap ${r.priority === 'urgent' ? '' : 'hidden'}><label>Why is it urgent? *</label><input name="urgent_reason" maxlength="300" value="${esc(r.urgent_reason)}" placeholder="e.g. Customer has a flight at 2 PM"></div>`;
   }
+
+  // RO number, only when a manager turned them on (Settings → Rides), for warranty shuttle claims.
+  const roOn = () => App.settings && App.settings.ro_numbers === '1';
+  const roField = (v = '') => (roOn() ? `<label>RO number <span class="muted">(for warranty claims)</span></label><input name="ro_number" maxlength="30" autocomplete="off" translate="no" value="${esc(v || '')}">` : '');
 
   // "Which service advisor is this customer with?" (BDC books rides for advisors).
   function advisorPick(advisors, current = '', required = true) {
@@ -105,6 +110,7 @@ const Rides = (() => {
         <label>Customer name *</label><input name="customer_name" required autocomplete="off">
         <label>Mobile phone</label><input name="customer_phone" type="tel" autocomplete="off" placeholder="For the tracking link and texts">
         <label>Email</label><input name="customer_email" type="email" autocomplete="off">
+        ${roField()}
         ${advisorPick(advisors)}
       </section>
       <section data-step="where" data-title="Location" hidden>
@@ -149,6 +155,7 @@ const Rides = (() => {
     return f;
   }
 
+  const RS_NAME = { uber: 'Went by Uber', lyft: 'Went by Lyft', taxi: 'Went by taxi', other: 'Went by rideshare' };
   function card(r, { drivers = [], mode = 'staff' } = {}) {
     const open = !['completed', 'cancelled'].includes(r.status);
     const driverOpts = drivers.map((d) => `<option value="${d.id}" ${d.id === r.driver_id ? 'selected' : ''}>${esc(d.name)}${d.on_duty ? ' (on duty' + (d.vehicle_name ? ', ' + esc(d.vehicle_name) : '') + ')' : ' (off duty)'}</option>`).join('');
@@ -170,7 +177,10 @@ const Rides = (() => {
             <a class="btn btn-ghost btn-sm" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}"${r.lang === 'es' ? ' data-es' : ''} data-name="${esc(r.customer_name.split(' ')[0])}">Text</a>${r.texts ? `
             <a class="btn btn-ghost btn-sm" href="#" data-texts="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">💬 ${r.texts} text${r.texts === 1 ? '' : 's'}</a>` : ''}</div>` : ''}
           ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why">🚨 Urgent: ${esc(r.urgent_reason)}</div>` : ''}
+          ${r.ro_number && roOn() ? `<div>🔧 <span>RO</span> <span translate="no">${esc(r.ro_number)}</span></div>` : ''}
+          ${r.rideshare ? `<div class="rs-note">🚗 <span>${esc(RS_NAME[r.rideshare] || 'Rideshare')}</span>${r.rideshare_cost != null ? ` · <span translate="no">$${Number(r.rideshare_cost).toFixed(2)}</span>` : ''}${mode !== 'driver' ? ` <a href="#" data-rs-fare>${r.rideshare_cost != null ? 'Change fare' : 'Add the fare'}</a>` : ''}</div>` : ''}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
+          ${r.photos ? `<div><a href="#" data-photos>📷 <span>${r.photos === 1 ? '1 photo from the driver' : `${r.photos} photos from the driver`}</span></a></div>` : ''}
           ${r.arrived_at && ['assigned', 'en_route'].includes(r.status) ? `<div class="arrived-note">📍 Driver is there since ${fmtTime(r.arrived_at)}${r.customer_reply ? ` · ${r.customer_reply === 'coming' ? '👋 customer is coming out' : '⏳ customer needs 5 more min'}` : ''}</div>` : ''}
           <div>👤 Front desk: ${esc(r.advisor_name || (r.source === 'customer' ? 'Customer request' : r.source === 'kiosk' ? `Booked at the ${r.kiosk_name || 'lobby'} kiosk` : '—'))}${r.booked_by_name && r.booked_by !== r.advisor_id ? ` <span class="muted">· 📞 booked by ${esc(r.booked_by_name.split(' ')[0])}${r.booked_by_team === 'bdc' ? ' (BDC)' : ''}</span>` : ''}
             ${r.driver_name ? ` · 🚐 ${esc(r.driver_name)}${r.vehicle_name ? ' in ' + esc(r.vehicle_name) : ''}` : ''}${!r.driver_id && r.offered_to ? ` · ⏳ Offered to ${esc(r.offered_to)}, waiting for an answer` : ''}</div>
@@ -181,12 +191,13 @@ const Rides = (() => {
           <select data-assign style="width:auto;flex:1;min-width:150px"><option value="">— Assign driver —</option>${driverOpts}</select>
           <button class="btn-blue btn-sm" data-share>Send link / QR</button>
           <button class="btn-ghost btn-sm" data-edit>Edit</button>
+          ${r.status !== 'onboard' ? '<button class="btn-ghost btn-sm" data-rideshare title="The van is full or it\'s after hours: book an Uber, Lyft or taxi">🚗 Rideshare instead</button>' : ''}
           <button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>
         </div>` : ''}
         ${!open && mode === 'staff' ? `<div class="actions"><button class="btn-ghost btn-sm" data-share>Link / QR</button></div>` : ''}
         ${mode === 'bdc' ? `<div class="actions">
           <button class="btn-blue btn-sm" data-share>📱 Send tracking link</button>
-          ${open ? '<button class="btn-ghost btn-sm" data-edit>Edit</button><button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>' : ''}
+          ${open ? `<button class="btn-ghost btn-sm" data-edit>Edit</button>${r.status !== 'onboard' ? '<button class="btn-ghost btn-sm" data-rideshare>🚗 Rideshare instead</button>' : ''}<button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>` : ''}
         </div>` : ''}
       </div>`;
   }
@@ -213,6 +224,14 @@ const Rides = (() => {
       catch (err) { alert(err.message); refresh(); }
     });
     container.addEventListener('click', async (e) => {
+      const link = e.target.closest('a[data-photos], a[data-rs-fare]');
+      if (link) {
+        e.preventDefault();
+        const r = getRide(Number(link.closest('[data-id]').dataset.id)); if (!r) return;
+        if (link.hasAttribute('data-photos')) App.ridePhotos(r);
+        else if (await App.rideshareFare(r)) refresh();
+        return;
+      }
       const btn = e.target.closest('button'); if (!btn) return;
       const host = btn.closest('[data-id]'); if (!host) return;
       const ride = getRide(Number(host.dataset.id)); if (!ride) return;
@@ -220,6 +239,8 @@ const Rides = (() => {
         App.share({ title: `Shuttle tracking for ${ride.customer_name}`, url: ride.track_url, phone: ride.customer_phone, email: ride.customer_email, message: App.rideMessage(ride) });
       } else if (btn.hasAttribute('data-cancel')) {
         if (await App.cancelRide(ride)) refresh();
+      } else if (btn.hasAttribute('data-rideshare')) {
+        if (await App.rideshareRide(ride)) refresh();
       } else if (btn.hasAttribute('data-edit')) {
         edit(ride, refresh);
       }

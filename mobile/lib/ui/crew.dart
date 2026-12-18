@@ -516,6 +516,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   final _note = TextEditingController();
   final List<Uint8List> _photos = [];
   bool _cantDrive = false;
+  // An accident's details for the insurer.
+  bool _hurt = false;
+  bool _police = false;
+  final Map<String, TextEditingController> _d = {
+    for (final k in ['injuries_note', 'police_report', 'other_name', 'other_phone', 'other_insurance', 'other_policy', 'other_plate', 'other_vehicle', 'witnesses']) k: TextEditingController(),
+  };
   bool _sending = false;
   String? _error;
 
@@ -535,6 +541,9 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   @override
   void dispose() {
     _note.dispose();
+    for (final c in _d.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -543,6 +552,55 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     final p = await takeProblemPhoto();
     if (p != null && mounted) setState(() => _photos.add(p));
   }
+
+  Map<String, dynamic> _details() {
+    final d = <String, dynamic>{'injuries': _hurt, 'police_called': _police};
+    _d.forEach((k, c) {
+      if (k == 'injuries_note' && !_hurt) return;
+      if (k == 'police_report' && !_police) return;
+      if (c.text.trim().isNotEmpty) d[k] = c.text.trim();
+    });
+    return d;
+  }
+
+  Widget _field(String key, String label, {TextInputType? type, String? hint}) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: TextField(key: Key('acc_$key'), controller: _d[key], keyboardType: type, maxLength: key == 'witnesses' || key == 'injuries_note' ? 400 : 120, decoration: InputDecoration(labelText: label, hintText: hint, counterText: '')),
+      );
+
+  Widget _accident(ColorScheme cs) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Card(
+          color: cs.errorContainer,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('After an accident'), style: TextStyle(fontWeight: FontWeight.w800, color: cs.onErrorContainer)),
+              const SizedBox(height: 4),
+              for (final (i, step) in [
+                'Make sure everyone is safe. If anyone is hurt, call 911 first.',
+                'Take photos: both vehicles, plates, the damage and the scene.',
+                "Get the other driver's name, phone, insurance and plate.",
+                'Ask anyone who saw it for their name and phone.',
+                "Stay calm and don't argue about whose fault it was. Your manager handles that.",
+              ].indexed)
+                Padding(padding: const EdgeInsets.only(top: 2), child: Text('${i + 1}. ${tr(step)}', style: TextStyle(color: cs.onErrorContainer))),
+            ]),
+          ),
+        ),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _hurt, onChanged: (v) => setState(() => _hurt = v), title: Text(tr('Someone was hurt'))),
+        if (_hurt) _field('injuries_note', tr('Who, and how (optional)')),
+        SwitchListTile(contentPadding: EdgeInsets.zero, value: _police, onChanged: (v) => setState(() => _police = v), title: Text(tr('Police came or were called'))),
+        if (_police) _field('police_report', tr('Police report number (if you have it)')),
+        Padding(padding: const EdgeInsets.only(top: 6, bottom: 6), child: Text(tr('The other driver (if there was one)'), style: const TextStyle(fontWeight: FontWeight.w700))),
+        _field('other_name', tr('Name')),
+        _field('other_phone', tr('Phone'), type: TextInputType.phone),
+        _field('other_insurance', tr('Insurance company')),
+        _field('other_policy', tr('Policy number')),
+        _field('other_plate', tr('Plate')),
+        _field('other_vehicle', tr('Vehicle'), hint: tr('e.g. Gray Honda Civic')),
+        _field('witnesses', tr('Witnesses (names and phones)')),
+        const SizedBox(height: 6),
+      ]);
 
   Future<void> _send() async {
     if (_note.text.trim().isEmpty && _photos.isEmpty) {
@@ -561,6 +619,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
         note: _note.text.trim().isEmpty ? null : _note.text.trim(),
         photos: [for (final p in _photos) 'data:image/jpeg;base64,${base64Encode(p)}'],
         cantDrive: _cantDrive,
+        details: _kind == 'accident' ? _details() : null,
         lat: pos?.latitude,
         lng: pos?.longitude,
       );
@@ -601,6 +660,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
               onChanged: (v) => setState(() => _van = v),
             ),
           const SizedBox(height: 12),
+          if (_kind == 'accident') _accident(cs),
           TextField(controller: _note, maxLines: 4, maxLength: 1000, decoration: InputDecoration(labelText: tr('What happened'), hintText: tr('e.g. Scraped the back bumper on a post'))),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final p in _photos) ClipRRect(borderRadius: BorderRadius.circular(10), child: Image.memory(p, width: 76, height: 76, fit: BoxFit.cover)),

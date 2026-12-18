@@ -216,6 +216,9 @@
   // A link can skip the question: /request?type=pickup or /request?type=dropoff
   const preset = new URLSearchParams(location.search).get('type');
   if (WORDING[preset]) { choose(preset); steps.go(1); }
+  // From a text-in reply: /request?phone=+13035550142 fills in their number.
+  const prePhone = new URLSearchParams(location.search).get('phone');
+  if (prePhone && /^\+?[\d\-() .]{7,20}$/.test(prePhone) && !f.elements.customer_phone.value) f.elements.customer_phone.value = prePhone;
   f.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(f));

@@ -1496,3 +1496,10 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .hour-cell.short .hc-d { color: var(--red-fg); font-weight: 700; }
 .today-foot { margin-top: .5rem; }
 #todayCard .on-today { margin-top: .4rem; }
+/* Driver photos on a ride */
+.ride-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .5rem; margin: .4rem 0; }
+.ride-photos a { display: flex; flex-direction: column; gap: .2rem; text-decoration: none; }
+.ride-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; border: 1px solid var(--line, #ddd); }
+.rs-note a { margin-left: .3rem; }
+.cmp-box { margin: .8rem 0 .2rem; padding: .7rem .8rem; border: 1px solid var(--line, #ddd); border-radius: 10px; }
+.cmp-box .stats { margin: 0; }

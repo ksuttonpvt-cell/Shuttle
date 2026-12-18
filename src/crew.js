@@ -324,7 +324,17 @@ function mountCrew(app, ctx) {
   // =====================================================================================
   const outIncident = (i) => ({ id: i.id, vehicle_id: i.vehicle_id, vehicle_name: i.vehicle_name || null, driver: i.driver_name || null, kind: i.kind, kind_name: KINDS[i.kind] || 'Problem',
     note: i.note || '', at: i.at, lat: i.lat, lng: i.lng, cant_drive: !!i.cant_drive, status: i.status, fixed_at: i.fixed_at, fixed_note: i.fixed_note || '',
-    fixed_by: i.fixed_by ? userName(i.fixed_by) : null, photos: q('SELECT id FROM incident_photos WHERE incident_id = ? ORDER BY id').all(i.id).map((p) => p.id) });
+    fixed_by: i.fixed_by ? userName(i.fixed_by) : null, details: readDetails(i.details), photos: q('SELECT id FROM incident_photos WHERE incident_id = ? ORDER BY id').all(i.id).map((p) => p.id) });
+  // An accident's details, for the insurer: the other driver, police, injuries, witnesses.
+  const DETAIL_KEYS = ['other_name', 'other_phone', 'other_insurance', 'other_policy', 'other_plate', 'other_vehicle', 'police_report', 'witnesses', 'injuries_note'];
+  function cleanDetails(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    const out = {};
+    for (const k of DETAIL_KEYS) { const v = str(d[k], k === 'witnesses' || k === 'injuries_note' ? 400 : 120); if (v) out[k] = v; }
+    for (const k of ['injuries', 'police_called', 'other_vehicle_involved']) if (d[k] === true || d[k] === false) out[k] = d[k];
+    return Object.keys(out).length ? out : null;
+  }
+  function readDetails(t) { if (!t) return null; try { const d = JSON.parse(t); return d && typeof d === 'object' ? d : null; } catch { return null; } }
   const INC_SELECT = `SELECT i.*, v.name AS vehicle_name, u.name AS driver_name FROM incidents i LEFT JOIN vehicles v ON v.id = i.vehicle_id LEFT JOIN users u ON u.id = i.driver_id`;
   ctx.incidentsOn = (lo, hi) => q(`${INC_SELECT} WHERE i.at >= ? AND i.at < ? ORDER BY i.at`).all(lo, hi).map(outIncident);
   ctx.openIncidents = (vehicleId) => q("SELECT COUNT(*) AS n FROM incidents WHERE vehicle_id = ? AND status = 'open'").get(vehicleId).n;
@@ -340,12 +350,13 @@ function mountCrew(app, ctx) {
     if (!note && !photos.length) return bad(res, 'Say what happened, or add a photo.');
     const lat = num(b.lat); const lng = num(b.lng); const ok = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
     const cant = b.cant_drive ? 1 : 0;
-    const id = Number(q('INSERT INTO incidents (vehicle_id, driver_id, kind, note, at, lat, lng, cant_drive) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(v ? v.id : null, req.user.id, b.kind, note || null, now(), ok ? lat : (req.user.last_lat ?? null), ok ? lng : (req.user.last_lng ?? null), cant).lastInsertRowid);
+    const details = b.kind === 'accident' ? cleanDetails(b.details) : null;
+    const id = Number(q('INSERT INTO incidents (vehicle_id, driver_id, kind, note, at, lat, lng, cant_drive, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(v ? v.id : null, req.user.id, b.kind, note || null, now(), ok ? lat : (req.user.last_lat ?? null), ok ? lng : (req.user.last_lng ?? null), cant, details ? JSON.stringify(details) : null).lastInsertRowid);
     for (const p of photos) q('INSERT INTO incident_photos (incident_id, data, created_at) VALUES (?, ?, ?)').run(id, p, now());
     if (cant && v && v.status === 'available') q("UPDATE vehicles SET status = 'maintenance' WHERE id = ?").run(v.id);
     tell(managers(), { title: `${b.kind === 'accident' ? '🚨' : '⚠️'} ${KINDS[b.kind]}${v ? ` · ${v.name}` : ''} from ${first(req.user.name)}`,
-      body: `${cant ? 'Van can’t be driven. ' : ''}${note ? note.slice(0, 120) : `${photos.length} photo${photos.length === 1 ? '' : 's'}`}`, tag: `incident-${id}`, url: '/admin#vehicles' });
+      body: `${details && details.injuries ? 'Someone was hurt. ' : ''}${cant ? 'Van can’t be driven. ' : ''}${note ? note.slice(0, 120) : `${photos.length} photo${photos.length === 1 ? '' : 's'}`}`, tag: `incident-${id}`, url: '/admin#vehicles' });
     live.soon('rides', 300);
     res.status(201).json({ incident: outIncident(q(`${INC_SELECT} WHERE i.id = ?`).get(id)) });
   });
@@ -355,6 +366,24 @@ function mountCrew(app, ctx) {
   app.get('/api/incidents', requireRole('admin'), (req, res) => {
     const all = req.query.status === 'all';
     res.json({ incidents: q(`${INC_SELECT} ${all ? '' : "WHERE i.status = 'open'"} ORDER BY i.status = 'open' DESC, i.at DESC LIMIT 60`).all().map(outIncident) });
+  });
+  // The accident and damage register: every report in a date range, as a spreadsheet for the insurer.
+  app.get('/api/incidents/register.csv', requireRole('admin'), (req, res) => {
+    const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? String(d) : null);
+    const to = day(req.query.to) || localDate(now()); const from = day(req.query.from) || `${to.slice(0, 4)}-01-01`;
+    if (from > to) return bad(res, 'The start date is after the end date.');
+    const lo = new Date(`${from}T00:00:00Z`).getTime() - 86400000; const hi = new Date(`${to}T00:00:00Z`).getTime() + 2 * 86400000;
+    const rows = q(`${INC_SELECT} WHERE i.at >= ? AND i.at < ? ORDER BY i.at`).all(new Date(lo).toISOString(), new Date(hi).toISOString())
+      .filter((i) => { const d = localDate(i.at); return d >= from && d <= to; }).map(outIncident);
+    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@\t\r])/, "'$1")}"`;
+    const yn = (v) => (v === true ? 'Yes' : v === false ? 'No' : '');
+    const head = ['Date', 'Time', 'Type', 'Vehicle', 'Driver', 'What happened', 'Can’t be driven', 'Anyone hurt', 'Injuries', 'Police called', 'Police report #',
+      'Other driver', 'Other phone', 'Other insurance', 'Policy #', 'Other plate', 'Other vehicle', 'Witnesses', 'Photos', 'Map', 'Status', 'Fixed on', 'Fix note'];
+    const time = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: tz(), hour: 'numeric', minute: '2-digit' });
+    const out = [head, ...rows.map((i) => { const d = i.details || {}; return [localDate(i.at), time(i.at), i.kind_name, i.vehicle_name || '', i.driver || '', i.note, i.cant_drive ? 'Yes' : 'No',
+      yn(d.injuries), d.injuries_note, yn(d.police_called), d.police_report, d.other_name, d.other_phone, d.other_insurance, d.other_policy, d.other_plate, d.other_vehicle, d.witnesses,
+      i.photos.length, i.lat != null ? `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lng}#map=18/${i.lat}/${i.lng}` : '', i.status === 'fixed' ? 'Fixed' : 'Open', i.fixed_at ? localDate(i.fixed_at) : '', i.fixed_note]; })];
+    res.type('text/csv').set('Content-Disposition', `attachment; filename="incidents-${from}-to-${to}.csv"`).send(out.map((r) => r.map(cell).join(',')).join('\r\n'));
   });
   app.get('/api/incidents/photos/:id', requireRole('admin'), (req, res) => {
     const p = q('SELECT data FROM incident_photos WHERE id = ?').get(Number(req.params.id)); if (!p) return res.status(404).end();

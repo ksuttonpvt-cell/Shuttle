@@ -141,6 +141,28 @@
     };
   }
 
+  // A photo on a ride: damage a rider caused, something left behind, the customer's car if you drive it.
+  function ridePhoto(r) {
+    return new Promise((resolve) => {
+      if (!r) return resolve(false);
+      const m = App.modal(`<h2>Photo for ${esc(r.customer_name.split(' ')[0])}'s ride</h2>
+        <p class="small muted" style="margin-top:0">For damage a rider caused, something left in the van, or the customer's car if you drive it. The desk and managers see it on the ride.</p>
+        ${r.photos ? `<p class="small">${r.photos === 1 ? '1 photo so far.' : `${r.photos} photos so far.`} Up to 6.</p>` : ''}
+        <div class="msg"></div><div class="actions"><button data-take>📷 Take a photo</button><button type="button" class="btn-ghost" data-close>Close</button></div>`);
+      let added = false;
+      m.addEventListener('close', () => resolve(added));
+      $('[data-take]', m).onclick = async () => {
+        try {
+          const p = await App.pickPhoto({ full: true, camera: true }); if (!p) return;
+          $('[data-take]', m).disabled = true;
+          const res = await api(`/api/driver/rides/${r.id}/photos`, { body: { photo: p } });
+          added = true; App.flash($('.msg', m), res.photos.length === 1 ? 'Saved. 1 photo on this ride.' : `Saved. ${res.photos.length} photos on this ride.`, true);
+        } catch (err) { App.flash($('.msg', m), err.message); }
+        $('[data-take]', m).disabled = false;
+      };
+    });
+  }
+
   // Report a problem with a van: damage, an accident, a breakdown. Photos go to the managers.
   async function drawProblems() {
     if (!App.featureOn('incidents')) { $('#probCard').hidden = true; return; }
@@ -159,13 +181,36 @@
     const m = App.modal(`<h2>Report a problem</h2>
       <div class="chips" data-kinds role="radiogroup" aria-label="What happened">${[['damage', '💥 Damage'], ['accident', '🚨 Accident'], ['breakdown', '🔧 Breakdown'], ['other', '⚠️ Other']].map(([k, l], i) => `<button type="button" data-kind="${k}" class="${i ? '' : 'active'}" aria-pressed="${!i}">${l}</button>`).join('')}</div>
       <label>Which van</label><select data-van>${vehicles.map((v) => `<option value="${v.id}" ${v.id === vid ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+      <div data-accident hidden>
+        <div class="alert alert-warn small acc-steps"><b>After an accident</b>
+          <ol style="margin:.3rem 0 0;padding-left:1.2rem">
+            <li>Make sure everyone is safe. If anyone is hurt, call 911 first.</li>
+            <li>Take photos: both vehicles, plates, the damage and the scene.</li>
+            <li>Get the other driver's name, phone, insurance and plate.</li>
+            <li>Ask anyone who saw it for their name and phone.</li>
+            <li>Stay calm and don't argue about whose fault it was. Your manager handles that.</li>
+          </ol></div>
+        <label class="check"><input type="checkbox" data-hurt> Someone was hurt</label>
+        <input data-d="injuries_note" maxlength="400" placeholder="Who, and how (optional)" hidden>
+        <label class="check"><input type="checkbox" data-police> Police came or were called</label>
+        <input data-d="police_report" maxlength="120" placeholder="Police report number (if you have it)" hidden>
+        <details open><summary class="small"><b>The other driver</b> (if there was one)</summary>
+          <div class="row"><div><label>Name</label><input data-d="other_name" maxlength="120" autocomplete="off"></div><div><label>Phone</label><input data-d="other_phone" type="tel" maxlength="120" autocomplete="off"></div></div>
+          <div class="row"><div><label>Insurance company</label><input data-d="other_insurance" maxlength="120" autocomplete="off"></div><div><label>Policy number</label><input data-d="other_policy" maxlength="120" autocomplete="off"></div></div>
+          <div class="row"><div><label>Plate</label><input data-d="other_plate" maxlength="120" autocomplete="off"></div><div><label>Vehicle</label><input data-d="other_vehicle" maxlength="120" autocomplete="off" placeholder="e.g. Gray Honda Civic"></div></div>
+        </details>
+        <label>Witnesses <span class="muted">(names and phones)</span></label><input data-d="witnesses" maxlength="400" autocomplete="off">
+      </div>
       <label>What happened</label><textarea data-note rows="3" maxlength="1000" placeholder="e.g. Scraped the back bumper on a post in the lot"></textarea>
       <label>Photos <span class="muted">(up to 6)</span></label><div class="pick-photos" data-thumbs></div>
       <button type="button" class="btn-ghost btn-sm" data-photo>📷 Add a photo</button>
       <label class="check"><input type="checkbox" data-cant> It can't be driven (takes it off the road)</label>
       <div class="msg"></div><div class="actions"><button data-send>Send to managers</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     let kind = 'damage';
-    m.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.dataset.kind; m.querySelectorAll('[data-kind]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); }; });
+    m.querySelectorAll('[data-kind]').forEach((b) => { b.onclick = () => { kind = b.dataset.kind; m.querySelectorAll('[data-kind]').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); $('[data-accident]', m).hidden = kind !== 'accident'; }; });
+    $('[data-hurt]', m).onchange = (e) => { $('[data-d="injuries_note"]', m).hidden = !e.target.checked; };
+    $('[data-police]', m).onchange = (e) => { $('[data-d="police_report"]', m).hidden = !e.target.checked; };
+    const details = () => { const d = { injuries: $('[data-hurt]', m).checked, police_called: $('[data-police]', m).checked }; m.querySelectorAll('[data-d]').forEach((i) => { if (i.value.trim() && !i.hidden) d[i.dataset.d] = i.value.trim(); }); return d; };
     $('[data-photo]', m).onclick = async () => {
       if (photos.length >= 6) return;
       try { const p = await App.pickPhoto({ full: true, camera: true }); if (!p) return; photos.push(p); $('[data-thumbs]', m).innerHTML = photos.map((x) => `<img src="${x}" alt="">`).join(''); }
@@ -175,7 +220,7 @@
       $('[data-send]', m).disabled = true;
       const pos = lastPos ? { lat: lastPos.lat, lng: lastPos.lng } : {};
       try {
-        await api('/api/driver/incidents', { body: { kind, vehicle_id: Number($('[data-van]', m).value) || null, note: $('[data-note]', m).value, photos, cant_drive: $('[data-cant]', m).checked, ...pos } });
+        await api('/api/driver/incidents', { body: { kind, vehicle_id: Number($('[data-van]', m).value) || null, note: $('[data-note]', m).value, photos, cant_drive: $('[data-cant]', m).checked, ...(kind === 'accident' ? { details: details() } : {}), ...pos } });
         m.close(); drawProblems(); App.modal('<h2>Sent ✓</h2><p>The managers have it, with your photos.</p><div class="actions"><button data-close>OK</button></div>');
       } catch (err) { App.flash($('.msg', m), err.message); $('[data-send]', m).disabled = false; }
     };
@@ -537,6 +582,7 @@
           ${r.customer_phone ? `<a class="btn btn-ghost" href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">📞 Call</a>
             <a class="btn btn-ghost" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}"${r.lang === 'es' ? ' data-es' : ''} data-name="${esc(r.customer_name.split(' ')[0])}">💬 Text</a>` : ''}
           ${mine && r.status === 'assigned' ? `<button class="btn-ghost" data-release>Give back</button>` : ''}
+          ${mine ? `<button class="btn-ghost" data-ride-photo>📷 ${r.photos ? `Photos (${r.photos})` : 'Photo'}</button>` : ''}
           ${mine ? `<button class="btn-ghost" data-cancel>Cancel ride</button>` : ''}
         </div>
       </div>`;
@@ -562,6 +608,7 @@
     if (mine && r.status === 'en_route' && !here) second.push('<button class="btn-ghost btn-sm" data-status="onboard">Customer is on board</button>');
     if (here) second.push(`<button class="btn-ghost btn-sm" data-noshow data-after="${new Date(r.arrived_at).getTime() + waitMs()}" ${Date.now() < new Date(r.arrived_at).getTime() + waitMs() ? 'hidden' : ''}>Customer didn't come out</button>`, '<button class="btn-quiet btn-sm" data-unarrive>Not here yet</button>');
     if (mine && r.status === 'assigned') second.push('<button class="btn-quiet btn-sm" data-release>Give back</button>');
+    if (mine) second.push(`<button class="btn-quiet btn-sm" data-ride-photo>📷 ${r.photos ? `Photos (${r.photos})` : 'Photo'}</button>`);
     if (mine) second.push('<button class="btn-quiet btn-sm btn-danger-text" data-cancel>Cancel ride</button>');
     return `<div data-id="${r.id}">
       <div class="next-top">
@@ -1017,6 +1064,7 @@
         await api(`/api/rides/${id}`, { method: 'PATCH', body: { status: 'cancelled', cancel_reason: `No-show: customer didn't come out${mins ? ` (driver waited ${mins} min)` : ''}` } });
       }
       else if (btn.hasAttribute('data-cancel')) { if (!(await App.cancelRide(rides.find((x) => x.id === id)))) return; }
+      else if (btn.hasAttribute('data-ride-photo')) { if (!(await ridePhoto(rides.find((x) => x.id === id)))) return; }
       else return;
       refresh();
     } catch (err) { alert(err.message); refresh(); }
