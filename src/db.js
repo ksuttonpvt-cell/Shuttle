@@ -437,6 +437,7 @@ function openDb(file) {
     );
     CREATE INDEX IF NOT EXISTS fuel_log_at ON fuel_log(vehicle_id, at);`);
   addColumn('rides', 'lang', 'TEXT');
+  addColumn('rides', 'reminded_at', 'TEXT'); // the reminder text an hour before was sent
   addColumn('rides', 'ready_asked_at', 'TEXT'); // "your car is ready, reply READY" was texted (on the drop off) // the customer's language for texts and the tracking page: en (default) | es
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');

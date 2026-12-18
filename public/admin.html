@@ -231,6 +231,7 @@
       <p class="small muted" style="margin-bottom:0"><b>Drive to pick up</b> runs from “on my way” to “I'm here” (or the customer getting in). <b>Wait at pick up</b> runs from “I'm here” to the customer getting in. <b>GPS gaps</b> count times the driver's phone stopped sharing its location for 2+ minutes during a shift.</p></div>
     <div class="card"><h2>Vehicles</h2><div class="table-wrap" id="repVehicles"></div></div>
     <div class="card"><h2>Busiest hours</h2><div id="repHours"></div></div>
+    <div class="card"><h2>Customers in Spanish</h2><div id="repSpanish"></div></div>
     <div class="card" data-feature="monthly">
       <div class="card-head"><h2>Monthly one-pager</h2></div>
       <p class="small muted" style="margin-top:0">The month on one page: rides, on time, ratings, drivers and cost per ride. Good for the GM or the owner.</p>
@@ -714,6 +715,7 @@
       <label class="check"><input type="checkbox" name="sms_en_route"> the driver is on the way (driver's name, vehicle, plate)</label>
       <label class="check"><input type="checkbox" name="sms_arrived"> the driver is here (“I'm here”, with a button to say they're coming out)</label>
       <label class="check"><input type="checkbox" name="sms_cancelled"> their ride is cancelled</label>
+      <label class="check"><input type="checkbox" name="sms_reminder"> about an hour before their ride, as a reminder (only for rides booked 3+ hours ahead, and not ones the BDC already called about; they can reply YES to confirm)</label>
       <div class="actions"><button class="btn-dark btn-sm">Save text settings</button></div>
       <div id="smsMsg"></div>
     </form>
@@ -972,6 +974,7 @@
           <button class="btn-ghost btn-sm">Save</button>
         </form>
         <p class="small muted" style="margin:.2rem 0 .6rem">At midnight, in this order: the day's report is saved, customer info is cleared, then the nightly backup runs (so the report is in it). Nightly backups are kept 14 days. “Back up now” copies are removed at the next midnight clear, so they don't keep customer details.</p>
+        <div class="linkbox" style="align-items:center;gap:.5rem;margin-bottom:.6rem"><div id="srvCheck" class="small" style="flex:1"></div><button type="button" class="btn-ghost btn-sm" id="srvCheckNow">Check a backup now</button></div>
         <div id="srvBackupMsg"></div>
         <div class="table-wrap" id="srvBackups"></div>
       </div>
@@ -1914,6 +1917,7 @@
             <button type="button" class="btn-blue" data-share="${esc(req.url)}" data-label="Request a shuttle ride">Send / share</button>
             <a class="btn btn-ghost" download="request-ride-qr.png" href="${qrImg(req.url, 1024)}">⬇ Download QR</a>
           </div>
+          <p class="small" style="margin:.6rem 0 0">New on the team? <a href="/how-to" target="_blank" rel="noopener">Print a how-to sheet</a> for drivers or the front desk, in English or Spanish.</p>
           <details class="qr-variants"><summary class="small">Links that skip the first question</summary>
             ${variants.map(([t, u, i]) => `<div class="qr-variant"><img src="${qrImg(u, 240)}" alt="QR code: ${t}"><div><b>${i} ${t}</b>${linkPill(u)}
               <div class="actions" style="margin-top:.3rem"><button type="button" class="btn-ghost btn-sm" data-share="${esc(u)}" data-label="${t}">Send / share</button>
@@ -2072,6 +2076,16 @@
         <div class="mini-bar" aria-hidden="true"><i class="mb-up" style="width:${(h.pickups / topH) * 100}%"></i><i class="mb-down" style="width:${(h.dropoffs / topH) * 100}%"></i></div>
         <b>${h.pickups + h.dropoffs}</b></div>`).join('') + '<div class="chart-legend small"><span><i class="sw sw-up"></i>Pick ups</span><span><i class="sw sw-down"></i>Drop offs</span></div>'
       : '<div class="empty">No rides in this range.</div>';
+    // Customers who get their texts in Spanish: share of rides, by week, and the hours they ride most.
+    const sp = report.spanish;
+    if (sp) {
+      const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+      $('#repSpanish').innerHTML = !sp.rides ? '<div class="empty">No rides in this range.</div>' : `
+        <p style="margin-top:0">${sp.spanish} of ${sp.rides} rides (${pct(sp.spanish, sp.rides)}) were for customers who get their texts in Spanish.</p>
+        ${sp.busiest_hours.length ? `<p class="small muted">They ride most at: ${sp.busiest_hours.map((x) => `${hLabel(x.hour)} (${x.rides})`).join(', ')}. A Spanish-speaking driver on shift then helps most.</p>` : ''}
+        ${sp.weeks.length > 1 ? `<div class="table-wrap"><table><tr><th>Week of</th><th>Rides</th><th>In Spanish</th><th>%</th></tr>
+          ${sp.weeks.map((w) => `<tr><td>${esc(dayName(w.week))}</td><td>${w.rides}</td><td>${w.spanish}</td><td>${pct(w.spanish, w.rides)}</td></tr>`).join('')}</table></div>` : ''}`;
+    }
     loadRideLog();
     if (featureOn('costs')) loadCosts();
     if (featureOn('monthly')) loadMonthly();
@@ -2463,20 +2477,20 @@
   const smsF = $('#smsForm');
   async function loadSms() {
     const [{ settings }, s] = await Promise.all([api('/api/me'), api('/api/sms')]);
-    for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled']) smsF.elements[k].checked = settings[k] === '1';
+    for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled', 'sms_reminder']) smsF.elements[k].checked = settings[k] === '1';
     $('#smsInfo').innerHTML = s.configured
       ? `✅ Texts come from the dealership number <b>${esc(s.from)}</b>.`
       : '⚠️ <b>No dealership number yet</b>, so no automatic texts are sent. Add one above.';
     $('#smsTest').classList.toggle('hidden', !s.configured);
     $('#smsLog').innerHTML = s.log.length ? `<div class="table-wrap"><table><tr><th>When</th><th>Who</th><th>What</th><th>Result</th></tr>
       ${s.log.map((l) => `<tr title="${esc(l.body || '')}"><td class="small">${fmtTime(l.created_at.replace(' ', 'T') + (l.created_at.endsWith('Z') ? '' : 'Z'))}</td>
-        <td>${esc(l.customer_name || '')}<br><span class="small muted">${esc(l.to_number || '')}</span></td><td>${esc({ booked: 'Text: booked', en_route: 'Text: on the way', arrived: 'Text: I\'m here', cancelled: 'Text: cancelled', test: 'Test text', 'test-call': 'Test call', staff: 'Text from staff', call: 'Call from staff', 'incoming-call': 'Call in', 'incoming-text': 'Text in' }[l.event] || l.event)}</td>
+        <td>${esc(l.customer_name || '')}<br><span class="small muted">${esc(l.to_number || '')}</span></td><td>${esc({ booked: 'Text: booked', en_route: 'Text: on the way', arrived: 'Text: I\'m here', cancelled: 'Text: cancelled', reminder: 'Text: reminder', test: 'Test text', 'test-call': 'Test call', staff: 'Text from staff', call: 'Call from staff', 'incoming-call': 'Call in', 'incoming-text': 'Text in' }[l.event] || l.event)}</td>
         <td>${l.status === 'sent' ? '<span class="badge s-completed">Sent</span>' : `<span class="badge s-cancelled">${esc(l.status)}</span><div class="small">${esc(l.error || '')}</div>`}</td></tr>`).join('')}
       </table></div>` : '<p class="small muted">Nothing yet.</p>';
   }
   smsF.onsubmit = async (e) => {
     e.preventDefault();
-    const body = {}; for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled']) body[k] = smsF.elements[k].checked ? '1' : '0';
+    const body = {}; for (const k of ['sms_booked', 'sms_en_route', 'sms_arrived', 'sms_cancelled', 'sms_reminder']) body[k] = smsF.elements[k].checked ? '1' : '0';
     try { await api('/api/settings', { method: 'PATCH', body }); App.flash($('#smsMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#smsMsg'), err.message); }
   };
@@ -2746,6 +2760,7 @@
     let data;
     try { data = await api('/api/server/backups'); } catch (err) { $('#srvBackups').innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
     $('#srvBackupForm').elements.backup_time.value = data.time || '';
+    showCheck(data.check, data.check_every_days);
     $('#srvRestorePending').innerHTML = data.pending_restore ? `<div class="alert alert-warn small">A restore of ${esc(data.pending_restore.name)} is waiting for the next restart. <button class="btn-ghost btn-sm" data-cancel-restore>Cancel it</button></div>` : '';
     $('#srvBackups').innerHTML = data.backups.length ? `<table><tr><th>Made</th><th>Type</th><th>Size</th><th></th></tr>${data.backups.map((b) => `
       <tr data-name="${esc(b.name)}"><td>${fmtTime(b.made_at)}</td><td>${KIND[b.kind] || esc(b.kind)}</td><td>${b.size >= 1048576 ? (b.size / 1048576).toFixed(1) + ' MB' : Math.ceil(b.size / 1024) + ' KB'}</td>
@@ -2888,6 +2903,21 @@
     m.querySelector('#appKeyCopy').onclick = async () => { const i = m.querySelector('#appKeyVal'); i.select(); try { await navigator.clipboard.writeText(i.value); } catch { document.execCommand('copy'); } m.querySelector('#appKeyCopy').textContent = 'Copied'; };
   };
 
+  // Restore check: once a month the newest nightly backup is opened in a spare copy, to be sure it would restore.
+  function showCheck(c, every) {
+    const box = $('#srvCheck'); if (!box) return;
+    if (!c) { box.innerHTML = `<b>Restore check:</b> <span>not run yet.</span> <span>Once a month, after the nightly backup, it's opened in a spare copy to make sure it would restore.</span>`; return; }
+    const next = new Date(new Date(c.checked_at).getTime() + (every || 30) * 86400000);
+    box.innerHTML = c.ok
+      ? `✅ <b>Restore check passed</b> <span>${esc(fmtTime(c.checked_at))}</span>: <span>${esc(c.name || '')}</span> · <span>${c.rides} rides, ${c.users} staff.</span> <span class="muted">Next around ${esc(next.toLocaleDateString(window.StaffLang && StaffLang.es ? 'es' : undefined))}.</span>`
+      : `<span class="bad-text">⚠️ <b>Restore check failed</b> <span>${esc(fmtTime(c.checked_at))}</span>: <span translate="no">${esc(c.error || '')}</span></span> <span>Make a new backup, then check again.</span>`;
+  }
+  $('#srvCheckNow').onclick = async (e) => {
+    e.target.disabled = true;
+    try { const { check } = await api('/api/server/backups/check', { body: {} }); showCheck(check); App.flash($('#srvBackupMsg'), check.ok ? 'The backup opens fine.' : 'The backup did not pass.', check.ok); }
+    catch (err) { App.flash($('#srvBackupMsg'), err.message); }
+    e.target.disabled = false;
+  };
   $('#srvBackupNow').onclick = async (e) => {
     e.target.disabled = true;
     try { const { backup } = await api('/api/server/backups', { body: {} }); App.flash($('#srvBackupMsg'), `Backup made: ${backup.name}`, true); loadBackups(); }

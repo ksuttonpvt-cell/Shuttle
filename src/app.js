@@ -85,6 +85,7 @@ const DEFAULT_SETTINGS = {
   sms_en_route: '1',
   sms_cancelled: '1',
   sms_arrived: '1',
+  sms_reminder: '0',        // a reminder about an hour before rides booked ahead (off until a manager turns it on: texts cost money)
   auto_close_stale: '0',    // each night, close rides left open more than a day past their time (off until a manager turns it on)
   arrive_wait_min: '5',     // how long a driver waits after "I'm here" before they can mark a no-show
   busy_at_min: '20',        // busy meter: "busy" from this wait (minutes)
@@ -93,7 +94,7 @@ const DEFAULT_SETTINGS = {
   features_off: '',         // parts the business switched off (Settings → Features), comma-separated keys
   features_on: '',          // features that start off (driver tips) that a manager switched on
 };
-const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'auto_close_stale'];
+const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'auto_close_stale'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -660,6 +661,7 @@ function createApp(db, opts = {}) {
     if (event === 'ready_ask') return `Hi ${first}, your car is ready at ${dealer}! Reply READY when you'd like the shuttle to pick you up at ${String(ride.address || '').split(',')[0]}.${call}`;
     if (event === 'ready_booked') return `Got it, ${first}! The shuttle will pick you up at ${String(ride.address || '').split(',')[0]} around ${fmtWhen(ride.scheduled_at)}. Track your driver: ${trackUrl}`;
     if (event === 'car_ready') return `Hi ${first}, your car is ready at ${dealer}! The shuttle will pick you up at ${String(ride.address || '').split(',')[0]} around ${fmtWhen(ride.scheduled_at)}. Track your driver: ${trackUrl}`;
+    if (event === 'reminder') return `Reminder from ${dealer}: your ${what} is at ${fmtWhen(ride.scheduled_at)}. Reply YES to confirm. Running late or need to cancel? ${trackUrl}`;
     if (event === 'arrived') {
       const veh = [ride.vehicle_color, ride.vehicle_make_model].filter(Boolean).join(' ') || ride.vehicle_name;
       const driver = ride.driver_name ? ride.driver_name.split(' ')[0] : 'Your driver';
@@ -686,6 +688,7 @@ function createApp(db, opts = {}) {
     if (event === 'ready_ask') return `Hola ${first}, ¡su carro está listo en ${dealer}! Responda LISTO cuando quiera que el shuttle lo recoja en ${String(ride.address || '').split(',')[0]}.${call}`;
     if (event === 'ready_booked') return `¡Listo, ${first}! El shuttle lo recogerá en ${String(ride.address || '').split(',')[0]} alrededor de ${when}. Siga a su conductor: ${trackUrl}`;
     if (event === 'car_ready') return `Hola ${first}, ¡su carro está listo en ${dealer}! El shuttle lo recogerá en ${String(ride.address || '').split(',')[0]} alrededor de ${when}. Siga a su conductor: ${trackUrl}`;
+    if (event === 'reminder') return `Recordatorio de ${dealer}: su ${what} es ${when}. Responda SÍ para confirmar. ¿Va tarde o necesita cancelar? ${trackUrl}`;
     if (event === 'arrived') return `${dealer}: ${driver} ${ride.type === 'pickup' ? 'ya llegó' : `lo espera afuera del ${place}`}${veh ? ` en el ${veh}` : ''}${plate}. Avísenos cuando salga: ${trackUrl}`;
     return null;
   }
@@ -694,6 +697,8 @@ function createApp(db, opts = {}) {
   // Sends in the background so a slow or failed text never holds up the page.
   function notifyCustomer(rideId, event, trackBase) {
     if (event === 'booked') emailCustomer(rideId, trackBase);
+    // Remember the address customer links use, for texts sent with no visitor (the reminder).
+    if (event !== 'reminder' && trackBase && trackBase !== getSettings().link_base) setSetting('link_base', trackBase);
     if (!sms.configured || getSettings()[`sms_${event}`] !== '1') return null;
     const ride = q(`${RIDE_SELECT} WHERE r.id = ?`).get(rideId);
     if (!ride) return null;
@@ -2463,6 +2468,26 @@ function createApp(db, opts = {}) {
   })();
   app.locals.closeStaleNightly = staleNightly.tick;
 
+  // Reminder text about an hour before a ride (Settings → Automatic customer texts). Only for rides
+  // booked at least 3 hours ahead (a ride booked this morning doesn't need one), and not when the BDC
+  // already called about it. Replying YES confirms it, like the BDC's own confirm text.
+  function rideReminders(at = new Date()) {
+    const s = getSettings();
+    if (s.sms_reminder !== '1' || !sms.configured) return 0;
+    const base = String(s.link_base || opts.publicUrl || s.site_url || process.env.PUBLIC_URL || publicBase || '').trim().replace(/\/+$/, '');
+    if (!base) return 0;
+    const t = at.getTime(); const iso = (ms) => new Date(ms).toISOString();
+    const due = q(`SELECT id, created_at, scheduled_at FROM rides WHERE status IN ('requested','assigned') AND reminded_at IS NULL AND confirm IS NULL
+                   AND customer_phone IS NOT NULL AND customer_phone != '' AND scheduled_at >= ? AND scheduled_at <= ?`).all(iso(t + 45 * 60000), iso(t + 65 * 60000))
+      .filter((r) => new Date(String(r.created_at).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(r.created_at) ? '' : 'Z')).getTime() <= new Date(r.scheduled_at).getTime() - 3 * 3600000);
+    for (const r of due) {
+      q('UPDATE rides SET reminded_at = ? WHERE id = ?').run(now(), r.id); // marked first: never twice, even if the text fails
+      notifyCustomer(r.id, 'reminder', base);
+    }
+    return due.length;
+  }
+  app.locals.rideReminders = rideReminders;
+
   app.delete('/api/rides/:id', requireRole('admin'), (req, res) => {
     q('DELETE FROM rides WHERE id = ?').run(Number(req.params.id));
     res.json({ ok: true });
@@ -3567,6 +3592,27 @@ function createApp(db, opts = {}) {
     return { tick, reset };
   })();
   app.locals.nightlyBackup = nightlyBackup.tick;
+  // Once a month, right after a nightly backup: restore it into a spare copy and make sure it opens
+  // (Server → Backups shows the result; managers get a push if it fails).
+  const CHECK_EVERY_DAYS = 30;
+  const lastCheck = () => { try { return JSON.parse(getSettings().backup_check || 'null'); } catch { return null; } };
+  function runBackupCheck(name) {
+    if (!opts.backups || !opts.backups.check) return null;
+    const r = opts.backups.check(name);
+    setSetting('backup_check', JSON.stringify(r));
+    if (!r.ok) {
+      const admins = q("SELECT id FROM users WHERE role = 'admin' AND active = 1").all().map((a) => a.id);
+      quietly(push.notifyUsers(admins, { title: '⚠️ A backup did not pass its check', body: r.error || 'It would not open.', tag: 'backup-check', url: '/admin#server' }));
+    }
+    return r;
+  }
+  function monthlyBackupCheck(at = new Date()) {
+    const last = lastCheck();
+    if (last && last.ok && at.getTime() - new Date(last.checked_at).getTime() < (CHECK_EVERY_DAYS - 1) * 86400000) return null;
+    if (last && !last.ok && at.getTime() - new Date(last.checked_at).getTime() < 20 * 3600000) return null; // a failure tries again the next night
+    return runBackupCheck();
+  }
+  app.locals.monthlyBackupCheck = monthlyBackupCheck;
   // Backups used to run at 12:30 AM: move them to midnight (once), so the day is backed up right away.
   if (q("SELECT value FROM settings WHERE key = 'backup_time'").get()?.value === '00:30' && !q("SELECT 1 FROM settings WHERE key = 'backup_midnight_v1'").get()) {
     q("UPDATE settings SET value = '00:00' WHERE key = 'backup_time'").run();
@@ -3754,11 +3800,13 @@ function createApp(db, opts = {}) {
       if (!rest) try { autoEndShifts(); } catch (e) { console.error('Auto end of shift failed:', e.message); }
       try { autoSignOut(); } catch (e) { console.error('Auto sign-out failed:', e.message); }
       if (!rest) try { dailyReport.tick(); } catch (e) { console.error('Building the daily report failed:', e.message); } // before the clear and the backup
+      if (!rest) try { rideReminders(); } catch (e) { console.error('Ride reminders failed:', e.message); }
       if (!rest) try { staleNightly.tick(); } catch (e) { console.error('Closing rides left open failed:', e.message); }
       try { customerWipe.tick(); } catch (e) { console.error('Clearing customer info failed:', e.message); }
       let backedUp = null;
       if (!rest) try { backedUp = nightlyBackup.tick(); } catch (e) { console.error('Nightly backup failed:', e.message); }
       // Then a copy of every database leaves the PC (when the owner set it up).
+      if (backedUp) try { monthlyBackupCheck(); } catch (e) { console.error('Backup check failed:', e.message); }
       if (backedUp && offsite && anyPlaceOn()) offsite.run().catch((e) => console.error('Backup copies failed:', e.message));
     }, 60000).unref();
   }
@@ -3850,6 +3898,16 @@ function createApp(db, opts = {}) {
     const hourOf = (iso) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(new Date(iso)));
     const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, pickups: 0, dropoffs: 0 }));
     for (const r of rides) hours[hourOf(r.scheduled_at)][r.type === 'pickup' ? 'pickups' : 'dropoffs']++;
+    // Customers who get their texts in Spanish: how many, each week (weeks start Monday), and when they ride.
+    const isEs = (r) => r.lang === 'es' && r.status !== 'cancelled';
+    const weekOf = (day) => { const d = new Date(`${day}T12:00:00Z`); return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0, 10); };
+    const wk = new Map();
+    for (const r of rides.filter((x) => x.status !== 'cancelled')) { const k = weekOf(r.day); const o = wk.get(k) || { week: k, rides: 0, spanish: 0 }; o.rides++; if (isEs(r)) o.spanish++; wk.set(k, o); }
+    const esHours = Array.from({ length: 24 }, () => 0);
+    for (const r of rides.filter(isEs)) esHours[hourOf(r.scheduled_at)]++;
+    const kept = rides.filter((x) => x.status !== 'cancelled');
+    const spanish = { rides: kept.length, spanish: kept.filter(isEs).length, weeks: [...wk.values()].sort((a, b) => b.week.localeCompare(a.week)),
+      busiest_hours: esHours.map((n, h) => ({ hour: h, rides: n })).filter((x) => x.rides).sort((a, b) => b.rides - a.rides || a.hour - b.hour).slice(0, 3) };
     // Cities.
     const cities = group((r) => r.city || 'Unknown');
     // Advisor scheduling: what each advisor booked and how much notice they gave.
@@ -3872,7 +3930,7 @@ function createApp(db, opts = {}) {
       totals: { ...summarize(rides), gps_miles: r1(allGps.miles), moving_min: Math.round(allGps.s / 60) },
       days,
       drivers: drivers.sort((a, b) => b.rides - a.rides || b.gps_miles - a.gps_miles),
-      vehicles: vehicles.sort((a, b) => b.rides - a.rides || b.gps_miles - a.gps_miles), hours,
+      vehicles: vehicles.sort((a, b) => b.rides - a.rides || b.gps_miles - a.gps_miles), hours, spanish,
       totals_shifts: { shifts: shiftRows.length, on_shift_min: Math.round(shiftRows.reduce((n, s) => n + shiftMin(s), 0)) },
       advisors,
       cities: cities.sort((a, b) => b.rides - a.rides),
@@ -4093,7 +4151,7 @@ function createApp(db, opts = {}) {
       const line = `[${fmtWhen(now())}] Customer texted: ${body}`;
       q('UPDATE rides SET notes = ?, updated_at = ? WHERE id = ?').run(ride.notes ? `${ride.notes}\n${line}` : line, now(), ride.id);
       // "YES" to the BDC's confirm text: the ride is confirmed.
-      if (/^\s*(yes|y|yep|yeah|ok|okay|confirm(ed)?|s[ií])\b/i.test(body) && ride.confirm !== 'confirmed') {
+      if (/^\s*(yes|y|yep|yeah|ok|okay|confirm(ed)?|s[ií])(?![\p{L}\d])/iu.test(body) && ride.confirm !== 'confirmed') {
         q("UPDATE rides SET confirm = 'confirmed', confirm_at = ?, confirm_by = NULL WHERE id = ?").run(now(), ride.id);
       }
       ridesChanged(); live.soon('rides', 300);
@@ -4934,7 +4992,13 @@ function createApp(db, opts = {}) {
   const needBackups = (res) => { if (!opts.backups) { bad(res, 'Backups are not set up on this server.'); return false; } return true; };
   app.get('/api/server/backups', requireRole('admin'), (req, res) => {
     if (!needBackups(res)) return;
-    res.json({ backups: opts.backups.list(), pending_restore: opts.backups.pendingRestore(), time: getSettings().backup_time || '' });
+    res.json({ backups: opts.backups.list(), pending_restore: opts.backups.pendingRestore(), time: getSettings().backup_time || '', check: lastCheck(), check_every_days: CHECK_EVERY_DAYS });
+  });
+  app.post('/api/server/backups/check', requireRole('admin'), (req, res) => {
+    if (!needBackups(res)) return;
+    const name = req.body && req.body.name ? String(req.body.name) : null;
+    if (name && !opts.backups.path(name)) return bad(res, 'Backup not found.', 404);
+    res.json({ check: runBackupCheck(name) });
   });
   // ---------- remove all staff except super admins ----------
   // Accounts are retired, not erased: they can't sign in again (email freed, password wiped,
@@ -5371,6 +5435,7 @@ function createApp(db, opts = {}) {
   app.get('/driver/map', page('team-map.html'));
   app.get('/admin', (req, res, next) => (!setupDone() && (noUsers() || (req.user && req.user.role === 'admin')) ? res.redirect('/setup') : next()), page('admin.html'));
   app.get('/request', page('request.html'));
+  app.get('/how-to', page('how-to.html')); // one-page how-to sheets for new staff (English and Spanish, to print)
   // The short link for customers (Admin → Settings), e.g. yoursite.com/ride.
   app.get('/:slug', (req, res, next) => (getSettings().request_path && req.params.slug.toLowerCase() === getSettings().request_path ? page('request.html')(req, res, next) : next()));
   app.get('/t/:token', page('track.html'));
