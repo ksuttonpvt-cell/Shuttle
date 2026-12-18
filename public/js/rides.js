@@ -157,7 +157,7 @@ const Rides = (() => {
         <div class="ride-top">
           <div>
             ${r.rank ? `<span class="rank" title="Queue position">${r.rank}</span>` : ''}
-            <span class="ride-name">${esc(r.customer_name)}</span>
+            <span class="ride-name">${esc(r.customer_name)}</span>${r.lang === 'es' ? ' <span class="badge b-lang" translate="no" title="This customer gets texts in Spanish">Español</span>' : ''}
             ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}${App.lobbyBadge(r)}
           </div>
           <div>${typeBadge(r.type)} ${statusBadge(r.status)}</div>
@@ -167,7 +167,7 @@ const Rides = (() => {
           <div>📍 ${esc(r.address)}${r.distance_mi != null ? ` · ${r.distance_mi} mi` : ''}${r.lat == null ? ' <span class="late">(no map pin)</span>' : ''}</div>
           ${r.customer_phone ? `<div class="ride-contact"><span>📞 ${esc(r.customer_phone)}</span>
             <a class="btn btn-ghost btn-sm" href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">Call</a>
-            <a class="btn btn-ghost btn-sm" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">Text</a>${r.texts ? `
+            <a class="btn btn-ghost btn-sm" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}"${r.lang === 'es' ? ' data-es' : ''} data-name="${esc(r.customer_name.split(' ')[0])}">Text</a>${r.texts ? `
             <a class="btn btn-ghost btn-sm" href="#" data-texts="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">💬 ${r.texts} text${r.texts === 1 ? '' : 's'}</a>` : ''}</div>` : ''}
           ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why">🚨 Urgent: ${esc(r.urgent_reason)}</div>` : ''}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}

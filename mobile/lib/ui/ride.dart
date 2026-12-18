@@ -107,7 +107,7 @@ Future<void> openGoogleVoice(BuildContext context, String phone, {required bool 
 /// Ready-made texts: one tap, then send (or edit first).
 const quickTexts = ["I'm on my way.", "I'm about 2 minutes away.", "I'm about 5 minutes away.", "I'm here, out front.", 'Running a few minutes late, sorry!', 'Your car is ready.'];
 /// The same texts in Spanish: used when the customer gets their texts in Spanish (whatever the driver's language).
-const quickTextsEs = ['Voy en camino.', 'Llego en unos 2 minutos.', 'Llego en unos 5 minutos.', 'Ya llegué, estoy afuera.', 'Voy unos minutos tarde, ¡disculpa!', 'Tu carro está listo.'];
+const quickTextsEs = ['Voy en camino.', 'Llego en unos 2 minutos.', 'Llego en unos 5 minutos.', 'Ya llegué, estoy afuera.', 'Voy unos minutos tarde, ¡disculpe!', 'Su carro está listo.']; // usted, like the automatic texts
 
 Future<void> textCustomer(BuildContext context, Driver d, Ride r) async {
   final phone = r.customerPhone;
@@ -276,6 +276,7 @@ class _NextStopCardState extends State<NextStopCard> {
           Wrap(spacing: 6, runSpacing: 6, children: [
             Chip(label: Text(statusLabel[r.status] ?? r.status), visualDensity: VisualDensity.compact),
             if (r.urgent) Chip(label: Text(tr('Urgent')), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
+            if (r.lang == 'es') Chip(label: const Text('Español'), backgroundColor: Colors.green.shade50, visualDensity: VisualDensity.compact), // the customer gets texts in Spanish
           ]),
           const SizedBox(height: 8),
           Text(r.customerName, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
@@ -395,6 +396,7 @@ class RideTile extends StatelessWidget {
                 Row(children: [
                   Flexible(child: Text(r.customerName, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis)),
                   if (r.urgent) Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.priority_high_rounded, color: Colors.red.shade700, size: 18)),
+                  if (r.lang == 'es') Padding(padding: const EdgeInsets.only(left: 6), child: Text('Español', style: t.labelSmall?.copyWith(fontWeight: FontWeight.w800, color: Colors.green.shade800))),
                 ]),
                 const SizedBox(height: 2),
                 Text('${typeLabel[r.type]} · ${clock(r.scheduledAt)} (${relative(r.scheduledAt, now)}) · ${statusLabel[r.status]}', style: t.bodySmall),
