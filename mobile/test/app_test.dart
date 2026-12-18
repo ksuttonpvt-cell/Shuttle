@@ -896,10 +896,13 @@ void main() {
       expect(find.text('Still with you:'), findsOneWidget);
       expect(find.textContaining('Riley Rider · Pick up, assigned'), findsOneWidget);
       expect(find.textContaining('2 parts stops still out with you'), findsOneWidget);
-      await tapAsync(tester, find.widgetWithText(FilledButton, 'End shift'));
+      // Rides still on me: one tap hands them back (plain "End shift" is still there too).
+      expect(find.widgetWithText(TextButton, 'End shift'), findsOneWidget);
+      await tapAsync(tester, find.widgetWithText(FilledButton, 'Hand back and end'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pumpAndSettle();
       expect(f.onDuty, isFalse);
+      expect(f.handedBack, isTrue);
       expect(find.text('Nice work, Dana'), findsOneWidget);
       expect(find.text('64 mi'), findsOneWidget);
       expect(find.text('7 h 40 min'), findsOneWidget);

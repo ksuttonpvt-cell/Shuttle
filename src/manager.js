@@ -460,11 +460,17 @@ function mountManager(app, ctx) {
     return typed.length ? typed : managers().map((u) => u.email).filter((a) => EMAIL.test(a));
   };
   const SEND_AT = { evening: '19:00', morning: '07:00' };
-  function buildSummary(day) {
+  // The daily summary, in English or Spanish (each manager gets the language they picked for the staff pages).
+  const KIND_ES = { damage: 'Daño', accident: 'Choque', breakdown: 'Descompostura', other: 'Problema' };
+  function buildSummary(day, lang = 'en') {
+    const es = lang === 'es'; const L = (en, sp) => (es ? sp : en);
     const d = buildDailyReport(day).shuttle;
     const [lo, hi] = dayBounds(day);
     const name = getSettings().dealer_name || 'Shuttle';
     const rides = q(`${RIDE_SELECT} WHERE r.scheduled_at >= ? AND r.scheduled_at < ?`).all(lo, hi);
+    const pretty = (x) => (es ? new Date(`${x}T12:00:00Z`).toLocaleDateString('es-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) : prettyDay(x));
+    const hm = (x) => (es ? fmtHM(x).replace(/am$/, ' a.m.').replace(/pm$/, ' p.m.') : fmtHM(x));
+    const s_ = (n, sp) => (n === 1 ? '' : sp || 's');
     // Busiest hour by rides scheduled.
     const byHour = new Map();
     for (const r of rides.filter((x) => x.status !== 'cancelled')) { const h = localHM(new Date(r.scheduled_at)).slice(0, 2); byHour.set(h, (byHour.get(h) || 0) + 1); }
@@ -481,40 +487,54 @@ function mountManager(app, ctx) {
     const missed = planned.filter((p) => !(isToday && nowHM < p.start) && !q('SELECT 1 FROM shifts WHERE driver_id = ? AND started_at >= ? AND started_at < ?').get(p.driver_id, lo, hi));
     const h = (m) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
     const look = [
-      ...fb.recent.filter((r) => r.stars <= alertAt()).map((r) => `${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} from ${r.customer}${r.driver ? ` (driver ${first(r.driver)})` : ''}${r.comment ? `: "${r.comment}"` : ''}`),
-      ...noShows.map((r) => `No-show: ${r.customer_name} at ${fmtHM(localHM(new Date(r.scheduled_at)))}${r.driver_name ? ` (${first(r.driver_name)})` : ''}`),
-      ...missed.map((p) => `${p.name} was scheduled ${fmtHM(p.start)}–${fmtHM(p.end)} but didn’t start a shift`),
-      ...checks.map((c) => `${c.vehicle_name} checklist (${first(c.driver_name)}): ${[JSON.parse(c.items).filter((i) => !i.ok).map((i) => i.item).join(', '), c.note].filter(Boolean).join(' · ')}`),
-      ...care_.filter((c) => c.state === 'due').map((c) => `${c.name} is due for ${c.electric ? 'a tire rotation' : 'service'} (${c.miles.toLocaleString()} mi)`),
-      ...care_.filter((c) => c.state === 'soon').map((c) => `${c.name} needs service soon (${c.miles_left.toLocaleString()} mi left)`),
-      ...(d.still_open ? [`${d.still_open} ride${d.still_open === 1 ? ' is' : 's are'} still open`] : []),
-      ...(on('incidents') ? crew.incidentsOn(lo, hi) : []).map((i) => `${i.kind_name}${i.vehicle_name ? ` · ${i.vehicle_name}` : ''} reported by ${first(i.driver)}${i.cant_drive ? ' (can’t be driven)' : ''}${i.note ? `: ${i.note.slice(0, 100)}` : ''}`),
+      ...fb.recent.filter((r) => r.stars <= alertAt()).map((r) => `${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} ${L('from', 'de')} ${r.customer}${r.driver ? ` (${L('driver', 'conductor')} ${first(r.driver)})` : ''}${r.comment ? `: "${r.comment}"` : ''}`),
+      ...noShows.map((r) => `${L('No-show', 'No se presentó')}: ${r.customer_name} ${L('at', 'a las')} ${hm(localHM(new Date(r.scheduled_at)))}${r.driver_name ? ` (${first(r.driver_name)})` : ''}`),
+      ...missed.map((p) => L(`${p.name} was scheduled ${fmtHM(p.start)}–${fmtHM(p.end)} but didn’t start a shift`, `${p.name} tenía turno de ${hm(p.start)} a ${hm(p.end)} pero no lo empezó`)),
+      ...checks.map((c) => `${es ? `Revisión de ${c.vehicle_name}` : `${c.vehicle_name} checklist`} (${first(c.driver_name)}): ${[JSON.parse(c.items).filter((i) => !i.ok).map((i) => i.item).join(', '), c.note].filter(Boolean).join(' · ')}`),
+      ...care_.filter((c) => c.state === 'due').map((c) => L(`${c.name} is due for ${c.electric ? 'a tire rotation' : 'service'} (${c.miles.toLocaleString()} mi)`, `A ${c.name} le toca ${c.electric ? 'rotación de llantas' : 'servicio'} (${c.miles.toLocaleString('en-US')} mi)`)),
+      ...care_.filter((c) => c.state === 'soon').map((c) => L(`${c.name} needs service soon (${c.miles_left.toLocaleString()} mi left)`, `A ${c.name} pronto le toca servicio (faltan ${c.miles_left.toLocaleString('en-US')} mi)`)),
+      ...(d.still_open ? [L(`${d.still_open} ride${d.still_open === 1 ? ' is' : 's are'} still open`, `${d.still_open} viaje${s_(d.still_open)} sigue${d.still_open === 1 ? '' : 'n'} abierto${s_(d.still_open)}`)] : []),
+      ...(on('incidents') ? crew.incidentsOn(lo, hi) : []).map((i) => `${es ? KIND_ES[i.kind] || 'Problema' : i.kind_name}${i.vehicle_name ? ` · ${i.vehicle_name}` : ''} ${L('reported by', 'reportado por')} ${first(i.driver)}${i.cant_drive ? L(' (can’t be driven)', ' (no se puede manejar)') : ''}${i.note ? `: ${i.note.slice(0, 100)}` : ''}`),
       ...(() => { // the next day's schedule looks short
         if (!on('staffing')) return [];
         const next = addDays(day, 1); const st = crew.staffing(next);
         if (!st.enough) return [];
         const dd = st.days.find((x) => x.day === next);
-        return dd && dd.short.length ? [`${new Date(`${next}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' })} looks short: ${dd.short.map((s) => s.text).join('; ')}`] : [];
+        if (!dd || !dd.short.length) return [];
+        const wd = new Date(`${next}T12:00:00Z`).toLocaleDateString(es ? 'es-US' : 'en-US', { timeZone: 'UTC', weekday: 'long' });
+        const parts = dd.short.map((x) => (es ? `${hm(x.from)}–${hm(x.to)}: normalmente ${x.need} conductor${x.need === 1 ? '' : 'es'}, ${x.planned} planeado${s_(x.planned)}` : x.text));
+        return [L(`${wd} looks short: ${parts.join('; ')}`, `El ${wd} parece corto: ${parts.join('; ')}`)];
       })(),
       ...(() => {
         const offs = on('timeoff') ? q("SELECT COUNT(*) AS n FROM time_off WHERE status = 'pending'").get().n : 0;
         const sw = on('swaps') ? q("SELECT COUNT(*) AS n FROM shift_swaps WHERE status = 'taken'").get().n : 0;
-        return offs + sw ? [`Waiting for you: ${[offs ? `${offs} time off request${offs === 1 ? '' : 's'}` : '', sw ? `${sw} shift swap${sw === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} (Schedule page)`] : [];
+        if (!(offs + sw)) return [];
+        return [es ? `Esperan tu respuesta: ${[offs ? `${offs} solicitud${offs === 1 ? '' : 'es'} de días libres` : '', sw ? `${sw} cambio${s_(sw)} de turno` : ''].filter(Boolean).join(' y ')} (página Horario)`
+          : `Waiting for you: ${[offs ? `${offs} time off request${offs === 1 ? '' : 's'}` : '', sw ? `${sw} shift swap${sw === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')} (Schedule page)`];
       })(),
     ];
     const lines = [
-      `${name} · ${prettyDay(day)}`, '',
-      `RIDES: ${d.completed} done of ${d.rides} (${d.pickups} pick ups, ${d.dropoffs} drop offs) · ${d.people} people`,
-      `On time: ${d.on_time_pct == null ? '—' : `${d.on_time_pct}%`} · late (10+ min): ${late.length} · no-shows: ${d.no_shows} · cancelled: ${d.cancelled - d.no_shows}`,
-      `Busiest hour: ${busiest ? `${fmtHM(`${busiest[0]}:00`)} (${busiest[1]} ride${busiest[1] === 1 ? '' : 's'})` : '—'}`,
-      ...(on('ratings') ? [`Ratings: ${fb.count ? `${fb.avg} ★ average from ${fb.count} customer${fb.count === 1 ? '' : 's'}` : 'none today'}`] : []),
-      '', 'DRIVERS',
-      ...(d.drivers.length ? d.drivers.map((x) => `  ${x.name}: ${x.rides} ride${x.rides === 1 ? '' : 's'}${x.shift_min != null ? `, ${h(x.shift_min)} on shift` : ''}${x.miles != null ? `, ${x.miles} mi` : ''}`) : ['  Nobody drove.']),
-      '', 'NEEDS A LOOK',
-      ...(look.length ? look.map((l) => `  • ${l}`) : ['  Nothing. A good day.']),
+      `${name} · ${pretty(day)}`, '',
+      L(`RIDES: ${d.completed} done of ${d.rides} (${d.pickups} pick ups, ${d.dropoffs} drop offs) · ${d.people} people`,
+        `VIAJES: ${d.completed} terminados de ${d.rides} (${d.pickups} para recoger, ${d.dropoffs} para dejar) · ${d.people} personas`),
+      L(`On time: ${d.on_time_pct == null ? '—' : `${d.on_time_pct}%`} · late (10+ min): ${late.length} · no-shows: ${d.no_shows} · cancelled: ${d.cancelled - d.no_shows}`,
+        `A tiempo: ${d.on_time_pct == null ? '—' : `${d.on_time_pct}%`} · tarde (10+ min): ${late.length} · no se presentaron: ${d.no_shows} · cancelados: ${d.cancelled - d.no_shows}`),
+      L(`Busiest hour: ${busiest ? `${fmtHM(`${busiest[0]}:00`)} (${busiest[1]} ride${busiest[1] === 1 ? '' : 's'})` : '—'}`,
+        `Hora más ocupada: ${busiest ? `${hm(`${busiest[0]}:00`)} (${busiest[1]} viaje${s_(busiest[1])})` : '—'}`),
+      ...(on('ratings') ? [L(`Ratings: ${fb.count ? `${fb.avg} ★ average from ${fb.count} customer${fb.count === 1 ? '' : 's'}` : 'none today'}`,
+        `Calificaciones: ${fb.count ? `${fb.avg} ★ de promedio, de ${fb.count} cliente${s_(fb.count)}` : 'ninguna hoy'}`)] : []),
+      '', L('DRIVERS', 'CONDUCTORES'),
+      ...(d.drivers.length ? d.drivers.map((x) => (es ? `  ${x.name}: ${x.rides} viaje${s_(x.rides)}${x.shift_min != null ? `, ${h(x.shift_min)} en turno` : ''}${x.miles != null ? `, ${x.miles} mi` : ''}`
+        : `  ${x.name}: ${x.rides} ride${x.rides === 1 ? '' : 's'}${x.shift_min != null ? `, ${h(x.shift_min)} on shift` : ''}${x.miles != null ? `, ${x.miles} mi` : ''}`)) : [L('  Nobody drove.', '  Nadie manejó.')]),
+      '', L('NEEDS A LOOK', 'PARA REVISAR'),
+      ...(look.length ? look.map((l) => `  • ${l}`) : [L('  Nothing. A good day.', '  Nada. Buen día.')]),
     ];
-    return { day, subject: `${name} shuttle · ${prettyDay(day)}: ${d.completed} rides${look.length ? ` · ${look.length} to look at` : ''}`, text: lines.join('\n'), needs_look: look.length };
+    const subject = es ? `${name} transporte · ${pretty(day)}: ${d.completed} viaje${s_(d.completed)}${look.length ? ` · ${look.length} para revisar` : ''}`
+      : `${name} shuttle · ${prettyDay(day)}: ${d.completed} rides${look.length ? ` · ${look.length} to look at` : ''}`;
+    return { day, lang: es ? 'es' : 'en', subject, text: lines.join('\n'), needs_look: look.length };
   }
+  // Each address gets the summary in the language its staff account picked (English for anyone else).
+  const langOf = (addr) => { const u = q('SELECT lang FROM users WHERE lower(email) = lower(?) AND active = 1').get(addr); return u && u.lang === 'es' ? 'es' : 'en'; };
   app.locals.buildSummary = buildSummary;
   const coveredDay = (mode, at = new Date()) => (mode === 'morning' ? addDays(localDate(at.toISOString()), -1) : localDate(at.toISOString()));
   // Every 10 minutes: once the time has come, send the day's summary (once).
@@ -524,15 +544,18 @@ function mountManager(app, ctx) {
     const day = coveredDay(mode, at);
     if (getSettings().summary_sent_day === day) return null;
     setSetting('summary_sent_day', day);
-    const s = buildSummary(day); const to = summaryTo();
-    for (const addr of to) mailer.send({ to: addr, subject: s.subject, text: s.text }).catch((e) => console.error(new Date().toLocaleString(), `[summary] Emailing ${addr} failed: ${e.message}`));
-    return { ...s, to };
+    const s = buildSummary(day); const to = summaryTo(); let sEs = null;
+    for (const addr of to) {
+      const m = langOf(addr) === 'es' ? (sEs ||= buildSummary(day, 'es')) : s;
+      mailer.send({ to: addr, subject: m.subject, text: m.text }).catch((e) => console.error(new Date().toLocaleString(), `[summary] Emailing ${addr} failed: ${e.message}`));
+    }
+    return { ...s, to, spanish_to: to.filter((a) => langOf(a) === 'es') };
   }
   app.locals.summaryTick = summaryTick;
   app.get('/api/summary', requireRole('admin'), (req, res) => {
     const mode = summaryMode();
     const day = isoDay(req.query.day) || coveredDay(mode === 'off' ? 'evening' : mode);
-    res.json({ mode, to: getSettings().summary_to || '', sends_to: summaryTo(), email_ready: !!mailer.configured, last_sent: getSettings().summary_sent_day || null, preview: buildSummary(day) });
+    res.json({ mode, to: getSettings().summary_to || '', sends_to: summaryTo(), email_ready: !!mailer.configured, last_sent: getSettings().summary_sent_day || null, preview: buildSummary(day, req.user.lang) });
   });
   app.put('/api/summary', requireRole('admin'), (req, res) => {
     const b = req.body || {};
@@ -548,7 +571,7 @@ function mountManager(app, ctx) {
   });
   app.post('/api/summary/test', requireRole('admin'), async (req, res) => {
     if (!mailer.configured) return bad(res, 'Set up the email account first (Settings → Phone & email).');
-    const mode = summaryMode(); const s = buildSummary(isoDay((req.body || {}).day) || coveredDay(mode === 'off' ? 'evening' : mode));
+    const mode = summaryMode(); const s = buildSummary(isoDay((req.body || {}).day) || coveredDay(mode === 'off' ? 'evening' : mode), req.user.lang);
     try { await mailer.send({ to: req.user.email, subject: `[Test] ${s.subject}`, text: s.text }, { timeoutMs: 15000 }); }
     catch (e) { return bad(res, `Sending failed: ${e.message}`, 502); }
     res.json({ ok: true, to: req.user.email });

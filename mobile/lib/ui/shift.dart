@@ -19,7 +19,8 @@ Future<void> endShiftFlow(BuildContext context, Driver d) async {
   final open = before?.open ?? d.rides.mine(me.id);
   final onBoard = open.any((r) => r.status == 'onboard');
   final partsOut = before?.partsOut ?? 0;
-  final ok = await showDialog<bool>(
+  // 'end', or 'hand_back' (on-board rides marked done, the rest back in line), or null to stay on shift.
+  final choice = await showDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(tr('End your shift?')),
@@ -31,7 +32,7 @@ Future<void> endShiftFlow(BuildContext context, Driver d) async {
           for (final r in open.take(5)) Text('• ${r.customerName} · ${typeLabel[r.type] ?? r.type}, ${(statusLabel[r.status] ?? r.status).toLowerCase()}'),
           if (open.length > 5) Text(bi('• and ${open.length - 5} more', '• y ${open.length - 5} más')),
           const SizedBox(height: 8),
-          Text(tr('Give them back on the Rides tab (or tell the desk) so someone else can take them.')),
+          Text(tr('Hand them back so none are left open: rides with a customer on board are marked done, the rest go back in line for another driver.')),
         ],
         if (partsOut > 0) ...[
           const SizedBox(height: 8),
@@ -39,13 +40,18 @@ Future<void> endShiftFlow(BuildContext context, Driver d) async {
         ],
       ]),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Stay on shift'))),
-        FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), onPressed: () => Navigator.pop(c, true), child: Text(tr('End shift'))),
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Stay on shift'))),
+        if (open.isEmpty)
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), onPressed: () => Navigator.pop(c, 'end'), child: Text(tr('End shift')))
+        else ...[
+          TextButton(onPressed: () => Navigator.pop(c, 'end'), child: Text(tr('End shift'))),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), onPressed: () => Navigator.pop(c, 'hand_back'), child: Text(tr('Hand back and end'))),
+        ],
       ],
     ),
   );
-  if (ok != true || !context.mounted) return;
-  final err = await d.endShift();
+  if (choice == null || !context.mounted) return;
+  final err = await d.endShift(handBack: choice == 'hand_back');
   if (!context.mounted) return;
   if (err != null) return say(context, err);
   ShiftSummary? after;

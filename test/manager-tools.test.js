@@ -90,3 +90,61 @@ test('the nightly clean-up closes rides left open, only when turned on, once a n
   assert.equal(app.locals.closeStaleNightly(new Date('2027-01-15T09:00:00Z')), null, 'once a night');
   assert.ok(app.locals.closeStaleNightly(new Date('2027-01-16T08:00:00Z')), 'and again the next night');
 });
+
+test('a returning customer\'s language comes back with the lookup', async () => {
+  const a = await boss();
+  const at = new Date(Date.now() + 2 * 3600000).toISOString();
+  await a('/api/rides', { type: 'pickup', customer_name: 'Lupe Lookup', customer_phone: '303-555-0177', lang: 'es', address: '3 Elm St', scheduled_at: at, lat: 40.01, lng: -105.27 });
+  const c = (await a('/api/customers/lookup?q=3035550177')).data.customers[0];
+  assert.equal(c.name, 'Lupe Lookup'); assert.equal(c.lang, 'es');
+});
+
+test('ending a shift can hand back the rides still on it', async () => {
+  const a = await boss();
+  const v = (await a('/api/vehicles', { name: 'Van H', make_model: 'Ford Transit', mileage: 100 })).data.vehicle;
+  await a('/api/users', { name: 'Hana Hands', email: 'hana@tools.test', role: 'driver', password: 'driverpw1' });
+  const d = client(); const me = (await d('/api/login', { email: 'hana@tools.test', password: 'driverpw1' })).data.user;
+  assert.equal((await d('/api/driver/shift', { on_duty: true, vehicle_id: v.id })).status, 200);
+  const at = new Date(Date.now() + 3600000).toISOString();
+  const mk = async (n) => (await a('/api/rides', { type: 'pickup', customer_name: n, address: '4 Oak St', scheduled_at: at, lat: 40.01, lng: -105.27, driver_id: me.id })).data.ride.id;
+  const waiting = await mk('Wanda Waits'); const riding = await mk('Otto Onboard');
+  db.prepare("UPDATE rides SET driver_id = ?, status = 'onboard' WHERE id = ?").run(me.id, riding);
+  db.prepare("UPDATE rides SET driver_id = ?, status = 'assigned' WHERE id = ?").run(me.id, waiting);
+  const r = await d('/api/driver/shift', { on_duty: false, hand_back: true });
+  assert.deepEqual(r.data.handed, { done: 1, back: 1 });
+  const row = (id) => db.prepare('SELECT status, driver_id FROM rides WHERE id = ?').get(id);
+  assert.equal(row(riding).status, 'completed');
+  assert.equal(row(waiting).status, 'requested'); assert.equal(row(waiting).driver_id, null);
+  // Without hand_back, nothing changes on the rides (as before).
+  await d('/api/driver/shift', { on_duty: true, vehicle_id: v.id });
+  db.prepare("UPDATE rides SET driver_id = ?, status = 'assigned' WHERE id = ?").run(me.id, waiting);
+  assert.equal((await d('/api/driver/shift', { on_duty: false })).data.handed, undefined);
+  assert.equal(row(waiting).status, 'assigned');
+});
+
+test('the daily summary comes in the language each manager picked', async () => {
+  const a = await boss();
+  let p = (await a('/api/summary')).data.preview;
+  assert.match(p.text, /RIDES:/); assert.equal(p.lang, 'en');
+  await a('/api/me/lang', { lang: 'es' });
+  p = (await a('/api/summary')).data.preview;
+  assert.equal(p.lang, 'es'); assert.match(p.text, /VIAJES:/); assert.match(p.text, /CONDUCTORES/); assert.doesNotMatch(p.text, /RIDES:|DRIVERS/);
+  assert.match(p.subject, /transporte/);
+  await a('/api/me/lang', { lang: 'en' });
+});
+
+test('break-test: odd input to the new pieces', async () => {
+  const a = await boss();
+  await a('/api/quick-texts', { texts: ['On my way.'], texts_es: ['Voy en camino.'] }, 'PUT');
+  let r = await a('/api/quick-texts', { texts_es: ['Ya llegué.', 1, true, {}] }, 'PUT');
+  assert.deepEqual(r.data.texts, ['On my way.'], 'sending only the Spanish list keeps the English one');
+  assert.deepEqual(r.data.texts_es, ['Ya llegué.'], 'only words are kept');
+  r = await a('/api/rides/close-stale', { ids: 'all' }); assert.equal(r.status, 400);
+  r = await a('/api/rides/close-stale', { ids: Array(5000).fill(1) }); assert.equal(r.status, 200);
+  // Two managers closing the same rides at once: each ride is closed once.
+  const old = new Date(Date.now() - 3 * 86400000).toISOString(); const ids = [];
+  for (let i = 0; i < 4; i++) ids.push((await a('/api/rides', { type: 'pickup', customer_name: `Race ${i}`, address: '1 Main St', scheduled_at: old, lat: 40.01, lng: -105.27 })).data.ride.id);
+  const b = await boss();
+  const [x, y] = await Promise.all([a('/api/rides/close-stale', { ids }), b('/api/rides/close-stale', { ids })]);
+  assert.equal(x.data.closed + y.data.closed, 4);
+});

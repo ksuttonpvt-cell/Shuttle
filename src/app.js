@@ -1445,12 +1445,25 @@ function createApp(db, opts = {}) {
     q('UPDATE users SET on_duty = ?, vehicle_id = ? WHERE id = ?').run(onDuty ? 1 : 0, vehicleId, req.user.id);
     if (onDuty && (!was.on_duty || was.vehicle_id !== vehicleId)) openShift(req.user.id, vehicleId);
     if (!onDuty) closeShifts('driver_id = ?', [req.user.id], 'driver');
+    // Ending the shift with rides still on them: hand_back marks on-board rides done (the customer got there;
+    // the tap was missed) and puts the rest back in line for another driver, so nothing is left open overnight.
+    let handed = null;
+    if (!onDuty && req.body.hand_back === true) {
+      const mine = q("SELECT id, status FROM rides WHERE driver_id = ? AND status IN ('assigned','en_route','onboard')").all(req.user.id);
+      const at = now(); handed = { done: 0, back: 0 };
+      for (const r of mine) {
+        if (r.status === 'onboard') { q("UPDATE rides SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(at, at, r.id); handed.done++; }
+        else { q("UPDATE rides SET status = 'requested', driver_id = NULL, vehicle_id = NULL, arrived_at = NULL, customer_reply = NULL, customer_reply_at = NULL, updated_at = ? WHERE id = ?").run(at, r.id); handed.back++; }
+        stampPlace(r.id);
+      }
+      if (mine.length) live.soon('rides', 300);
+    }
     if (!onDuty) {
       q('UPDATE users SET route_json = NULL WHERE id = ?').run(req.user.id);
       q("UPDATE ride_offers SET status = 'expired', responded_at = ? WHERE driver_id = ? AND status = 'pending'").run(now(), req.user.id);
     }
     scheduleOfferSweep();
-    res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)) });
+    res.json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(req.user.id)), ...(handed ? { handed } : {}) });
   }));
 
   // End-of-shift summary for the driver app: the shift (current, or the last one), what got done,
@@ -2204,6 +2217,7 @@ function createApp(db, opts = {}) {
       return {
         name: last.customer_name, phone: last.customer_phone || '', email: last.customer_email || '', rides: list.length, last_at: last.scheduled_at,
         passengers: people, places: [...places.values()].sort((a, b) => b.n - a.n).slice(0, 3),
+        lang: last.lang === 'es' ? 'es' : 'en', // the language of their last ride's texts: a new booking starts with it
         last: { type: last.type, address: last.address, lat: last.lat, lng: last.lng, passengers: last.passengers || 1, notes: last.notes && !/^\[/.test(last.notes) ? last.notes : '' },
       };
     });
@@ -2281,9 +2295,9 @@ function createApp(db, opts = {}) {
   const quickTextsEs = () => savedList('quick_texts_es', QUICK_DEFAULT_ES);
   app.get('/api/quick-texts', requireRole('driver', 'advisor'), (req, res) => res.json({ texts: quickTexts(), texts_es: quickTextsEs() }));
   app.put('/api/quick-texts', requireRole('admin'), (req, res) => {
-    const clean = (v) => (Array.isArray(v) ? v : []).map((t) => str(t, 160)).filter(Boolean).slice(0, 10);
-    const list = clean(req.body && req.body.texts);
-    setSetting('quick_texts', JSON.stringify(list.length ? list : QUICK_DEFAULT));
+    const clean = (v) => (Array.isArray(v) ? v : []).filter((t) => typeof t === 'string').map((t) => str(t, 160)).filter(Boolean).slice(0, 10);
+    const b = req.body || {};
+    if (b.texts !== undefined || b.texts_es === undefined) { const list = clean(b.texts); setSetting('quick_texts', JSON.stringify(list.length ? list : QUICK_DEFAULT)); } // each list changes only when it's sent
     if (req.body && req.body.texts_es !== undefined) { const es = clean(req.body.texts_es); setSetting('quick_texts_es', JSON.stringify(es.length ? es : QUICK_DEFAULT_ES)); }
     res.json({ texts: quickTexts(), texts_es: quickTextsEs() });
   });

@@ -10,6 +10,8 @@ import 'store.dart';
 
 class FakeShuttle {
   FakeShuttle({this.onDuty = false, this.role = 'driver', this.parts = false, this.checklistOn = false});
+  /// The last shift ended with "Hand back and end".
+  bool handedBack = false;
   /// The manager turned on the pre-shift checklist.
   bool checklistOn;
   final List<Map<String, dynamic>> checksSent = [];
@@ -149,6 +151,7 @@ class FakeShuttle {
     if (api == '/api/driver/shift') {
       final b = body();
       onDuty = b['on_duty'] == true;
+      if (!onDuty) handedBack = b['hand_back'] == true;
       vehicleId = onDuty ? b['vehicle_id'] as int? : null;
       if (!onDuty) onBreak = null;
       return json({'ok': true});

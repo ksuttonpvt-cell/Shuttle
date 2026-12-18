@@ -523,8 +523,9 @@ class Driver extends ChangeNotifier {
   Future<String?> startBreak(String kind, int minutes) => act(() => api.startBreak(kind, minutes));
   Future<String?> endBreak() => act(api.endBreak);
 
-  Future<String?> endShift() async {
-    final r = await act(api.endShift);
+  /// [handBack]: rides still with me are handed back (on board: done; the rest back in line).
+  Future<String?> endShift({bool handBack = false}) async {
+    final r = await act(() => api.endShift(handBack: handBack));
     if (r == null) await tracker.stop();
     return r;
   }

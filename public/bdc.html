@@ -308,8 +308,9 @@
     if (e.target.name === 'phone' && e.target.value.replace(/\D/g, '').length >= 7) {
       try {
         const c = (await api(`/api/customers/lookup?q=${encodeURIComponent(e.target.value.replace(/\D/g, ''))}`)).customers[0];
-        if (!c) { tr.querySelector('[data-hint]').textContent = 'New customer'; return; }
-        tr.querySelector('[data-hint]').textContent = `↺ ${c.rides} past ride${c.rides === 1 ? '' : 's'}`;
+        if (!c) { tr.querySelector('[data-hint]').textContent = 'New customer'; delete tr.dataset.lang; return; }
+        tr.querySelector('[data-hint]').textContent = `↺ ${c.rides} past ride${c.rides === 1 ? '' : 's'}${c.lang === 'es' ? ' · Español' : ''}`;
+        tr.dataset.lang = c.lang; // their texts stay in the language of their last ride
         if (!field(tr, 'name').value) field(tr, 'name').value = c.name;
         if (!field(tr, 'address').value) { const p = c.places[0] || c.last; field(tr, 'address').value = p.address; if (p.lat != null) { field(tr, 'lat').value = p.lat; field(tr, 'lng').value = p.lng; tr.querySelector('[data-pin]').innerHTML = '<span class="ok-text">📍 usual place</span>'; } }
         field(tr, 'people').value = c.passengers || 1;
@@ -329,6 +330,7 @@
         const body = { type: v('type'), customer_name: v('name'), customer_phone: v('phone'), address: v('address'), lat: field(tr, 'lat').value ? Number(field(tr, 'lat').value) : null,
           lng: field(tr, 'lng').value ? Number(field(tr, 'lng').value) : null, passengers: Number(v('people')) || 1, scheduled_at: new Date(`${day}T${v('time')}`).toISOString(), priority: 'normal' };
         if (v('advisor')) body.advisor_id = Number(v('advisor'));
+        if (tr.dataset.lang) body.lang = tr.dataset.lang;
         const r = await api('/api/rides', { body });
         tr.dataset.done = '1'; tr.classList.add('is-done'); tr.querySelectorAll('input,select').forEach((x) => { x.disabled = true; });
         res.innerHTML = `<span class="ok-text">✓ Booked${r.adjusted_to ? ` for ${esc(App.fmtTime(r.adjusted_to))}` : ''}</span>`; ok++;
