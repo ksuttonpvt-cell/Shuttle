@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.51.12",
+    "date": "2026-12-18",
+    "title": "Five manager ideas: Spanish customers, a two-language sign, rides left open, a tidier top bar, today by the hour",
+    "changes": [
+      "Rides for customers who get texts in Spanish show an Español tag on the front desk, BDC and driver pages, and in the driver app (1.7.3).",
+      "Tapping Text on those rides offers the quick texts in Spanish. Change them under Settings → Phone & email, next to the English ones.",
+      "Print a sign now asks for the language: English, Español, or both on one page. The two-language sign has one code; the booking page opens in the customer's phone language.",
+      "Rides left open more than a day past their time show a note on Overview. Review and close them in one go: rides that got going are marked done, the rest are cancelled. Customers aren't texted.",
+      "The manager's top bar tightens when the words don't fit (like the longer Spanish ones on a laptop), so every section stays in view.",
+      "New on Overview: Today by the hour. Rides booked each hour, the drivers planned for it, and the hours that look short, with who's driving today."
+    ]
+  },
+  {
     "version": "3.51.11",
     "date": "2026-12-17",
     "title": "Staff pages in Spanish, part 3: the manager page",

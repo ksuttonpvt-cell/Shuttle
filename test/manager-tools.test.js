@@ -1,0 +1,74 @@
+process.removeAllListeners('warning');
+// Manager tools: quick texts in the customer's language, closing rides left open, and today by the hour.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { seedTestSite } = require('./helpers');
+const { openDb } = require('../src/db');
+const { createApp, ensureAdmin } = require('../src/app');
+
+let server; let base; let db;
+before(async () => {
+  db = seedTestSite(openDb(':memory:'));
+  ensureAdmin(db, { email: 'boss@tools.test', password: 'adminpass1', name: 'Boss' });
+  const app = createApp(db, { publicUrl: 'https://shuttle.test', noTimers: true });
+  await new Promise((r) => { server = app.listen(0, r); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+function client() {
+  let c = '';
+  return async (p, body, method) => {
+    const r = await fetch(base + p, { method: method || (body ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json', ...(c ? { Cookie: c } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const s = r.headers.get('set-cookie'); if (s) c = s.split(';')[0];
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+}
+const advisorClient = async () => {
+  const a = await boss();
+  await a('/api/users', { name: 'Ada Advisor', email: 'ada@tools.test', role: 'advisor', password: 'advisorpw1' }); // once; a repeat is refused, which is fine
+  const c = client(); await c('/api/login', { email: 'ada@tools.test', password: 'advisorpw1' }); return c;
+};
+const boss = async () => { const a = client(); await a('/api/login', { email: 'boss@tools.test', password: 'adminpass1' }); return a; };
+
+test('quick texts come in English and Spanish, and the Spanish ones can be changed', async () => {
+  const a = await boss();
+  let r = await a('/api/quick-texts');
+  assert.ok(r.data.texts.length && r.data.texts_es.length);
+  assert.match(r.data.texts_es.join(' '), /Voy en camino/);
+  r = await a('/api/quick-texts', { texts: ['On my way, {first}.'], texts_es: ['Voy en camino, {first}.', '  '] }, 'PUT');
+  assert.deepEqual(r.data.texts, ['On my way, {first}.']);
+  assert.deepEqual(r.data.texts_es, ['Voy en camino, {first}.']);
+  r = await a('/api/quick-texts', { texts: ['Hi'] }, 'PUT'); // leaving the Spanish ones out keeps them
+  assert.deepEqual(r.data.texts_es, ['Voy en camino, {first}.']);
+  r = await a('/api/quick-texts', { texts: ['Hi'], texts_es: [] }, 'PUT'); // emptied: back to the defaults
+  assert.ok(r.data.texts_es.length > 1);
+});
+
+test('rides left open more than a day are closed in one go: started ones done, the rest cancelled', async () => {
+  const a = await boss();
+  const mk = async (name, at) => (await a('/api/rides', { type: 'pickup', customer_name: name, address: '1 Main St', scheduled_at: at, lat: 40.01, lng: -105.27 })).data.ride.id;
+  const old = new Date(Date.now() - 3 * 86400000).toISOString();
+  const never = await mk('Old Never', old); const going = await mk('Old Going', old); const fresh = await mk('Fresh Fran', new Date(Date.now() + 3600000).toISOString());
+  db.prepare("UPDATE rides SET status = 'onboard', onboard_at = ? WHERE id = ?").run(old, going);
+  const advisor = await advisorClient();
+  assert.equal((await advisor('/api/rides/close-stale', { ids: [never] })).status, 403, 'managers only');
+  assert.equal((await a('/api/rides/close-stale', { ids: [] })).status, 400);
+  const r = await a('/api/rides/close-stale', { ids: [never, going, fresh, 999999] });
+  assert.deepEqual([r.data.closed, r.data.done, r.data.cancelled], [2, 1, 1], 'the fresh ride and the unknown id are left alone');
+  const row = (id) => db.prepare('SELECT status, cancel_reason, completed_at FROM rides WHERE id = ?').get(id);
+  assert.equal(row(never).status, 'cancelled'); assert.match(row(never).cancel_reason, /Left open/);
+  assert.equal(row(going).status, 'completed'); assert.equal(row(going).completed_at, null, 'no finish time, so ride times stay true');
+  assert.equal(row(fresh).status, 'requested');
+  assert.equal((await a('/api/rides/close-stale', { ids: [never] })).data.closed, 0, 'already closed');
+});
+
+test('today by the hour: rides booked each hour, for managers', async () => {
+  const a = await boss();
+  const r = await a('/api/today-plan');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.hours.length, 24);
+  assert.ok(r.data.hours.every((h) => typeof h.booked === 'number' && h.booked >= 0));
+  assert.ok(r.data.rides_per_hour > 0);
+  const advisor = await advisorClient();
+  assert.equal((await advisor('/api/today-plan')).status, 403);
+});

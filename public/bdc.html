@@ -148,7 +148,7 @@
       b.push(`<button type="button" class="btn-sm" data-reply="coming" data-rid="${r.id}">They’re coming out</button>`);
       b.push(`<button type="button" class="btn-ghost btn-sm" data-reply="five_minutes" data-rid="${r.id}">5 more minutes</button>`);
     }
-    if (r.customer_phone) b.push(`<a href="sms:${esc(r.customer_phone.replace(/[^\d+]/g, ''))}" class="btn btn-ghost btn-sm" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">💬 Quick text</a>`);
+    if (r.customer_phone) b.push(`<a href="sms:${esc(r.customer_phone.replace(/[^\d+]/g, ''))}" class="btn btn-ghost btn-sm" data-text-ride="${r.id}"${r.lang === 'es' ? ' data-es' : ''} data-name="${esc(r.customer_name.split(' ')[0])}">💬 Quick text</a>`);
     return b.length ? `<div class="bdc-help"><span class="small muted">On the call:</span> ${b.join(' ')}</div>` : '';
   }
   const cardOf = (r) => Rides.card(r, { mode: 'bdc' }).replace('<div class="ride-meta">', `${sayLine(r)}${helpLine(r)}<div class="ride-meta">`);

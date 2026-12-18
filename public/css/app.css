@@ -204,6 +204,7 @@ button:disabled { opacity: .5; cursor: default; }
 .b-pickup { background: var(--blue-bg); color: var(--blue); }
 .b-dropoff { background: var(--amber-bg); color: var(--amber); }
 .b-urgent { background: #b91c1c; color: #fff; }
+.b-lang { background: var(--green-bg); color: var(--green); text-transform: none; letter-spacing: 0; }
 .s-requested { background: var(--gray-bg); color: var(--gray-fg); }
 .s-assigned { background: var(--blue-bg); color: var(--blue); }
 .s-en_route { background: var(--amber-bg); color: var(--amber); }
@@ -1082,6 +1083,10 @@ body { font-variant-numeric: tabular-nums; }
   body:has(> .topbar) .ride-alert { top: 68px; }
 }
 @media (min-width: 900px) and (max-width: 1180px) { .topbar .side-nav a span { font-size: .85rem; } .topbar .side-nav .ico { display: none; } }
+/* The top bar tightens when its words don't fit (set by pageNav in common.js). */
+.topbar #pageNav.nav-tight .side-nav a, .topbar #pageNav.nav-tight .side-nav button { padding: .4rem .45rem; gap: .3rem; }
+.topbar #pageNav.nav-tighter .side-nav .ico { display: none; }
+.topbar #pageNav.nav-tighter .side-nav a span { font-size: .85rem; }
 
 /* ---------- Map mode (computers only) ---------- */
 .mm-toggle { display: none; }
@@ -1469,3 +1474,25 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .tip-list { display: grid; gap: .55rem; margin-top: .6rem; }
 .tip-list .tip-btn { margin-top: 0; }
 .tip-send { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: 14px; }
+
+/* Overview: rides left open more than a day */
+.stale-note { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; background: var(--amber-bg); color: var(--ink); border: 1px solid var(--line); margin: 0; }
+.stale-list { display: grid; gap: .4rem; max-height: 50vh; overflow: auto; margin: .5rem 0; }
+.stale-row { display: flex; gap: .6rem; align-items: flex-start; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: 10px; font-weight: 400; cursor: pointer; }
+.stale-row input { width: auto; flex: none; margin-top: .25rem; }
+.stale-row .stale-text { min-width: 0; overflow-wrap: anywhere; }
+
+/* Overview: today by the hour */
+.hours-strip { display: flex; gap: 4px; overflow-x: auto; padding-bottom: .2rem; }
+.hour-cell { flex: 1 0 52px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: .35rem .2rem; border: 1px solid var(--line); border-radius: 10px; font-size: .78rem; }
+.hour-cell b { font-size: 1rem; line-height: 1; }
+.hour-cell .hc-h { color: var(--muted); white-space: nowrap; }
+.hour-cell .hc-bar { width: 14px; height: 34px; display: flex; align-items: flex-end; background: var(--gray-bg); border-radius: 4px; overflow: hidden; }
+.hour-cell .hc-bar i { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; }
+.hour-cell .hc-d { white-space: nowrap; }
+.hour-cell.now { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.hour-cell.past { opacity: .55; }
+.hour-cell.short { background: var(--red-bg); border-color: var(--red); }
+.hour-cell.short .hc-d { color: var(--red-fg); font-weight: 700; }
+.today-foot { margin-top: .5rem; }
+#todayCard .on-today { margin-top: .4rem; }

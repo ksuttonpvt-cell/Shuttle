@@ -226,6 +226,31 @@ function mountCrew(app, ctx) {
     return { week: w, weeks_of_data: weeks.size, enough: weeks.size >= 2 && rides.length >= 20, rides_per_hour: rate, rate_set: set >= 0.5, days };
   }
   ctx.staffing = staffing;
+
+  // The manager's morning look at today: rides booked each hour, drivers planned for it, and the hours that look short
+  // (fewer drivers planned than the booked rides, or past weeks, say the hour needs).
+  app.get('/api/today-plan', requireRole('admin'), (req, res) => {
+    const day = localDate(now());
+    const lo = localMidnight(day, tz()).toISOString(); const hi = localMidnight(addDays(day, 1), tz()).toISOString();
+    const rides = q("SELECT scheduled_at, type FROM rides WHERE scheduled_at >= ? AND scheduled_at < ? AND status <> 'cancelled'").all(lo, hi);
+    const sched = featureOn('schedule');
+    const st = staffing(day); const dayIdx = st.days.findIndex((d) => d.day === day);
+    const usual = featureOn('staffing') && st.enough && dayIdx >= 0 ? st.days[dayIdx].hours : null;
+    const plan = sched ? q('SELECT * FROM driver_plan WHERE day = ?').all(day) : [];
+    const hours = [];
+    for (let h = 0; h < 24; h++) {
+      const at = rides.filter((r) => localHour(r.scheduled_at) === h);
+      const forBooked = at.length ? Math.ceil(at.length / st.rides_per_hour) : 0;
+      const need = Math.max(forBooked, usual ? usual[h].need : 0);
+      const planned = sched ? plannedAt(plan, h) : null;
+      hours.push({ hour: h, booked: at.length, pickups: at.filter((r) => r.type === 'pickup').length, dropoffs: at.filter((r) => r.type === 'dropoff').length,
+        need, usual: usual ? usual[h].rides : null, planned, short: sched && need > 0 && planned < need });
+    }
+    const today = sched && req.app.locals.scheduleToday ? req.app.locals.scheduleToday().shifts : [];
+    res.json({ day, now_hour: localHour(now()), rides_per_hour: st.rides_per_hour, schedule: sched, usual: !!usual, hours,
+      drivers: today.map((p) => ({ name: p.name, starts: p.starts, ends: p.ends, state: p.state })),
+      on_duty: q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND on_duty = 1 AND ${IS_DRIVER('users')}`).get().n });
+  });
   app.get('/api/schedule/staffing', requireRole('admin'), (req, res) => res.json(staffing(isoDay(req.query.week))));
 
   // =====================================================================================

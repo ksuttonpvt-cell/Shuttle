@@ -15,7 +15,9 @@
 
   <!-- Dashboard -->
   <section data-pane="dash" class="grid">
+    <div id="staleNote"></div>
     <div class="stats" id="stats"></div>
+    <div class="card hidden" id="todayCard"><div class="card-head"><h2>Today by the hour</h2><span class="small muted" id="todayNote"></span></div><div id="todayPlan"></div></div>
     <!-- Rides | drivers | map (stacks on phones) -->
     <div class="desk3">
       <div class="card" id="dashRidesCard"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
@@ -694,7 +696,9 @@
     <div class="card">
     <h2>Quick texts</h2>
     <p class="small muted" style="margin-top:0">Ready-made messages staff send to a customer in one tap (on a ride, tap <b>Text</b>). One per line, up to 10. <code>{first}</code> becomes the customer's first name, <code>{place}</code> your word for your place (like dealership), <code>{business}</code> your name.</p>
-    <form id="quickForm"><textarea name="texts" rows="6" maxlength="1800"></textarea>
+    <form id="quickForm"><textarea name="texts" rows="6" maxlength="1800" translate="no"></textarea>
+      <label>For customers who get texts in Spanish</label>
+      <textarea name="texts_es" rows="5" maxlength="1800" translate="no"></textarea>
       <div class="actions"><button class="btn-dark btn-sm">Save quick texts</button><span id="quickMsg" class="small"></span></div></form>
     </div>
 
@@ -1448,6 +1452,7 @@
     panels: [{ el: $('#dashRidesCard'), id: 'rides', title: 'Up next', side: 'left' }, { el: $('#dashBoardCard'), id: 'drivers', title: 'Drivers', side: 'right' }] });
   async function loadDash() {
     dashBoard.refresh().catch(() => {});
+    loadTodayPlan();
     const [r, d, today] = await Promise.all([api('/api/rides?scope=open'), api('/api/drivers'), api('/api/rides?scope=today')]);
     openRides = r.queue.map((id) => r.rides.find((x) => x.id === id));
     drivers = d.drivers;
@@ -1460,6 +1465,10 @@
       [done, 'Completed today'],
       [drivers.filter((x) => x.on_duty).length + ' / ' + drivers.length, 'Drivers on duty'],
     ].map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    // Rides left open more than a day past their time: one note, one button to close them.
+    const stale = openRides.filter((x) => Date.now() - new Date(x.scheduled_at) > 24 * 3600000);
+    $('#staleNote').innerHTML = stale.length ? `<div class="alert stale-note"><span>🧹 <b>${stale.length === 1 ? '1 ride was' : `${stale.length} rides were`} left open</b> more than a day past ${stale.length === 1 ? 'its' : 'their'} time.</span>
+      <button type="button" class="btn-sm" data-stale-review>Review and close</button></div>` : '';
     const shownOpen = dashChips.apply(openRides);
     $('#openRides').innerHTML = shownOpen.length ? shownOpen.map((x) => Rides.card(x, { drivers })).join('')
       : `<div class="empty">${openRides.length ? 'No rides of this type right now.' : 'No open rides.'}</div>`;
@@ -1469,6 +1478,52 @@
         <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td><td class="small">${x.last_loc_at ? fmtTime(x.last_loc_at) : '—'}</td></tr>`).join('')}
       </table></div>` : '<div class="empty">No drivers yet — add them under “Staff &amp; logins”.</div>';
     draw(shownOpen, []); // drivers are drawn live below
+  }
+  $('#staleNote').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-stale-review]')) return;
+    const stale = openRides.filter((x) => Date.now() - new Date(x.scheduled_at) > 24 * 3600000);
+    const started = (x) => ['en_route', 'onboard'].includes(x.status);
+    const m = App.modal(`<h2>🧹 Rides left open</h2>
+      <p class="muted" style="margin-top:0">Rides that got going are marked done. Rides that never started are cancelled (“Left open: closed by a manager”). Customers aren't texted. Untick any you want to keep open.</p>
+      <div class="stale-list">${stale.map((x) => `<label class="stale-row"><input type="checkbox" value="${x.id}" checked>
+        <span class="stale-text"><b>${esc(x.customer_name)}</b> · ${typeBadge(x.type)} ${statusBadge(x.status)}<br><span class="small muted">${fmtTime(x.scheduled_at)}${x.driver_name ? ` · ${esc(x.driver_name)}` : ''} · ${started(x) ? 'will be marked done' : 'will be cancelled'}</span></span></label>`).join('')}</div>
+      <div class="msg"></div><div class="actions"><button type="button" data-stale-close>Close them</button><button type="button" class="btn-ghost" data-close>Not now</button></div>`);
+    $('[data-stale-close]', m).onclick = async () => {
+      const ids = [...m.querySelectorAll('.stale-row input:checked')].map((x) => Number(x.value));
+      if (!ids.length) return App.flash($('.msg', m), 'Tick at least one ride.');
+      try { const r = await api('/api/rides/close-stale', { body: { ids } }); App.flash($('.msg', m), `Closed ${r.closed}: ${r.done} done, ${r.cancelled} cancelled.`, true); setTimeout(() => m.close(), 900); loadDash(); }
+      catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  });
+  // Today by the hour: booked rides, drivers planned, and the hours that look short. Refreshed at most once a minute.
+  let todayAt = 0;
+  async function loadTodayPlan(force) {
+    if (!force && Date.now() - todayAt < 60000) return;
+    todayAt = Date.now();
+    let t; try { t = await api('/api/today-plan'); } catch { return; }
+    const es = !!(window.StaffLang && StaffLang.es);
+    const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString(es ? 'es-MX' : 'en-US', { hour: 'numeric' });
+    // From the first busy or planned hour to the last (and always the hour we're in).
+    const busy = t.hours.filter((x) => x.booked || x.planned || x.need || x.hour === t.now_hour).map((x) => x.hour);
+    const first = Math.min(...busy); const last = Math.max(...busy);
+    const shown = t.hours.filter((x) => x.hour >= first && x.hour <= last);
+    const short = shown.filter((x) => x.short && x.hour >= t.now_hour);
+    const top = Math.max(1, ...shown.map((x) => x.booked));
+    $('#todayCard').classList.remove('hidden');
+    const booked = t.hours.reduce((n, x) => n + x.booked, 0);
+    $('#todayNote').textContent = booked === 1 ? '1 ride booked' : `${booked} rides booked`;
+    $('#todayPlan').innerHTML = `<div class="hours-strip">${shown.map((x) => `<div class="hour-cell${x.short ? ' short' : ''}${x.hour === t.now_hour ? ' now' : ''}${x.hour < t.now_hour ? ' past' : ''}"
+        title="${x.booked} booked (${x.pickups} pick up, ${x.dropoffs} drop off)${t.schedule ? ` · ${x.planned} planned, ${x.need} needed` : ''}">
+        <span class="hc-h">${esc(hourName(x.hour))}</span>
+        <span class="hc-bar"><i style="height:${Math.round((x.booked / top) * 100)}%"></i></span>
+        <b>${x.booked}</b>
+        ${t.schedule ? `<span class="hc-d">🚐 ${x.planned}${x.need > x.planned ? `/${x.need}` : ''}</span>` : ''}
+      </div>`).join('')}</div>
+      ${t.schedule ? `<div class="today-foot">
+        ${short.length ? `<span class="warn-text">⚠ Short: ${short.map((x) => esc(hourName(x.hour))).join(', ')}.</span> ` : '<span class="muted">Every hour left today has enough drivers planned.</span> '}
+        <span class="small muted">Bars: rides booked. 🚐 drivers planned (and needed, when short).</span></div>
+        <div class="on-today">${t.drivers.length ? t.drivers.map((p) => `<span class="${p.state === 'on' ? 'on' : p.state === 'late' ? 'late' : ''}">${esc(p.name)} · ${esc(p.starts)}–${esc(p.ends)}</span>`).join('') : '<span>Nobody is scheduled today.</span>'}</div>`
+        : `<div class="today-foot small muted">Bars: rides booked each hour. Drivers on duty now: ${t.on_duty}.</div>`}`;
   }
   const dashChips = App.typeChips($('#dashChips'), 'shuttle.adminType', () => loadDash());
   loaders.dash = () => { setTimeout(() => map.invalidateSize(), 50); return loadDash(); };
@@ -1907,31 +1962,49 @@
     await api(`/api/spectate-links/${b.closest('[data-id]').dataset.id}/revoke`, { body: {} }); loadSpectate();
   });
   loaders.links = () => { loadLinks(); if (featureOn('spectate')) loadSpectate().catch((err) => { $('#specList').textContent = err.message; }); };
-  // A one-page sign for the counter or waiting room.
-  function printSign(url) {
+  // A one-page sign for the counter or waiting room: English, Spanish, or both on one page.
+  // The sign is its own window (no staff translator there), so each language is written out here.
+  function printSign(url, lang = 'en') {
     const dealer = App.settings.dealer_name || 'Dealership';
     const phone = App.settings.dealer_phone || '';
+    const SIGN = {
+      en: { kind: 'Service shuttle', q: 'Need a ride?', sub: "We'll pick you up or take you home while we take care of your vehicle.", scan: '📱 Scan with your phone camera', call: 'Questions? Call' },
+      es: { kind: 'Servicio de transporte', q: '¿Necesita transporte?', sub: 'Lo recogemos o lo llevamos a casa mientras atendemos su vehículo.', scan: '📱 Escanee con la cámara de su teléfono', call: '¿Preguntas? Llame al' },
+    };
+    const both = lang === 'both';
+    const L = both ? null : SIGN[lang] || SIGN.en;
+    const two = (k, sep) => (both ? `${esc(SIGN.en[k])}${sep}<span class="es">${esc(SIGN.es[k])}</span>` : esc(L[k]));
+    const link = lang === 'es' ? `${url}${url.includes('?') ? '&' : '?'}lang=es` : url; // a Spanish sign opens the booking page in Spanish; a two-language one follows the phone
     const w = window.open('', '_blank', 'width=820,height=1060');
     if (!w) return alert('Allow pop-ups for this site to print the sign.');
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Shuttle sign</title><style>
+    w.document.write(`<!doctype html><html lang="${lang === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><title>${lang === 'es' ? 'Letrero del transporte' : 'Shuttle sign'}</title><style>
       @page { size: letter; margin: 0.5in; } body { font-family: Arial, Helvetica, sans-serif; text-align: center; color: #111; margin: 0; }
       .band { background: ${App.settings.brand_dark || '#1e293b'}; color: #fff; padding: 28px 20px; border-bottom: 10px solid ${App.settings.brand_color || '#475569'}; }
       .band b { display: block; font-size: 30px; letter-spacing: 6px; text-transform: uppercase; } .band span { letter-spacing: 3px; text-transform: uppercase; font-size: 15px; opacity: .85; }
       h1 { font-size: 54px; margin: 34px 0 6px; } p.sub { font-size: 22px; margin: 0 0 24px; color: #333; }
       img { width: 4.2in; height: 4.2in; } .scan { font-size: 24px; font-weight: bold; margin: 14px 0 6px; } .url { font-size: 18px; color: #333; }
-      .foot { margin-top: 26px; font-size: 18px; color: #333; }</style></head><body>
-      <div class="band"><b>${esc(dealer)}</b><span>Service shuttle</span></div>
-      <h1>Need a ride?</h1><p class="sub">We'll pick you up or take you home while we take care of your vehicle.</p>
-      <img src="${location.origin}${qrImg(url, 1024)}" alt="QR code"><div class="scan">📱 Scan with your phone camera</div>
-      <div class="url">${esc(shortUrl(url))}</div>
-      ${phone ? `<div class="foot">Questions? Call ${esc(phone)}</div>` : ''}
+      .foot { margin-top: 26px; font-size: 18px; color: #333; }
+      .both h1 { font-size: 46px; margin: 26px 0 4px; } .both h1 .es { display: block; font-size: 40px; margin-top: 4px; }
+      .both p.sub { font-size: 19px; margin-bottom: 16px; } .both p.sub .es, .both .scan .es, .both .foot .es { display: block; margin-top: 4px; }
+      .both img { width: 3.6in; height: 3.6in; } .both .scan { font-size: 21px; margin-top: 10px; } .both .foot { margin-top: 16px; }
+      .es { font-style: italic; }</style></head><body class="${both ? 'both' : ''}">
+      <div class="band"><b>${esc(dealer)}</b><span>${two('kind', ' · ')}</span></div>
+      <h1>${two('q', ' ')}</h1><p class="sub">${two('sub', ' ')}</p>
+      <img src="${location.origin}${qrImg(link, 1024)}" alt="QR code"><div class="scan">${two('scan', ' ')}</div>
+      <div class="url">${esc(shortUrl(link))}</div>
+      ${phone ? `<div class="foot">${both ? `${esc(SIGN.en.call)} ${esc(phone)}<span class="es">${esc(SIGN.es.call)} ${esc(phone)}</span>` : `${esc(L.call)} ${esc(phone)}`}</div>` : ''}
       <script>document.querySelector('img').onload = () => setTimeout(() => print(), 150);<\/script></body></html>`);
     w.document.close();
   }
   $('[data-pane="links"]').addEventListener('click', async (e) => {
     const share = e.target.closest('[data-share]');
     if (share) return App.share({ title: share.dataset.label, url: share.dataset.share });
-    if (e.target.closest('[data-sign]')) { const { links } = await api('/api/links'); return printSign(links.find((l) => l.key === 'request').url); }
+    if (e.target.closest('[data-sign]')) {
+      const m = App.modal(`<h2>🖨 Print a sign</h2><p class="muted" style="margin-top:0">Which language? The two-language sign has one code: the booking page opens in the customer's phone language, and they can switch.</p>
+        <div class="actions"><button type="button" data-sign-lang="both">English + Español</button><button type="button" class="btn-ghost" data-sign-lang="en">English</button><button type="button" class="btn-ghost" data-sign-lang="es">Español</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
+      m.querySelectorAll('[data-sign-lang]').forEach((b) => { b.onclick = async () => { const { links } = await api('/api/links'); m.close(); printSign(links.find((l) => l.key === 'request').url, b.dataset.signLang); }; });
+      return;
+    }
     const copy = e.target.closest('[data-copy]');
     if (copy) {
       try { await navigator.clipboard.writeText(copy.dataset.copy); } catch { prompt('Copy this link:', copy.dataset.copy); return; }
@@ -2374,11 +2447,13 @@
 
   // ---------- customer texts ----------
   const quickF = $('#quickForm');
-  api('/api/quick-texts').then((d) => { quickF.elements.texts.value = d.texts.join('\n'); }).catch(() => {});
+  const showQuick = (d) => { quickF.elements.texts.value = d.texts.join('\n'); quickF.elements.texts_es.value = (d.texts_es || []).join('\n'); };
+  api('/api/quick-texts').then(showQuick).catch(() => {});
   quickF.onsubmit = async (e) => {
     e.preventDefault();
-    try { const d = await api('/api/quick-texts', { method: 'PUT', body: { texts: quickF.elements.texts.value.split('\n').map((x) => x.trim()).filter(Boolean) } });
-      quickF.elements.texts.value = d.texts.join('\n'); App.flash($('#quickMsg'), 'Saved.', true); }
+    const lines = (v) => v.split('\n').map((x) => x.trim()).filter(Boolean);
+    try { const d = await api('/api/quick-texts', { method: 'PUT', body: { texts: lines(quickF.elements.texts.value), texts_es: lines(quickF.elements.texts_es.value) } });
+      showQuick(d); App.flash($('#quickMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#quickMsg'), err.message); }
   };
   const smsF = $('#smsForm');

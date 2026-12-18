@@ -2273,12 +2273,18 @@ function createApp(db, opts = {}) {
 
   // ---------- quick texts and the text history on a ride ----------
   const QUICK_DEFAULT = ['I’m on my way.', 'I’m about 5 minutes away.', 'I’m here, out front.', 'Your car is ready! Let us know when you’d like a ride back.', 'Sorry, we’re running about 10 minutes late.'];
-  const quickTexts = () => { try { const v = JSON.parse(getSettings().quick_texts || 'null'); return Array.isArray(v) && v.length ? v : QUICK_DEFAULT; } catch { return QUICK_DEFAULT; } };
-  app.get('/api/quick-texts', requireRole('driver', 'advisor'), (req, res) => res.json({ texts: quickTexts() }));
+  // The same, for customers who get their texts in Spanish (usted, like the automatic texts).
+  const QUICK_DEFAULT_ES = ['Voy en camino.', 'Llego en unos 5 minutos.', 'Ya llegué, estoy afuera.', '¡Su carro está listo! Avísenos cuando quiera su viaje de regreso.', 'Disculpe, vamos unos 10 minutos tarde.'];
+  const savedList = (key, dflt) => { try { const v = JSON.parse(getSettings()[key] || 'null'); return Array.isArray(v) && v.length ? v : dflt; } catch { return dflt; } };
+  const quickTexts = () => savedList('quick_texts', QUICK_DEFAULT);
+  const quickTextsEs = () => savedList('quick_texts_es', QUICK_DEFAULT_ES);
+  app.get('/api/quick-texts', requireRole('driver', 'advisor'), (req, res) => res.json({ texts: quickTexts(), texts_es: quickTextsEs() }));
   app.put('/api/quick-texts', requireRole('admin'), (req, res) => {
-    const list = (Array.isArray(req.body && req.body.texts) ? req.body.texts : []).map((t) => str(t, 160)).filter(Boolean).slice(0, 10);
+    const clean = (v) => (Array.isArray(v) ? v : []).map((t) => str(t, 160)).filter(Boolean).slice(0, 10);
+    const list = clean(req.body && req.body.texts);
     setSetting('quick_texts', JSON.stringify(list.length ? list : QUICK_DEFAULT));
-    res.json({ texts: quickTexts() });
+    if (req.body && req.body.texts_es !== undefined) { const es = clean(req.body.texts_es); setSetting('quick_texts_es', JSON.stringify(es.length ? es : QUICK_DEFAULT_ES)); }
+    res.json({ texts: quickTexts(), texts_es: quickTextsEs() });
   });
   // Every text on a ride, both ways: the automatic ones, the staff's, and the customer's replies.
   app.get('/api/rides/:id/texts', requireRole('driver', 'advisor'), (req, res) => {
@@ -2396,6 +2402,28 @@ function createApp(db, opts = {}) {
     stampPlace(ride.id);
     res.json({ ride: withLinks(req, q(`${RIDE_SELECT} WHERE r.id = ?`).get(ride.id)) });
   }));
+
+  // Rides left open more than a day past their time (nobody tapped Done or Cancel). A manager closes them in one go:
+  // rides that got going (on the way or on board) are marked done, with no finish time so they don't skew ride times;
+  // rides that never started are cancelled. Customers aren't texted: these are old.
+  const STALE_MS = 24 * 3600000;
+  app.post('/api/rides/close-stale', requireRole('admin'), (req, res) => {
+    const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
+    if (!ids.length) return bad(res, 'Pick the rides to close.');
+    const cutoff = new Date(Date.now() - STALE_MS).toISOString();
+    const rows = q(`SELECT id, status, scheduled_at FROM rides WHERE id IN (${ids.map(() => '?').join(',')})
+      AND status IN ('requested','assigned','en_route','onboard')`).all(...ids).filter((r) => r.scheduled_at < cutoff);
+    const at = now(); let done = 0; let cancelled = 0;
+    for (const r of rows) {
+      if (['en_route', 'onboard'].includes(r.status)) {
+        q("UPDATE rides SET status = 'completed', completed_at = NULL, updated_at = ? WHERE id = ?").run(at, r.id); done++;
+      } else {
+        q("UPDATE rides SET status = 'cancelled', cancel_reason = 'Left open: closed by a manager', cancelled_by = ?, cancelled_at = ?, updated_at = ? WHERE id = ?").run(req.user.id, at, at, r.id); cancelled++;
+      }
+    }
+    if (rows.length) scheduleOfferSweep(); // open pages hear about it on their own (see the live updates above)
+    res.json({ ok: true, closed: rows.length, done, cancelled });
+  });
 
   app.delete('/api/rides/:id', requireRole('admin'), (req, res) => {
     q('DELETE FROM rides WHERE id = ?').run(Number(req.params.id));

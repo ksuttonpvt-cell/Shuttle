@@ -136,6 +136,7 @@ class _DeskRide extends StatelessWidget {
                 Row(children: [
                   Flexible(child: Text(r.customerName, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis)),
                   if (r.urgent) Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.priority_high_rounded, color: Colors.red.shade700, size: 18)),
+                  if (r.lang == 'es') Padding(padding: const EdgeInsets.only(left: 6), child: Text('Español', style: t.labelSmall?.copyWith(fontWeight: FontWeight.w800, color: Colors.green.shade800))),
                 ]),
                 Text('${typeLabel[r.type]} · ${clock(r.scheduledAt)} (${relative(r.scheduledAt, now)}) · ${statusLabel[r.status]}', style: t.bodySmall),
                 Text(routeLine(r, s), style: t.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis),

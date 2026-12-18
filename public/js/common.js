@@ -188,10 +188,10 @@ const App = (() => {
     // Texting from this phone: pick a quick text (or write your own), then the phone's messages app opens with it filled in.
     if (a.dataset.textRide && !['dealership', 'gvoice', 'zoom'].includes(App.settings.phone_texts) && num) {
       e.preventDefault();
-      quickTexts().then((list) => {
+      quickTexts(a).then((list) => {
         const m = App.modal(`<h2>💬 Text ${esc(a.dataset.name || 'the customer')}</h2>
           <p class="small muted" style="margin-top:0">Tap a message, or write your own. Your phone's messages app opens with it filled in.</p>
-          <div class="quick-list">${list.map((t) => `<button type="button" class="btn-ghost" data-q>${esc(fillQuick(t, a))}</button>`).join('')}</div>
+          <div class="quick-list">${list.map((t) => `<button type="button" class="btn-ghost" data-q translate="no">${esc(fillQuick(t, a))}</button>`).join('')}</div>
           <form><textarea name="body" rows="2" maxlength="480" placeholder="Or type your own…"></textarea>
           <div class="actions"><button>Open messages</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
         const go = (body) => { location.href = `sms:${num}${/iPhone|iPad|Mac/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(body)}`; m.close(); };
@@ -214,8 +214,8 @@ const App = (() => {
         <div class="msg"></div><div class="actions"><button>Send</button><button type="button" class="btn-ghost" data-close>Cancel</button></div></form>`);
       const f = $('form', m);
       // One tap sends a quick text; to change it first, tap and hold (or edit after tapping ✎).
-      quickTexts().then((list) => {
-        $('[data-quicks]', m).innerHTML = list.map((t) => `<span class="quick-item"><button type="button" class="btn-ghost" data-quick>${esc(fillQuick(t, a))}</button><button type="button" class="btn-ghost btn-sm" data-qedit aria-label="Change it first">✎</button></span>`).join('');
+      quickTexts(a).then((list) => {
+        $('[data-quicks]', m).innerHTML = list.map((t) => `<span class="quick-item"><button type="button" class="btn-ghost" data-quick translate="no">${esc(fillQuick(t, a))}</button><button type="button" class="btn-ghost btn-sm" data-qedit aria-label="Change it first">✎</button></span>`).join('');
         m.querySelectorAll('[data-quick]').forEach((b) => { b.onclick = () => { f.elements.body.value = b.textContent; f.requestSubmit(); }; });
         m.querySelectorAll('[data-qedit]').forEach((b) => { b.onclick = () => { f.elements.body.value = b.previousElementSibling.textContent; f.elements.body.focus(); }; });
       });
@@ -229,8 +229,12 @@ const App = (() => {
 
   // Quick texts (Settings → Phone & email), fetched once a page. {first} becomes the customer's first name.
   let quickCache = null;
-  const quickTexts = () => (quickCache ||= api('/api/quick-texts').then((d) => d.texts).catch(() => ['I’m on my way.', 'I’m about 5 minutes away.', 'I’m here, out front.', 'Your car is ready!']));
-  const fillQuick = (t, a) => String(t).replace(/\{first\}/g, a.dataset.name || 'there').replace(/\{place\}/g, App.place ? App.place() : 'dealership').replace(/\{business\}/g, (App.settings && App.settings.dealer_name) || '');
+  // A ride whose customer gets texts in Spanish (data-es on the link) offers the Spanish ones.
+  const quickTexts = (a) => (quickCache ||= api('/api/quick-texts').catch(() => ({ texts: ['I’m on my way.', 'I’m about 5 minutes away.', 'I’m here, out front.', 'Your car is ready!'], texts_es: ['Voy en camino.', 'Llego en unos 5 minutos.', 'Ya llegué, estoy afuera.', '¡Su carro está listo!'] })))
+    .then((d) => (a && a.hasAttribute('data-es') && d.texts_es && d.texts_es.length ? d.texts_es : d.texts));
+  const placeEs = (p) => ({ dealership: 'concesionario', shop: 'taller', office: 'oficina', store: 'tienda' }[String(p).toLowerCase()] || p);
+  const fillQuick = (t, a) => { const es = a.hasAttribute('data-es'); const place = document.documentElement.dataset.place || 'dealership'; // the saved word, not the page's language
+    return String(t).replace(/\{first\}/g, a.dataset.name || (es ? '' : 'there')).replace(/\{place\}/g, es ? placeEs(place) : place).replace(/\{business\}/g, (App.settings && App.settings.dealer_name) || ''); };
 
   // A ride's texts, both ways (the automatic ones, the staff's and the customer's replies).
   document.addEventListener('click', async (e) => {
@@ -454,6 +458,17 @@ const App = (() => {
     }
     window.addEventListener('hashchange', () => { show(); window.scrollTo(0, 0); });
     show();
+    // On a computer the sections sit in the top bar. When the words don't fit (longer Spanish words, a narrow laptop),
+    // the bar tightens: less space first, then no icons, so every section stays in view.
+    const fit = () => {
+      side.classList.remove('nav-tight', 'nav-tighter');
+      if (!side.offsetWidth) return; // phones: the bottom bar instead
+      for (const c of ['nav-tight', 'nav-tighter']) { if (side.scrollWidth <= side.clientWidth + 1) break; side.classList.add(c); }
+    };
+    let fitT; const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fit, 120); };
+    window.addEventListener('resize', fitSoon);
+    new MutationObserver(fitSoon).observe(side, { subtree: true, characterData: true, childList: true }); // e.g. the words change language
+    fitSoon();
     return { go(id) { if (location.hash.slice(1) === id) show(); else location.hash = id; }, current, sub: () => location.hash.slice(1).split('/')[1] || '' };
   }
 

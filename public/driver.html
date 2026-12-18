@@ -499,7 +499,7 @@
     return `
       <div class="ride ${r.rank === 1 ? 'first' : ''}" data-id="${r.id}">
         <div class="ride-top">
-          <div>${r.rank ? `<span class="rank">${r.rank}</span>` : ''}<span class="ride-name ${big ? 'big' : ''}">${esc(r.customer_name)}</span>
+          <div>${r.rank ? `<span class="rank">${r.rank}</span>` : ''}<span class="ride-name ${big ? 'big' : ''}">${esc(r.customer_name)}</span>${r.lang === 'es' ? ' <span class="badge b-lang" translate="no" title="This customer gets texts in Spanish">Español</span>' : ''}
             ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''}</div>
           <div>${typeBadge(r.type)} ${statusBadge(r.status)} ${App.lobbyBadge(r)}</div>
         </div>
@@ -521,7 +521,7 @@
             <button class="btn-ghost btn-sm" data-unarrive>Not here yet</button>` : ''}
           <a class="btn btn-ghost" target="_blank" rel="noopener" href="${App.navUrl(nextPlace(r))}">🧭 ${nextPlace(r).dealer ? `To the ${App.place()}` : 'Navigate'}</a>
           ${r.customer_phone ? `<a class="btn btn-ghost" href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">📞 Call</a>
-            <a class="btn btn-ghost" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">💬 Text</a>` : ''}
+            <a class="btn btn-ghost" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}"${r.lang === 'es' ? ' data-es' : ''} data-name="${esc(r.customer_name.split(' ')[0])}">💬 Text</a>` : ''}
           ${mine && r.status === 'assigned' ? `<button class="btn-ghost" data-release>Give back</button>` : ''}
           ${mine ? `<button class="btn-ghost" data-cancel>Cancel ride</button>` : ''}
         </div>
@@ -554,7 +554,7 @@
         <span>${typeBadge(r.type)} ${r.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''} ${statusBadge(r.status)} ${App.lobbyBadge(r)}</span>
         <span class="small muted">Due ${fmtTime(r.scheduled_at)} · ${relTime(r.scheduled_at)}</span>
       </div>
-      <div class="next-name">${esc(r.customer_name)}</div>
+      <div class="next-name">${esc(r.customer_name)}${r.lang === 'es' ? ' <span class="badge b-lang" translate="no" title="This customer gets texts in Spanish">Español</span>' : ''}</div>
       <div class="next-where">${where}</div>
       <div class="small muted">${r.passengers} passenger${r.passengers > 1 ? 's' : ''}${r.distance_mi != null ? ` · ${r.distance_mi} mi from you` : ''}${why ? ` · ${esc(why)}` : ''}</div>
       ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why" style="margin-top:.3rem">Urgent: ${esc(r.urgent_reason)}</div>` : ''}
@@ -565,7 +565,7 @@
       <div class="next-tools">
         <a class="btn btn-ghost" target="_blank" rel="noopener" href="${App.navUrl(goTo)}">${goTo.dealer ? `To the ${App.place()}` : 'Navigate'}</a>
         ${r.customer_phone ? `<a class="btn btn-ghost" href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">Call</a>
-        <a class="btn btn-ghost" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}" data-name="${esc(r.customer_name.split(' ')[0])}">Text</a>` : ''}
+        <a class="btn btn-ghost" href="sms:${r.customer_phone.replace(/[^\d+]/g, '')}" data-text-ride="${r.id}"${r.lang === 'es' ? ' data-es' : ''} data-name="${esc(r.customer_name.split(' ')[0])}">Text</a>` : ''}
       </div>
       ${main}
       ${then ? `<div class="next-then">${then}</div>` : ''}
