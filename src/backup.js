@@ -75,7 +75,33 @@ function createBackups({ db, dir, keepDays = 14, log = () => {} }) {
   const pendingRestore = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, MARKER), 'utf8')); } catch { return null; } };
   function cancelRestore() { fs.rmSync(path.join(dir, MARKER), { force: true }); }
   const totalSize = () => list().reduce((n, b) => n + b.size, 0);
-  return { dir, list, make, remove, prune, scheduleRestore, pendingRestore, cancelRestore, path: full, totalSize };
+  // Restore check: copy a backup (the newest daily one by default) into a spare file, open it,
+  // let SQLite check every page, and count what's in it. The real database is never touched.
+  function check(name) {
+    const b = name ? list().find((x) => x.name === name) : (list().find((x) => x.kind === 'daily') || list()[0]);
+    const at = new Date().toISOString();
+    if (!b) return { ok: false, checked_at: at, error: 'There is no backup to check yet.' };
+    const spare = path.join(dir, `.restore-check-${process.pid}.db`);
+    let sdb = null;
+    try {
+      fs.copyFileSync(path.join(dir, b.name), spare);
+      if (!looksLikeShuttleDb(spare)) throw new Error("It doesn't open as a shuttle database.");
+      sdb = new DatabaseSync(spare);
+      const res = sdb.prepare('PRAGMA integrity_check').all().map((r) => Object.values(r)[0]);
+      if (res.length !== 1 || res[0] !== 'ok') throw new Error(`SQLite found damage: ${String(res.slice(0, 3).join('; ')).slice(0, 200)}`);
+      const n = (t) => sdb.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get().n;
+      const out = { ok: true, checked_at: at, name: b.name, made_at: b.made_at, size: b.size, rides: n('rides'), users: n('users') };
+      log(`Restore check passed: ${b.name} opens (${out.rides} rides, ${out.users} staff).`);
+      return out;
+    } catch (e) {
+      log(`Restore check FAILED for ${b.name}: ${e.message}`);
+      return { ok: false, checked_at: at, name: b.name, made_at: b.made_at, error: String(e.message || e).slice(0, 300) };
+    } finally {
+      try { if (sdb) sdb.close(); } catch { /* closed */ }
+      for (const f of [spare, `${spare}-wal`, `${spare}-shm`, `${spare}-journal`]) fs.rmSync(f, { force: true });
+    }
+  }
+  return { dir, list, make, remove, prune, scheduleRestore, pendingRestore, cancelRestore, path: full, totalSize, check };
 }
 
 // Runs at start-up, before the database is opened. If a restore was asked for, save the

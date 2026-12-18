@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.51.15",
+    "date": "2026-12-18",
+    "title": "Reminder texts, a monthly backup check, Spanish rides in Reports, and printable how-to sheets",
+    "changes": [
+      "New automatic text (Settings → Phone & email): a reminder about an hour before the ride, in the customer's language. Only for rides booked 3+ hours ahead, and not ones the BDC already called about. Customers can reply YES (or SÍ) to confirm. It's off until a manager turns it on.",
+      "Once a month, right after the nightly backup, it's opened in a spare copy to make sure it would really restore. Server → Backups shows the result, with a \"Check a backup now\" button, and managers get an alert if it fails.",
+      "Reports: a new \"Customers in Spanish\" card shows how many rides were for Spanish-speaking customers, the hours they ride most, and the share week by week.",
+      "Printable one-page how-to sheets for drivers and the front desk, in English or Spanish (QR codes & links → \"Print a how-to sheet\").",
+      "The website now has a section on English and Spanish.",
+      "Fix: a customer replying \"Sí\" with an accent now confirms their ride, like \"Yes\" does."
+    ]
+  },
+  {
     "version": "3.51.14",
     "date": "2026-12-18",
     "title": "Customers' language remembered, hand back rides at end of shift, Spanish summary email, iPhone guide",
