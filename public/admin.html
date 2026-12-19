@@ -471,12 +471,10 @@
             <div class="kio-sub" style="margin:-.2rem 0 .4rem 1.8rem">
               <label class="check"><input type="checkbox" id="kioPickTime"> Customers pick their pick-up time, from these hours:</label>
               <div class="kio-2">
-                <div><label for="kioPickOpen">First pick up</label><input type="time" id="kioPickOpen" step="900"></div>
-                <div><label for="kioPickClose">Last pick up</label><input type="time" id="kioPickClose" step="900"></div>
                 <div><label for="kioPickStep">Times every</label><select id="kioPickStep"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">hour</option></select></div>
                 <div><label for="kioPickLead">At least</label><select id="kioPickLead"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select> <span class="small muted">from now</span></div>
               </div>
-              <div class="kio-days" id="kioPickDays" role="group" aria-label="Days with pick ups"><label class="check"><input type="checkbox" value="0"> Sun</label><label class="check"><input type="checkbox" value="1"> Mon</label><label class="check"><input type="checkbox" value="2"> Tue</label><label class="check"><input type="checkbox" value="3"> Wed</label><label class="check"><input type="checkbox" value="4"> Thu</label><label class="check"><input type="checkbox" value="5"> Fri</label><label class="check"><input type="checkbox" value="6"> Sat</label></div>
+              <div class="kio-hours" id="kioPickDays" role="group" aria-label="Days and hours with pick ups"><div class="kio-day kio-day-head small muted"><span>Day</span><span>First pick up</span><span></span><span>Last pick up</span></div><div class="kio-day" data-wd="1"><label class="check"><input type="checkbox" value="1"> Mon</label><input type="time" step="900" data-open aria-label="Mon first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Mon last pick up"></div><div class="kio-day" data-wd="2"><label class="check"><input type="checkbox" value="2"> Tue</label><input type="time" step="900" data-open aria-label="Tue first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Tue last pick up"></div><div class="kio-day" data-wd="3"><label class="check"><input type="checkbox" value="3"> Wed</label><input type="time" step="900" data-open aria-label="Wed first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Wed last pick up"></div><div class="kio-day" data-wd="4"><label class="check"><input type="checkbox" value="4"> Thu</label><input type="time" step="900" data-open aria-label="Thu first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Thu last pick up"></div><div class="kio-day" data-wd="5"><label class="check"><input type="checkbox" value="5"> Fri</label><input type="time" step="900" data-open aria-label="Fri first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Fri last pick up"></div><div class="kio-day" data-wd="6"><label class="check"><input type="checkbox" value="6"> Sat</label><input type="time" step="900" data-open aria-label="Sat first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Sat last pick up"></div><div class="kio-day" data-wd="0"><label class="check"><input type="checkbox" value="0"> Sun</label><input type="time" step="900" data-open aria-label="Sun first pick up"><span class="muted">to</span><input type="time" step="900" data-close aria-label="Sun last pick up"></div></div><button type="button" class="btn-ghost btn-sm" id="kioSameHours" style="margin-top:.3rem">Use Monday’s hours for every day</button>
             </div>
             <label class="check"><input type="checkbox" id="kioWait"> Show the shuttle wait time</label>
             <label class="check"><input type="checkbox" id="kioPhone"> Ask for a mobile number (for the tracking text)</label>
@@ -1142,7 +1140,7 @@
 
   // ---------- Settings → Kiosk: the lobby tablet ----------
   let kio = null; let kioPhotos = [];
-  const KIO_FIELDS = { pick_open: '#kioPickOpen', pick_close: '#kioPickClose', pick_step: '#kioPickStep', pick_lead: '#kioPickLead', greeting: '#kioGreeting', tagline: '#kioTagline', theme: '#kioTheme', background: '#kioBg', map_style: '#kioMap', font: '#kioFont', corners: '#kioCorners', slide_seconds: '#kioSecs', reset_after: '#kioReset', off_shift: '#kioOff' };
+  const KIO_FIELDS = { pick_step: '#kioPickStep', pick_lead: '#kioPickLead', greeting: '#kioGreeting', tagline: '#kioTagline', theme: '#kioTheme', background: '#kioBg', map_style: '#kioMap', font: '#kioFont', corners: '#kioCorners', slide_seconds: '#kioSecs', reset_after: '#kioReset', off_shift: '#kioOff' };
   const KIO_CHECKS = { show_here: '#kioHere', show_van_names: '#kioVanNames', dropoff: '#kioDrop', pickup: '#kioPick', show_wait: '#kioWait', ask_phone: '#kioPhone', ask_people: '#kioPeople', spanish: '#kioEs', idle_on: '#kioIdle', board: '#kioBoard', checkin: '#kioCheckin', pick_time: '#kioPickTime' };
   async function loadKiosk() {
     const d = await api('/api/kiosk/admin'); kio = d.config; kioPhotos = d.photos;
@@ -1150,7 +1148,11 @@
     for (const [k, sel] of Object.entries(KIO_CHECKS)) $(sel).checked = !!kio[k];
     $('#kioBanner').value = kio.banner.text; $('#kioBFrom').value = kio.banner.from; $('#kioBUntil').value = kio.banner.until;
     $('#kioTy').value = kio.thank_you.kind; $('#kioCLine').value = kio.thank_you.line; $('#kioCCode').value = kio.thank_you.code;
-    [...document.querySelectorAll('#kioPickDays input')].forEach((x) => { x.checked = kio.pick_days.includes(Number(x.value)); });
+    document.querySelectorAll('#kioPickDays [data-wd]').forEach((row) => {
+      const wd = Number(row.dataset.wd); const h = (kio.pick_hours || [])[wd] || { open: kio.pick_open, close: kio.pick_close };
+      row.querySelector('input[type=checkbox]').checked = kio.pick_days.includes(wd); row.querySelector('[data-open]').value = h.open; row.querySelector('[data-close]').value = h.close;
+    });
+    kioDayState();
     drawKioPlaces(); drawKioSlides(); drawKioTablets(d.kiosks);
     // Kiosks are an add-on: as many tablets as the plan has.
     const on = d.kiosks.filter((k) => k.active).length;
@@ -1243,10 +1245,27 @@
     } else return;
     kio.slides = ss; drawKioSlides();
   });
+  // Pick-up hours: each day its own first and last time (a day that's off greys its times out).
+  function kioDayState() { document.querySelectorAll('#kioPickDays [data-wd]').forEach((row) => { const on = row.querySelector('input[type=checkbox]').checked; row.querySelectorAll('input[type=time]').forEach((t) => { t.disabled = !on; }); row.classList.toggle('off', !on); }); }
+  function kioHoursBody() {
+    const rows = [...document.querySelectorAll('#kioPickDays [data-wd]')];
+    const pick_hours = []; const pick_days = [];
+    rows.forEach((row) => { const wd = Number(row.dataset.wd); pick_hours[wd] = { open: row.querySelector('[data-open]').value, close: row.querySelector('[data-close]').value }; if (row.querySelector('input[type=checkbox]').checked) pick_days.push(wd); });
+    const first = pick_hours[pick_days.find((d) => d >= 1) ?? pick_days[0] ?? 1];
+    return { pick_hours, pick_days, pick_open: first.open, pick_close: first.close };
+  }
+  $('#kioPickDays').addEventListener('change', (e) => { if (e.target.type === 'checkbox') kioDayState(); });
+  $('#kioSameHours').onclick = () => {
+    const mon = $('#kioPickDays [data-wd="1"]'); const o = mon.querySelector('[data-open]').value; const c = mon.querySelector('[data-close]').value;
+    document.querySelectorAll('#kioPickDays [data-wd]').forEach((row) => { row.querySelector('[data-open]').value = o; row.querySelector('[data-close]').value = c; });
+  };
   $('#kioSave').onclick = async () => {
+    const hb = kioHoursBody(); const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const badDay = hb.pick_days.find((d) => !hb.pick_hours[d].open || !hb.pick_hours[d].close || hb.pick_hours[d].close <= hb.pick_hours[d].open);
+    if (badDay !== undefined) return App.flash($('#kioMsg'), `${names[badDay]}: the last pick up needs to be after the first.`, false);
     const body = { places: readKioPlaces(), slides: readKioSlides(), banner: { text: $('#kioBanner').value, from: $('#kioBFrom').value, until: $('#kioBUntil').value },
       thank_you: { kind: $('#kioTy').value, line: $('#kioCLine').value, code: $('#kioCCode').value },
-      pick_days: [...document.querySelectorAll('#kioPickDays input')].filter((x) => x.checked).map((x) => Number(x.value)) };
+      ...hb };
     for (const [k, sel] of Object.entries(KIO_FIELDS)) body[k] = $(sel).value;
     for (const [k, sel] of Object.entries(KIO_CHECKS)) body[k] = $(sel).checked;
     try { const r = await api('/api/kiosk/admin/config', { method: 'PUT', body }); kio = r.config; drawKioPlaces(); drawKioSlides(); $('#kioFrame').src = App.url('/kiosk?preview=1'); App.flash($('#kioMsg'), 'Saved. The tablets update within a minute.', true); }

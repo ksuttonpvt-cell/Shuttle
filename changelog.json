@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.52.1",
+    "date": "2026-12-19",
+    "title": "Pick-up hours for each day",
+    "changes": [
+      "Settings → Kiosk: each day now has its own first and last pick-up time (for example, Saturdays 8 AM to noon), with a button to copy Monday's hours to every day. The kiosk and the booking page's hours line follow them."
+    ]
+  },
+  {
     "version": "3.52.0",
     "date": "2026-12-19",
     "title": "Tools for small shuttles: papers, van costs, crew cars, airport trips, loops, repeats, hours, accessible rides, safe driving",

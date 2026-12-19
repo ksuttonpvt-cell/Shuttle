@@ -2610,7 +2610,7 @@ function createApp(db, opts = {}) {
     const s = getSettings(); const out = { accessible: featureOn('accessible'), flights: featureOn('flights'), returns: featureOn('returns') };
     if (featureOn('hours')) {
       const k = kioskConfig();
-      Object.assign(out, { hours: { days: k.pick_days, open: k.pick_open, close: k.pick_close }, paused: s.shuttle_paused === '1',
+      Object.assign(out, { hours: { days: k.pick_days, open: k.pick_open, close: k.pick_close, by_day: k.pick_days.map((d) => ({ day: d, ...k.pick_hours[d] })) }, paused: s.shuttle_paused === '1',
         paused_note: s.paused_note || '', paused_note_es: s.paused_note_es || '', who_rides: s.who_rides || '', who_rides_es: s.who_rides_es || '', qualify_ask: s.qualify_ask === '1' && !!s.who_rides });
     }
     return out;
@@ -2814,7 +2814,7 @@ function createApp(db, opts = {}) {
   function cleanKiosk(c = {}) {
     const d = KIOSK_DEFAULTS; const b = (v, def) => (v === undefined ? def : !!v);
     const num = (v) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : null);
-    return {
+    const out = {
       greeting: kText(c.greeting ?? d.greeting, 80) || d.greeting, tagline: kText(c.tagline ?? d.tagline, 80),
       theme: pickOf(c.theme, ['light', 'dark'], d.theme), background: pickOf(c.background, ['map', 'plain'], d.background),
       map_style: pickOf(c.map_style, ['brand', 'light', 'dark'], d.map_style), font: pickOf(c.font, ['clean', 'friendly', 'modern', 'rounded'], d.font),
@@ -2835,6 +2835,13 @@ function createApp(db, opts = {}) {
       pick_days: (() => { const v = (Array.isArray(c.pick_days) ? c.pick_days : d.pick_days).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6); return v.length ? [...new Set(v)].sort() : d.pick_days; })(),
       pick_step: pickOf(Number(c.pick_step), [15, 30, 60], d.pick_step), pick_lead: pickOf(Number(c.pick_lead), [15, 30, 60, 120], d.pick_lead),
     };
+    // Each day's own first and last pick up (Sunday first). A day left out uses the hours above.
+    const hrs = Array.isArray(c.pick_hours) ? c.pick_hours : [];
+    out.pick_hours = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const h = hrs[i] || {}; const open = HHMM.test(String(h.open)) ? String(h.open) : out.pick_open; const close = HHMM.test(String(h.close)) ? String(h.close) : out.pick_close;
+      return close > open ? { open, close } : { open: out.pick_open, close: out.pick_close };
+    });
+    return out;
   }
   function kioskConfig() { let c = {}; try { c = JSON.parse(getSettings().kiosk_config || '{}') || {}; } catch { c = {}; } return cleanKiosk({ ...KIOSK_DEFAULTS, ...c }); }
   const kioskHash = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
@@ -2864,7 +2871,10 @@ function createApp(db, opts = {}) {
     res.json({ config: kioskConfig(), kiosks, photos: q('SELECT id FROM kiosk_photos ORDER BY id').all().map((p) => p.id), today, limit: kioskLimit(), hosted: !!plan() });
   });
   app.put('/api/kiosk/admin/config', requireRole('admin'), express.json({ limit: '200kb' }), async (req, res) => {
-    const c = cleanKiosk({ ...kioskConfig(), ...(req.body || {}) });
+    const body = req.body || {}; const old = kioskConfig();
+    // Hours sent the old way (one first and last time for every day) replace the per-day hours.
+    if (body.pick_hours === undefined && (body.pick_open !== undefined || body.pick_close !== undefined)) delete old.pick_hours;
+    const c = cleanKiosk({ ...old, ...body });
     // Popular places are looked up once here, so the kiosk never waits on an address search.
     const before = kioskConfig().places;
     for (const p of c.places) {
@@ -3017,7 +3027,8 @@ function createApp(db, opts = {}) {
       const day = date.toLocaleDateString('en-CA', { timeZone: tz() });
       const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
       if (!c.pick_days.includes(wd)) continue;
-      const [oh, om] = c.pick_open.split(':').map(Number); const [ch, cm] = c.pick_close.split(':').map(Number);
+      const hrs = (c.pick_hours && c.pick_hours[wd]) || { open: c.pick_open, close: c.pick_close };
+      const [oh, om] = hrs.open.split(':').map(Number); const [ch, cm] = hrs.close.split(':').map(Number);
       const slots = [];
       for (let m = oh * 60 + om; m <= ch * 60 + cm; m += c.pick_step) {
         const at = atLocal(day, `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);

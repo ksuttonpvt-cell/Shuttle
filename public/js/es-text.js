@@ -3401,4 +3401,13 @@ window.ES_TEXT = {
   'Off the loop.': 'Fuera del circuito.',
   '♿ Wheelchair-accessible van': '♿ Van accesible para silla de ruedas',
   'Repairs': 'Reparaciones',
+  'Use Monday’s hours for every day': 'Usar el horario del lunes para todos los días',
+  '{0}: the last pick up needs to be after the first.': '{0}: la última recogida tiene que ser después de la primera.',
+  'Sunday': 'domingo',
+  'Monday': 'lunes',
+  'Tuesday': 'martes',
+  'Wednesday': 'miércoles',
+  'Thursday': 'jueves',
+  'Friday': 'viernes',
+  'Saturday': 'sábado',
 };
