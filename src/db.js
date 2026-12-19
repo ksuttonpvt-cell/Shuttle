@@ -452,6 +452,15 @@ function openDb(file) {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS ride_photos_ride ON ride_photos(ride_id);`);
+  // Small-operator tools: accessible rides, flights, group trips, repeating trips and loops.
+  addColumn('rides', 'accessible', 'INTEGER NOT NULL DEFAULT 0'); // the rider asked for a wheelchair-accessible van
+  addColumn('rides', 'flight', 'TEXT');           // e.g. "UA 1234" (cleared with the customer's details)
+  addColumn('rides', 'bags', 'INTEGER');          // bags for a group or airport trip
+  addColumn('rides', 'rider_status', 'TEXT');     // the rider tapped: landed | bags | curb
+  addColumn('rides', 'rider_door', 'TEXT');       // "Door 3", from "At the curb"
+  addColumn('rides', 'rider_status_at', 'TEXT');
+  addColumn('rides', 'repeat_id', 'INTEGER');     // booked on its own from a repeating trip
+  addColumn('vehicles', 'accessible', 'INTEGER NOT NULL DEFAULT 0'); // has a lift or ramp
   addColumn('rides', 'ready_asked_at', 'TEXT'); // "your car is ready, reply READY" was texted (on the drop off) // the customer's language for texts and the tracking page: en (default) | es
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');

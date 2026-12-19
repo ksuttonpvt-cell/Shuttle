@@ -95,11 +95,20 @@ const DEFAULT_SETTINGS = {
   busy_full_min: '60',      // ...and the meter is full at this wait
   features_off: '',         // parts the business switched off (Settings → Features), comma-separated keys
   features_on: '',          // features that start off (driver tips) that a manager switched on
+  speed_flag_mph: '75',     // Safe-driving flags: going this fast or faster is flagged
+  // Shuttle hours and pause (Settings → Rides & customers, when "Shuttle hours and pause" is on)
+  shuttle_paused: '0',      // the shuttle isn't running right now: the booking page says so and takes no rides
+  paused_note: '',          // why, or when it's back ("Back at 2 PM: our driver is at the airport")
+  paused_note_es: '',
+  who_rides: '',            // who the shuttle is for ("For customers waiting on repairs over 2 hours")
+  who_rides_es: '',
+  qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale'];
+const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 function createApp(db, opts = {}) {
   const app = express();
+  const more = {}; // src/more.js fills this in (it's mounted further down, after the routes that call it)
   // Only trust forwarding headers from this same computer (the Cloudflare Tunnel program).
   // Trusting everyone let visitors fake their address to get around the sign-in and
   // request limits.
@@ -218,6 +227,16 @@ function createApp(db, opts = {}) {
     ['tips', /^\/api\/me\/tips/],
     ['summary', /^\/api\/summary/],
     ['monthly', /^\/api\/reports\/month/],
+    ['records', /^\/api\/papers/],
+    ['expenses', /^\/api\/expenses/],
+    ['places', /^\/api\/(places|reports\/places)/],
+    ['safedriving', /^\/api\/reports\/driving/],
+    ['crewcar', /^\/api\/car-loans/],
+    ['repeats', /^\/api\/repeats/],
+    ['loops', /^\/(loop\/|api\/(loops|public\/loop))/],
+    ['quickdrive', /^\/api\/(quickdrive|reports\/part-time)/],
+    ['accessible', /^\/api\/reports\/accessible/],
+    ['flights', /^\/api\/public\/track\/[^/]+\/where$/],
   ];
   app.use((req, res, next) => {
     for (const [k, re] of FEATURE_PATHS) {
@@ -1334,7 +1353,7 @@ function createApp(db, opts = {}) {
   });
 
   // ---------- vehicles ----------
-  const VEHICLE_FIELDS = ['name', 'make_model', 'year', 'color', 'plate', 'vin', 'seats', 'mileage', 'status', 'notes', 'fuel', 'use'];
+  const VEHICLE_FIELDS = ['name', 'make_model', 'year', 'color', 'plate', 'vin', 'seats', 'mileage', 'status', 'notes', 'fuel', 'use', 'accessible'];
   function cleanVehicle(b, existing = {}) {
     const v = { ...existing };
     for (const f of VEHICLE_FIELDS) {
@@ -1348,6 +1367,8 @@ function createApp(db, opts = {}) {
     v.use = v.use === 'loaner' ? 'loaner' : 'shuttle';
     v.status = v.status || 'available';
     v.seats = v.seats || 7;
+    if (b.accessible !== undefined) v.accessible = b.accessible === true || b.accessible === 1 || b.accessible === '1' || b.accessible === 'on' ? 1 : 0;
+    v.accessible = v.accessible ? 1 : 0;
     return { v };
   }
 
@@ -1566,6 +1587,7 @@ function createApp(db, opts = {}) {
         q(`UPDATE shifts SET gps_points = gps_points + 1, gps_gaps = gps_gaps + ?, longest_gap_s = MAX(longest_gap_s, ?) WHERE id = ?`).run(gap >= 120 ? 1 : 0, gap, sh.id);
       }
     }
+    try { const spot = { lat, lng, speed: speed != null && speed >= 0 && speed < 100 ? speed : null }; if (more.onLocation) more.onLocation(u, spot); if (more.loopPing) more.loopPing(u, spot); } catch (e) { console.error('Location extras failed:', e.message); }
     q('UPDATE users SET last_lat = ?, last_lng = ?, last_loc_at = ?, last_heading = ?, last_speed = ?, last_battery = ? WHERE id = ?')
       .run(lat, lng, now(), heading != null && heading >= 0 && heading <= 360 ? heading : null, speed != null && speed >= 0 && speed < 100 ? speed : null, battery, req.user.id);
     scheduleOfferSweep();
@@ -1701,7 +1723,8 @@ function createApp(db, opts = {}) {
     if (!rides.length) return [];
     let drivers = q(`SELECT u.*, (SELECT COUNT(*) FROM rides r WHERE r.driver_id = u.id AND r.status IN ('assigned','en_route','onboard')) AS load,
                        (SELECT COALESCE(SUM(r.passengers), 0) FROM rides r WHERE r.driver_id = u.id AND r.status = 'onboard') AS riding,
-                       (SELECT v.seats FROM vehicles v WHERE v.id = u.vehicle_id) AS seats
+                       (SELECT v.seats FROM vehicles v WHERE v.id = u.vehicle_id) AS seats,
+                       (SELECT v.accessible FROM vehicles v WHERE v.id = u.vehicle_id) AS van_accessible
                      FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.break_kind IS NULL AND u.last_lat IS NOT NULL AND u.last_loc_at >= ?
                      AND u.id NOT IN (SELECT driver_id FROM ride_offers WHERE status = 'pending')`)
       .all(new Date(at.getTime() - 10 * 60000).toISOString());
@@ -1727,6 +1750,7 @@ function createApp(db, opts = {}) {
       // Pick ups: go to the customer. Drop offs: the customer is at the dealership.
       const target = r.type === 'pickup' && r.lat != null ? { lat: r.lat, lng: r.lng } : dealer;
       const best = drivers.filter((d) => !passed.has(d.id)
+        && (!r.accessible || d.van_accessible) // a wheelchair ride only goes to a van with a lift or ramp
         && (d.rotation ? (!d.seats || r.passengers <= d.seats) && distanceKm({ lat: d.last_lat, lng: d.last_lng }, target) <= ROTATION_KM // close by; seats free up at the dealership
           : (!d.seats || d.riding + r.passengers <= d.seats))) // room in the van
         .map((d) => ({ d, km: distanceKm({ lat: d.last_lat, lng: d.last_lng }, target) + d.load * 2.5 })) // busy drivers count as a bit further away
@@ -1936,6 +1960,10 @@ function createApp(db, opts = {}) {
     set('customer_vehicle', str(b.customer_vehicle, 120));
     set('notes', str(b.notes, 1000));
     if (!forCustomer && getSettings().ro_numbers === '1') set('ro_number', str(b.ro_number, 30) || null);
+    // Accessible van, flight number and bags: only when those parts are switched on.
+    if (featureOn('accessible')) set('accessible', b.accessible === true || b.accessible === 1 || b.accessible === '1' || b.accessible === 'on' ? 1 : 0);
+    if (featureOn('flights')) set('flight', (str(b.flight, 12) || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim() || null);
+    if (featureOn('repeats') || featureOn('flights')) { if (b.bags !== undefined) { const n = Math.round(num(b.bags) ?? -1); r.bags = n >= 0 ? Math.min(n, 60) : null; } }
     if (b.lang !== undefined) r.lang = b.lang === 'es' ? 'es' : null;
     // What a customer sees comes back in their language (the desks always get English).
     const T = (en, es) => (forCustomer && b.lang === 'es' ? es : en);
@@ -1975,6 +2003,7 @@ function createApp(db, opts = {}) {
     if (r.priority === 'urgent' && !r.urgent_reason) return { error: 'Give a reason for making this ride urgent.' };
     if (r.priority !== 'urgent') r.urgent_reason = null;
     r.passengers = Math.min(Math.max(r.passengers || 1, 1), 15);
+    r.accessible = r.accessible ? 1 : 0;
     // Drop offs wait a set time after booking (unless urgent). Only checked when the time,
     // type or urgency is being set, so editing notes on an older ride doesn't move it.
     let adjusted = null;
@@ -2003,7 +2032,7 @@ function createApp(db, opts = {}) {
   }
 
   const RIDE_FIELDS = ['type', 'customer_name', 'customer_phone', 'customer_email', 'address', 'lat', 'lng',
-    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang', 'ro_number'];
+    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang', 'ro_number', 'accessible', 'flight', 'bags'];
 
   // City and estimated miles for reports (kept when customer details are cleared).
   function stampPlace(id) {
@@ -2130,14 +2159,21 @@ function createApp(db, opts = {}) {
       if (!a) return bad(res, 'Pick a service advisor from the list.');
       advisorId = a.id;
     } else if (req.user.team === 'bdc') return bad(res, 'Pick the service advisor this customer is with.');
+    if (featureOn('returns') && req.body.return_at && returnOf == null) {
+      const at = new Date(String(req.body.return_at));
+      if (Number.isNaN(at.getTime()) || at <= new Date(r.scheduled_at)) return bad(res, 'The ride back has to be after the first ride.');
+      if (at > Date.now() + 400 * 86400000) return bad(res, 'That ride back is more than a year away. Check the date.');
+    }
     const ride = insertRide(r, { source: 'advisor', advisor_id: advisorId, booked_by: advisorId === req.user.id ? null : req.user.id, return_of: returnOf });
+    const back = returnOf == null ? bookReturn(ride, req.body, { source: 'advisor', advisor_id: advisorId, booked_by: advisorId === req.user.id ? null : req.user.id }) : { ride: null };
+    if (back.ride) pushNewRide(back.ride.id);
     // "Car ready": text them that their car is done and the shuttle is coming (instead of the usual booking text).
     let carReady = null;
     if (req.body.car_ready_text && returnOf && r.type === 'pickup') carReady = textCarReady(ride.id, baseUrl(req));
     else notifyCustomer(ride.id, 'booked', baseUrl(req));
     pushNewRide(ride.id);
     if (advisorId !== req.user.id) tellAdvisor(advisorId, ride, req.user, 'booked');
-    res.status(201).json({ ride: withLinks(req, ride), adjusted_to: adjusted, wait_min: adjusted ? dropoffWait() : 0, car_ready_text: carReady });
+    res.status(201).json({ ride: withLinks(req, ride), adjusted_to: adjusted, wait_min: adjusted ? dropoffWait() : 0, car_ready_text: carReady, return_ride: back.ride ? withLinks(req, back.ride) : null, ...(back.error ? { return_error: back.error } : {}) });
   }));
 
   // "Your car is ready" text, sent by the front desk on purpose (not one of the automatic texts).
@@ -2565,8 +2601,42 @@ function createApp(db, opts = {}) {
       dealer_lat: Number(s.dealer_lat), dealer_lng: Number(s.dealer_lng), public_requests: s.public_requests === '1',
       service_radius_mi: serviceRadius(), dropoff_wait_min: dropoffWait(),
       customer_actions: s.customer_actions !== '0', // the tracking link lets them change or cancel
+      ...publicExtras(),
     });
   });
+  // What the booking page shows and asks for the small-operator parts that are switched on.
+  function publicExtras() {
+    const s = getSettings(); const out = { accessible: featureOn('accessible'), flights: featureOn('flights'), returns: featureOn('returns') };
+    if (featureOn('hours')) {
+      const k = kioskConfig();
+      Object.assign(out, { hours: { days: k.pick_days, open: k.pick_open, close: k.pick_close }, paused: s.shuttle_paused === '1',
+        paused_note: s.paused_note || '', paused_note_es: s.paused_note_es || '', who_rides: s.who_rides || '', who_rides_es: s.who_rides_es || '', qualify_ask: s.qualify_ask === '1' && !!s.who_rides });
+    }
+    return out;
+  }
+  const shuttlePaused = () => featureOn('hours') && getSettings().shuttle_paused === '1';
+  function pausedMessage(es) {
+    const s = getSettings(); const note = es ? (s.paused_note_es || s.paused_note) : s.paused_note; const phone = contactPhone();
+    return es ? `El shuttle está en pausa por ahora.${note ? ` ${note}` : ''}${phone ? ` Llámenos al ${phone}.` : ''}`
+      : `The shuttle is paused right now.${note ? ` ${note}` : ''}${phone ? ` Please call us at ${phone}.` : ''}`;
+  }
+  // "Ride back on a later day": the return ride, booked with the first one. The ride back goes the
+  // other way (a drop off at the airport comes back as a pick up there) and remembers the first ride.
+  function bookReturn(first, b, extra) {
+    if (!featureOn('returns') || !b || !b.return_at) return { ride: null };
+    const es = first.lang === 'es';
+    const at = new Date(String(b.return_at));
+    if (Number.isNaN(at.getTime())) return { error: es ? 'Elija la fecha y hora del regreso.' : 'Pick the date and time for the ride back.' };
+    if (at <= new Date(first.scheduled_at)) return { error: es ? 'El regreso tiene que ser después del primer viaje.' : 'The ride back has to be after the first ride.' };
+    const r = {}; for (const f of RIDE_FIELDS) r[f] = first[f] ?? null;
+    const back = { type: first.type === 'pickup' ? 'dropoff' : 'pickup', scheduled_at: at.toISOString(), notes: null, priority: 'normal', urgent_reason: null,
+      flight: b.return_flight !== undefined ? b.return_flight : null };
+    if (b.return_address) Object.assign(back, { address: b.return_address, lat: b.return_lat ?? null, lng: b.return_lng ?? null });
+    const { r: clean, error } = cleanRide({ ...r, ...back, lang: first.lang }, {}, { forCustomer: extra.source === 'customer' });
+    if (error) return { error };
+    // A ride back days away isn't moved by the drop-off wait.
+    return { ride: insertRide(clean, { ...extra, return_of: first.id }) };
+  }
 
   // ---------- logo (Branded look) ----------
   // Stored in the database so it's included in backups. SVGs are served so they can't run
@@ -2697,9 +2767,18 @@ function createApp(db, opts = {}) {
     if (limits.count(key, 3600000) >= 10) return bad(res, T('Too many requests. Please call us.', 'Demasiadas solicitudes. Llámenos, por favor.'), 429);
     limits.hit(key, 3600000);
     if (!str(req.body.customer_phone)) return bad(res, T('A phone number is required so the driver can reach you.', 'Necesitamos un número de teléfono para que el conductor pueda comunicarse con usted.'));
+    if (shuttlePaused()) return bad(res, pausedMessage(req.body.lang === 'es'), 409);
+    if (featureOn('hours') && getSettings().qualify_ask === '1' && getSettings().who_rides && !req.body.qualifies) {
+      return bad(res, T('Please tick the box to say the shuttle is for you.', 'Marque la casilla para confirmar que el shuttle es para usted.'));
+    }
     const body = { ...req.body, priority: 'normal', urgent_reason: null };
     const { r, error } = cleanRide(body, {}, { forCustomer: true });
     if (error) return bad(res, error);
+    if (featureOn('returns') && req.body.return_at) { // check the ride back before booking anything
+      const at = new Date(String(req.body.return_at));
+      if (Number.isNaN(at.getTime()) || at <= new Date(r.scheduled_at)) return bad(res, T('The ride back has to be after the first ride.', 'El regreso tiene que ser después del primer viaje.'));
+      if (at > Date.now() + 400 * 86400000) return bad(res, T('That ride back is more than a year away. Check the date.', 'Ese regreso es en más de un año. Revise la fecha.'));
+    }
     if (serviceRadius() > 0 && (r.lat == null || r.lng == null)) {
       return bad(res, T(`Please choose your address from the suggestions, or tap the map, so we can check it's within our ${serviceRadius()}-mile shuttle area.`,
         `Elija su dirección de la lista, o toque el mapa, para confirmar que está dentro de nuestra área de ${serviceRadius()} millas.`));
@@ -2707,7 +2786,10 @@ function createApp(db, opts = {}) {
     const ride = insertRide(r, { source: 'customer' });
     notifyCustomer(ride.id, 'booked', baseUrl(req));
     pushNewRide(ride.id);
-    res.status(201).json({ track_url: `${baseUrl(req)}/t/${ride.track_token}`, token: ride.track_token });
+    const back = bookReturn(ride, req.body, { source: 'customer' });
+    if (back.ride) pushNewRide(back.ride.id);
+    res.status(201).json({ track_url: `${baseUrl(req)}/t/${ride.track_token}`, token: ride.track_token,
+      ...(back.ride ? { return_track_url: `${baseUrl(req)}/t/${back.ride.track_token}`, return_at: back.ride.scheduled_at } : {}), ...(back.error ? { return_error: back.error } : {}) });
   });
 
   // ---------- Lobby kiosk ----------
@@ -2868,7 +2950,7 @@ function createApp(db, opts = {}) {
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview, board: c.board ? kioskBoard(c) : null,
       pick_slots: c.pickup && c.pick_time ? pickSlots(c) : null,
-      config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null },
+      config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: shuttlePaused() ? { text: pausedMessage(false).slice(0, 160) } : c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null }, paused: shuttlePaused(),
       business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius(), tz: tz() },
       fallback: await kioskFallback(req),
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
@@ -2887,6 +2969,7 @@ function createApp(db, opts = {}) {
     const k = needKiosk(req, res); if (!k) return;
     const key = `kiosk|${k.id}`;
     if (limits.count(key, 3600000) >= 60) return bad(res, 'Lots of rides from this kiosk in an hour. Please ask the front desk.', 429);
+    if (shuttlePaused()) return bad(res, pausedMessage((req.body || {}).lang === 'es'), 409);
     const c = kioskConfig(); const b = req.body || {};
     const type = b.type === 'pickup' ? 'pickup' : 'dropoff';
     if ((type === 'pickup' && !c.pickup) || (type === 'dropoff' && !c.dropoff)) return bad(res, 'That kind of ride isn’t booked here. Please ask the front desk.');
@@ -3057,8 +3140,17 @@ function createApp(db, opts = {}) {
   });
   const managerKit = require('./manager').mountManager(app, {
     featureOn, q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer, jobsHere, resting, atomic,
-    trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew,
+    trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew, more,
   });
+  // ---------- small-operator tools: papers, van costs, fee places, safe driving, crew car (src/more.js) ----------
+  require('./more').mountMore(app, Object.assign(more, {
+    db, q, express, requireRole, featureOn, getSettings, bad, str, num, now, tz, localDate, push, quietly, jobsHere, resting, crew, IS_DRIVER, distanceKm,
+  }));
+  // ---------- repeating trips, loop routes, quick drive, accessible log (src/trips.js) ----------
+  require('./trips').mountTrips(app, Object.assign(more, {
+    atLocal, cleanRide, insertRide, pushNewRide, ridesChanged, scheduleOfferSweep, live, atomic, openShift, closeShifts, publicUser, baseUrl, randomToken, brandName,
+    limits, clientIp, QRCode, canAct, pub: path.join(__dirname, '..', 'public'), path,
+  }));
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
   app.get('/api/billing', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json(opts.billing.info()); });
@@ -3214,6 +3306,12 @@ function createApp(db, opts = {}) {
       customer_reply: ride.arrived_at ? ride.customer_reply : null,
       can_change: s.customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status),
       can_move: canMove(ride),
+      // Flight pickups: the flight, and where the rider says they are (Landed, At baggage claim, At the curb).
+      flight: featureOn('flights') ? ride.flight || null : null,
+      rider_status: featureOn('flights') && ride.rider_status ? { status: ride.rider_status, door: ride.rider_door || '', at: ride.rider_status_at } : null,
+      can_status: canSayWhere(ride),
+      accessible: !!ride.accessible,
+      return_ride: featureOn('returns') ? returnInfo(ride) : null,
       ...managerKit.rateState(ride),
       // Tip the driver: their own link, after the ride (for a week). Tips go straight to them.
       tips: featureOn('tips') && ride.status === 'completed' && ride.driver_id && ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000
@@ -3296,6 +3394,30 @@ function createApp(db, opts = {}) {
     if (ids.length) quietly(push.notifyUsers([...new Set(ids)], { title, body, tag: `ride-${ride.id}`, url: '/driver' }));
     live.soon('rides', 300);
   };
+  // Flight pickups: the rider says where they are. Any pick up can use it once flights are on
+  // (a hotel guest at the bus stop, a crew at door 3), but it's shown first for rides with a flight.
+  const canSayWhere = (ride) => featureOn('flights') && ride.type === 'pickup' && ['requested', 'assigned', 'en_route'].includes(ride.status);
+  const RIDER_STATUS = { landed: ['🛬 Landed', '🛬 Aterrizó'], bags: ['🧳 At baggage claim', '🧳 En el reclamo de equipaje'], curb: ['🚏 At the curb', '🚏 En la acera'] };
+  app.post('/api/public/track/:token/where', atomic((req, res) => {
+    const ride = trackedRide(req, res); if (!ride) return;
+    const es = ride.lang === 'es'; const b = req.body || {};
+    if (!canSayWhere(ride)) return bad(res, es ? 'Esto ya no se puede cambiar.' : 'This can’t be changed now.', 409);
+    if (!Object.hasOwn(RIDER_STATUS, b.status)) return bad(res, es ? 'Elija dónde está.' : 'Pick where you are.');
+    const key = `where|${ride.id}`;
+    if (limits.count(key, 3600000) >= 12) return bad(res, es ? 'Ya recibimos sus avisos. Llámenos si algo cambia.' : 'We have your updates. Please call us if anything else changes.', 429);
+    limits.hit(key, 3600000);
+    const door = b.status === 'curb' ? (str(b.door, 30) || null) : null;
+    q('UPDATE rides SET rider_status = ?, rider_door = ?, rider_status_at = ?, updated_at = ? WHERE id = ?').run(b.status, door, now(), now(), ride.id);
+    const label = RIDER_STATUS[b.status][0];
+    tellStaff(ride, `${label}: ${ride.customer_name.split(' ')[0]}${door ? ` · ${door}` : ''}`, `${ride.flight ? `${ride.flight} · ` : ''}${rideLine(ride)}`);
+    ridesChanged();
+    res.json({ ok: true, rider_status: { status: b.status, door: door || '', at: now() }, message: es ? '¡Gracias! Le avisamos a su conductor.' : 'Thanks! We told your driver.' });
+  }));
+  // The ride back booked with this one (or the one this ride is the way back from).
+  function returnInfo(ride) {
+    const other = q("SELECT type, scheduled_at, track_token, status FROM rides WHERE ((return_of = ? AND status <> 'cancelled') OR id = ?) AND id <> ? LIMIT 1").get(ride.id, ride.return_of || -1, ride.id);
+    return other ? { type: other.type, scheduled_at: other.scheduled_at, track_token: other.track_token, status: other.status, is_first: ride.return_of != null } : null;
+  }
   // "I'm coming out" / "I need 5 more minutes", after the driver says they're here.
   app.post('/api/public/track/:token/reply', atomic((req, res) => {
     const ride = trackedRide(req, res); if (!ride) return;
@@ -3465,6 +3587,11 @@ function createApp(db, opts = {}) {
         if (!Number.isInteger(n) || n < 5 || n > 240) return bad(res, 'Busy meter times must be 5 to 240 minutes.');
         v = String(n);
       }
+      if (k === 'speed_flag_mph') {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 40 || n > 100) return bad(res, 'The speed for safe-driving flags must be 40 to 100 mph.');
+        v = String(n);
+      }
       if (k === 'arrive_wait_min') {
         const n = Number(v);
         if (!Number.isInteger(n) || n < 1 || n > 30) return bad(res, 'The waiting time at a pick up must be 1 to 30 minutes.');
@@ -3597,7 +3724,7 @@ function createApp(db, opts = {}) {
                      AND (? IS NULL OR COALESCE(completed_at, cancelled_at, updated_at) <= ?)`).all(before, before).map((r) => r.id);
     const wipe = q(`UPDATE rides SET customer_name = ?, customer_phone = NULL, customer_email = NULL,
                       address = '(cleared)', lat = NULL, lng = NULL, notes = NULL, ro_number = NULL,
-                      customer_vehicle = NULL, track_token = ?, cleared_at = ? WHERE id = ?`);
+                      customer_vehicle = NULL, flight = NULL, rider_door = NULL, track_token = ?, cleared_at = ? WHERE id = ?`);
     const stamp = now();
     const dropPhotos = q('DELETE FROM ride_photos WHERE ride_id = ?');
     for (const id of ids) { wipe.run(CLEARED_NAME, randomToken(18), stamp, id); dropPhotos.run(id); }

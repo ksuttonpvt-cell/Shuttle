@@ -19,7 +19,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 
 function mountManager(app, ctx) {
   const { q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer,
-    featureOn, jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew } = ctx;
+    featureOn, jobsHere, resting, atomic, trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport, live, crew, more } = ctx;
   const managers = () => q("SELECT id, name, email FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0").all();
   const tellManagers = (msg) => quietly(push.notifyUsers(managers().map((u) => u.id), msg));
   const first = (name) => String(name || '').split(' ')[0];
@@ -251,24 +251,27 @@ function mountManager(app, ctx) {
     const periodOf = (iso) => { const d = localDate(iso); return long ? d.slice(0, 7) : monday(d); };
     const mins = (a, b) => Math.max(0, (Date.parse(b || nowIso) - Date.parse(a)) / 60000);
     const P = new Map();
-    const get = (k) => { if (!P.has(k)) P.set(k, { period: k, rides: 0, miles: 0, hours: 0, fuel: 0, rs: 0 }); return P.get(k); };
+    const get = (k) => { if (!P.has(k)) P.set(k, { period: k, rides: 0, miles: 0, hours: 0, fuel: 0, repairs: 0, rs: 0 }); return P.get(k); };
     const rs = rsRates();
     const known = rides.filter((r) => r.est_miles > 0); const avgMiles = known.length ? known.reduce((n, r) => n + r.est_miles, 0) / known.length : 10;
     for (const s of shifts) { const p = get(periodOf(s.started_at)); p.miles += s.miles || 0; p.hours += mins(s.started_at, s.ended_at) / 60; }
     for (const b of breaks) get(periodOf(b.started_at)).hours -= mins(b.started_at, b.ended_at) / 60;
     for (const r of rides) { const p = get(periodOf(r.scheduled_at)); p.rides++; p.rs += rsFare(r.est_miles > 0 ? r.est_miles : avgMiles, rs); }
     for (const f of fuel) get(periodOf(f.at)).fuel += f.cost || 0;
+    // Repairs, tires and other van bills (Vehicles → Repairs & costs), on the day they were paid.
+    const bills = more && more.expensesIn ? more.expensesIn(from, to) : [];
+    for (const e of bills) get(periodOf(`${e.day}T12:00:00Z`)).repairs += e.cost || 0;
     const money = (n) => Math.round(n * 100) / 100;
     const cost = (p) => {
       const van = rates.per_mile != null ? p.miles * rates.per_mile : 0; const pay = rates.hourly != null ? Math.max(0, p.hours) * rates.hourly : 0;
-      const total = van + pay + p.fuel;
-      return { ...p, miles: Math.round(p.miles * 10) / 10, hours: Math.round(Math.max(0, p.hours) * 10) / 10, fuel: money(p.fuel), van: money(van), pay: money(pay), total: money(total), per_ride: p.rides ? money(total / p.rides) : null,
+      const total = van + pay + p.fuel + (p.repairs || 0);
+      return { ...p, miles: Math.round(p.miles * 10) / 10, hours: Math.round(Math.max(0, p.hours) * 10) / 10, fuel: money(p.fuel), repairs: money(p.repairs || 0), van: money(van), pay: money(pay), total: money(total), per_ride: p.rides ? money(total / p.rides) : null,
         rideshare: money(p.rs), rideshare_per_ride: p.rides ? money(p.rs / p.rides) : null };
     };
     // Weeks (or months) with no shift time or fuel have nothing to divide: shown, but left out of the totals.
-    const raw = [...P.values()].sort((a, b) => a.period.localeCompare(b.period)).map((p) => ({ ...p, tracked: p.hours > 0 || p.miles > 0 || p.fuel > 0 }));
+    const raw = [...P.values()].sort((a, b) => a.period.localeCompare(b.period)).map((p) => ({ ...p, tracked: p.hours > 0 || p.miles > 0 || p.fuel > 0 || p.repairs > 0 }));
     const periods = raw.map((p) => ({ ...cost(p), tracked: p.tracked }));
-    const all = cost(raw.filter((p) => p.tracked).reduce((t, p) => ({ period: 'all', rides: t.rides + p.rides, miles: t.miles + p.miles, hours: t.hours + p.hours, fuel: t.fuel + p.fuel, rs: t.rs + p.rs }), { period: 'all', rides: 0, miles: 0, hours: 0, fuel: 0, rs: 0 }));
+    const all = cost(raw.filter((p) => p.tracked).reduce((t, p) => ({ period: 'all', rides: t.rides + p.rides, miles: t.miles + p.miles, hours: t.hours + p.hours, fuel: t.fuel + p.fuel, repairs: t.repairs + p.repairs, rs: t.rs + p.rs }), { period: 'all', rides: 0, miles: 0, hours: 0, fuel: 0, repairs: 0, rs: 0 }));
     // How full each trip was, and how much of the time on shift drivers were out on rides. Rides a driver
     // had going at the same time count as one trip (picked up together, or dropped off on the way).
     const ms = (iso) => (iso ? Date.parse(iso) : NaN);
@@ -294,7 +297,7 @@ function mountManager(app, ctx) {
       idle_pct: shiftHours > 0 ? Math.max(0, Math.min(100, Math.round((1 - busyHours / shiftHours) * 100))) : null,
     } : null;
     const rsSpent = sentOut.reduce((n, r) => n + (r.rideshare_cost || 0), 0);
-    return { from, to, by: long ? 'month' : 'week', rates, rideshare_rates: rs, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, totals: all, periods, usage,
+    return { from, to, by: long ? 'month' : 'week', rates, rideshare_rates: rs, set: rates.per_mile != null || rates.hourly != null, fuel_logged: fuel.length > 0, repairs_logged: bills.length > 0, totals: all, periods, usage,
       sent_rideshare: { rides: sentOut.length, spent: money(rsSpent), priced: sentOut.filter((r) => r.rideshare_cost != null).length } };
   }
 
