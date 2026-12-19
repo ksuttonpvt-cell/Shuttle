@@ -129,7 +129,17 @@
     return out.join(', ');
   }
   function paintExtras() {
-    if (info.hours) { $('#hoursLine').hidden = false; $('#hoursLine').textContent = `🕒 ${S('Shuttle hours', 'Horario del shuttle')}: ${dayRuns(info.hours.days)}, ${hm(info.hours.open)}–${hm(info.hours.close)}`; }
+    if (info.hours) {
+      // Days with the same hours together: "Mon–Fri, 7 AM–5:30 PM · Sat, 8 AM–12 PM".
+      const groups = [];
+      for (const h of info.hours.by_day || info.hours.days.map((day) => ({ day, open: info.hours.open, close: info.hours.close }))) {
+        const g = groups.find((x) => x.open === h.open && x.close === h.close);
+        if (g) g.days.push(h.day); else groups.push({ open: h.open, close: h.close, days: [h.day] });
+      }
+      groups.sort((a, b) => ((Math.min(...a.days) + 6) % 7) - ((Math.min(...b.days) + 6) % 7));
+      $('#hoursLine').hidden = false;
+      $('#hoursLine').textContent = `🕒 ${S('Shuttle hours', 'Horario del shuttle')}: ${groups.map((g) => `${dayRuns(g.days)}, ${hm(g.open)}–${hm(g.close)}`).join(' · ')}`;
+    }
     const who = lang === 'es' ? (info.who_rides_es || info.who_rides) : info.who_rides;
     if (who) { $('#whoRides').hidden = false; $('#whoRides').textContent = `ℹ️ ${who}`; }
     if (info.qualify_ask && who) { $('#qualifyBox').hidden = false; $('#qualifyText').textContent = S(`Yes, the shuttle is for me (${who})`, `Sí, el shuttle es para mí (${who})`); }

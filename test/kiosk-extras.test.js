@@ -130,3 +130,17 @@ test('Pick me up later: the customer picks a time inside the pick-up hours', asy
   assert.equal((await tablet('/api/kiosk/state')).data.pick_slots, null);
   assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 201);
 });
+
+test('each day can have its own pick-up hours', async () => {
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { pick_time: true, pick_step: 60, pick_lead: 15, pick_days: [0, 1, 2, 3, 4, 5, 6],
+    pick_hours: [{ open: '10:00', close: '12:00' }, { open: '07:00', close: '18:00' }, { open: '07:00', close: '18:00' }, { open: '07:00', close: '18:00' }, { open: '07:00', close: '18:00' }, { open: '07:00', close: '18:00' }, { open: '08:00', close: '07:00' }] } });
+  const { config } = (await admin("/api/kiosk/admin")).data;
+  assert.deepEqual(config.pick_hours[0], { open: '10:00', close: '12:00' });
+  assert.deepEqual(config.pick_hours[1], { open: '07:00', close: '18:00' });
+  // A last time before the first falls back to the everyday hours.
+  assert.deepEqual(config.pick_hours[6], { open: config.pick_open, close: config.pick_close });
+  // The old way (one set of hours) still works and clears the per-day ones.
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { pick_open: '09:00', pick_close: '10:00' } });
+  const again = (await admin("/api/kiosk/admin")).data.config;
+  assert.ok(again.pick_hours.every((h) => h.open === '09:00' && h.close === '10:00'));
+});
