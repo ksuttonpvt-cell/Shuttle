@@ -179,7 +179,8 @@ class Settings {
 class Ride {
   Ride({required this.id, required this.customerName, this.lang = 'en', required this.type, required this.status, required this.address,
       this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes,
-      this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl});
+      this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl,
+      this.accessible = false, this.flight, this.bags, this.riderStatus, this.riderDoor});
   final int id;
   final String customerName;
   final String lang; // the customer's language for texts: en | es
@@ -201,6 +202,11 @@ class Ride {
   final double? distanceMi;
   final int? rank;
   final String? trackUrl; // the customer's tracking link
+  final bool accessible; // needs a wheelchair-accessible van
+  final String? flight; // airline flight number, e.g. UA1234
+  final int? bags;
+  final String? riderStatus; // what the rider said on the tracking page: landed | bags | curb
+  final String? riderDoor; // the door or curb they're at
 
   bool get isPickup => type == 'pickup';
   String get firstName => customerName.split(' ').first;
@@ -227,6 +233,11 @@ class Ride {
         distanceMi: _d(j['distance_mi']),
         rank: _i(j['rank']),
         trackUrl: _s(j['track_url']),
+        accessible: j['accessible'] == true || j['accessible'] == 1,
+        flight: _s(j['flight']),
+        bags: _i(j['bags']),
+        riderStatus: _s(j['rider_status']),
+        riderDoor: _s(j['rider_door']),
       );
 }
 

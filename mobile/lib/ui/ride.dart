@@ -279,6 +279,12 @@ class _NextStopCardState extends State<NextStopCard> {
             Chip(label: Text(statusLabel[r.status] ?? r.status), visualDensity: VisualDensity.compact),
             if (r.urgent) Chip(label: Text(tr('Urgent')), backgroundColor: Colors.red.shade700, labelStyle: const TextStyle(color: Colors.white), visualDensity: VisualDensity.compact),
             if (r.lang == 'es') Chip(label: const Text('Español'), backgroundColor: Colors.green.shade50, visualDensity: VisualDensity.compact), // the customer gets texts in Spanish
+            if (r.accessible) Chip(avatar: const Icon(Icons.accessible_rounded, size: 18), label: Text(bi('Accessible van', 'Van accesible')), backgroundColor: Colors.blue.shade50, visualDensity: VisualDensity.compact),
+            if ((r.flight ?? '').isNotEmpty) Chip(avatar: const Icon(Icons.flight_rounded, size: 18), label: Text(r.flight!), visualDensity: VisualDensity.compact),
+            if (r.bags != null && r.bags! > 0) Chip(avatar: const Icon(Icons.luggage_rounded, size: 18), label: Text(bi('${r.bags} bags', '${r.bags} maletas')), visualDensity: VisualDensity.compact),
+            if (r.riderStatus != null) Chip(
+                label: Text('${riderStatusText(r.riderStatus!)}${(r.riderDoor ?? '').isNotEmpty ? ' · ${r.riderDoor}' : ''}'),
+                backgroundColor: Colors.amber.shade100, visualDensity: VisualDensity.compact),
           ]),
           const SizedBox(height: 8),
           Text(r.customerName, style: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
@@ -505,3 +511,11 @@ Future<void> callNumber(String phone) async {
 Future<void> openOutside(Uri u) async {
   await launchUrl(u, mode: LaunchMode.externalApplication);
 }
+
+/// What the rider said on the tracking page (airport pickups).
+String riderStatusText(String s) => switch (s) {
+      'landed' => bi('Landed', 'Aterrizó'),
+      'bags' => bi('Getting bags', 'Recogiendo maletas'),
+      'curb' => bi('At the curb', 'En la acera'),
+      _ => s,
+    };

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>try{var t=localStorage.getItem("shuttle.theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Shuttle loop</title>
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="cust">
+<div class="hero hero-slim"><div class="hero-emoji" style="font-size:2rem">🔁</div><h1 id="title">Shuttle loop</h1><div id="biz" class="small"></div></div>
+<div class="cust-map-card"><div id="map" class="map"></div></div>
+<main class="wrap grid cust-wrap">
+  <div class="card cust-card" id="status" aria-live="polite"><div class="empty">Loading…</div></div>
+  <div class="card" id="stopsCard"><h2 id="stopsHead">Stops</h2><ol class="loop-stops-list" id="stops"></ol></div>
+  <div class="small muted cust-foot" id="foot"></div>
+</main>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(() => {
+  const { $, esc } = App;
+  const token = location.pathname.split('/').pop();
+  const want = Number(new URLSearchParams(location.search).get('stop'));
+  let lang = (() => { try { const s = localStorage.getItem('shuttle.lang'); if (s) return s === 'es' ? 'es' : 'en'; } catch {} return /^es\b/i.test(navigator.language || '') ? 'es' : 'en'; })();
+  const S = (en, es) => (lang === 'es' ? es : en);
+  let map = null; let fitted = false; let pins = []; let vans = []; let last = null; let line = null;
+  const mins = (m) => (m == null ? '—' : m <= 1 ? S('Now', 'Ya') : `${m} min`);
+
+  function draw(d) {
+    last = d;
+    document.documentElement.lang = lang;
+    document.title = `${d.name} · ${S('Shuttle loop', 'Circuito del shuttle')}`;
+    $('#title').textContent = d.name; $('#biz').textContent = d.business || '';
+    $('#stopsHead').textContent = S('Stops', 'Paradas');
+    const mine = Number.isInteger(want) && d.stops[want] ? d.stops[want] : null;
+    $('#status').innerHTML = !d.running
+      ? `<h2>${S('No shuttle on this loop right now', 'No hay shuttle en este circuito ahora')}</h2><p class="muted">${S('This page updates by itself when one starts.', 'Esta página se actualiza sola cuando empiece uno.')}</p>`
+      : mine ? `<div class="small muted">${S('Next shuttle at', 'Próximo shuttle en')}</div><h2 style="margin:.1rem 0">${esc(mine.name)}</h2><div class="loop-big">${mins(mine.next_min)}</div>`
+        : `<h2>${S('The shuttle is running', 'El shuttle está en servicio')}</h2><p class="muted">${S('Times below are for the next van at each stop.', 'Los tiempos son para el próximo shuttle en cada parada.')}</p>`;
+    $('#stops').innerHTML = d.stops.map((s, i) => `<li class="${i === want ? 'mine' : ''}"><span>${esc(s.name)}</span><b>${d.running ? mins(s.next_min) : ''}</b></li>`).join('');
+    $('#foot').innerHTML = `<div class="lang-pick" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="${lang === 'en'}">English</button><button type="button" data-lang="es" aria-pressed="${lang === 'es'}">Español</button></div>
+      <p>${S('Times are estimates and change with traffic. Updated every 20 seconds.', 'Los tiempos son aproximados y cambian con el tráfico. Se actualiza cada 20 segundos.')}</p>`;
+    $('#foot').querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('shuttle.lang', lang); } catch {} draw(last); }; });
+
+    if (!map) {
+      App.settings = {};
+      map = App.makeMap($('#map'), d.stops[0], 14);
+    }
+    pins.forEach((p) => p.remove()); pins = [];
+    if (line) line.remove();
+    line = L.polyline([...d.stops, d.stops[0]].map((s) => [s.lat, s.lng]), { color: d.color, weight: 4, opacity: 0.6, dashArray: '6 8' }).addTo(map);
+    d.stops.forEach((s, i) => pins.push(L.marker([s.lat, s.lng], { title: s.name, icon: L.divIcon({ className: 'loop-pin', html: `<span class="loop-dot${i === want ? ' mine' : ''}" style="background:${esc(d.color)}">${i + 1}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map).bindTooltip(s.name)));
+    vans.forEach((v) => v.remove()); vans = [];
+    d.vans.forEach((v) => vans.push(L.marker([v.lat, v.lng], { title: v.name, zIndexOffset: 1000, icon: L.divIcon({ className: 'loop-pin', html: '<span class="loop-van">🚐</span>', iconSize: [32, 32], iconAnchor: [16, 16] }) }).addTo(map)));
+    if (!fitted) { fitted = true; map.fitBounds(L.latLngBounds(d.stops.map((s) => [s.lat, s.lng])).pad(0.2)); }
+  }
+  async function tick() {
+    try {
+      const r = await fetch(`/api/public/loop/${encodeURIComponent(token)}`, { cache: 'no-store' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'Not found');
+      draw(d);
+    } catch (err) {
+      if (!last) $('#status').innerHTML = `<h2>${S('This loop map isn’t running', 'Este mapa no está disponible')}</h2><p class="muted">${esc(S('Ask the front desk.', 'Pregunte en la recepción.'))}</p>`;
+    }
+  }
+  tick(); setInterval(() => { if (!document.hidden) tick(); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+})();
+</script>
+</body>
+</html>

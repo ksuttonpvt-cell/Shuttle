@@ -18,6 +18,7 @@
     </div>
   </div>
   <div id="forYou" aria-live="polite"></div>
+  <div id="quickDrive" class="quick-drive" data-feature="quickdrive"></div>
 
   <!-- Queue: the list on the left, the picked ride on the right -->
   <!-- Rides | the picked ride + drivers | map (stacks on phones) -->
@@ -57,6 +58,14 @@
   </section>
 
   <!-- Back at the dealership: book the ride home -->
+  <section class="card" id="deskRepeats" data-views="today" data-feature="repeats">
+    <div class="card-head"><h2>🔁 Repeating trips</h2><button type="button" class="btn-sm" data-rep-add>＋ Add</button></div>
+    <div id="deskRepeatsList"><div class="empty small">Loading…</div></div>
+  </section>
+  <section class="card" id="deskLoans" data-views="today" data-feature="crewcar">
+    <div class="card-head"><h2>🚗 Crew car</h2><button type="button" class="btn-sm" data-loan-out>＋ Car out</button></div>
+    <div id="deskLoansList"><div class="empty small">Loading…</div></div>
+  </section>
   <section class="card" id="readyCard" data-views="ready">
     <div class="card-head"><h2>Customers at the <span data-word>dealership</span></h2></div>
     <p class="small muted" style="margin-top:-.4rem">Picked up by the shuttle today. When their car is done, tap <b>Customer ready</b> to book the ride back.</p>
@@ -91,6 +100,7 @@
 <script src="/js/es.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/rides.js"></script>
+<script src="/js/desk-more.js"></script>
 <script>
 (async () => {
   const { $, api, esc } = App;
@@ -114,6 +124,25 @@
   drawer.addEventListener('click', (e) => { if (e.target === drawer || e.target.closest('[data-drawer-close]')) closeDrawer(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.hidden && !document.querySelector('.modal-back')) closeDrawer(); });
   Rides.newRideForm($('#newRide'), (ride) => { closeDrawer(); selected = ride.id; nav.go('queue'); refresh(); });
+
+  // Drive the shuttle, repeating trips and the crew car (each only when switched on).
+  const qd = () => App.quickDrive($('#quickDrive'));
+  qd(); setInterval(() => { if (!document.hidden) qd(); }, 60000);
+  if (App.featureOn('repeats')) {
+    App.repeats.load($('#deskRepeatsList'));
+    $('#deskRepeats').addEventListener('click', (e) => {
+      if (e.target.closest('[data-rep-add]')) return App.repeats.form();
+      const row = e.target.closest('[data-rid]'); if (row && e.target.closest('[data-rep-edit]')) App.repeats.form(App.repeats.find(row.dataset.rid));
+    });
+  }
+  if (App.featureOn('crewcar')) {
+    App.carLoans.load($('#deskLoansList'));
+    setInterval(() => { if (!document.hidden && location.hash === '#today') App.carLoans.load($('#deskLoansList')); }, 120000);
+    $('#deskLoans').addEventListener('click', (e) => {
+      if (e.target.closest('[data-loan-out]')) return App.carLoanOut();
+      const row = e.target.closest('[data-lid]'); if (row && e.target.closest('[data-loan-back]')) App.carLoanBack(row.dataset.lid);
+    });
+  }
 
   // Queue + map
   const map = App.makeMap($('#map'), { lat: Number(App.settings.dealer_lat), lng: Number(App.settings.dealer_lng) });

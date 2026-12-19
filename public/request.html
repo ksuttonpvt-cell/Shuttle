@@ -11,12 +11,15 @@
 <div class="hero"><div data-brand class="brand-block"></div><div class="hero-emoji" style="font-size:2rem">🚐</div><h1 data-es="Pida un viaje en shuttle">Request a shuttle ride</h1><div id="dealer" class="muted"></div>
   <div class="lang-pick" role="group" aria-label="Language · Idioma" style="margin-top:.7rem"><button type="button" data-lang="en" aria-pressed="true" lang="en">English</button><button type="button" data-lang="es" aria-pressed="false" lang="es">Español</button></div></div>
 <main class="wrap" style="max-width:560px">
+  <div class="card paused-card" id="paused" hidden><h2 data-es="El shuttle está en pausa">The shuttle is paused</h2><p id="pausedNote"></p><p id="pausedPhone"></p></div>
+  <div class="small muted hours-line" id="hoursLine" hidden></div>
   <div class="card" id="off" hidden><h2 data-es="Las solicitudes en línea están apagadas">Online requests are off</h2><p><span data-es="Llámenos">Please call us</span><span id="offPhone"></span> <span data-es="y le daremos una hora.">and we'll get you scheduled.</span></p></div>
   <form class="card" id="f" hidden>
     <div class="progress" data-progress></div>
     <input type="hidden" name="type" value="pickup">
     <section data-step="type" data-title="Ride" data-title-es="Viaje" data-auto>
       <h2 class="ask-title" data-es="¿Lo recogemos o lo llevamos?">Do you need a pick up or drop off?</h2>
+      <div class="who-rides" id="whoRides" hidden></div>
       <div class="now-wait" id="nowWait" hidden></div>
       <div class="choice-grid">
         <button type="button" class="choice" data-choose="pickup" data-next-on-click>
@@ -51,12 +54,22 @@
         <div><label data-es="Personas">People riding</label><input name="passengers" type="number" min="1" max="7" value="1" inputmode="numeric"></div>
       </div>
       <div class="small muted" id="waitNote" hidden></div>
+      <div id="flightBox" hidden><label data-es="Vuelo (si va o viene del aeropuerto)">Flight (if you're going to or coming from the airport)</label><input name="flight" maxlength="12" placeholder="UA 1234" autocapitalize="characters"></div>
+      <label class="check" id="accBox" hidden><input type="checkbox" name="accessible" value="1"> <span data-es="♿ Necesito una van accesible para silla de ruedas">♿ I need a wheelchair-accessible van</span></label>
+      <div id="backBox" hidden>
+        <label class="check"><input type="checkbox" id="wantBack"> <span data-es="También necesito el viaje de regreso otro día">I also need a ride back on another day</span></label>
+        <div class="row" id="backWhen" hidden>
+          <div><label data-es="Regreso: fecha y hora">Ride back: date &amp; time</label><input name="return_at" type="datetime-local"></div>
+          <div><label data-es="Vuelo de regreso">Flight back</label><input name="return_flight" maxlength="12" placeholder="UA 99" autocapitalize="characters"></div>
+        </div>
+      </div>
     </section>
     <section data-step="review" data-title="Review" data-title-es="Revisar" hidden>
       <h2 class="step-q" data-es="¿Algo que deba saber el conductor?">Anything the driver should know?</h2>
       <textarea name="notes" placeholder="Building entrance, gate code, car seat…" data-es-ph="Entrada del edificio, código del portón, silla de niño…"></textarea>
       <label>Texts in · Mensajes en</label><select name="lang"><option value="en">English</option><option value="es">Español</option></select>
       <div class="review" id="summary"></div>
+      <label class="check" id="qualifyBox" hidden><input type="checkbox" name="qualifies" value="1"> <span id="qualifyText"></span></label>
       <p class="small muted" id="changeLater" data-es="¿Necesita cambiarlo después? Con el enlace que le enviamos por texto puede cambiar la hora o cancelar cuando quiera." hidden>Need to change it later? The tracking link we text you lets you change the time or cancel any time.</p>
     </section>
     <div id="msg"></div>
@@ -107,6 +120,27 @@
     paintLang(); App.applyBrand(info.dealer_name); relang();
   }
   document.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
+  // Shuttle hours, a pause, and who the shuttle is for (when the business turned those on).
+  const DAYS = { en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], es: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] };
+  const hm = (v) => { const [h, m] = v.split(':').map(Number); return lang === 'es' ? `${h}:${String(m).padStart(2, '0')}` : `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
+  function dayRuns(days) {
+    const names = DAYS[lang]; const out = []; let i = 0; const d = [...days].sort();
+    while (i < d.length) { let j = i; while (j + 1 < d.length && d[j + 1] === d[j] + 1) j++; out.push(j > i + 1 ? `${names[d[i]]}–${names[d[j]]}` : d.slice(i, j + 1).map((x) => names[x]).join(', ')); i = j + 1; }
+    return out.join(', ');
+  }
+  function paintExtras() {
+    if (info.hours) { $('#hoursLine').hidden = false; $('#hoursLine').textContent = `🕒 ${S('Shuttle hours', 'Horario del shuttle')}: ${dayRuns(info.hours.days)}, ${hm(info.hours.open)}–${hm(info.hours.close)}`; }
+    const who = lang === 'es' ? (info.who_rides_es || info.who_rides) : info.who_rides;
+    if (who) { $('#whoRides').hidden = false; $('#whoRides').textContent = `ℹ️ ${who}`; }
+    if (info.qualify_ask && who) { $('#qualifyBox').hidden = false; $('#qualifyText').textContent = S(`Yes, the shuttle is for me (${who})`, `Sí, el shuttle es para mí (${who})`); }
+    if (info.paused) {
+      $('#paused').hidden = false;
+      $('#pausedNote').textContent = (lang === 'es' ? (info.paused_note_es || info.paused_note) : info.paused_note) || S('We’ll be back soon.', 'Volvemos pronto.');
+      $('#pausedPhone').innerHTML = info.dealer_phone ? `${S('Call us at', 'Llámenos al')} <a href="${App.telLink(info.dealer_phone)}">${App.esc(info.dealer_phone)}</a>` : '';
+    }
+  }
+  paintExtras();
+  if (info.paused) { relang = paintExtras; return; }
   if (!info.public_requests) {
     $('#off').hidden = false;
     relang = () => { if (info.dealer_phone) $('#offPhone').innerHTML = ` ${S('at', 'al')} <a href="${App.telLink(info.dealer_phone)}">${App.esc(info.dealer_phone)}</a>`; };
@@ -122,6 +156,8 @@
     dropoff: { address: () => S('Where are we taking you?', '¿A dónde lo llevamos?') },
   };
   f.hidden = false;
+  $('#flightBox').hidden = !info.flights; $('#accBox').hidden = !info.accessible; $('#backBox').hidden = !info.returns;
+  $('#wantBack').addEventListener('change', () => { $('#backWhen').hidden = !$('#wantBack').checked; if ($('#wantBack').checked && !f.elements.return_at.value) f.elements.return_at.value = App.toLocalInput(new Date(Date.now() + 2 * 86400000)); });
   const steps = App.stepper(f, {
     msg: $('#msg'), noFocus: false,
     check: {
@@ -138,6 +174,11 @@
         const t = new Date(f.elements.scheduled_at.value).getTime();
         if (!Number.isFinite(t)) return S('Pick a date and time.', 'Elija una fecha y hora.');
         if (t < Date.now() - 15 * 60000) return S('That time has already passed. Pick a time from now on.', 'Esa hora ya pasó. Elija una hora a partir de ahora.');
+        if ($('#wantBack').checked) {
+          const b = new Date(f.elements.return_at.value).getTime();
+          if (!Number.isFinite(b)) return S('Pick the date and time for the ride back.', 'Elija la fecha y hora del regreso.');
+          if (b <= t) return S('The ride back has to be after the first ride.', 'El regreso tiene que ser después del primer viaje.');
+        }
         return null;
       },
     },
@@ -162,7 +203,9 @@
         $('#summary').innerHTML = `<b>${S('Your ride', 'Su viaje')}</b>
           <div>${v.type === 'pickup' ? S('⬆ Pick up', '⬆ Recogida') : S('⬇ Drop off', '⬇ Traslado')} ${S('for', 'para')} <b>${App.esc(v.customer_name)}</b> · ${App.esc(v.customer_phone)}</div>
           <div>📍 ${App.esc(v.address)}</div>
-          <div>🕒 ${Number.isNaN(when.getTime()) ? '' : App.fmtTime(when.toISOString())} · ${people} ${people === 1 ? S('person', 'persona') : S('people', 'personas')}</div>`;
+          <div>🕒 ${Number.isNaN(when.getTime()) ? '' : App.fmtTime(when.toISOString())} · ${people} ${people === 1 ? S('person', 'persona') : S('people', 'personas')}</div>
+          ${v.flight ? `<div>✈️ ${App.esc(v.flight.toUpperCase())}</div>` : ''}${v.accessible ? `<div>♿ ${S('Wheelchair-accessible van', 'Van accesible para silla de ruedas')}</div>` : ''}
+          ${$('#wantBack').checked && v.return_at ? `<div>↩️ ${S('Ride back', 'Regreso')}: ${App.fmtTime(new Date(v.return_at).toISOString())}${v.return_flight ? ` · ✈️ ${App.esc(v.return_flight.toUpperCase())}` : ''}</div>` : ''}`;
         $('#changeLater').hidden = !info.customer_actions;
       }
     },
@@ -212,7 +255,7 @@
   // Texts come in the page's language; picking the other one on the last step switches the page too.
   f.elements.lang.value = lang;
   f.elements.lang.addEventListener('change', () => setLang(f.elements.lang.value));
-  relang = () => { f.elements.lang.value = lang; paintNowWait(); paintWhere(); App.flash($('#msg'), ''); steps.repaint(); };
+  relang = () => { f.elements.lang.value = lang; paintNowWait(); paintWhere(); paintExtras(); App.flash($('#msg'), ''); steps.repaint(); };
   // A link can skip the question: /request?type=pickup or /request?type=dropoff
   const preset = new URLSearchParams(location.search).get('type');
   if (WORDING[preset]) { choose(preset); steps.go(1); }
@@ -226,6 +269,9 @@
     if (Number.isNaN(at.getTime())) { steps.go(3); return App.flash($('#msg'), S('Pick a date and time.', 'Elija una fecha y hora.')); }
     body.scheduled_at = at.toISOString();
     if (!body.lat) { body.lat = null; body.lng = null; }
+    body.accessible = !!body.accessible; body.qualifies = !!body.qualifies;
+    if ($('#wantBack').checked && body.return_at) body.return_at = new Date(body.return_at).toISOString(); else { delete body.return_at; delete body.return_flight; }
+    if (info.qualify_ask && !$('#qualifyBox').hidden && !body.qualifies) return App.flash($('#msg'), S('Please tick the box to say the shuttle is for you.', 'Marque la casilla para confirmar que el shuttle es para usted.'));
     try {
       const { token } = await api('/api/public/rides', { body });
       App.go('/t/' + token);

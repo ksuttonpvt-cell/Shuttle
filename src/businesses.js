@@ -57,6 +57,19 @@ const FEATURES = [
   ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff', 'extras'],
   ['branding', 'Your own logo, icon and banner', 'Colors can always be changed', 'extras'],
   ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem', 'extras'],
+  // Small-operator tools (src/more.js, src/trips.js): each starts off.
+  ['hours', 'Shuttle hours and pause', 'Your hours and who the shuttle is for, on the booking page; pause the shuttle with a note when it can’t run', 'booking'],
+  ['returns', 'Ride back on a later day', 'Book the ride back (a flight home, a car ready tomorrow) with the first ride', 'booking'],
+  ['flights', 'Flight pickups', 'A flight number on the ride; riders tap Landed, At baggage claim or At the curb from their tracking link', 'booking'],
+  ['accessible', 'Accessible rides', 'Riders can ask for a wheelchair-accessible van; a log shows how each request was filled', 'customers'],
+  ['repeats', 'Repeating and group trips', 'Rides booked on their own every week (crew pickups), with riders and bags', 'dispatch'],
+  ['loops', 'Loop routes', 'Fixed stops driven in a loop, with a live map and next-van times for riders', 'dispatch'],
+  ['quickdrive', 'Quick drive for desk staff', 'Front desk staff who also drive start and end a shift with one tap from their own page', 'team'],
+  ['records', 'Driver and van papers', 'License, insurance, registration and permit dates, reminders before they run out, and a packet for your insurer', 'fleet'],
+  ['expenses', 'Repairs and van costs', 'Repairs, tires and other bills per van; they add to the cost per ride', 'fleet'],
+  ['safedriving', 'Safe-driving flags', 'Speeding and hard stops from drivers’ phones while on shift', 'fleet'],
+  ['crewcar', 'Crew car log', 'Lend a car to a flight crew or guest: who, when, miles and fuel, and when it came back', 'fleet'],
+  ['places', 'Airport trip count', 'Counts each van’s trips into an airport or other fee place, to check the bill', 'reports'],
 ];
 // How the switches are grouped on Settings → Features, the plan editor and the website.
 const CATEGORIES = [['booking', 'Booking'], ['dispatch', 'Dispatch'], ['team', 'Team'], ['fleet', 'Fleet'], ['customers', 'Customers'], ['reports', 'Reports'], ['extras', 'Extras']];
@@ -65,7 +78,7 @@ const DEPENDS = { timeoff: 'schedule', swaps: 'schedule', staffing: 'schedule', 
 const LIMITS = [['max_drivers', 'Most drivers'], ['max_vans', 'Most vans']];
 const FEATURE_KEYS = FEATURES.map(([k]) => k);
 // Features that start off: a manager turns them on under Settings → Features (stored in features_on).
-const OPT_IN = ['tips'];
+const OPT_IN = ['tips', 'hours', 'returns', 'flights', 'accessible', 'repeats', 'loops', 'quickdrive', 'records', 'expenses', 'safedriving', 'crewcar', 'places'];
 // Add-ons: not part of any plan's feature list. Paid for one at a time (each lobby kiosk is a monthly
 // add-on); a plan can include some. A business's plan says how many it has (plan.kiosks).
 const ADDONS = ['kiosk', 'parts'];
@@ -82,9 +95,9 @@ const PLAN_PRESETS = [
   { key: 'free', name: 'Free', price: 0, blurb: 'One van, the basics. Try it for as long as you like.',
     features: ['reports', 'costs', 'busy', 'branding', 'incidents', 'breaks'], limits: { max_vans: 1, max_drivers: 2 }, kiosks: 0 },
   { key: 'starter', name: 'Starter', price: 49, blurb: 'A small shop or hotel with a van or two.',
-    features: ['reports', 'costs', 'busy', 'branding', 'advisor', 'request', 'move', 'texting', 'livemap', 'qr', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'tips', 'summary', 'monthly'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
+    features: ['reports', 'costs', 'busy', 'branding', 'advisor', 'request', 'move', 'texting', 'livemap', 'qr', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'tips', 'summary', 'monthly', 'hours', 'returns', 'accessible', 'quickdrive', 'records', 'expenses'], limits: { max_vans: 2, max_drivers: 5 }, kiosks: 0 },
   { key: 'dealer', name: 'Dealer', price: 129, blurb: 'A busy store: phone team, reports, your own look.',
-    features: ['advisor', 'bdc', 'request', 'move', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'costs', 'qr', 'branding', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'tips', 'summary', 'monthly'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
+    features: ['advisor', 'bdc', 'request', 'move', 'texting', 'offers', 'livemap', 'busy', 'spectate', 'reports', 'costs', 'qr', 'branding', 'help', 'incidents', 'breaks', 'schedule', 'timeoff', 'swaps', 'staffing', 'timesheets', 'backup', 'care', 'checklist', 'fuel', 'ratings', 'tips', 'summary', 'monthly', 'hours', 'returns', 'flights', 'accessible', 'repeats', 'loops', 'quickdrive', 'records', 'expenses', 'safedriving', 'crewcar', 'places'], limits: { max_vans: 6, max_drivers: 15 }, kiosks: 0 },
   { key: 'group', name: 'Group', price: 249, blurb: 'Several rooftops or a big fleet. Everything, and room to grow.',
     features: FEATURE_KEYS.filter((k) => !ADDONS.includes(k)), limits: { max_vans: 15, max_drivers: 0 }, kiosks: 1, parts: 'bundle' },
 ];
