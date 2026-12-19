@@ -503,6 +503,7 @@ function createApp(db, opts = {}) {
     super_admin: u.role === 'admin' && !!u.super_admin,
     owner: !opts.business && u.role === 'admin' && !!u.owner,
     support: !!u.support, // the Turas Lúbtha owner looking in
+    loop_id: u.loop_id ?? null,
     lang: ['es', 'en'].includes(u.lang) ? u.lang : null, // the staff pages' language, once they've picked one (menu → Idioma · Language)
   });
   // BDC team members are advisors (same access) with their own page.

@@ -1,5 +1,28 @@
 [
   {
+    "version": "3.52.0",
+    "date": "2026-12-19",
+    "title": "Tools for small shuttles: papers, van costs, crew cars, airport trips, loops, repeats, hours, accessible rides, safe driving",
+    "changes": [
+      "Every new tool below is off until you turn it on under Settings → Features, so nothing changes until you want it.",
+      "Papers (Vehicles): licenses, medical cards, driving record checks, insurance, registration and permits, with a notification 30 days and 7 days before one runs out. One click makes an insurance packet with your vans, drivers, accidents and safety habits on one page.",
+      "Repairs & van costs (Vehicles): log tires, repairs, washes and other bills per van. They show in Reports → Cost per ride.",
+      "Crew car log: lend a car to a flight crew or a guest from the manager page or the front desk, with miles and fuel out and back, and a notification if it's late.",
+      "Airport and fee places: draw a circle around the airport pick-up area and the app counts each trip a van makes there, to check against the airport's per-trip bill (Reports → Airport trips).",
+      "Loop routes: fixed stops driven in a loop, with a printable sign for each stop (English and Spanish). Riders scan it and see a live map with when the next van comes. Drivers pick the loop on the driver page.",
+      "Repeating trips: rides that book themselves on set days (an airline crew every morning, a regular rider), a day ahead. The front desk can add them too.",
+      "Shuttle hours, pause and who it's for (Settings → Rides): the booking page shows your hours and who can ride, and you can pause the shuttle with a note. The booking page and kiosk then take no rides.",
+      "Ride back: customers and the desk can book the return ride at the same time.",
+      "Flights and bags: add a flight number and bags to a ride. Airport riders can tap Landed, Getting bags or At the curb (and which door) on their tracking page, and the driver sees it.",
+      "Accessible rides: riders can ask for a wheelchair-accessible van, only accessible vans are offered those rides, and Reports → Accessible rides keeps a log next to the wait for every other ride.",
+      "Safe driving (Reports): speeding and hard-stop flags from drivers' phones while on shift, with your own speed limit.",
+      "Drive the shuttle: front desk staff who also drive can start and end a shift from the desk page, and the desk sees who's out driving. Reports → Desk staff who drive shows the time it takes.",
+      "What rules apply to my shuttle? (Settings → Help): a short guide to the records US rules may ask for, by van size and kind of service. It isn't legal advice.",
+      "Fuel log: cost per mile for each van, so gas and electric vans compare side by side.",
+      "Driver app 1.7.6 shows accessible, flight, bags and the rider's airport status on the ride."
+    ]
+  },
+  {
     "version": "3.51.16",
     "date": "2026-12-18",
     "title": "Shuttle vs. Uber costs, rideshare instead, text-in replies, accident reports, ride photos, RO numbers",

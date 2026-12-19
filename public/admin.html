@@ -144,6 +144,7 @@
           <div><label>Fuel</label><select name="fuel"><option value="">Not set</option><option value="gas">⛽ Gas</option><option value="hybrid">🔋 Hybrid</option><option value="plugin">🔌 Plug-in hybrid</option><option value="electric">⚡ Electric</option></select></div>
           <div><label>Use</label><select name="use"><option value="shuttle">🚐 Shuttle</option><option value="loaner">🚗 Fleet vehicle (not for the shuttle)</option></select></div>
         </div>
+        <label class="check" data-feature="accessible"><input type="checkbox" name="accessible" value="1"> ♿ Wheelchair lift or ramp (accessible rides go only to vans with this)</label>
         <label>Status</label>
         <select name="status"><option value="available">Available</option><option value="maintenance">In maintenance</option><option value="retired">Retired</option></select>
         <label>Notes</label><textarea name="notes" placeholder="Oil change due, tire pressure light…"></textarea>
@@ -1046,6 +1047,8 @@
 <script src="/js/es.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/rides.js"></script>
+<script src="/js/desk-more.js"></script>
+<script src="/js/admin-more.js"></script>
 <script>
 (async () => {
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
@@ -1859,6 +1862,7 @@
     e.preventDefault();
     const body = Object.fromEntries(new FormData(vf));
     const id = body.id; delete body.id;
+    if (featureOn('accessible')) body.accessible = vf.elements.accessible.checked;
     try {
       await api(id ? `/api/vehicles/${id}` : '/api/vehicles', { method: id ? 'PATCH' : 'POST', body });
       vehForm(false); loadVehicles();
@@ -1879,7 +1883,8 @@
       return;
     }
     if (e.target.closest('[data-edit]')) {
-      for (const el of vf.elements) if (el.name && v[el.name] !== undefined) el.value = v[el.name] ?? '';
+      for (const el of vf.elements) if (el.name && el.type !== 'checkbox' && v[el.name] !== undefined) el.value = v[el.name] ?? '';
+      vf.elements.accessible.checked = !!v.accessible;
       vehForm(true); $('#vehTitle').textContent = `Edit ${v.name}`; $('#vehDelete').classList.remove('hidden');
     }
     if (e.target.closest('[data-del]') && confirm(`Delete ${v.name}? (Tip: set it to “Retired” instead to keep its history.)`)) {
@@ -2147,15 +2152,15 @@
     let c; try { c = await api(`/api/reports/costs?from=${rf.elements.from.value}&to=${rf.elements.to.value}`); } catch (err) { $('#repCosts').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
     const $m = (n) => (n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
     const usage = costUsage(c);
-    if (!c.set && !c.fuel_logged) { $('#repCosts').innerHTML = '<div class="empty">Add your van’s cost per mile and drivers’ pay per hour (Rates) to see what each ride costs, and how that compares with Uber or Lyft.</div>' + usage; return; }
+    if (!c.set && !c.fuel_logged && !c.repairs_logged) { $('#repCosts').innerHTML = '<div class="empty">Add your van’s cost per mile and drivers’ pay per hour (Rates) to see what each ride costs, and how that compares with Uber or Lyft.</div>' + usage; return; }
     const t = c.totals;
     const label = (p) => (c.by === 'month' ? new Date(`${p}-15T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }) : `Week of ${new Date(`${p}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}`);
     $('#repCosts').innerHTML = `<div class="stats" style="margin-bottom:.8rem"><div class="stat"><b>${$m(t.per_ride)}</b><span>per ride</span></div><div class="stat"><b>${$m(t.total)}</b><span>total</span></div><div class="stat"><b>${t.rides}</b><span>rides done</span></div></div>
-      <div class="table-wrap"><table><tr><th>${c.by === 'month' ? 'Month' : 'Week'}</th><th>Rides</th><th>Miles</th><th>Hours</th><th>Van</th><th>Pay</th>${c.fuel_logged ? '<th>Fuel</th>' : ''}<th>Total</th><th>Per ride</th></tr>
-        ${c.periods.map((p) => p.tracked ? `<tr><td>${label(p.period)}</td><td>${p.rides}</td><td>${p.miles}</td><td>${p.hours}</td><td>${$m(p.van)}</td><td>${$m(p.pay)}</td>${c.fuel_logged ? `<td>${$m(p.fuel)}</td>` : ''}<td><b>${$m(p.total)}</b></td><td>${$m(p.per_ride)}</td></tr>`
-          : `<tr class="muted"><td>${label(p.period)}</td><td>${p.rides}</td><td colspan="${c.fuel_logged ? 7 : 6}" class="small">No shifts or fuel recorded, so it's left out of the totals</td></tr>`).join('')}</table></div>
+      <div class="table-wrap"><table><tr><th>${c.by === 'month' ? 'Month' : 'Week'}</th><th>Rides</th><th>Miles</th><th>Hours</th><th>Van</th><th>Pay</th>${c.fuel_logged ? '<th>Fuel</th>' : ''}${c.repairs_logged ? '<th>Repairs</th>' : ''}<th>Total</th><th>Per ride</th></tr>
+        ${c.periods.map((p) => p.tracked ? `<tr><td>${label(p.period)}</td><td>${p.rides}</td><td>${p.miles}</td><td>${p.hours}</td><td>${$m(p.van)}</td><td>${$m(p.pay)}</td>${c.fuel_logged ? `<td>${$m(p.fuel)}</td>` : ''}${c.repairs_logged ? `<td>${$m(p.repairs)}</td>` : ''}<td><b>${$m(p.total)}</b></td><td>${$m(p.per_ride)}</td></tr>`
+          : `<tr class="muted"><td>${label(p.period)}</td><td>${p.rides}</td><td colspan="${6 + (c.fuel_logged ? 1 : 0) + (c.repairs_logged ? 1 : 0)}" class="small">No shifts or fuel recorded, so it's left out of the totals</td></tr>`).join('')}</table></div>
       ${costCompare(c, $m)}${usage}
-      <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · plus fuel drivers logged' : ''}. Miles are GPS miles on shift; hours are time on shift less breaks.</p>`;
+      <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · plus fuel drivers logged' : ''}${c.repairs_logged ? ' · plus repairs and van costs (Vehicles)' : ''}. Miles are GPS miles on shift; hours are time on shift less breaks.</p>`;
   }
   $('#costRates').onclick = async () => {
     let c; try { c = await api('/api/reports/costs'); } catch (err) { return alert(err.message); }
@@ -2393,7 +2398,7 @@
         <div class="care-bar" aria-hidden="true"><i style="width:${done}%"></i></div>
         <div class="care-meta">${v.miles != null ? `<b>${v.miles.toLocaleString()} mi</b> · next ${v.electric ? 'tire rotation' : 'service'} at ${v.next_due.toLocaleString()} (${v.miles_left > 0 ? `${v.miles_left.toLocaleString()} to go` : `${(-v.miles_left).toLocaleString()} over`})` : 'No mileage yet. Add it with Edit.'}
           ${v.serviced_at ? ` · last service ${new Date(v.serviced_at).toLocaleDateString()}` : ''}
-          ${v.fuel ? ` · ${v.fuel.unit === 'kWh' ? '🔌' : '⛽'} $${v.fuel.cost.toFixed(2)} in 30 days${v.fuel.per_unit ? ` · ${v.fuel.per_unit} mi/${v.fuel.unit === 'kWh' ? 'kWh' : 'gal'}` : ''}` : ''}
+          ${v.fuel ? ` · ${v.fuel.unit === 'kWh' ? '🔌' : '⛽'} $${v.fuel.cost.toFixed(2)} in 30 days${v.fuel.per_unit ? ` · ${v.fuel.per_unit} mi/${v.fuel.unit === 'kWh' ? 'kWh' : 'gal'}` : ''}${v.fuel.per_mile ? ` · ${Math.round(v.fuel.per_mile * 100)}¢ a mile` : ''}` : ''}
           ${v.open_problems && featureOn('incidents') ? ` · <b style="color:var(--red)">⚠️ ${v.open_problems} problem${v.open_problems === 1 ? '' : 's'} reported</b>` : ''}
           ${chk ? ` · checked ${App.fmtTime(chk.at)} by ${esc(chk.driver || '—')}${chk.items.length || chk.note ? `: <b style="color:var(--red)">${esc([chk.items.join(', '), chk.note].filter(Boolean).join(' · '))}</b>` : ' ✓'}` : ''}</div></div>`;
     }).join('') : '<div class="empty">No shuttles yet.</div>';

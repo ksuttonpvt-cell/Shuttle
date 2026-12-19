@@ -13,6 +13,7 @@
 <main class="wrap grid cust-wrap">
   <div class="card here-card hidden" id="here" aria-live="assertive"></div>
   <div class="card cust-card" id="status" aria-live="polite"><div class="empty">Loading your ride…</div></div>
+  <div class="card hidden" id="where" aria-live="polite"></div>
   <div class="card rate-card hidden" id="rate"></div>
   <div class="card tip-card hidden" id="tip"></div>
   <div class="cust-actions" id="actions"></div>
@@ -119,12 +120,16 @@
           <div>📍 ${ride.type === 'pickup' ? S('From', 'Desde') : S('To', 'A')} ${esc(ride.address)}</div>
           ${veh && !driverCard && ride.status !== 'completed' ? `<div>🚐 ${S('Look for', 'Busque')}: <b>${esc([veh.color, veh.make_model].filter(Boolean).join(' ') || veh.name)}</b>${veh.plate ? ` · ${S('plate', 'placa')} <b class="nowrap">${esc(veh.plate)}</b>` : ''}</div>` : ''}
           ${eta && open ? `<div>⏱ ${ride.status === 'onboard' ? S('Arriving', 'Llega') : ride.type === 'pickup' ? S('Driver expected', 'El conductor llega') : S('Arriving', 'Llega')} ${S('around', 'alrededor de las')} <b>${fmtTime(eta)}</b>${est ? S(' (estimate)', ' (aprox.)') : ''}</div>` : ''}
+          ${data.flight ? `<div>✈️ ${S('Flight', 'Vuelo')} <b>${esc(data.flight)}</b></div>` : ''}
+          ${data.accessible ? `<div>♿ ${S('Wheelchair-accessible van', 'Van accesible para silla de ruedas')}</div>` : ''}
+          ${data.return_ride && data.return_ride.status !== 'cancelled' ? `<div>↩️ ${data.return_ride.is_first ? S('Your first ride', 'Su primer viaje') : S('Your ride back', 'Su regreso')}: <a href="/t/${encodeURIComponent(data.return_ride.track_token)}">${fmtTime(data.return_ride.scheduled_at)}</a></div>` : ''}
           ${pos && data.stops_before == null ? `<div>📋 ${S(`You're #${pos} in the shuttle line`, `Usted es el #${pos} en la fila del shuttle`)}</div>` : ''}
         </div>
         <div class="status-steps status-steps-sm">${steps}</div>`;
     }
     $('#status').innerHTML = body;
     drawHere(data);
+    drawWhere(data);
     drawRate(data);
     drawTip(data);
 
@@ -248,6 +253,29 @@
   }
 
   // "Your shuttle is here": the driver tapped I'm here. A timer shows how long they can wait.
+  // Flight pickups: tell the driver where you are (Landed, At baggage claim, At the curb + door).
+  let whereKey = ''; let whereOpen = false;
+  function drawWhere(data) {
+    const box = $('#where');
+    if (!data.can_status || data.arrived_at) { box.classList.add('hidden'); whereKey = ''; return; }
+    const st = data.rider_status || {};
+    const key = `${st.status}|${st.door}|${lang}|${!!data.flight}`;
+    if (key === whereKey) return; whereKey = key;
+    const b = (k, label) => `<button type="button" class="btn-ghost" data-where="${k}" aria-pressed="${st.status === k}">${label}</button>`;
+    box.classList.remove('hidden');
+    box.innerHTML = `<h2 style="margin:0 0 .2rem;font-size:1.05rem">${S('Where are you?', '¿Dónde está?')}</h2>
+      <p class="small muted" style="margin:0">${S('Tap to tell your driver. It helps them time the pick up.', 'Toque para avisarle a su conductor. Le ayuda a llegar a tiempo.')}</p>
+      <div class="where-btns">${data.flight ? b('landed', S('🛬 Landed', '🛬 Aterricé')) + b('bags', S('🧳 Getting bags', '🧳 Recogiendo maletas')) : ''}${b('curb', S('🚏 At the curb', '🚏 En la acera'))}</div>
+      <div id="doorRow" ${st.status === 'curb' || whereOpen ? '' : 'hidden'}><label for="doorIn">${S('Door or spot (optional)', 'Puerta o lugar (opcional)')}</label>
+        <div style="display:flex;gap:.4rem"><input id="doorIn" maxlength="30" value="${esc(st.door || '')}" placeholder="${S('Door 3', 'Puerta 3')}"><button type="button" id="doorSend">${S('Send', 'Enviar')}</button></div></div>
+      <div id="whereMsg">${st.status ? `<p class="small muted" style="margin:.3rem 0 0">${S('Your driver knows', 'Su conductor sabe')} · ${fmtTime(st.at)}</p>` : ''}</div>`;
+    const send = async (status) => {
+      try { const r = await api(`/api/public/track/${encodeURIComponent(token)}/where`, { body: { status, door: status === 'curb' ? ($('#doorIn').value || '') : '' } }); last.rider_status = r.rider_status; whereKey = ''; whereOpen = false; drawWhere(last); App.flash($('#whereMsg'), r.message, true); }
+      catch (err) { App.flash($('#whereMsg'), err.message); }
+    };
+    box.querySelectorAll('[data-where]').forEach((x) => { x.onclick = () => { if (x.dataset.where === 'curb' && !$('#doorIn').value && st.status !== 'curb') { whereOpen = true; $('#doorRow').hidden = false; $('#doorIn').focus(); return; } send(x.dataset.where); }; });
+    $('#doorSend').onclick = () => send('curb');
+  }
   function drawHere(data) {
     const box = $('#here'); const r = data.ride;
     if (!data.arrived_at || !['assigned', 'en_route'].includes(r.status)) { box.classList.add('hidden'); box.innerHTML = ''; return; }

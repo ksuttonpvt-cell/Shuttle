@@ -279,6 +279,21 @@ const App = (() => {
     });
   }
 
+  // Little tags on a ride card: accessible, flight (with a flight tracker link), where the rider is, bags, repeating, ride back.
+  const WHERE = { landed: '🛬 Landed', bags: '🧳 Getting bags', curb: '🚏 At the curb' };
+  function rideTags(r) {
+    const { esc, fmtTime } = App;
+    const t = [];
+    if (r.accessible) t.push('<span class="tag hot" title="Needs a wheelchair-accessible van">♿ Accessible van</span>');
+    if (r.flight) t.push(`<a class="tag" href="https://flightaware.com/live/flight/${encodeURIComponent(r.flight.replace(/\s+/g, ''))}" target="_blank" rel="noopener" title="Track this flight" translate="no">✈️ ${esc(r.flight)}</a>`);
+    if (r.rider_status && WHERE[r.rider_status] && !['onboard', 'completed', 'cancelled'].includes(r.status)) t.push(`<span class="tag hot">${WHERE[r.rider_status]}${r.rider_door ? ` · ${esc(r.rider_door)}` : ''} <span class="muted">${fmtTime(r.rider_status_at)}</span></span>`);
+    if (r.bags != null) t.push(`<span class="tag">🧳 ${r.bags} bag${r.bags === 1 ? '' : 's'}</span>`);
+    if (r.repeat_id) t.push('<span class="tag" title="Booked by a repeating trip">🔁 Repeats</span>');
+    if (r.return_of) t.push('<span class="tag">↩️ Ride back</span>');
+    else if (r.return_ride_id) t.push('<span class="tag">↩️ Ride back booked</span>');
+    return t.length ? `<div class="ride-tags">${t.join('')}</div>` : '';
+  }
+
   // Parts of the site a business can do without (its plan, and Settings → Features).
   // App.settings.features: { key: on? }; missing = on.
   const featureOn = (k) => { const f = App.settings && App.settings.features; return !f || f[k] !== false; };
@@ -1350,7 +1365,7 @@ const App = (() => {
 
   return {
     backupHtml, wireBackup,
-    featureOn, hideSwitchedOff, vanSvg, vanColor, mapMode,
+    featureOn, hideSwitchedOff, rideTags, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,

@@ -130,16 +130,19 @@ function mountManager(app, ctx) {
     const rows = q('SELECT * FROM fuel_log WHERE vehicle_id = ? AND at >= ? ORDER BY at').all(vid, since);
     if (!rows.length) return null;
     const odo = rows.filter((r) => r.odometer != null);
-    let per = null;
+    let per = null; let perMile = null;
     if (odo.length >= 2) {
       const used = odo.slice(1).reduce((n, r) => n + (r.amount || 0), 0);
+      const spent = odo.slice(1).reduce((n, r) => n + (r.cost || 0), 0);
       const miles = odo[odo.length - 1].odometer - odo[0].odometer;
       if (used > 0 && miles > 0) per = Math.round((miles / used) * 10) / 10;
+      // Fuel or charging cost per mile: the easy way to compare a gas van with an electric one.
+      if (spent > 0 && miles > 0) perMile = Math.round((spent / miles) * 1000) / 1000;
     }
     const kind = rows[rows.length - 1].kind;
     return { count: rows.length, cost: Math.round(rows.reduce((n, r) => n + (r.cost || 0), 0) * 100) / 100,
       amount: Math.round(rows.reduce((n, r) => n + (r.amount || 0), 0) * 10) / 10, unit: kind === 'charge' ? 'kWh' : 'gal',
-      per_unit: per, last_at: rows[rows.length - 1].at };
+      per_unit: per, per_mile: perMile, last_at: rows[rows.length - 1].at };
   }
   const shuttles = () => q("SELECT * FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') = 'shuttle' ORDER BY name").all();
   app.get('/api/vehicles/care', requireRole('admin'), (req, res) => {

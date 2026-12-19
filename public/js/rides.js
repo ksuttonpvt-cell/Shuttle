@@ -26,11 +26,24 @@ const Rides = (() => {
         <div><label>Date &amp; time *</label><input name="scheduled_at" type="datetime-local" required value="${toLocalInput(when)}"></div>
         <div><label>Passengers</label><input name="passengers" type="number" min="1" max="15" value="${r.passengers || 1}"></div>
       </div>
+      ${extraFields(r, { isNew: !r.id })}
       <label>Notes for the driver</label><textarea name="notes" placeholder="Gate code, which door, wheelchair, car seat…">${esc(r.notes)}</textarea>
       <label>Texts and tracking page in</label><select name="lang"><option value="en">English</option><option value="es"${r.lang === 'es' ? ' selected' : ''}>Español</option></select>
       <label class="check"><input type="checkbox" name="priority" value="urgent" ${r.priority === 'urgent' ? 'checked' : ''}> Urgent — move to the front of the line</label>
       <div data-urgent-wrap ${r.priority === 'urgent' ? '' : 'hidden'}><label>Why is it urgent? *</label><input name="urgent_reason" maxlength="300" value="${esc(r.urgent_reason)}" placeholder="e.g. Customer has a flight at 2 PM"></div>`;
   }
+
+  // Accessible van, flight, bags and the ride back: only when those parts are switched on.
+  const on = (k) => App.featureOn(k);
+  function extraFields(r = {}, { isNew = false } = {}) {
+    const flights = on('flights'); const bags = on('flights') || on('repeats');
+    const parts = [];
+    if (flights || bags) parts.push(`<div class="row">${flights ? `<div><label>Flight</label><input name="flight" maxlength="12" placeholder="UA 1234" autocapitalize="characters" value="${esc(r.flight || '')}" translate="no"></div>` : ''}${bags ? `<div><label>Bags</label><input name="bags" type="number" min="0" max="60" inputmode="numeric" value="${r.bags ?? ''}"></div>` : ''}</div>`);
+    if (on('accessible')) parts.push(`<label class="check"><input type="checkbox" name="accessible" value="1" ${r.accessible ? 'checked' : ''}> ♿ Needs a wheelchair-accessible van</label>`);
+    if (isNew && on('returns')) parts.push(`<details class="ride-back"><summary>↩️ Book the ride back too (another day)</summary><div class="row"><div><label>Ride back: date &amp; time</label><input name="return_at" type="datetime-local"></div>${flights ? '<div><label>Flight back</label><input name="return_flight" maxlength="12" placeholder="UA 99" autocapitalize="characters" translate="no"></div>' : ''}</div></details>`);
+    return parts.join('');
+  }
+  const rideTags = (r) => App.rideTags(r);
 
   // RO number, only when a manager turned them on (Settings → Rides), for warranty shuttle claims.
   const roOn = () => App.settings && App.settings.ro_numbers === '1';
@@ -131,6 +144,7 @@ const Rides = (() => {
           <div><label>People riding</label><input name="passengers" type="number" min="1" max="15" value="1" inputmode="numeric"></div>
         </div>
         <div class="alert alert-warn small" data-wait-note hidden></div>
+        ${extraFields({}, { isNew: true })}
       </section>
       <section data-step="priority" data-title="Urgent?" hidden>
         <h3 class="step-q">Is it urgent, or do they just need a ride?</h3>
@@ -152,6 +166,9 @@ const Rides = (() => {
     f.scheduled_at = new Date(f.scheduled_at).toISOString();
     if (!f.lat) { f.lat = null; f.lng = null; }
     if (f.advisor_id === undefined || f.advisor_id === '') delete f.advisor_id; else f.advisor_id = Number(f.advisor_id);
+    if (form.elements.accessible) f.accessible = form.elements.accessible.checked;
+    if (f.bags !== undefined) f.bags = f.bags === '' ? null : Number(f.bags);
+    if (f.return_at) f.return_at = new Date(f.return_at).toISOString(); else { delete f.return_at; delete f.return_flight; }
     return f;
   }
 
@@ -169,6 +186,7 @@ const Rides = (() => {
           </div>
           <div>${typeBadge(r.type)} ${statusBadge(r.status)}</div>
         </div>
+        ${rideTags(r)}
         <div class="ride-meta">
           <div>🕒 ${fmtTime(r.scheduled_at)} ${open ? '· ' + relTime(r.scheduled_at) : ''} · ${r.passengers} pax</div>
           <div>📍 ${esc(r.address)}${r.distance_mi != null ? ` · ${r.distance_mi} mi` : ''}${r.lat == null ? ' <span class="late">(no map pin)</span>' : ''}</div>
@@ -361,18 +379,19 @@ const Rides = (() => {
     form.onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const { ride, adjusted_to: moved, wait_min: waitMin } = await api('/api/rides', { body: Rides.formData(form) });
+        const { ride, adjusted_to: moved, wait_min: waitMin, return_ride: back, return_error: backErr } = await api('/api/rides', { body: Rides.formData(form) });
         form.reset(); wired.reset(); wired.syncUrgent();
         form.elements.scheduled_at.value = App.toLocalInput(new Date(Date.now() + 30 * 60000));
         form.querySelectorAll('[data-choose]').forEach((x) => x.classList.remove('picked'));
         steps.reset(); // ready for the next ride
         const forWho = ride.advisor_name && advisors ? ` ${ride.advisor_name.split(' ')[0]} has been told.` : '';
-        App.flash($('#formMsg'), (moved ? `Added ${ride.customer_name}. Drop off set for ${App.fmtTime(moved)} (${waitMin}-minute wait).` : `Added ${ride.customer_name}.`) + forWho, true);
+        App.flash($('#formMsg'), (moved ? `Added ${ride.customer_name}. Drop off set for ${App.fmtTime(moved)} (${waitMin}-minute wait).` : `Added ${ride.customer_name}.`) + forWho
+          + (back ? ` Ride back booked for ${App.fmtTime(back.scheduled_at)}.` : '') + (backErr ? ` The ride back wasn’t booked: ${backErr}` : ''), !backErr);
         onAdded(ride);
         App.share({ title: `Shuttle tracking for ${ride.customer_name}`, url: ride.track_url, phone: ride.customer_phone, email: ride.customer_email, message: App.rideMessage(ride) });
       } catch (err) { App.flash($('#formMsg'), err.message); }
     };
   }
 
-  return { formHtml, stepFormHtml, wireForm, formData, card, row, bind, edit, newRideForm, setAdvisors };
+  return { formHtml, stepFormHtml, wireForm, formData, card, row, bind, edit, newRideForm, setAdvisors, rideTags };
 })();
