@@ -25,6 +25,7 @@ final navigatorKey = GlobalKey<NavigatorState>();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  Lang.es = WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'es'; // starts in the phone's language
   if (demo) return _demo();
   // Android phones update from the shuttle PC; iPhones update through Apple.
   final driver = Driver(tracker: Tracker(), alerts: PhoneAlerts(), voice: PhoneVoice(), canUpdate: !kIsWeb && defaultTargetPlatform == TargetPlatform.android);

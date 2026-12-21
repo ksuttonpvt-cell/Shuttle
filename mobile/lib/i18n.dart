@@ -1,13 +1,12 @@
 // The driver app in English or Spanish. Each driver picks on the Me tab (it starts in the
 // phone's own language). Spanish words live in es.dart, keyed by the English text, so they're
 // easy to read and fix in one place; anything missing shows in English.
-import 'dart:ui' show PlatformDispatcher;
-
 import 'es.dart';
 
 class Lang {
-  /// true: Spanish. Set at start from the phone (or the driver's choice) and on the Me tab.
-  static bool es = PlatformDispatcher.instance.locale.languageCode == 'es';
+  /// true: Spanish. Set at start from the phone (main.dart; or the driver's choice) and on the Me tab.
+  /// (No Flutter here, so the check tool in tool/e2e.dart can run with plain Dart.)
+  static bool es = false;
 }
 
 /// A fixed piece of text: Spanish from es.dart when the driver uses Spanish.
