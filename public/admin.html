@@ -3151,13 +3151,28 @@
     const btn = !onStripe && bl.price && slug ? ` <button type="button" class="btn-ghost btn-sm" data-biz-invoice="${esc(slug)}" data-price="${esc(bl.price)}">Bill by invoice</button>` : '';
     return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span>${ends} ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}${inv}` : ''}${btn}</div>`;
   }
+  // How a business is doing: busy, quiet or stuck, and whether it's outgrowing its plan.
+  const FEAT_NAME = () => Object.fromEntries((App.settings.feature_list || []).map((f) => [f.key, f.label]));
+  function useLine(b) {
+    const u = b.usage; if (!u || !b.setup_done) return '';
+    const days = (t) => (t ? Math.floor((Date.now() - Date.parse(t)) / 86400000) : null);
+    const quiet = days(u.last_ride);
+    const state = !u.rides_total ? ['No rides yet', 'b-warn'] : quiet > 7 ? [`Quiet: last ride ${quiet} days ago`, 'b-warn'] : [`${u.rides_week} ride${u.rides_week === 1 ? '' : 's'} this week`, 'b-ok'];
+    const lim = (b.plan && b.plan.limits) || {};
+    const full = [lim.max_vans && u.vans >= lim.max_vans ? `all ${lim.max_vans} van${lim.max_vans === 1 ? '' : 's'}` : '', lim.max_drivers && b.people && b.people.drivers >= lim.max_drivers ? `all ${lim.max_drivers} driver${lim.max_drivers === 1 ? '' : 's'}` : ''].filter(Boolean);
+    const names = FEAT_NAME();
+    const extras = u.switched_on.map((k) => names[k] || k);
+    return `<div class="biz-use small"><span class="badge ${state[1]}">${esc(state[0])}</span>${full.length ? ` <span class="badge b-warn" title="Ready for a bigger plan">Using ${esc(full.join(' and '))}</span>` : ''}
+      <div class="muted">${u.rides_total} ride${u.rides_total === 1 ? '' : 's'} in all${u.last_shift ? ` · last shift ${esc(days(u.last_shift) === 0 ? 'today' : `${days(u.last_shift)}d ago`)}` : ' · no shifts yet'}</div>
+      ${extras.length ? `<div class="muted">Switched on: ${esc(extras.join(', '))}</div>` : ''}</div>`;
+  }
   function bizRow(b) {
     const status = b.paused ? '<span class="badge">Paused</span>'
       : b.setup_done ? '<span class="badge b-ok">Ready</span>'
         : '<span class="badge b-warn">Waiting for setup</span>';
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
-      <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}</td>
+      <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}</td>
       <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');

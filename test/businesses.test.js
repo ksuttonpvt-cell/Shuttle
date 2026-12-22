@@ -115,6 +115,8 @@ test('a super admin adds a business: it gets its own empty space at turaslubtha.
   assert.equal((await call(SITE, '/pinevalley/')).location, '/pinevalley/login');
   // The owner sees how many people the business has (counts only).
   const people = (await call(HOME, '/api/server/businesses', { cookie: boss })).data.businesses[0].people;
+  const usage = (await call(HOME, '/api/server/businesses', { cookie: boss })).data.businesses[0].usage;
+  assert.deepEqual([usage.rides_week, usage.rides_total, usage.last_ride, usage.vans, usage.switched_on], [0, 0, null, 0, []], 'the owner sees how much each business uses it');
   assert.deepEqual([people.active, people.managers, people.drivers, people.rides_30d], [1, 1, 0, 0]);
   assert.equal((await call(HOME, '/api/server/businesses', { cookie: boss })).data.home.people.managers, 1, 'and for this shuttle');
   const manifest = await call(SITE, '/pinevalley/manifest.webmanifest');
