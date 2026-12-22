@@ -228,6 +228,13 @@ class Api {
 
   /// Team tab: who's on shift, what they're doing, and the base's line.
   Future<Team> team() async => Team.fromJson(await get('/api/driver/team'));
+  /// Who else is on shift and how busy they are, plus rides waiting for a driver.
+  Future<(List<Teammate>, int)> teamLine() async {
+    final j = await get('/api/driver/team-line');
+    return (((j['team'] as List?) ?? const []).whereType<Map>().map((m) => Teammate.fromJson(m.cast<String, dynamic>())).toList(), (j['waiting'] as num?)?.toInt() ?? 0);
+  }
+  Future<List<LoopRoute>> loops() async => ((await get('/api/loops'))['loops'] as List? ?? const []).whereType<Map>().where((m) => m['active'] == true).map((m) => LoopRoute.fromJson(m.cast<String, dynamic>())).toList();
+  Future<void> setLoop(int? loopId) => post('/api/loops/assign', {'loop_id': loopId});
 
   /// The full website at this business, as this signed-in person (for the in-app manager site).
   String pageUrl(String path) => '${session!.base}$path';

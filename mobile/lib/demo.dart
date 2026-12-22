@@ -23,6 +23,7 @@ class FakeShuttle {
   final List<Map<String, dynamic>> problemsSent = [];
   final List<Map<String, dynamic>> ridePhotos = [];
   final List<Map<String, dynamic>> fuelSent = [];
+  int? loopId; // the loop route the driver picked
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
   bool tipsAllowed = true; // a manager can turn tips off for this driver
@@ -109,7 +110,7 @@ class FakeShuttle {
           'id': 7, 'name': role == 'admin' ? 'Mia Manager' : role == 'advisor' ? 'Ava Advisor' : 'Dana Driver', 'role': role, 'roles': [role],
           // A manager can do everything; an advisor books and assigns; a driver drives.
           'can': role == 'admin' ? ['admin', 'advisor', 'driver'] : [role],
-          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips, 'tips_allowed': tipsAllowed, 'photo_url': photo == null ? null : '/api/users/7/photo?v=1',
+          'home': '/$role', 'on_duty': onDuty, 'vehicle_id': vehicleId, 'on_break': onDuty ? onBreak : null, 'tips': tips, 'tips_allowed': tipsAllowed, 'photo_url': photo == null ? null : '/api/users/7/photo?v=1', 'loop_id': loopId,
         },
         'settings': {'dealer_name': 'Pine Valley Auto', 'place': 'dealership', 'dealer_lat': '40.02', 'dealer_lng': '-105.24', 'dealer_address': '2465 48th Ct', 'arrive_wait_min': '5', 'phone_calls': 'mine', 'phone_texts': 'mine', 'can_call': true, 'can_text': true, 'features': {'parts': parts, for (final k in off) k: false}},
       });
@@ -291,6 +292,21 @@ class FakeShuttle {
         'open': [for (final r in mine) {'id': r['id'], 'customer_name': r['customer_name'], 'type': r['type'], 'status': r['status']}],
         'parts': parts ? {'stops': 4, 'tickets': 7, 'cores_back': 3, 'out': partsStops.length} : null,
       });
+    }
+    if (api == '/api/driver/team-line') {
+      final soon = DateTime.now().add(const Duration(minutes: 25)).toUtc().toIso8601String();
+      return json({'team': [{'name': 'Sam', 'rides': 2, 'on_break': false, 'free_at': soon, 'van': 'Shuttle 2'}, {'name': 'Lee', 'rides': 0, 'on_break': false, 'free_at': null, 'van': 'Shuttle Van'}],
+        'waiting': rides.where((r) => r['status'] == 'requested').length});
+    }
+    if (api == '/api/loops') {
+      return json({'loops': [
+        {'id': 1, 'name': 'Campus loop', 'active': true, 'stops': [{'name': 'Front door', 'lat': 40.02, 'lng': -105.24}, {'name': 'Library', 'lat': 40.01, 'lng': -105.27}, {'name': 'Hotel', 'lat': 40.03, 'lng': -105.26}]},
+        {'id': 2, 'name': 'Old route', 'active': false, 'stops': []},
+      ]});
+    }
+    if (api == '/api/loops/assign' && req.method == 'POST') {
+      loopId = body()['loop_id'] as int?;
+      return json({'user': {'id': 7, 'loop_id': loopId}});
     }
     if (api == '/api/driver/team') {
       final at = DateTime.now().toUtc().toIso8601String();

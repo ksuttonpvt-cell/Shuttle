@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.54.2",
+    "date": "2026-12-22",
+    "title": "Driver app 1.7.7",
+    "changes": [
+      "Driver app: on shift, Today shows who else is driving and how busy they are (free now, 2 rides, free about 10:40) and how many rides are waiting for a driver.",
+      "Driver app: when loop routes are set up, pick the loop you're driving right on Today. Riders at the stops see your van on the loop map."
+    ]
+  },
+  {
     "version": "3.54.1",
     "date": "2026-12-22",
     "title": "Fixes from break-testing",

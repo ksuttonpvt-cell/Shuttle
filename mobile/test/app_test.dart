@@ -1180,5 +1180,23 @@ void main() {
       expect(find.text('Saved. It’s on the van’s record.'), findsOneWidget);
       d.dispose();
     });
+    testWidgets('Today: who else is on shift, and picking a loop route', (tester) async {
+      final (f, d) = await signedIn(tester, parts: false);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Lee: free now'), findsOneWidget);
+      expect(find.textContaining('Sam: 2 rides, free about'), findsOneWidget);
+      expect(find.text('Loop route'), findsWidgets);
+      await tester.tap(find.text('Not on a loop'));
+      await tester.pumpAndSettle();
+      expect(find.text('Old route · 0 stops'), findsNothing, reason: 'switched-off loops are not offered');
+      await tester.tap(find.text('Campus loop · 3 stops').last);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+      await tester.pumpAndSettle();
+      expect(f.loopId, 1);
+      expect(d.me!.loopId, 1);
+      expect(find.text('You’re on the loop.'), findsOneWidget);
+      d.dispose();
+    });
   });
 }
