@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.62.0",
+    "date": "2026-12-22",
+    "title": "Closed days, today's message to riders, owner notes, a questions page and calendar links",
+    "changes": [
+      "Closed days: managers list holidays and other days the shuttle doesn't run (Settings → Rides & customers), with a note in English and Spanish. Customers can't book those days online or at the kiosk and see the note; the front desk is warned but can still book.",
+      "Today's message to riders: one button on Overview and the front desk for snow, a breakdown or running late. It texts every customer with a ride still to come today, once per number and in their language, and shows the same note on their tracking page until it's cleared. \"No shuttle today\" also stops new bookings for today.",
+      "Owner notes: Server → Businesses has private notes for each business, the last time you spoke, and a follow-up date. You get one reminder email on that day.",
+      "Website: a new Questions page in English and Spanish (cost, contracts, setup, phones and apps, texts, Spanish, customers' details), linked from the prices, the demo page and the footer.",
+      "Add to calendar: the booking email, and the booking text for rides on a later day, include a link that adds the ride to the customer's calendar, in their language. A cancelled ride shows as cancelled."
+    ]
+  },
+  {
     "version": "3.61.0",
     "date": "2026-12-22",
     "title": "Card help, year in rides, tax download and demo sign-up links",

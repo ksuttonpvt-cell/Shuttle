@@ -89,7 +89,12 @@ test('add to calendar, and an arrival estimate while the driver is on the way', 
   const ics = await fetch(`${base}/api/public/track/${r.track_token}/calendar`);
   assert.match(ics.headers.get('content-type'), /text\/calendar/);
   const body = await ics.text();
-  assert.match(body, /BEGIN:VEVENT/); assert.match(body, /SUMMARY:Shuttle pick up/); assert.match(body, new RegExp(`/t/${r.track_token}`));
+  assert.match(body, /BEGIN:VEVENT/); assert.match(body, /SUMMARY:.* shuttle pick up/); assert.match(body, new RegExp(`/t/${r.track_token}`));
+  // The short link in texts and emails: the same file, lines kept short, and nothing for a wrong code.
+  const short = await (await fetch(`${base}/t/${r.track_token}/calendar.ics`)).text();
+  assert.match(short, /STATUS:CONFIRMED/); assert.match(short, /BEGIN:VALARM/);
+  assert.ok(short.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), 'folded lines');
+  assert.equal((await fetch(`${base}/t/NOPE1234/calendar.ics`)).status, 404);
   // A driver on the way, about 2 km out, with no planned route: the page still gets an estimate.
   await a('/api/users', { body: { name: 'Dee Driver', email: 'dee@cust.test', role: 'driver', password: 'driverpass1' } });
   const v = (await a('/api/vehicles', { body: { name: 'Van 1', seats: 7 } })).data.vehicle;

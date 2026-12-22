@@ -413,6 +413,7 @@ function createApp(db, opts = {}) {
     out.logo_light_v = s.brand_logo_light ? (s.brand_logo_light_v || '1') : ''; // ...and the one for light backgrounds from /brand/logo-light
     out.icon_v = s.brand_icon_512 ? (s.brand_icon_v || '1') : ''; out.banner_v = s.brand_banner ? (s.brand_banner_v || '1') : '';
     out.place = placeWord();
+    out.closed_days = closedDays(); // the staff pages warn when a ride is booked on one
     // What's on (plan and the business's own switches), and what the plan allows (null = everything: the PC's own shuttle).
     const pl = plan(); const { FEATURE_KEYS } = require('./businesses');
     out.features = Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureOn(k)]));
@@ -679,7 +680,7 @@ function createApp(db, opts = {}) {
     const dealer = s.dealer_name;
     const call = contactPhone() ? ` Questions? Call ${contactPhone()}.` : '';
     const what = ride.type === 'pickup' ? 'shuttle pick up' : `shuttle ride from the ${placeWord()}`;
-    if (event === 'booked') return `Hi ${first}, your ${dealer} ${what} is booked for ${fmtWhen(ride.scheduled_at)}. Track your driver here: ${trackUrl}`;
+    if (event === 'booked') return `Hi ${first}, your ${dealer} ${what} is booked for ${fmtWhen(ride.scheduled_at)}. Track your driver here: ${trackUrl}${calLink(ride, trackUrl, false)}`;
     if (event === 'en_route') {
       const veh = [ride.vehicle_color, ride.vehicle_make_model].filter(Boolean).join(' ') || ride.vehicle_name;
       const driver = ride.driver_name ? ride.driver_name.split(' ')[0] : 'Your driver';
@@ -710,7 +711,7 @@ function createApp(db, opts = {}) {
     const veh = [ride.vehicle_color, ride.vehicle_make_model].filter(Boolean).join(' ') || ride.vehicle_name;
     const driver = ride.driver_name ? ride.driver_name.split(' ')[0] : 'Su conductor';
     const plate = ride.vehicle_plate ? ` (placa ${ride.vehicle_plate})` : '';
-    if (event === 'booked') return `Hola ${first}, su ${what} con ${dealer} está reservado para ${when}. Siga a su conductor aquí: ${trackUrl}`;
+    if (event === 'booked') return `Hola ${first}, su ${what} con ${dealer} está reservado para ${when}. Siga a su conductor aquí: ${trackUrl}${calLink(ride, trackUrl, true)}`;
     if (event === 'en_route') return `${dealer}: ${driver} va en camino${veh ? ` en un ${veh}` : ''}${plate}. Siga el viaje: ${trackUrl}`;
     if (event === 'cancelled') return `${dealer}: su viaje en el shuttle para ${when} fue cancelado.${call}`;
     if (event === 'ready_ask') return `Hola ${first}, ¡su carro está listo en ${dealer}! Responda LISTO cuando quiera que el shuttle lo recoja en ${String(ride.address || '').split(',')[0]}.${call}`;
@@ -720,6 +721,8 @@ function createApp(db, opts = {}) {
     if (event === 'arrived') return `${dealer}: ${driver} ${ride.type === 'pickup' ? 'ya llegó' : `lo espera afuera del ${place}`}${veh ? ` en el ${veh}` : ''}${plate}. Avísenos cuando salga: ${trackUrl}`;
     return null;
   }
+  // Rides booked for a later day get an "add to calendar" link too (not one that's coming in minutes).
+  const calLink = (ride, trackUrl, es) => (localDate(ride.scheduled_at) !== localDate(new Date().toISOString()) ? (es ? ` Agréguelo a su calendario: ${trackUrl}/calendar.ics` : ` Add it to your calendar: ${trackUrl}/calendar.ics`) : '');
   const smsLog = (rideId, event, to, body, status, error) =>
     q('INSERT INTO sms_log (ride_id, event, to_number, body, status, error) VALUES (?, ?, ?, ?, ?, ?)').run(rideId, event, to, body, status, error || null);
   // Sends in the background so a slow or failed text never holds up the page.
@@ -910,12 +913,12 @@ function createApp(db, opts = {}) {
       const place = placeWord() === 'dealership' ? 'concesionario' : placeWord();
       const que = ride.type === 'pickup' ? 'recogida en el shuttle' : `viaje en el shuttle desde el ${place}`;
       mailer.send({ to: ride.customer_email, subject: `Su ${que} con ${s.dealer_name} está reservado`,
-        text: `Hola ${first},\n\nSu ${que} está reservado para ${fmtWhenEs(ride.scheduled_at)}.\n\nSiga a su conductor aquí:\n${trackBase}/t/${ride.track_token}\n\n${contactPhone() ? `¿Preguntas? Llame al ${contactPhone()}.\n\n` : ''}${s.dealer_name}` })
+        text: `Hola ${first},\n\nSu ${que} está reservado para ${fmtWhenEs(ride.scheduled_at)}.\n\nSiga a su conductor aquí:\n${trackBase}/t/${ride.track_token}\n\nAgréguelo a su calendario:\n${trackBase}/t/${ride.track_token}/calendar.ics\n\n${contactPhone() ? `¿Preguntas? Llame al ${contactPhone()}.\n\n` : ''}${s.dealer_name}` })
         .catch((e) => console.error(new Date().toLocaleString(), `[email] Booking email for ride ${ride.id} failed: ${e.message}`));
       return;
     }
     mailer.send({ to: ride.customer_email, subject: `Your ${s.dealer_name} ${what} is booked`,
-      text: `Hi ${first},\n\nYour ${what} is booked for ${fmtWhen(ride.scheduled_at)}.\n\nFollow your driver here:\n${trackBase}/t/${ride.track_token}\n\n${contactPhone() ? `Questions? Call ${contactPhone()}.\n\n` : ''}${s.dealer_name}` })
+      text: `Hi ${first},\n\nYour ${what} is booked for ${fmtWhen(ride.scheduled_at)}.\n\nFollow your driver here:\n${trackBase}/t/${ride.track_token}\n\nAdd it to your calendar:\n${trackBase}/t/${ride.track_token}/calendar.ics\n\n${contactPhone() ? `Questions? Call ${contactPhone()}.\n\n` : ''}${s.dealer_name}` })
       .then(() => console.log(new Date().toLocaleString(), `[email] Booking email sent for ride ${ride.id}.`))
       .catch((e) => console.error(new Date().toLocaleString(), `[email] Booking email for ride ${ride.id} failed: ${e.message}`));
   }
@@ -2613,6 +2616,7 @@ function createApp(db, opts = {}) {
   // What the booking page shows and asks for the small-operator parts that are switched on.
   function publicExtras() {
     const s = getSettings(); const out = { accessible: featureOn('accessible'), flights: featureOn('flights'), returns: featureOn('returns') };
+    out.closed_days = closedDays().filter((d) => d.date <= localDate(new Date(Date.now() + 120 * 86400000).toISOString()));
     if (featureOn('hours')) {
       const k = kioskConfig();
       Object.assign(out, { hours: { days: k.pick_days, open: k.pick_open, close: k.pick_close, by_day: k.pick_days.map((d) => ({ day: d, ...k.pick_hours[d] })) }, paused: s.shuttle_paused === '1',
@@ -2626,6 +2630,37 @@ function createApp(db, opts = {}) {
     return es ? `El shuttle está en pausa por ahora.${note ? ` ${note}` : ''}${phone ? ` Llámenos al ${phone}.` : ''}`
       : `The shuttle is paused right now.${note ? ` ${note}` : ''}${phone ? ` Please call us at ${phone}.` : ''}`;
   }
+  // ---------- closed days (holidays, inventory days): set in Settings → Rides ----------
+  // [{ date: 'YYYY-MM-DD', note, note_es }], days already past dropped. Customers can't book on them;
+  // the staff are warned but can still book (an owner's car, a regular who called ahead).
+  const DAY_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  function closedDays() {
+    let list = []; try { list = JSON.parse(getSettings().closed_days || '[]'); } catch { list = []; }
+    const today = localDate(new Date().toISOString());
+    return (Array.isArray(list) ? list : []).filter((d) => d && DAY_RE.test(d.date) && d.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
+  }
+  const closedOn = (iso) => { const t = Date.parse(iso); if (!Number.isFinite(t)) return null; const day = localDate(new Date(t).toISOString()); return closedDays().find((d) => d.date === day) || null; };
+  function closedMessage(d, es) {
+    const day = new Date(`${d.date}T12:00:00Z`).toLocaleDateString(es ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+    const note = es ? (d.note_es || d.note) : d.note; const phone = contactPhone();
+    return es ? `El shuttle no funciona el ${day}.${note ? ` ${note}` : ''} Elija otro día${phone ? ` o llámenos al ${phone}` : ''}.`
+      : `The shuttle isn't running on ${day}.${note ? ` ${note}` : ''} Please pick another day${phone ? ` or call us at ${phone}` : ''}.`;
+  }
+  app.locals.closedOn = closedOn;
+  app.put('/api/closed-days', requireRole('admin'), (req, res) => {
+    const list = (req.body || {}).days;
+    if (!Array.isArray(list) || list.length > 60) return bad(res, 'Send up to 60 closed days.');
+    const today = localDate(new Date().toISOString()); const seen = new Set(); const out = [];
+    for (const d of list) {
+      if (!d || typeof d !== 'object' || typeof d.date !== 'string' || !DAY_RE.test(d.date) || (new Date(`${d.date}T12:00:00Z`).toISOString() || '').slice(0, 10) !== d.date) return bad(res, 'Pick each day from the calendar.');
+      if (d.date < today || seen.has(d.date)) continue; seen.add(d.date);
+      const clean = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 120) : '');
+      out.push({ date: d.date, note: clean(d.note), note_es: clean(d.note_es) });
+    }
+    out.sort((a, b) => (a.date < b.date ? -1 : 1));
+    setSetting('closed_days', JSON.stringify(out));
+    res.json({ days: out });
+  });
   // "Ride back on a later day": the return ride, booked with the first one. The ride back goes the
   // other way (a drop off at the airport comes back as a pick up there) and remembers the first ride.
   function bookReturn(first, b, extra) {
@@ -2780,6 +2815,8 @@ function createApp(db, opts = {}) {
     const body = { ...req.body, priority: 'normal', urgent_reason: null };
     const { r, error } = cleanRide(body, {}, { forCustomer: true });
     if (error) return bad(res, error);
+    { const shut = closedOn(r.scheduled_at); if (shut) return bad(res, closedMessage(shut, req.body.lang === 'es'), 409); }
+    if (featureOn('returns') && req.body.return_at) { const shut = closedOn(String(req.body.return_at)); if (shut) return bad(res, closedMessage(shut, req.body.lang === 'es'), 409); }
     if (featureOn('returns') && req.body.return_at) { // check the ride back before booking anything
       const at = new Date(String(req.body.return_at));
       if (Number.isNaN(at.getTime()) || at <= new Date(r.scheduled_at)) return bad(res, T('The ride back has to be after the first ride.', 'El regreso tiene que ser después del primer viaje.'));
@@ -2966,7 +3003,7 @@ function createApp(db, opts = {}) {
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview, board: c.board ? kioskBoard(c) : null,
       pick_slots: c.pickup && c.pick_time ? pickSlots(c) : null,
-      config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: shuttlePaused() ? { text: pausedMessage(false).slice(0, 160) } : c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null }, paused: shuttlePaused(),
+      config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: shuttlePaused() ? { text: pausedMessage(false).slice(0, 160) } : closedOn(new Date().toISOString()) ? { text: closedMessage(closedOn(new Date().toISOString()), false).slice(0, 160) } : c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null }, paused: shuttlePaused(),
       business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius(), tz: tz() },
       fallback: await kioskFallback(req),
       wait: estimateWait(null), on_shift: vans.length || q(`SELECT COUNT(*) AS n FROM users u WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1`).get().n,
@@ -3006,6 +3043,7 @@ function createApp(db, opts = {}) {
     const { r, error } = cleanRide({ type, customer_name: b.customer_name, customer_phone: b.customer_phone, address: b.address, lat: b.lat, lng: b.lng,
       passengers: people, priority: 'normal', notes, lang: b.lang, scheduled_at: pickAt || new Date(Date.now() + (later ? 2 * 3600000 : 60000)).toISOString() }, {}, { forCustomer: true });
     if (error) return bad(res, error);
+    { const shut = closedOn(r.scheduled_at); if (shut) return bad(res, closedMessage(shut, b.lang === 'es'), 409); }
     if (serviceRadius() > 0 && (r.lat == null || r.lng == null)) return bad(res, 'Please pick the address from the list so we can check it’s in our shuttle area.');
     limits.hit(key, 3600000);
     const ride = insertRide(r, { source: 'kiosk' });
@@ -3031,7 +3069,7 @@ function createApp(db, opts = {}) {
       const date = new Date(now + i * 86400000);
       const day = date.toLocaleDateString('en-CA', { timeZone: tz() });
       const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
-      if (!c.pick_days.includes(wd)) continue;
+      if (!c.pick_days.includes(wd) || closedDays().some((x) => x.date === day)) continue;
       const hrs = (c.pick_hours && c.pick_hours[wd]) || { open: c.pick_open, close: c.pick_close };
       const [oh, om] = hrs.open.split(':').map(Number); const [ch, cm] = hrs.close.split(':').map(Number);
       const slots = [];
@@ -3347,6 +3385,68 @@ function createApp(db, opts = {}) {
     res.json({ at: new Date(nowMs).toISOString(), drivers, attention: { late, waiting, said }, progress });
   });
 
+  // ---------- today's message to riders (snow, a breakdown, running late) ----------
+  // One button: every customer with a ride still to come today gets a text in their language, and
+  // the same note shows on their tracking page. "No shuttle today" also closes today for new bookings.
+  function dayNotice() {
+    let n = null; try { n = JSON.parse(getSettings().day_notice || 'null'); } catch { n = null; }
+    return n && n.day === localDate(new Date().toISOString()) ? n : null;
+  }
+  function dayNoticeText(n, es, { link = '' } = {}) {
+    const dealer = getSettings().dealer_name || 'The shuttle'; const phone = contactPhone();
+    const note = es ? (n.note_es || n.note) : n.note;
+    if (n.kind === 'late') return es ? `${dealer}: hoy el shuttle va unos ${n.minutes} minutos tarde.${note ? ` ${note}` : ''} Disculpe la espera.${link ? ` Siga su viaje: ${link}` : ''}`
+      : `${dealer}: the shuttle is running about ${n.minutes} minutes late today.${note ? ` ${note}` : ''} Sorry for the wait.${link ? ` Track your ride: ${link}` : ''}`;
+    if (n.kind === 'closed') return es ? `${dealer}: hoy no hay shuttle.${note ? ` ${note}` : ''}${phone ? ` Llámenos al ${phone} para arreglar su viaje.` : ''}`
+      : `${dealer}: there's no shuttle today.${note ? ` ${note}` : ''}${phone ? ` Please call us at ${phone} to sort out your ride.` : ''}`;
+    return `${dealer}: ${note}${link ? ` ${es ? 'Su viaje' : 'Your ride'}: ${link}` : ''}`;
+  }
+  const todaysOpenRides = () => {
+    const today = localDate(new Date().toISOString());
+    return q("SELECT * FROM rides WHERE status IN ('requested','assigned','en_route') AND scheduled_at >= ? AND scheduled_at <= ? ORDER BY scheduled_at")
+      .all(new Date(Date.now() - 36 * 3600000).toISOString(), new Date(Date.now() + 36 * 3600000).toISOString()).filter((r) => localDate(r.scheduled_at) === today);
+  };
+  app.get('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
+    const rides = todaysOpenRides();
+    res.json({ notice: dayNotice(), rides: rides.length, with_phone: new Set(rides.map((r) => toE164(r.customer_phone || '')).filter(Boolean)).size, texting: !!sms.configured });
+  });
+  app.post('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
+    const b = req.body || {}; const clean = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 160) : '');
+    if (!['late', 'closed', 'other'].includes(b.kind)) return bad(res, 'Pick running late, no shuttle today, or your own message.');
+    const n = { kind: b.kind, note: clean(b.note), note_es: clean(b.note_es), day: localDate(new Date().toISOString()), at: new Date().toISOString(), by: req.user.name || req.user.email };
+    if (b.kind === 'late') { n.minutes = Math.round(Number(b.minutes)); if (!Number.isInteger(n.minutes) || n.minutes < 5 || n.minutes > 240) return bad(res, 'Say how late, from 5 to 240 minutes.'); }
+    if (b.kind === 'other' && !n.note) return bad(res, 'Write the message for riders.');
+    // Texts: one per phone number, in that customer's language, with their tracking link.
+    const rides = todaysOpenRides(); const seen = new Set(); let sent = 0; let skipped = 0;
+    const wantText = b.text !== false && sms.configured;
+    if (wantText) {
+      for (const r of rides) {
+        const to = toE164(r.customer_phone || ''); if (!to) { skipped++; continue; } if (seen.has(to)) continue; seen.add(to);
+        const body = dayNoticeText(n, r.lang === 'es', { link: n.kind === 'closed' ? '' : `${baseUrl(req)}/t/${r.track_token}` });
+        sent++;
+        Promise.resolve().then(() => sms.send(to, body)).then(() => smsLog(r.id, 'day_notice', to, body, 'sent'))
+          .catch((e) => { smsLog(r.id, 'day_notice', to, body, 'failed', e.message); console.error('Text failed:', e.message); });
+      }
+    }
+    n.texted = sent; setSetting('day_notice', JSON.stringify(n));
+    // No shuttle today: also stop new bookings for today (a closed day, with the same note).
+    if (n.kind === 'closed' && !closedOn(new Date().toISOString())) {
+      let list = []; try { list = JSON.parse(getSettings().closed_days || '[]'); } catch { list = []; }
+      setSetting('closed_days', JSON.stringify([...(Array.isArray(list) ? list : []), { date: n.day, note: n.note, note_es: n.note_es }].sort((x, y) => (x.date < y.date ? -1 : 1))));
+    }
+
+    console.log(new Date().toLocaleString(), `[day notice] ${n.kind} by ${n.by}: ${sent} text${sent === 1 ? '' : 's'}.`);
+    res.json({ notice: n, rides: rides.length, sent, skipped, texting: !!sms.configured });
+  });
+  app.delete('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
+    const n = dayNotice(); setSetting('day_notice', '');
+    // Lift the closed day it added (only if it's the same day and nobody changed the note).
+    if (n && n.kind === 'closed') {
+      let list = []; try { list = JSON.parse(getSettings().closed_days || '[]'); } catch { list = []; }
+      setSetting('closed_days', JSON.stringify((Array.isArray(list) ? list : []).filter((d) => !(d.date === n.day && (d.note || '') === n.note))));
+    }
+    res.json({ ok: true });
+  });
   app.get('/api/public/track/:token', (req, res) => {
     const ride = trackedRide(req, res);
     if (!ride) return;
@@ -3377,6 +3477,8 @@ function createApp(db, opts = {}) {
       rider_status: featureOn('flights') && ride.rider_status ? { status: ride.rider_status, door: ride.rider_door || '', at: ride.rider_status_at } : null,
       can_status: canSayWhere(ride),
       accessible: !!ride.accessible,
+      // Today's message to riders (snow, running late), on rides still to come today.
+      day_notice: (() => { const n = dayNotice(); return n && ['requested', 'assigned', 'en_route'].includes(ride.status) && localDate(ride.scheduled_at) === n.day ? { kind: n.kind, text: dayNoticeText(n, ride.lang === 'es') } : null; })(),
       return_ride: featureOn('returns') ? returnInfo(ride) : null,
       ...managerKit.rateState(ride),
       // Tip the driver: their own link, after the ride (for a week). Tips go straight to them.
@@ -3581,20 +3683,8 @@ function createApp(db, opts = {}) {
     res.json({ ok: true, message: ride.lang === 'es' ? 'Su viaje fue cancelado. Gracias por avisarnos.' : 'Your ride is cancelled. Thanks for letting us know.' });
   }));
   // "Add to calendar": a one-event calendar file for the ride.
-  app.get('/api/public/track/:token/calendar', (req, res) => {
-    const ride = trackedRide(req, res); if (!ride) return;
-    const s = getSettings();
-    const t = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const esc2 = (v) => String(v || '').replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
-    const start = new Date(ride.scheduled_at);
-    const what = ride.type === 'pickup' ? 'Shuttle pick up' : 'Shuttle ride home';
-    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Shuttle//EN', 'BEGIN:VEVENT',
-      `UID:ride-${ride.id}@shuttle`, `DTSTAMP:${t(now())}`, `DTSTART:${t(start.toISOString())}`, `DTEND:${t(new Date(start.getTime() + 30 * 60000).toISOString())}`,
-      `SUMMARY:${esc2(`${what} · ${s.dealer_name}`)}`, `LOCATION:${esc2(ride.type === 'pickup' ? ride.address : s.dealer_address)}`,
-      `DESCRIPTION:${esc2(`Track your driver: ${baseUrl(req)}/t/${ride.track_token}${contactPhone() ? `\nQuestions? Call ${contactPhone()}` : ''}`)}`,
-      'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', `DESCRIPTION:${esc2(what)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-    res.type('text/calendar').set('Content-Disposition', 'attachment; filename="shuttle-ride.ics"').set('Cache-Control', 'no-store').send(ics);
-  });
+  // (The tracking page's Add to calendar button; texts and emails use the shorter /t/<code>/calendar.ics.)
+  app.get('/api/public/track/:token/calendar', (req, res) => rideCalendar(req, res));
 
   // ---------- settings ----------
   app.patch('/api/settings', requireRole('admin'), (req, res) => {
@@ -4768,7 +4858,8 @@ function createApp(db, opts = {}) {
     const { choiceFromPlan } = require('./pricing');
     return { ...(bizzes.billing.statusOf(slug) || {}), price: bizzes.billing.quote(choiceFromPlan(plan || {})).month };
   };
-  const bizOut = (req, d) => ({ ...d, billing: billingOf(d.slug, d.plan), url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
+  const noteOf = (slug) => { const n = bizzes && bizzes.notes ? bizzes.notes.get(slug) : null; return n ? { has: !!n.notes, last_spoke: n.last_spoke, follow_up: n.follow_up } : null; };
+  const bizOut = (req, d) => ({ ...d, my_notes: noteOf(d.slug), billing: billingOf(d.slug, d.plan), url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
   app.get('/api/server/businesses', requireRole('admin'), (req, res) => {
     if (!bizzes) return res.json({ available: false, businesses: [] });
     // Opened at the shuttle's own address: businesses can be tried under that address too.
@@ -4805,6 +4896,37 @@ function createApp(db, opts = {}) {
       return { ...m, to };
     }
     app.locals.ownerWeeklyTick = weeklyTick;
+    // ---------- the owner's notes on each business, and a reminder on the follow-up date ----------
+    const DAY_RE2 = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+    const okDay = (v) => v === '' || v == null || (typeof v === 'string' && DAY_RE2.test(v) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === v);
+    app.get('/api/server/businesses/:slug/notes', requireRole('admin'), (req, res) => {
+      if (!bizzes.row(String(req.params.slug))) return bad(res, 'Business not found.', 404);
+      res.json({ notes: bizzes.notes.get(String(req.params.slug)) || { notes: '', last_spoke: null, follow_up: null } });
+    });
+    app.put('/api/server/businesses/:slug/notes', requireRole('admin'), (req, res) => {
+      const slug = String(req.params.slug); if (!bizzes.row(slug)) return bad(res, 'Business not found.', 404);
+      const b = req.body || {};
+      if (b.notes != null && typeof b.notes !== 'string') return bad(res, 'Notes are text.');
+      if (!okDay(b.last_spoke) || !okDay(b.follow_up)) return bad(res, 'Pick the dates from the calendar.');
+      const text = String(b.notes || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').slice(0, 5000);
+      bizzes.notes.set(slug, { notes: text, last_spoke: b.last_spoke || null, follow_up: b.follow_up || null });
+      res.json({ notes: bizzes.notes.get(slug) });
+    });
+    function followTick(at = new Date()) {
+      if (!mailer.configured) return [];
+      const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(at)); if (h < 8) return [];
+      const due = bizzes.notes.due(localDate(at.toISOString())).filter((n) => bizzes.row(n.slug));
+      if (!due.length) return [];
+      for (const n of due) bizzes.notes.markReminded(n.slug);
+      const name = (slug) => (bizzes.details(slug) || { name: slug }).name;
+      const subject = due.length === 1 ? `Follow up today: ${name(due[0].slug)}` : `Follow up today: ${due.length} businesses`;
+      const text = ['You asked to be reminded to follow up with:', '',
+        ...due.flatMap((n) => [`• ${name(n.slug)} (/${n.slug})${n.last_spoke ? ` · last spoke ${n.last_spoke}` : ''}`, ...(n.notes ? [`  ${String(n.notes).split('\n').filter(Boolean).slice(-2).join(' / ').slice(0, 300)}`] : []), '']),
+        ...(ownerBase() ? [`Your notes: ${ownerBase()}/admin#server/businesses`, ''] : []), 'Turas Lúbtha'].join('\n');
+      for (const addr of owners()) mailer.send({ to: addr, subject, text }).then(() => bizzes.logEmail({ slug: '', kind: 'follow_up', to: addr, subject })).catch((e) => console.error(new Date().toLocaleString(), `[email] Follow-up reminder failed: ${e.message}`));
+      return due.map((n) => n.slug);
+    }
+    app.locals.followTick = followTick;
     // ---------- the monthly money summary: on the 1st, last month's money (Server → Payments) ----------
     const usd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
     const monthName = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -4891,7 +5013,7 @@ function createApp(db, opts = {}) {
       bizzes.setEmailsOff(req.params.slug, !on);
       res.json({ on: !bizzes.emailsOff(req.params.slug) });
     });
-    if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } try { moneyTick(); } catch (e) { console.error('Money summary failed:', e.message); } }, 600000).unref();
+    if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } try { moneyTick(); } catch (e) { console.error('Money summary failed:', e.message); } try { followTick(); } catch (e) { console.error('Follow-up reminder failed:', e.message); } }, 600000).unref();
   }
   // ---------- "Book a demo" requests from the website (Server → Demo requests) ----------
   if (bizzes && bizzes.demos && !hosted) {
@@ -6057,6 +6179,32 @@ function createApp(db, opts = {}) {
   // The short link for customers (Admin → Settings), e.g. yoursite.com/ride.
   app.get('/:slug', (req, res, next) => (getSettings().request_path && req.params.slug.toLowerCase() === getSettings().request_path ? page('request.html')(req, res, next) : next()));
   app.get('/t/:token', page('track.html'));
+  // "Add to calendar": the ride as a calendar file (phones open it straight in their calendar).
+  const icsText = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ');
+  const icsFold = (line) => { const out = []; let cur = ''; for (const ch of line) { if (Buffer.byteLength(cur + ch) > 73) { out.push(cur); cur = ` ${ch}`; } else cur += ch; } out.push(cur); return out.join('\r\n'); };
+  const icsTime = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  function rideCalendar(req, res) {
+    const ride = trackedRide(req, res);
+    if (!ride) return;
+    const s = getSettings(); const es = ride.lang === 'es'; const start = new Date(ride.scheduled_at);
+    if (Number.isNaN(start.getTime())) return bad(res, 'Ride not found. Check the link in your text message, or call us.', 404);
+    const dealer = s.dealer_name || brandName(); const link = `${baseUrl(req)}/t/${ride.track_token}`;
+    const title = ride.type === 'pickup' ? (es ? `Recogida en el shuttle de ${dealer}` : `${dealer} shuttle pick up`) : (es ? `Shuttle desde ${dealer}` : `${dealer} shuttle ride`);
+    const where = ride.type === 'pickup' ? ride.address : (s.dealer_address || dealer);
+    const desc = [es ? `Siga a su conductor: ${link}` : `Follow your driver: ${link}`, contactPhone() ? (es ? `¿Preguntas? Llame al ${contactPhone()}.` : `Questions? Call ${contactPhone()}.`) : ''].filter(Boolean).join('\n');
+    const cancelled = ['cancelled', 'no_show'].includes(ride.status);
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Turas Lubtha//Shuttle//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+      `UID:ride-${ride.track_token}@${String(req.hostname || 'shuttle').replace(/[^a-z0-9.-]/gi, '')}`, `DTSTAMP:${icsTime(new Date())}`,
+      `DTSTART:${icsTime(start)}`, `DTEND:${icsTime(new Date(start.getTime() + 30 * 60000))}`,
+      `SUMMARY:${icsText(title)}`, `LOCATION:${icsText(where)}`, `DESCRIPTION:${icsText(desc)}`, `URL:${icsText(link)}`,
+      `STATUS:${cancelled ? 'CANCELLED' : 'CONFIRMED'}`,
+      ...(cancelled ? [] : ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(title)}`, 'TRIGGER:-PT30M', 'END:VALARM']),
+      'END:VEVENT', 'END:VCALENDAR'];
+    res.set('Content-Type', 'text/calendar; charset=utf-8').set('Content-Disposition', 'inline; filename="shuttle-ride.ics"')
+      .set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex').set('Referrer-Policy', 'no-referrer');
+    res.send(`${lines.map(icsFold).join('\r\n')}\r\n`);
+  }
+  app.get('/t/:token/calendar.ics', (req, res) => rideCalendar(req, res));
   // The map server needs to know which site is asking, so share the site's address only (never the private link).
   app.get('/s/:token', (req, res, next) => { res.set('Referrer-Policy', 'strict-origin').set('X-Robots-Tag', 'noindex'); next(); }, page('spectate.html'));
   app.get('/reset/:token', (req, res, next) => { res.set('Referrer-Policy', 'no-referrer'); next(); }, page('reset.html'));

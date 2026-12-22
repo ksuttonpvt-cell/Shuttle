@@ -16,6 +16,7 @@
   <!-- Dashboard -->
   <section data-pane="dash" class="grid">
     <div id="staleNote"></div>
+    <div id="dayNoticeBox" class="dn-box" hidden></div>
     <div class="stats" id="stats"></div>
     <div class="card hidden" id="todayCard"><div class="card-head"><h2>Today by the hour</h2><span class="small muted" id="todayNote"></span></div><div id="todayPlan"></div></div>
     <!-- Rides | drivers | map (stacks on phones) -->
@@ -297,6 +298,18 @@
       <div data-sub="rides">
         <h2>Rides &amp; customers</h2>
         <p class="small muted" style="margin-top:0">How far the shuttle goes, how long it waits, and what customers can do.</p>
+      <div class="closed-box" id="closedBox">
+        <h3 style="margin:0 0 .2rem">Closed days</h3>
+        <p class="small muted" style="margin:0 0 .5rem">Holidays and other days the shuttle doesn’t run. Customers can’t book rides on these days (online or at a kiosk) and see your note. The front desk is warned but can still book one.</p>
+        <div id="closedList"></div>
+        <div class="closed-add">
+          <div><label for="closedDate">Day</label><input id="closedDate" type="date"></div>
+          <div class="grow"><label for="closedNote">Note for customers <span class="small muted">(optional)</span></label><input id="closedNote" maxlength="120" placeholder="Closed for Christmas. Back Friday at 7 AM."></div>
+          <div class="grow"><label for="closedNoteEs">In Spanish <span class="small muted">(optional)</span></label><input id="closedNoteEs" maxlength="120" placeholder="Cerrado por Navidad. Volvemos el viernes a las 7 AM."></div>
+          <button type="button" class="btn-ghost btn-sm" id="closedAdd">Add day</button>
+        </div>
+        <div class="small" id="closedMsg" role="status"></div>
+      </div>
       <label>Shuttle service area (miles from the dealership)</label>
       <input name="service_radius_mi" type="number" min="0" max="500" step="0.1">
       <p class="small muted" style="margin:.25rem 0 0">Rides farther than this are refused, and maps show it as a dashed circle. Use 0 for no limit.</p>
@@ -1108,6 +1121,7 @@
 (async () => {
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
   const me = await App.requireUser('admin');
+  App.dayNotice(document.getElementById('dayNoticeBox'));
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
   const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
@@ -3273,10 +3287,12 @@
     const status = b.paused ? '<span class="badge">Paused</span>'
       : b.setup_done ? '<span class="badge b-ok">Ready</span>'
         : '<span class="badge b-warn">Waiting for setup</span>';
-    return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
+    const fu = b.my_notes && b.my_notes.follow_up; const today = new Date().toLocaleDateString('en-CA');
+    const fuLine = fu ? `<div class="small"><span class="badge ${fu <= today ? 'b-warn' : ''}">${fu < today ? 'Follow-up was' : fu === today ? 'Follow up today' : 'Follow up'} ${fu === today ? '' : esc(new Date(`${fu}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span></div>` : '';
+    return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div>${b.my_notes && b.my_notes.last_spoke ? `<div class="small muted"><span>Last spoke</span> ${esc(new Date(`${b.my_notes.last_spoke}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</div>` : ''}${fuLine}</td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}</td>
-      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-emails="${esc(b.slug)}" data-on="${b.emails_off ? 0 : 1}" title="Welcome notes, room-for-more and trial emails to its managers">${b.emails_off ? 'Emails off' : 'Emails on'}</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
+      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-notes="${esc(b.slug)}" data-name="${esc(b.name)}">${b.my_notes && (b.my_notes.has || b.my_notes.follow_up) ? '📝 Notes' : 'Notes'}</button><button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-emails="${esc(b.slug)}" data-on="${b.emails_off ? 0 : 1}" title="Welcome notes, room-for-more and trial emails to its managers">${b.emails_off ? 'Emails off' : 'Emails on'}</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
   // ---------- features & limits (the owner's plan for each business) ----------
@@ -3402,7 +3418,7 @@
   }
   // The Monday email to the owner (only once there are businesses to tell about).
   // The emails that went out on their own, newest first.
-  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news', health: 'Health email', payment: 'Card payment failed', year: 'Year in rides', demo_start: 'Demo sign-up link', demo_reply: 'Demo request reply', demo_wait: 'Demo request waiting', money: 'Monthly money summary' };
+  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news', health: 'Health email', payment: 'Card payment failed', year: 'Year in rides', follow_up: 'Follow-up reminder', demo_start: 'Demo sign-up link', demo_reply: 'Demo request reply', demo_wait: 'Demo request waiting', money: 'Monthly money summary' };
   const CREDIT = { done: 'Month given', owed: 'Owed', waiting: 'When they pay' };
   async function loadInvites() {
     const d = await api('/api/server/invites');
@@ -3513,6 +3529,30 @@
         const { url } = await api(`/api/server/businesses/${encodeURIComponent(op.dataset.bizOpen)}/visit`, { body: {} });
         if (tab) tab.location = url; else location.href = url;
       } catch (err) { if (tab) tab.close(); App.flash($('#bizMsg'), err.message); }
+      return;
+    }
+    const nb = e.target.closest('[data-biz-notes]');
+    if (nb) {
+      const slug = nb.dataset.bizNotes; let cur;
+      try { cur = (await api(`/api/server/businesses/${encodeURIComponent(slug)}/notes`)).notes; } catch (err) { return App.flash($('#bizMsg'), err.message); }
+      const today = new Date().toLocaleDateString('en-CA');
+      const m = App.modal(`<h2><span>Notes:</span> ${esc(nb.dataset.name)}</h2>
+        <p class="small muted">Only you (the server’s owners) see these.</p>
+        <label for="bnText">Notes</label><textarea id="bnText" rows="7" maxlength="5000" placeholder="Talked to Pat: wants a second van in spring.">${esc(cur.notes || '')}</textarea>
+        <div class="row">
+          <div><label for="bnSpoke">Last spoke</label><div class="bn-date"><input id="bnSpoke" type="date" value="${esc(cur.last_spoke || '')}"><button type="button" class="btn-ghost btn-sm" data-bn-today>Today</button></div></div>
+          <div><label for="bnFollow">Follow up on <span class="small muted">(you get an email that day)</span></label><input id="bnFollow" type="date" min="${today}" value="${esc(cur.follow_up || '')}"></div>
+        </div>
+        <div class="small" id="bnMsg" role="status"></div>
+        <div class="actions"><button type="button" class="btn-blue" data-bn-save>Save</button><button type="button" class="btn-ghost" data-bn-cancel>Cancel</button></div>`);
+      m.querySelector('[data-bn-today]').onclick = () => { m.querySelector('#bnSpoke').value = today; };
+      m.querySelector('[data-bn-cancel]').onclick = () => m.close();
+      m.querySelector('[data-bn-save]').onclick = async () => {
+        try {
+          await api(`/api/server/businesses/${encodeURIComponent(slug)}/notes`, { method: 'PUT', body: { notes: m.querySelector('#bnText').value, last_spoke: m.querySelector('#bnSpoke').value, follow_up: m.querySelector('#bnFollow').value } });
+          m.close(); await loadBiz();
+        } catch (err) { App.flash(m.querySelector('#bnMsg'), err.message, false); }
+      };
       return;
     }
     const pl = e.target.closest('[data-biz-plan]');
@@ -3892,6 +3932,26 @@
       <td>${r.reasons.map((k) => `<div>${esc(LEAVE_TEXT[k] || k)}</div>`).join('')}${r.comment ? `<div class="small demo-msg">${esc(r.comment)}</div>` : ''}</td>
       <td class="small">${r.was_month ? `${usd(r.was_month)}<span>/month</span>` : '<span>Free or trial</span>'}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  // ---------- closed days (Settings → Rides) ----------
+  let closedList = [];
+  function drawClosed() {
+    const fmt = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    $('#closedList').innerHTML = closedList.length ? `<ul class="closed-list">${closedList.map((d, i) => `<li><b>${esc(fmt(d.date))}</b>${d.note ? ` <span class="small muted">${esc(d.note)}</span>` : ''}${d.note_es ? ` <span class="small muted">· ${esc(d.note_es)}</span>` : ''} <button type="button" class="linkish small" data-closed-del="${i}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">No closed days set.</p>';
+  }
+  async function saveClosed(list) {
+    const r = await api('/api/closed-days', { method: 'PUT', body: { days: list } }); closedList = r.days; App.settings.closed_days = r.days; drawClosed();
+  }
+  function loadClosed() { closedList = Array.isArray(App.settings.closed_days) ? App.settings.closed_days : []; drawClosed(); $('#closedDate').min = new Date().toLocaleDateString('en-CA'); }
+  $('#closedAdd').addEventListener('click', async () => {
+    const date = $('#closedDate').value; if (!date) return App.flash($('#closedMsg'), 'Pick a day first.', false);
+    try { await saveClosed([...closedList.filter((d) => d.date !== date), { date, note: $('#closedNote').value, note_es: $('#closedNoteEs').value }]); $('#closedDate').value = ''; $('#closedNote').value = ''; $('#closedNoteEs').value = ''; App.flash($('#closedMsg'), 'Added.', true); }
+    catch (err) { App.flash($('#closedMsg'), err.message, false); }
+  });
+  $('#closedList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-closed-del]'); if (!b) return;
+    try { await saveClosed(closedList.filter((_, i) => i !== Number(b.dataset.closedDel))); App.flash($('#closedMsg'), 'Removed.', true); } catch (err) { App.flash($('#closedMsg'), err.message, false); }
+  });
+  loadClosed();
   async function loadHealth() {
     const d = await api('/api/server/health-email'); $('#healthCard').hidden = false; $('#healthOn').checked = d.on;
     $('#healthState').innerHTML = d.problems.length ? `<span class="badge b-warn">${d.problems.length === 1 ? '1 thing needs a look' : `${d.problems.length} things need a look`}</span>` : '<span class="badge b-ok">All good</span>';

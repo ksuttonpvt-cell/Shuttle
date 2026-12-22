@@ -1642,3 +1642,16 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .money-behind ul { margin: 0; padding-left: 1.1rem; }
 .money-year { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: -.2rem 0 .8rem; }
 .money-year select { width: auto; max-width: 120px; margin: 0; }
+.closed-box { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; padding: .7rem .8rem; margin: .4rem 0 1rem; }
+.closed-add { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: flex-end; }
+.closed-add > div { min-width: 150px; } .closed-add .grow { flex: 1 1 200px; }
+.closed-add label { margin-top: 0; } .closed-add input { margin-bottom: 0; }
+.closed-list { margin: 0 0 .5rem; padding-left: 1.1rem; } .closed-list li { margin: .2rem 0; }
+.closed-warn { color: var(--amber); font-weight: 600; }
+.day-notice { background: var(--amber-bg); color: inherit; border: 1px solid var(--amber); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 .8rem; font-weight: 600; line-height: 1.4; }
+.day-notice.is-closed { border-color: var(--red, #dc2626); }
+.dn-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+.dn-bar .dn-text { flex: 1 1 260px; }
+.dn-kinds { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
+.dn-box { margin: 0 0 .8rem; grid-column: 1 / -1; }
+.bn-date { display: flex; align-items: center; gap: .5rem; } .bn-date input { margin: 0; }

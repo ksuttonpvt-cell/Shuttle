@@ -184,6 +184,11 @@
         const t = new Date(f.elements.scheduled_at.value).getTime();
         if (!Number.isFinite(t)) return S('Pick a date and time.', 'Elija una fecha y hora.');
         if (t < Date.now() - 15 * 60000) return S('That time has already passed. Pick a time from now on.', 'Esa hora ya pasó. Elija una hora a partir de ahora.');
+        const shut = (d) => (info.closed_days || []).find((x) => x.date === String(d || '').slice(0, 10));
+        const closedSay = (x) => { const day = new Date(`${x.date}T12:00:00Z`).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }); const note = lang === 'es' ? (x.note_es || x.note) : x.note;
+          return S(`The shuttle isn't running on ${day}.${note ? ` ${note}` : ''} Please pick another day.`, `El shuttle no funciona el ${day}.${note ? ` ${note}` : ''} Elija otro día.`); };
+        if (shut(f.elements.scheduled_at.value)) return closedSay(shut(f.elements.scheduled_at.value));
+        if ($('#wantBack').checked && shut(f.elements.return_at.value)) return closedSay(shut(f.elements.return_at.value));
         if ($('#wantBack').checked) {
           const b = new Date(f.elements.return_at.value).getTime();
           if (!Number.isFinite(b)) return S('Pick the date and time for the ride back.', 'Elija la fecha y hora del regreso.');

@@ -1,0 +1,80 @@
+// Closed days: customers can't book on them (online or at a kiosk); the staff are warned but can still book.
+process.removeAllListeners('warning');
+const { seedTestSite } = require('./helpers');
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { openDb } = require('../src/db');
+const { createApp, ensureAdmin } = require('../src/app');
+
+let server; let base; let db;
+before(async () => {
+  db = seedTestSite(openDb(':memory:'));
+  ensureAdmin(db, { email: 'admin@closed.test', password: 'adminpass1', name: 'Admin' });
+  db.prepare("INSERT INTO settings (key, value) VALUES ('public_requests', '1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
+  const app = createApp(db, { noTimers: true });
+  await new Promise((r) => { server = app.listen(0, r); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+function client() {
+  const cookies = {};
+  const call = async (p, { method, body } = {}) => {
+    const res = await fetch(base + p, { method: method || (body ? 'POST' : 'GET'), redirect: 'manual',
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), Cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ') }, body: body ? JSON.stringify(body) : undefined });
+    for (const c of res.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); cookies[kv.slice(0, i)] = kv.slice(i + 1); }
+    return { status: res.status, data: (res.headers.get('content-type') || '').includes('json') ? await res.json() : null, location: res.headers.get('location') };
+  };
+  call.cookies = cookies; return call;
+}
+const dayIn = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+const noonOn = (day) => new Date(`${day}T19:00:00Z`).toISOString(); // noon in Denver
+
+test('a manager sets closed days; customers can’t book them; the staff can', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@closed.test', password: 'adminpass1' } });
+  const shut = dayIn(3); const shut2 = dayIn(5);
+  for (const bad of [{}, { days: 'x' }, { days: [{ date: '2026-13-01' }] }, { days: [{ date: '2026-02-31' }] }, { days: [null] }, { days: Array(61).fill({ date: shut }) }]) {
+    assert.equal((await admin('/api/closed-days', { method: 'PUT', body: bad })).status, 400, JSON.stringify(bad).slice(0, 40));
+  }
+  const r = await admin('/api/closed-days', { method: 'PUT', body: { days: [
+    { date: shut2, note: 'Inventory day.' }, { date: shut, note: '  Closed for the holiday.\n Back Friday. ', note_es: 'Cerrado por el feriado.' }, { date: shut, note: 'dupe' }, { date: '2001-01-01', note: 'past' }] } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.days.map((d) => d.date), [shut, shut2], 'sorted; duplicates and past days dropped');
+  assert.equal(r.data.days[0].note, 'Closed for the holiday. Back Friday.');
+  // The staff pages get them (to warn); the booking page too.
+  assert.deepEqual((await admin('/api/me')).data.settings.closed_days.map((d) => d.date), [shut, shut2]);
+  const info = (await client()('/api/public/info')).data; assert.deepEqual(info.closed_days.map((d) => d.date), [shut, shut2]);
+  // A customer can't book that day, in their language.
+  const cust = client(); const ride = { type: 'pickup', customer_name: 'Sam Rider', customer_phone: '3035550142', address: '1500 Pearl St', lat: 40.019, lng: -105.274 };
+  let b = await cust('/api/public/rides', { body: { ...ride, scheduled_at: noonOn(shut) } });
+  assert.equal(b.status, 409); assert.match(b.data.error, /isn't running on .*Closed for the holiday\. Back Friday\. Please pick another day/);
+  b = await cust('/api/public/rides', { body: { ...ride, scheduled_at: noonOn(shut), lang: 'es' } });
+  assert.match(b.data.error, /El shuttle no funciona el .*Cerrado por el feriado/);
+  b = await cust('/api/public/rides', { body: { ...ride, scheduled_at: noonOn(shut2) } }); assert.match(b.data.error, /Inventory day\./);
+  b = await cust('/api/public/rides', { body: { ...ride, scheduled_at: noonOn(dayIn(4)) } }); assert.equal(b.status, 201, 'the day between is fine');
+  // The front desk can still book it.
+  const staff = await admin('/api/rides', { body: { ...ride, scheduled_at: noonOn(shut) } }); assert.equal(staff.status, 201, JSON.stringify(staff.data));
+  // Advisor can't change the list.
+  db.prepare("INSERT INTO users (name, email, role, password_hash, active) VALUES ('Adv', 'adv@closed.test', 'advisor', (SELECT password_hash FROM users WHERE email = 'admin@closed.test'), 1)").run();
+  const adv = client(); await adv('/api/login', { body: { email: 'adv@closed.test', password: 'adminpass1' } });
+  assert.equal((await adv('/api/closed-days', { method: 'PUT', body: { days: [] } })).status, 403);
+  assert.equal((await client()('/api/closed-days', { method: 'PUT', body: { days: [] } })).status, 401);
+});
+
+test('a kiosk: no pick-up times on a closed day, and today closed shows a banner and takes no rides', async () => {
+  const admin = client(); await admin('/api/login', { body: { email: 'admin@closed.test', password: 'adminpass1' } });
+  const made = await admin('/api/kiosk/admin/kiosks', { body: { name: 'Lobby' } });
+  const tablet = client(); await tablet(`/kiosk/setup?t=${encodeURIComponent(new URL(made.data.setup_url).searchParams.get('t'))}`);
+  assert.ok(tablet.cookies.kiosk);
+  const ride = { type: 'dropoff', customer_name: 'Taylor Brooks', customer_phone: '3035550177', address: '1500 Pearl St, Boulder', lat: 40.019, lng: -105.274 };
+  assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 201, 'open today');
+  const today = dayIn(0); const tomorrow = dayIn(1);
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [{ date: today, note: 'Snowed in.' }, { date: tomorrow }] } });
+  const st = (await tablet('/api/kiosk/state')).data;
+  assert.match(st.config.banner.text, /isn't running on .*Snowed in\./);
+  const b = await tablet('/api/kiosk/ride', { body: ride }); assert.equal(b.status, 409); assert.match(b.data.error, /Snowed in/);
+  const slots = st.pick_slots || st.config.pick_slots || [];
+  assert.ok(!slots.some((d) => d.day === today || d.day === tomorrow), 'no pick-up times on closed days');
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [] } });
+  assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 201, 'open again');
+});

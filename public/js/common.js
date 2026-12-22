@@ -1387,8 +1387,59 @@ const App = (() => {
     if (off) off.onclick = async () => { try { await api(`/api/backup/${off.dataset.bkCancel}/cancel`, { body: {} }); } catch { /* already closed */ } reload(); };
   }
 
+  // A closed day (Settings → Rides) on the day of this moment, in the shuttle's time zone; null if open.
+  function closedOn(iso) {
+    const list = (App.settings && Array.isArray(App.settings.closed_days)) ? App.settings.closed_days : [];
+    const t = Date.parse(iso); if (!list.length || !Number.isFinite(t)) return null;
+    let day; try { day = new Intl.DateTimeFormat('en-CA', { timeZone: (App.settings && App.settings.timezone) || undefined }).format(new Date(t)); } catch { day = new Date(t).toLocaleDateString('en-CA'); }
+    return list.find((d) => d.date === day) || null;
+  }
+  // Today's message to riders (snow, a breakdown, running late): a bar with the message, or a button to send one.
+  async function dayNotice(box) {
+    if (!box) return;
+    let d; try { d = await api('/api/day-notice'); } catch { box.hidden = true; return; }
+    box.hidden = false;
+    const KIND = { late: 'The shuttle is running late', closed: 'No shuttle today', other: 'Message' };
+    if (d.notice) {
+      const n = d.notice;
+      box.innerHTML = `<div class="day-notice dn-bar${n.kind === 'closed' ? ' is-closed' : ''}"><span class="dn-text"><span>${esc(KIND[n.kind])}</span>${n.kind === 'late' ? ` · <span>about ${n.minutes} minutes</span>` : ''}${n.note ? ` · ${esc(n.note)}` : ''}
+        <span class="small muted">(<span>sent by</span> ${esc(n.by || '')}${n.texted ? ` · <span>${n.texted === 1 ? '1 text' : `${n.texted} texts`}</span>` : ''})</span></span>
+        <button type="button" class="btn-ghost btn-sm" data-dn-clear>Clear the message</button></div>`;
+      box.querySelector('[data-dn-clear]').onclick = async () => {
+        if (!confirm(n.kind === 'closed' ? 'Clear the message? Customers can book rides for today again.' : 'Clear the message from customers’ tracking pages?')) return;
+        try { await api('/api/day-notice', { method: 'DELETE' }); } catch (err) { alert(err.message); } dayNotice(box);
+      };
+      return;
+    }
+    box.innerHTML = '<button type="button" class="btn-ghost btn-sm" data-dn-open>❄️ Snow, breakdown or running late? Message today’s riders</button>';
+    box.querySelector('[data-dn-open]').onclick = () => {
+      const m = modal(`<h2>Message today’s riders</h2>
+        <p class="small muted">${d.rides ? `<span>${d.rides === 1 ? '1 ride' : `${d.rides} rides`} still to come today</span> · <span>${d.with_phone === 1 ? '1 mobile number' : `${d.with_phone} mobile numbers`}</span>.` : '<span>No rides still to come today.</span>'} <span>The message shows on their tracking pages too, until you clear it (or the day ends).</span></p>
+        <div class="dn-kinds">
+          <label class="check"><input type="radio" name="dnKind" value="late" checked> <span>The shuttle is running late</span> <input type="number" id="dnMin" min="5" max="240" step="5" value="30" style="width:5.5rem;margin:0" aria-label="Minutes late"> <span>minutes</span></label>
+          <label class="check"><input type="radio" name="dnKind" value="closed"> <span>No shuttle today (also stops new bookings for today)</span></label>
+          <label class="check"><input type="radio" name="dnKind" value="other"> <span>My own message</span></label>
+        </div>
+        <label for="dnNote">Reason or message <span class="muted" id="dnOpt">(optional)</span></label><input id="dnNote" maxlength="160" placeholder="The roads are icy, so we’re driving slowly.">
+        <label for="dnNoteEs">In Spanish <span class="muted">(optional)</span></label><input id="dnNoteEs" maxlength="160" placeholder="Las calles tienen hielo y vamos despacio.">
+        ${d.texting ? '<label class="check" style="margin-top:.6rem"><input type="checkbox" id="dnText" checked> <span>Text them now (each in their own language)</span></label>' : '<p class="small muted">Texting isn’t set up, so it shows on tracking pages only.</p>'}
+        <div class="small" id="dnMsg" role="status"></div>
+        <div class="actions"><button type="button" class="btn-blue" data-dn-send>Send</button><button type="button" class="btn-ghost" data-dn-cancel>Cancel</button></div>`);
+      const kind = () => m.querySelector('[name=dnKind]:checked').value;
+      m.addEventListener('change', () => { m.querySelector('#dnOpt').hidden = kind() === 'other'; });
+      m.querySelector('[data-dn-cancel]').onclick = () => m.close();
+      m.querySelector('[data-dn-send]').onclick = async (e) => {
+        const body = { kind: kind(), minutes: Number(m.querySelector('#dnMin').value), note: m.querySelector('#dnNote').value, note_es: m.querySelector('#dnNoteEs').value, text: d.texting ? m.querySelector('#dnText').checked : false };
+        e.target.disabled = true;
+        try { await api('/api/day-notice', { body }); m.close(); dayNotice(box); }
+        catch (err) { e.target.disabled = false; flash(m.querySelector('#dnMsg'), err.message, false); }
+      };
+    };
+  }
+  const closedWarning = (d) => `⚠️ The shuttle is marked closed that day${d.note ? ` (${d.note})` : ''}. You can still book it.`;
+
   return {
-    backupHtml, wireBackup,
+    backupHtml, wireBackup, closedOn, closedWarning, dayNotice,
     featureOn, hideSwitchedOff, rideTags, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
