@@ -406,4 +406,10 @@ const esText = <String, String>{
   'Witnesses (names and phones)': 'Testigos (nombres y teléfonos)',
   'Add a photo': 'Agregar foto',
   'Photo saved. The desk can see it on the ride.': 'Foto guardada. La recepción la ve en el viaje.',
+  // ---------- team line and loops ----------
+  'Loop route': 'Ruta circular',
+  'Riders at the stops see your van and when it gets to them.': 'Los pasajeros en las paradas ven tu van y cuándo llega.',
+  'Not on a loop': 'Sin ruta circular',
+  'Off the loop.': 'Fuera de la ruta.',
+  'You’re on the loop.': 'Estás en la ruta.',
 };

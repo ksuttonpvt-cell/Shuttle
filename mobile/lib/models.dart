@@ -7,7 +7,7 @@ String? _s(Object? v) => v?.toString();
 DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
 
 class Me {
-  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const [], this.tipsAllowed = true, this.photoUrl});
+  Me({required this.id, required this.name, required this.roles, this.can = const [], this.role = '', this.home = '', required this.onDuty, this.vehicleId, required this.settings, this.onBreak, this.tips = const [], this.tipsAllowed = true, this.photoUrl, this.loopId});
   final int id;
   final String name;
   final List<String> roles;
@@ -21,6 +21,7 @@ class Me {
   final List<TipLink> tips; // the driver's own tip apps (tips go straight to them)
   final bool tipsAllowed; // false: a manager turned tips off for this driver
   final String? photoUrl; // the photo customers see, on the shuttle (/api/users/…/photo)
+  final int? loopId; // the loop route they're driving, if any
 
   bool get isManager => role == 'admin';
   /// Drivers, and managers (who can drive too).
@@ -47,6 +48,7 @@ class Me {
       settings: Settings.fromJson((j['settings'] as Map?)?.cast<String, dynamic>() ?? const {}),
       tipsAllowed: u['tips_allowed'] != false,
       photoUrl: _s(u['photo_url']),
+      loopId: _i(u['loop_id']),
       tips: (u['tips'] as List?)?.whereType<Map>().map((t) => TipLink.fromJson(t.cast<String, dynamic>())).toList() ?? const [],
     );
   }
@@ -692,4 +694,28 @@ class Incident {
   factory Incident.fromJson(Map<String, dynamic> j) => Incident(
       id: _i(j['id'])!, kindName: _s(j['kind_name']) ?? 'Problem', vehicleName: _s(j['vehicle_name']),
       at: DateTime.tryParse(_s(j['at']) ?? '')?.toLocal() ?? DateTime.now(), status: _s(j['status']) ?? 'open', fixedNote: _s(j['fixed_note']) ?? '');
+}
+
+/// Another driver on shift, for the line on Today: how busy they are.
+class Teammate {
+  Teammate({required this.name, required this.rides, required this.onBreak, this.freeAt});
+  final String name;
+  final int rides;
+  final bool onBreak;
+  final DateTime? freeAt;
+  factory Teammate.fromJson(Map<String, dynamic> j) => Teammate(
+        name: _s(j['name']) ?? '',
+        rides: _i(j['rides']) ?? 0,
+        onBreak: j['on_break'] == true,
+        freeAt: _s(j['free_at']) == null ? null : DateTime.tryParse(_s(j['free_at'])!)?.toLocal(),
+      );
+}
+
+/// A loop route a driver can drive (riders at the stops see the van on a public map).
+class LoopRoute {
+  LoopRoute({required this.id, required this.name, required this.stops});
+  final int id;
+  final String name;
+  final int stops;
+  factory LoopRoute.fromJson(Map<String, dynamic> j) => LoopRoute(id: _i(j['id'])!, name: _s(j['name']) ?? '', stops: (j['stops'] as List?)?.length ?? 0);
 }
