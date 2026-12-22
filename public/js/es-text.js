@@ -3487,4 +3487,5 @@ window.ES_TEXT = {
   'Inspection': 'Inspección',
   'Airport permit': 'Permiso del aeropuerto',
   'Toll tag / transponder': 'Etiqueta de peaje / transpondedor',
+  '＋ New ride': '＋ Nuevo viaje',
 };

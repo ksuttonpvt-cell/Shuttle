@@ -10,7 +10,7 @@
 <body>
 <header id="topbar"></header>
 <main class="wrap mgr">
-  <div class="page-head"><div><h1 id="paneTitle">Overview</h1></div></div>
+  <div class="page-head"><div><h1 id="paneTitle">Overview</h1></div><div class="actions" style="margin:0"><button type="button" id="mgrNewRide" data-views="dash history">＋ New ride</button></div></div>
   <div id="resetAlert" class="hidden"></div>
 
   <!-- Dashboard -->
@@ -1048,6 +1048,12 @@
 <script src="/js/desk-more.js"></script>
 <script src="/js/admin-more.js"></script>
 <script>
+  // Managers book rides here too: the same step-by-step form as the front desk, in a window.
+  document.getElementById('mgrNewRide').onclick = () => {
+    const m = App.modal('<h2>Book a shuttle ride</h2><form id="mgrRide"></form>');
+    m.querySelector('.modal').style.maxWidth = '620px';
+    Rides.newRideForm(m.querySelector('#mgrRide'), () => m.close()); // the ride lists update by themselves
+  };
 (async () => {
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
   const me = await App.requireUser('admin');

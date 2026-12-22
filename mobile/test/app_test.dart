@@ -1186,9 +1186,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Lee: free now'), findsOneWidget);
       expect(find.textContaining('Sam: 2 rides, free about'), findsOneWidget);
-      expect(find.text('Loop route'), findsWidgets);
       await tester.scrollUntilVisible(find.text('Not on a loop'), 200);
       await tester.pumpAndSettle();
+      expect(find.text('Loop route'), findsWidgets);
       await tester.tap(find.text('Not on a loop'));
       await tester.pumpAndSettle();
       expect(find.text('Old route · 0 stops'), findsNothing, reason: 'switched-off loops are not offered');
