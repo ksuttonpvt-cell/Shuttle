@@ -3172,6 +3172,14 @@ function createApp(db, opts = {}) {
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
   app.get('/api/billing', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json(opts.billing.info()); });
   app.post('/api/billing/quote', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json({ quote: opts.billing.quote((req.body || {}).choice) }); });
+  app.post('/api/billing/leaving', requireRole('admin'), (req, res) => {
+    if (!opts.billing || !opts.billing.leaving) return noBilling(res);
+    const b = req.body || {};
+    if (b.reasons != null && !Array.isArray(b.reasons)) return bad(res, 'Pick a reason or write a few words.');
+    const r = opts.billing.leaving({ reasons: b.reasons, comment: typeof b.comment === 'string' ? b.comment : '', by: req.user.email });
+    if (r.error) return bad(res, r.error);
+    res.json({ ok: true });
+  });
   app.post('/api/billing/change', requireRole('admin'), async (req, res) => {
     if (!opts.billing) return noBilling(res);
     try {
@@ -4766,6 +4774,47 @@ function createApp(db, opts = {}) {
       return { ...m, to };
     }
     app.locals.ownerWeeklyTick = weeklyTick;
+    // ---------- the monthly money summary: on the 1st, last month's money (Server → Payments) ----------
+    const usd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+    const monthName = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    function moneyText(sum) {
+      const list = (rows, what) => rows.map((r) => `  • ${r.name} (/${r.slug})${r.amount ? ` · ${usd(r.amount)}${what}` : ''}`);
+      const base = ownerBase();
+      return {
+        subject: `${monthName(sum.month)}: ${usd(sum.earned)} in, ${sum.new.length} new, ${sum.ended.length} cancelled`,
+        text: [`Your money for ${monthName(sum.month)}`, '',
+          `Earned: ${usd(sum.earned)} (${sum.payments === 1 ? '1 payment' : `${sum.payments} payments`})`,
+          `New paying businesses: ${sum.new.length}`, ...list(sum.new, ' first payment'),
+          `Cancelled: ${sum.ended.length}`, ...list(sum.ended, '/month'),
+          `Free months given (invites): ${sum.free_months.length}${sum.free_given ? ` · ${usd(sum.free_given)}` : ''}`, ...list(sum.free_months, ''), '',
+          `Right now: ${usd(sum.monthly_now)} a month from ${sum.paying_now === 1 ? '1 business' : `${sum.paying_now} businesses`}${sum.cancelling_now ? ` (${sum.cancelling_now} cancelling at the end of their month)` : ''}.`, '',
+          ...(base ? [`More on Server → Payments: ${base}/admin#server/payments`, ''] : []),
+          'Turn this email off on Server → Payments.', 'Turas Lúbtha'].join('\n'),
+      };
+    }
+    const lastMonth = (at) => { const d = new Date(at); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 15)).toISOString().slice(0, 7); };
+    function moneyTick(at = new Date()) {
+      const st = getSettings(); if (st.money_email === '0' || !mailer.configured || !bizzes.billing || !bizzes.billing.config().configured) return null;
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), day: 'numeric', hour: '2-digit', hourCycle: 'h23' }).formatToParts(at).map((x) => [x.type, x.value]));
+      if (Number(parts.day) > 3 || Number(parts.hour) < 8) return null; // the 1st (or soon after, if the PC was off)
+      const month = lastMonth(at); if (st.money_last === month) return null;
+      setSetting('money_last', month);
+      const m = moneyText(bizzes.billing.moneyMonth(month)); const to = owners();
+      for (const addr of to) mailer.send({ to: addr, subject: m.subject, text: m.text }).then(() => bizzes.logEmail({ slug: '', kind: 'money', to: addr, subject: m.subject })).catch((e) => console.error(new Date().toLocaleString(), `[email] Money summary failed: ${e.message}`));
+      return { ...m, to, month };
+    }
+    app.locals.moneyTick = moneyTick;
+    app.get('/api/server/money', requireRole('admin'), (req, res) => {
+      if (!bizzes.billing) return res.json({ available: false });
+      const months = bizzes.billing.moneyMonths(); const month = req.query.month == null ? months[0] : String(req.query.month);
+      const sum = bizzes.billing.moneyMonth(month); if (!sum) return bad(res, 'Pick a month like 2026-12.');
+      const st = getSettings();
+      res.json({ available: true, months, summary: sum, email: { on: st.money_email !== '0', email_ready: !!mailer.configured, last_sent: st.money_last || null, preview: moneyText(sum) } });
+    });
+    app.put('/api/server/money-email', requireRole('admin'), (req, res) => {
+      const on = (req.body || {}).on; if (typeof on !== 'boolean') return bad(res, 'Say on: true or on: false.');
+      setSetting('money_email', on ? '1' : '0'); res.json({ on });
+    });
     app.get('/api/server/weekly-email', requireRole('admin'), (req, res) => {
       const st = getSettings(); res.json({ on: st.owner_weekly !== '0', email_ready: !!mailer.configured, last_sent: st.owner_weekly_last || null, to: owners(), preview: weekly() });
     });
@@ -4778,6 +4827,11 @@ function createApp(db, opts = {}) {
     });
     // What went out on its own, newest first (a business's, or all), and a business's switch to stop its managers' emails.
     // Invite a business: who came in through whom, and the free months (given, or still owed).
+    // "Why are you leaving?": what businesses said when they cancelled or dropped to Free.
+    app.get('/api/server/leaving', requireRole('admin'), (req, res) => {
+      if (!bizzes.billing) return res.json({ items: [] });
+      res.json({ items: bizzes.billing.allLeaving() });
+    });
     app.get('/api/server/invites', requireRole('admin'), (req, res) => {
       if (!bizzes.billing) return res.json({ items: [], payments_on: false });
       res.json({ items: bizzes.billing.allInvites(), payments_on: !!bizzes.billing.config().configured });
@@ -4793,7 +4847,7 @@ function createApp(db, opts = {}) {
       bizzes.setEmailsOff(req.params.slug, !on);
       res.json({ on: !bizzes.emailsOff(req.params.slug) });
     });
-    if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } }, 600000).unref();
+    if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } try { moneyTick(); } catch (e) { console.error('Money summary failed:', e.message); } }, 600000).unref();
   }
   // ---------- "Book a demo" requests from the website (Server → Demo requests) ----------
   if (bizzes && bizzes.demos && !hosted) {
@@ -4808,7 +4862,55 @@ function createApp(db, opts = {}) {
             .catch((e) => console.error(new Date().toLocaleString(), `[email] Demo request email failed: ${e.message}`));
         }
       }
+      // A friendly reply to the person who asked, in the website's language (once a day per email address).
+      try { demoReply(d); } catch (e) { console.error('Demo reply failed:', e.message); }
     });
+    const site = `https://${bizDomain}/`;
+    function demoReplyText(d) {
+      const es = d.lang === 'es'; const first = String(d.name || '').trim().split(/\s+/)[0] || (es ? 'hola' : 'there');
+      return es ? {
+        subject: 'Gracias por su interés en Turas Lúbtha',
+        text: [`Hola, ${first}:`, '', `Gracias por pedir una demo para ${d.business}. Le escribiremos en un día hábil para encontrar un horario${d.best_time ? ` (nos dijo que le conviene: ${d.best_time})` : ''}.`, '',
+          'Mientras tanto, puede verlo funcionando ahora mismo con un negocio de ejemplo:', `${site}es/live.html`, '', 'Nuestras guías cortas:', `${site}es/help.html`, '',
+          'Si quiere probarlo usted mismo, es gratis con una camioneta:', `${site}es/#pricing`, '', 'Puede responder a este correo cuando quiera.', '', 'Turas Lúbtha'].join('\n'),
+      } : {
+        subject: 'Thanks for asking about Turas Lúbtha',
+        text: [`Hi ${first},`, '', `Thanks for asking for a demo for ${d.business}. We'll be in touch within one business day to find a time${d.best_time ? ` (you said ${d.best_time} works best)` : ''}.`, '',
+          'While you wait, you can see it running right now with a made-up business:', `${site}live.html`, '', 'Our short how-to guides:', `${site}help.html`, '',
+          'If you’d like to try it yourself, it’s free with one van:', `${site}#pricing`, '', 'Reply to this email any time.', '', 'Turas Lúbtha'].join('\n'),
+      };
+    }
+    app.locals.demoReplyText = demoReplyText;
+    function demoReply(d) {
+      if (getSettings().demo_autoreply === '0' || !mailer.configured) return false;
+      if (bizzes.demos.repliedSince(d.email, new Date(Date.now() - 86400000).toISOString())) return false;
+      bizzes.demos.markReplied(d.id); const m = demoReplyText(d);
+      mailer.send({ to: d.email, subject: m.subject, text: m.text })
+        .then(() => { try { bizzes.logEmail({ slug: '', kind: 'demo_reply', to: d.email, subject: m.subject }); } catch { /* fine */ } })
+        .catch((e) => console.error(new Date().toLocaleString(), `[email] Demo reply failed: ${e.message}`));
+      return true;
+    }
+    // Still not marked contacted a day later: one reminder to the owner.
+    function demoWaitTick(at = Date.now()) {
+      if (!mailer.configured) return [];
+      const list = bizzes.demos.waiting(new Date(at - 86400000).toISOString(), new Date(at - 7 * 86400000).toISOString());
+      if (!list.length) return [];
+      bizzes.demos.markReminded(list.map((d) => d.id));
+      const base = String(getSettings().link_base || opts.publicUrl || getSettings().site_url || publicBase || '').trim().replace(/\/+$/, '');
+      const subject = list.length === 1 ? `Still waiting: ${list[0].business} asked for a demo` : `${list.length} demo requests are still waiting`;
+      const text = [list.length === 1 ? 'This demo request hasn’t been marked contacted yet:' : 'These demo requests haven’t been marked contacted yet:', '',
+        ...list.flatMap((d) => [`• ${d.name} at ${d.business}${d.vans ? ` (${d.vans} vans)` : ''}`, `  ${d.email}${d.phone ? ` · ${d.phone}` : ''}${d.best_time ? ` · best time: ${d.best_time}` : ''}`, `  Asked ${new Date(d.created_at).toLocaleString('en-US', { timeZone: tz(), weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`, '']),
+        ...(base ? [`Mark them contacted on Server → Messages & demos: ${base}/admin#server`, ''] : []), 'You get this once per request.', 'Turas Lúbtha'].join('\n');
+      const to = q("SELECT email FROM users WHERE owner = 1 AND role = 'admin' AND active = 1 AND email LIKE '%@%'").all().map((u) => u.email);
+      for (const addr of to) mailer.send({ to: addr, subject, text }).then(() => { try { bizzes.logEmail({ slug: '', kind: 'demo_wait', to: addr, subject }); } catch { /* fine */ } }).catch((e) => console.error(new Date().toLocaleString(), `[email] Demo reminder failed: ${e.message}`));
+      return list.map((d) => d.id);
+    }
+    app.locals.demoWaitTick = demoWaitTick;
+    app.put('/api/server/demos/autoreply', requireRole('admin'), (req, res) => {
+      const on = (req.body || {}).on; if (typeof on !== 'boolean') return bad(res, 'Say on: true or on: false.');
+      setSetting('demo_autoreply', on ? '1' : '0'); res.json({ on });
+    });
+    if (jobsHere) setInterval(() => { if (gone()) return; try { demoWaitTick(); } catch (e) { console.error('Demo reminder failed:', e.message); } }, 600000).unref();
   }
   // ---------- Licenses: businesses on their own server (Server → Own-server licenses) ----------
   const rel = opts.releases || null;
@@ -5034,7 +5136,7 @@ function createApp(db, opts = {}) {
   const needDemos = (res) => { if (!bizzes || !bizzes.demos) { bad(res, 'Demo requests aren’t available on this site.'); return false; } return true; };
   app.get('/api/server/demos', requireRole('admin'), (req, res) => {
     if (!bizzes || !bizzes.demos) return res.json({ available: false, demos: [], new: 0 });
-    res.json({ available: true, demos: bizzes.demos.list(), new: bizzes.demos.countNew() });
+    res.json({ available: true, demos: bizzes.demos.list(), new: bizzes.demos.countNew(), autoreply: getSettings().demo_autoreply !== '0', email_ready: !!mailer.configured, reply_preview: app.locals.demoReplyText ? app.locals.demoReplyText({ name: 'Sam Lee', business: 'Your business', best_time: '' }) : null });
   });
   app.post('/api/server/demos/:id', requireRole('admin'), (req, res) => {
     if (!needDemos(res)) return;
@@ -5202,6 +5304,54 @@ function createApp(db, opts = {}) {
       public_url: publicBase,
     });
   });
+
+  // ---------- health emails: the owner hears when something on this PC needs a look (src/health.js) ----------
+  if (!hosted) {
+    const health = require('./health');
+    const ownerEmails = () => {
+      const o = q("SELECT email FROM users WHERE owner = 1 AND role = 'admin' AND active = 1 AND email LIKE '%@%'").all().map((u) => u.email);
+      return o.length ? o : q("SELECT email FROM users WHERE role = 'admin' AND active = 1 AND COALESCE(support, 0) = 0 AND email LIKE '%@%'").all().map((u) => u.email);
+    };
+    const snapshot = () => {
+      const s = getSettings(); const b = opts.backups; let lastDaily = null;
+      try { lastDaily = b ? (b.list().find((x) => x.kind === 'daily') || {}).made_at || null : null; } catch { /* no backups folder */ }
+      const errs = logbook.recent({ level: 'error', limit: 1 });
+      return { tz: tz(), backupTime: b && /^\d{2}:\d{2}$/.test(String(s.backup_time || '').trim()) ? s.backup_time.trim() : '', lastDaily, backupCheck: lastCheck(),
+        places: (() => { try { return placesList(); } catch { return []; } })(), disk: diskFree(),
+        updater: opts.updater ? opts.updater.state : null, errorsLastHour: logbook.counts(3600000).error, lastError: errs.length ? errs[errs.length - 1].text : '' };
+    };
+    const healthLink = () => { const base = String(getSettings().link_base || opts.publicUrl || getSettings().site_url || publicBase || '').trim().replace(/\/+$/, ''); return base ? `${base}/admin#server` : ''; };
+    let healthSent = null; // (kept in settings too, so a restart doesn't email again)
+    function healthTick(at = Date.now()) {
+      const s = getSettings(); const list = health.problems(snapshot(), at);
+      if (healthSent == null) { try { healthSent = JSON.parse(s.health_sent || '{}') || {}; } catch { healthSent = {}; } }
+      const d = health.due(list, healthSent, at);
+      const changed = JSON.stringify(d.sent) !== JSON.stringify(healthSent);
+      if (s.health_email === '0' || !mailer.configured) { // off: forget what was fixed, but don't count anything as sent
+        const kept = Object.fromEntries(list.filter((p) => healthSent[p.key]).map((p) => [p.key, healthSent[p.key]]));
+        if (JSON.stringify(kept) !== JSON.stringify(healthSent)) { healthSent = kept; setSetting('health_sent', JSON.stringify(kept)); }
+        return { problems: list, sent: [] };
+      }
+      healthSent = d.sent; if (changed) setSetting('health_sent', JSON.stringify(d.sent));
+      if (!d.now.length) return { problems: list, sent: [] };
+      const m = health.email(d.now, { link: healthLink(), all: list }); const to = ownerEmails();
+      for (const addr of to) {
+        mailer.send({ to: addr, subject: m.subject, text: m.text })
+          .then(() => { if (bizzes) try { bizzes.logEmail({ slug: '', kind: 'health', to: addr, subject: m.subject }); } catch { /* fine */ } })
+          .catch((e) => console.error(new Date().toLocaleString(), `[health] Emailing ${addr} failed: ${e.message}`));
+      }
+      return { problems: list, sent: d.now.map((p) => p.key), to };
+    }
+    app.locals.healthTick = healthTick;
+    app.get('/api/server/health-email', requireRole('admin'), (req, res) => {
+      const s = getSettings(); res.json({ on: s.health_email !== '0', email_ready: !!mailer.configured, to: ownerEmails(), problems: health.problems(snapshot()) });
+    });
+    app.put('/api/server/health-email', requireRole('admin'), (req, res) => {
+      const on = (req.body || {}).on; if (typeof on !== 'boolean') return bad(res, 'Say on: true or on: false.');
+      setSetting('health_email', on ? '1' : '0'); res.json({ on });
+    });
+    if (jobsHere) setInterval(() => { if (gone()) return; try { healthTick(); } catch (e) { console.error('Health check failed:', e.message); } }, 600000).unref();
+  }
 
   // Can the outside world reach us, and can we reach the services we use? (cached a minute)
   let checksCache = null;
