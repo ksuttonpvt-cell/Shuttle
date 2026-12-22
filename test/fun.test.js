@@ -82,3 +82,23 @@ test('morning snow warning: off to start; once a day, early, only when snow or i
   assert.equal(await app2.locals.snowTick(new Date('2027-01-14T14:00:00Z')), null, 'no snow: nothing sent');
   assert.equal(set('forecast_today'), '');
 });
+
+test('team goal: off when empty; counts this week’s finished rides; one party when reached', async () => {
+  const fires = [];
+  const app3 = createApp(db, { noTimers: true });
+  const set = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+  set('team_goal', ''); assert.equal(app3.locals.teamGoalState(), null);
+  set('team_goal', '1000000'); assert.equal(app3.locals.teamGoalState(), null, 'too big: off');
+  const before = db.prepare("SELECT COUNT(*) AS n FROM rides WHERE status = 'completed' AND completed_at >= ?").get(new Date(Date.now() - 6 * 86400000).toISOString()).n;
+  const st0 = (set('team_goal', '1'), app3.locals.teamGoalState());
+  set('team_goal', String(st0.done + 2)); set('team_goal_hit', '');
+  let s = app3.locals.teamGoalState(); assert.equal(s.hit, false); assert.ok(s.days_left >= 1 && s.days_left <= 7); assert.match(s.week_start, /^\d{4}-\d\d-\d\d$/);
+  assert.equal(new Date(`${s.week_start}T12:00:00Z`).getUTCDay(), 1, 'weeks start Monday');
+  assert.equal(app3.locals.checkTeamGoal(), null);
+  const ins = db.prepare("INSERT INTO rides (type, customer_name, address, scheduled_at, status, completed_at, track_token) VALUES ('pickup', 'G', '1 Main', ?, 'completed', ?, ?)");
+  ins.run(new Date().toISOString(), new Date().toISOString(), `TG${Math.random()}`); ins.run(new Date().toISOString(), new Date().toISOString(), `TG${Math.random()}`);
+  s = app3.locals.teamGoalState(); assert.equal(s.hit, true);
+  assert.equal(app3.locals.checkTeamGoal(), s.goal, 'party');
+  assert.equal(app3.locals.checkTeamGoal(), null, 'once a week');
+  assert.ok(before >= 0); void fires;
+});

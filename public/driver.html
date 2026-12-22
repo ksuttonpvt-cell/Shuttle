@@ -34,6 +34,7 @@
 
   <!-- Rides: every ride, and the route planner -->
   <div id="todayNote" data-views="rides" hidden></div>
+  <section class="card team-goal" id="goalCard" data-views="rides" hidden></section>
   <section class="card hidden" id="routeCard" data-views="rides"></section>
   <section class="card" data-views="rides">
     <div class="tabs">
@@ -66,6 +67,7 @@
   <section class="card" id="myShifts" data-views="me"></section>
   <section class="card" id="probCard" data-views="me"></section>
   <section class="card" id="lostCard" data-views="me" hidden></section>
+  <section class="card" id="thanksCard" data-views="me" hidden></section>
   <section class="card" id="achCard" data-views="me" hidden></section>
   <section class="card" id="pushCard" data-views="me"></section>
 </main>
@@ -1160,7 +1162,7 @@
   App.poll(() => partsBanner(), 20000, { background: true });
   await loadPlan();
   await drawShift();
-  drawProblems(); drawBackup(); App.lostCard(document.getElementById('lostCard'), { staff: false }); App.achievementsCard(document.getElementById('achCard')); App.todayNote(document.getElementById('todayNote'));
+  drawProblems(); drawBackup(); App.lostCard(document.getElementById('lostCard'), { staff: false }); App.thanksCard(document.getElementById('thanksCard')); App.achievementsCard(document.getElementById('achCard')); App.todayNote(document.getElementById('todayNote')); App.goalCard(document.getElementById('goalCard'));
   App.poll(() => drawBackup(), 20000, { background: true });
   // The planned van is picked already.
   { const t = plan.shifts.find((s) => s.day === plan.today); const sel = $('#vehSel'); if (t && t.vehicle_id && sel && !sel.value && sel.querySelector(`option[value="${t.vehicle_id}"]:not([disabled])`)) sel.value = String(t.vehicle_id); }

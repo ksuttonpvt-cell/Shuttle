@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.65.0",
+    "date": "2026-12-22",
+    "title": "Team goal, thank-yous for drivers, short hours, vans in the shop, and driver app 1.9",
+    "changes": [
+      "Team goal for the week (Settings → Drivers; empty means off): every finished ride counts toward one number for the whole team, Monday to Sunday. Drivers, the desk and managers see the progress, and everyone gets a little party when it's reached. Nobody is ranked.",
+      "Thank-yous for drivers (Reports → Ratings → settings; starts off): kind comments (4 or 5 stars with words) show on the driver's page and phone, with a notification. Managers can hide any one.",
+      "Short hours: a closed day can instead have short hours, like 9 to 2 on Christmas Eve. Customers can only book inside them and see why; the desk is warned.",
+      "Vans in the shop: mark a van out of service from one day to another. On those days it shows as In shop and drivers can't pick it, and it comes back by itself the day after.",
+      "Driver app 1.9: the team goal on Today and thank-yous on Me, in English and Spanish."
+    ]
+  },
+  {
     "version": "3.64.0",
     "date": "2026-12-22",
     "title": "Driver achievements, a snow warning, a paper run sheet, lost and found reminders, a business check-up and driver app 1.8",

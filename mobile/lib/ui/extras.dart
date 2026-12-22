@@ -424,3 +424,144 @@ class _AchievementsCardState extends State<AchievementsCard> {
     ]);
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// The team's goal for the week: one shared number, nobody ranked.
+// ---------------------------------------------------------------------------------------------
+class TeamGoalCard extends StatefulWidget {
+  const TeamGoalCard({super.key, required this.driver});
+  final Driver driver;
+  @override
+  State<TeamGoalCard> createState() => _TeamGoalCardState();
+}
+
+class _TeamGoalCardState extends State<TeamGoalCard> {
+  Map<String, dynamic>? _g;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.driver.api.get('/api/team-goal');
+      if (mounted) setState(() => _g = d['team_goal'] is Map ? Map<String, dynamic>.from(d['team_goal'] as Map) : null);
+    } catch (_) {
+      // Older shuttle, or no signal: show nothing.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _g;
+    if (g == null) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    final goal = (g['goal'] as num?) ?? 0;
+    final done = (g['done'] as num?) ?? 0;
+    if (goal <= 0) return const SizedBox.shrink();
+    final left = goal - done < 0 ? 0 : goal - done;
+    final daysLeft = (g['days_left'] as num?)?.toInt() ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: Text(tr('🎯 Team goal this week'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+              Text('${_num(done)} / ${_num(goal)}', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 8),
+            ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(minHeight: 10, value: (done / goal).clamp(0, 1).toDouble())),
+            const SizedBox(height: 6),
+            Text(
+              g['hit'] == true
+                  ? tr('🎉 Goal reached! Nice work, team.')
+                  : '${bi(left == 1 ? '1 ride to go' : '${_num(left)} rides to go', left == 1 ? 'Falta 1 viaje' : 'Faltan ${_num(left)} viajes')} · ${bi(daysLeft == 1 ? '1 day left' : '$daysLeft days left', daysLeft == 1 ? 'Queda 1 día' : 'Quedan $daysLeft días')}',
+              style: t.bodySmall,
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Thank-yous: kind words customers left with their rating.
+// ---------------------------------------------------------------------------------------------
+class ThanksCard extends StatefulWidget {
+  const ThanksCard({super.key, required this.driver});
+  final Driver driver;
+  @override
+  State<ThanksCard> createState() => _ThanksCardState();
+}
+
+class _ThanksCardState extends State<ThanksCard> {
+  List<Map<String, dynamic>>? _list;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.driver.api.get('/api/driver/thanks');
+      if (!mounted) return;
+      if (d['on'] != true) return;
+      final list = (d['thanks'] as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      setState(() => _list = list);
+      final fresh = list.where((x) => x['new'] == true).toList();
+      if (fresh.isNotEmpty) {
+        final who = '${fresh.first['customer'] ?? ''}';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          duration: const Duration(seconds: 5),
+          content: Text(fresh.length == 1
+              ? bi('💛 ${who.isEmpty ? 'A customer' : who} said thank you', '💛 ${who.isEmpty ? 'Un cliente' : who} te dio las gracias')
+              : bi('💛 ${fresh.length} new thank-yous', '💛 ${fresh.length} agradecimientos nuevos')),
+        ));
+      }
+    } catch (_) {
+      // Older shuttle: no card.
+    }
+  }
+
+  String _day(String? iso) {
+    final d = DateTime.tryParse(iso ?? '')?.toLocal();
+    return d == null ? '' : '${d.month}/${d.day}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _list;
+    if (list == null) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return _card(context, tr('💬 Thank-yous'), [
+      const SizedBox(height: 6),
+      if (list.isEmpty) Text(tr('When a customer leaves kind words with their rating, you’ll see them here.')),
+      for (final x in list.take(20))
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: scheme.primary, width: 3))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('“${x['comment']}”', style: t.bodyLarge),
+            Text('${'★' * ((x['stars'] as num?)?.toInt() ?? 5)} · ${x['customer'] ?? ''} · ${_day('${x['at']}')}', style: t.bodySmall),
+          ]),
+        ),
+    ]);
+  }
+}

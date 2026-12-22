@@ -25,6 +25,8 @@ class FakeShuttle {
   final List<Map<String, dynamic>> fuelSent = [];
   final List<Map<String, dynamic>> lostSent = []; // things left in the van
   Map<String, dynamic>? todayNotice; // what customers were told today (snow, running late)
+  int teamGoal = 0; // rides a week for the whole team; 0: off
+  bool thanksOn = false; // kind customer comments go to the driver
   int? loopId; // the loop route the driver picked
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
@@ -122,6 +124,10 @@ class FakeShuttle {
       return json({'user': {}});
     }
     if (api == '/api/driver/today-note') return json({'notice': todayNotice, 'forecast': null});
+    if (api == '/api/team-goal') return json({'team_goal': teamGoal == 0 ? null : {'goal': teamGoal, 'done': 212, 'week_start': '2027-01-11', 'days_left': 3, 'hit': 212 >= teamGoal}});
+    if (api == '/api/driver/thanks') {
+      return json({'on': thanksOn, 'thanks': thanksOn ? [{'stars': 5, 'comment': 'So friendly and on time. Thank you!', 'customer': 'Rosa', 'at': now.subtract(const Duration(hours: 3)).toUtc().toIso8601String(), 'lang': 'en', 'new': true}] : []});
+    }
     if (api == '/api/driver/achievements') {
       const names = [['first', '🚐', 'First ride', 'Finish your first ride', true], ['rides10', '🔟', '10 rides', 'Finish 10 rides', true], ['rides50', '⭐', '50 rides', 'Finish 50 rides', true],
         ['rides100', '💯', '100 rides', 'Finish 100 rides', true], ['rides250', '🌟', '250 rides', 'Finish 250 rides', false], ['miles1000', '🗺️', '1,000 miles', 'Drive 1,000 miles on shift', true],

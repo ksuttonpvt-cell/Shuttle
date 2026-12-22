@@ -97,3 +97,27 @@ test('the usual holidays: the right dates, the next 12 months, and which are alr
   assert.equal(again[1].already, true); assert.equal(again[0].already, false);
   await admin('/api/closed-days', { method: 'PUT', body: { days: [] } });
 });
+
+test('short hours: customers can book inside them, not outside; staff are told', async () => {
+  const { seedTestSite: seed } = require('./helpers');
+  const d3 = seed(require('../src/db').openDb(':memory:'), { public_requests: '1', dealer_name: 'Short Co' });
+  require('../src/app').ensureAdmin(d3, { email: 'boss@short.test', password: 'adminpass1', name: 'Boss' });
+  const app3 = require('../src/app').createApp(d3, { noTimers: true }); let srv; await new Promise((r) => { srv = app3.listen(0, r); });
+  const b3 = `http://127.0.0.1:${srv.address().port}`; let ck = '';
+  const call = async (p, { method, body } = {}) => { const r = await fetch(b3 + p, { method: method || (body ? 'POST' : 'GET'), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(ck ? { Cookie: ck } : {}) }, body: body ? JSON.stringify(body) : undefined }); const sc = r.headers.get('set-cookie'); if (sc) ck = sc.split(';')[0]; return { status: r.status, data: await r.json().catch(() => null) }; };
+  try {
+    await call('/api/login', { body: { email: 'boss@short.test', password: 'adminpass1' } });
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver' }).format(new Date(Date.now() + 5 * 86400000));
+    assert.equal((await call('/api/closed-days', { method: 'PUT', body: { days: [{ date: day, open: '14:00', close: '09:00' }] } })).status, 400);
+    const r = await call('/api/closed-days', { method: 'PUT', body: { days: [{ date: day, note: 'Christmas Eve', open: '09:00', close: '14:00' }] } });
+    assert.deepEqual(r.data.days, [{ date: day, note: 'Christmas Eve', note_es: '', open: '09:00', close: '14:00' }]);
+    const at = (hm) => { const [y, mo, dd] = day.split('-').map(Number); const [h, mi] = hm.split(':').map(Number); return new Date(Date.UTC(y, mo - 1, dd, h + 7, mi)).toISOString(); }; // Denver winter: UTC-7
+    assert.equal(app3.locals.closedOn(at('10:30')), null, 'inside the hours');
+    assert.equal(app3.locals.closedOn(at('15:00')).note, 'Christmas Eve', 'after');
+    assert.ok(app3.locals.closedOn(at('08:00')), 'before');
+    ck = '';
+    const book = (iso) => call('/api/public/rides', { body: { type: 'pickup', customer_name: 'Ida Short', customer_phone: '3035550177', address: '1 Pearl St', lat: 40.0, lng: -105.27, scheduled_at: iso } });
+    const late = await book(at('16:00')); assert.equal(late.status, 409); assert.match(late.data.error, /only runs from 9 AM to 2 PM/);
+    assert.equal((await book(at('11:00'))).status, 201);
+  } finally { srv.close(); }
+});
