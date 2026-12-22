@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.61.0",
+    "date": "2026-12-22",
+    "title": "Card help, year in rides, tax download and demo sign-up links",
+    "changes": [
+      "When a card payment fails, the business's managers get a gentle email (English or Spanish) with a link to add a new card, and one reminder after 4 days if it still hasn't gone through. Server → Payments lists the businesses that are behind.",
+      "\"Your year in rides\": an email to managers in early January with last year's rides, people carried, busiest month and day, top drivers and ratings. Off until turned on in Settings → Phone & email, where you can also see this year's so far.",
+      "Server → Payments can download a whole year as a spreadsheet for your accountant: each payment (first payments marked), free month given and cancellation, with totals.",
+      "Demo requests have a Send sign-up link button: it emails the person a link that opens sign-up on the website with their business, email and vans already filled in, and marks them contacted.",
+      "The automatic demo reply leaves out anything typed on the form that looks like a link or an email address, so nobody can use the form to send their own message through us."
+    ]
+  },
+  {
     "version": "3.60.0",
     "date": "2026-12-22",
     "title": "Health emails, demo replies, leaving question and money summary",

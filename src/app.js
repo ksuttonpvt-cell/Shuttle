@@ -978,7 +978,7 @@ function createApp(db, opts = {}) {
     const s = getSettings();
     return { configured: mailer.configured, from_env: !!(c && c.source === 'env'), host: c?.host || '', port: Number(c?.port) || 587, user: c?.user || '', from: c?.from || '', has_password: !!(c && c.pass), texting: sms.configured,
       from_name: s.email_from_name || '', reply_to: s.email_reply_to || '', default_name: s.dealer_name || '',
-      send_reset: emailOn('reset'), send_approved: emailOn('approved'), send_booked: emailOn('booked'), report_to: s.report_email || '' };
+      send_reset: emailOn('reset'), send_approved: emailOn('approved'), send_booked: emailOn('booked'), send_year: s.year_review === '1', report_to: s.report_email || '' };
   };
   app.get('/api/email', requireRole('admin'), (req, res) => res.json(emailInfo()));
   app.put('/api/email', requireRole('admin'), (req, res) => {
@@ -994,7 +994,7 @@ function createApp(db, opts = {}) {
       if (report.length > 5) return bad(res, 'Send the daily report to 5 addresses at most.');
       if (report.some((a) => !ADDR_RE.test(a))) return bad(res, 'Check the daily report addresses.');
       set('email_from_name', name || ''); set('email_reply_to', reply || ''); set('report_email', report.join(', '));
-      set('email_reset', b.send_reset ? '' : '0'); set('email_approved', b.send_approved ? '' : '0'); set('email_booked', b.send_booked ? '1' : '');
+      set('email_reset', b.send_reset ? '' : '0'); set('email_approved', b.send_approved ? '' : '0'); set('email_booked', b.send_booked ? '1' : ''); set('year_review', b.send_year === true ? '1' : '');
       return res.json(emailInfo());
     }
     const host = str(b.host, 200); const user = str(b.user, 200); const from = str(b.from, 200) || user;
@@ -4032,6 +4032,37 @@ function createApp(db, opts = {}) {
     return { tick };
   })();
   app.locals.dailyReport = dailyReport.tick;
+  // ---------- "Your year in rides": early January, to the managers, if turned on (src/yearreview.js) ----------
+  const yearReview = require('./yearreview');
+  const yearManagers = () => q("SELECT name, email, lang FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0 AND email LIKE '%@%'").all();
+  const yearLink = () => {
+    const b = String((opts.siteUrl && opts.siteUrl()) || getSettings().link_base || opts.publicUrl || getSettings().site_url || publicBase || '').trim().replace(/\/+$/, '');
+    return b ? `${b}/admin#reports` : '';
+  };
+  const localParts = (at) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz(), year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', hourCycle: 'h23' }).formatToParts(at).map((x) => [x.type, Number(x.value)]));
+  function yearTick(at = new Date()) {
+    const s = getSettings(); if (s.year_review !== '1' || !mailer.configured || (opts.emailsOff && opts.emailsOff())) return null;
+    const p = localParts(at); if (p.month !== 1 || p.day < 2 || p.day > 14 || p.hour < 9 || p.hour >= 18) return null;
+    const year = p.year - 1; if (s.year_review_sent === String(year)) return null;
+    setSetting('year_review_sent', String(year));
+    const st = yearReview.yearStats(q, year, tz()); if (st.rides < 10) return { year, skipped: 'quiet year' };
+    const dealer = s.dealer_name || 'Your shuttle'; const to = [];
+    for (const u of yearManagers()) {
+      const m = yearReview.yearEmail(st, { dealer, link: yearLink(), lang: u.lang === 'es' ? 'es' : 'en' });
+      mailer.send({ to: u.email, subject: m.subject, text: m.text })
+        .then(() => { if (opts.logEmail) try { opts.logEmail({ kind: 'year', to: u.email, subject: m.subject }); } catch { /* fine */ } })
+        .catch((e) => console.error(new Date().toLocaleString(), `[email] Year in rides to ${u.email} failed: ${e.message}`));
+      to.push(u.email);
+    }
+    return { year, to, stats: st };
+  }
+  app.locals.yearTick = yearTick;
+  app.get('/api/email/year-preview', requireRole('admin'), (req, res) => {
+    const p = localParts(new Date()); const year = p.month <= 2 ? p.year - 1 : p.year;
+    const st = yearReview.yearStats(q, year, tz());
+    res.json({ year, stats: st, email: yearReview.yearEmail(st, { dealer: getSettings().dealer_name || 'Your shuttle', link: yearLink(), lang: req.user.lang === 'es' ? 'es' : 'en' }) });
+  });
+  if (jobsHere) setInterval(() => { if (gone()) return; try { yearTick(); } catch (e) { console.error('Year in rides failed:', e.message); } }, 600000).unref();
   app.locals.buildDailyReport = buildDailyReport;
   app.get('/api/server/daily-reports', requireRole('admin'), (req, res) => {
     res.json({ reports: q('SELECT day, built_at, data FROM daily_reports ORDER BY day DESC LIMIT 60').all().map((r) => { const d = JSON.parse(r.data); return { day: r.day, built_at: r.built_at,
@@ -4809,7 +4840,20 @@ function createApp(db, opts = {}) {
       const months = bizzes.billing.moneyMonths(); const month = req.query.month == null ? months[0] : String(req.query.month);
       const sum = bizzes.billing.moneyMonth(month); if (!sum) return bad(res, 'Pick a month like 2026-12.');
       const st = getSettings();
-      res.json({ available: true, months, summary: sum, email: { on: st.money_email !== '0', email_ready: !!mailer.configured, last_sent: st.money_last || null, preview: moneyText(sum) } });
+      res.json({ available: true, months, years: [...new Set(months.map((m) => m.slice(0, 4)))], summary: sum, behind: bizzes.billing.behind(), email: { on: st.money_email !== '0', email_ready: !!mailer.configured, last_sent: st.money_last || null, preview: moneyText(sum) } });
+    });
+    app.get('/api/server/money.csv', requireRole('admin'), (req, res) => {
+      if (!bizzes.billing) return bad(res, 'Payments aren’t set up on this server.', 404);
+      const year = /^\d{4}$/.test(String(req.query.year)) ? Number(req.query.year) : NaN; const rows = bizzes.billing.moneyYear(year);
+      if (!rows) return bad(res, 'Pick a year like 2026.');
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@\t\r])/, "'$1")}"`;
+      const WHAT = { paid: 'Payment', ended: 'Cancelled (monthly amount lost)', free_month: 'Free month given (invite credit)' };
+      const day = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz() });
+      const total = (k) => rows.filter((r) => r.kind === k).reduce((n, r) => n + r.amount, 0).toFixed(2);
+      const out = [['Date', 'Business', 'Web address', 'What', 'Amount (USD)', 'First payment', 'Stripe invoice'],
+        ...rows.map((r) => [day(r.at), r.name, `/${r.slug}`, WHAT[r.kind] || r.kind, r.amount.toFixed(2), r.first ? 'Yes' : '', r.stripe]),
+        [], ['', '', '', 'Total payments', total('paid')], ['', '', '', 'Total free months given', total('free_month')]];
+      res.type('text/csv').set('Content-Disposition', `attachment; filename="turas-lubtha-money-${year}.csv"`).send('\ufeff' + out.map((r) => r.map(cell).join(',')).join('\r\n'));
     });
     app.put('/api/server/money-email', requireRole('admin'), (req, res) => {
       const on = (req.body || {}).on; if (typeof on !== 'boolean') return bad(res, 'Say on: true or on: false.');
@@ -4866,8 +4910,12 @@ function createApp(db, opts = {}) {
       try { demoReply(d); } catch (e) { console.error('Demo reply failed:', e.message); }
     });
     const site = `https://${bizDomain}/`;
+    // Words typed on the website go back out in our email: anything that looks like a link or an address is left out,
+    // so nobody can use the form to send their own message through us.
+    const plainWords = (v, max) => { const t = String(v || '').trim(); return !t || t.length > max || /https?:|www\.|@|[a-z0-9-]\.(com|net|org|io|ru|cn|xyz|info|biz|co|us|me|top|link|click|site|online)\b|[<>{}\[\]]/i.test(t) ? '' : t; };
     function demoReplyText(d) {
-      const es = d.lang === 'es'; const first = String(d.name || '').trim().split(/\s+/)[0] || (es ? 'hola' : 'there');
+      const es = d.lang === 'es'; d = { ...d, name: plainWords(d.name, 60), business: plainWords(d.business, 80) || (es ? 'su negocio' : 'your business'), best_time: plainWords(d.best_time, 60) };
+      const first = String(d.name || '').trim().split(/\s+/)[0] || (es ? 'hola' : 'there');
       return es ? {
         subject: 'Gracias por su interés en Turas Lúbtha',
         text: [`Hola, ${first}:`, '', `Gracias por pedir una demo para ${d.business}. Le escribiremos en un día hábil para encontrar un horario${d.best_time ? ` (nos dijo que le conviene: ${d.best_time})` : ''}.`, '',
@@ -4906,6 +4954,30 @@ function createApp(db, opts = {}) {
       return list.map((d) => d.id);
     }
     app.locals.demoWaitTick = demoWaitTick;
+    // One click: email the person a sign-up link with their business, email and vans filled in (and mark them contacted).
+    function demoStartLink(d) {
+      const p = new URLSearchParams({ start: '1', biz: d.business, email: d.email, ...(d.vans ? { vans: d.vans } : {}) });
+      return `https://${bizDomain}/${d.lang === 'es' ? 'es/' : ''}?${p}#pricing`;
+    }
+    function demoStartText(d, link) {
+      const es = d.lang === 'es'; const first = String(d.name || '').trim().split(/\s+/)[0] || (es ? 'hola' : 'there');
+      return es ? { subject: `Su shuttle de ${d.business}, listo para empezar`,
+        text: [`Hola, ${first}:`, '', `Le dejamos todo listo para ${d.business}. Este enlace abre el registro con su negocio y su correo ya escritos:`, link, '',
+          'Elija lo que necesita (puede cambiarlo cuando quiera) y en unos minutos tendrá su shuttle funcionando. Con una camioneta es gratis.', '', 'Si tiene preguntas, responda a este correo.', '', 'Turas Lúbtha'].join('\n') }
+        : { subject: `Your shuttle for ${d.business}, ready to start`,
+          text: [`Hi ${first},`, '', `We've set things up for ${d.business}. This link opens sign-up with your business and email already filled in:`, link, '',
+            'Pick what you need (you can change it any time) and your shuttle will be running in a few minutes. One van is free.', '', 'Questions? Just reply to this email.', '', 'Turas Lúbtha'].join('\n') };
+    }
+    app.post('/api/server/demos/:id/start', requireRole('admin'), async (req, res) => {
+      const d = bizzes.demos.get(Number(req.params.id)); if (!d) return bad(res, 'Request not found.', 404);
+      const link = demoStartLink(d);
+      if (!mailer.configured) return bad(res, 'Email isn’t set up yet (Settings → Phone & email).');
+      const m = demoStartText(d, link);
+      try { await mailer.send({ to: d.email, subject: m.subject, text: m.text }, { timeoutMs: 15000 }); } catch (e) { return bad(res, `Sending failed: ${e.message}`, 502); }
+      try { bizzes.logEmail({ slug: '', kind: 'demo_start', to: d.email, subject: m.subject }); } catch { /* fine */ }
+      bizzes.demos.markStarted(d.id); bizzes.demos.setStatus(d.id, 'contacted');
+      res.json({ ok: true, to: d.email, link });
+    });
     app.put('/api/server/demos/autoreply', requireRole('admin'), (req, res) => {
       const on = (req.body || {}).on; if (typeof on !== 'boolean') return bad(res, 'Say on: true or on: false.');
       setSetting('demo_autoreply', on ? '1' : '0'); res.json({ on });

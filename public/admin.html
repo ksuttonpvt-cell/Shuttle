@@ -757,6 +757,9 @@
         <label class="check" style="margin-top:.6rem"><input type="checkbox" name="send_reset"> Password reset links (“Forgot password?”)</label>
         <label class="check"><input type="checkbox" name="send_approved"> “Your account is ready” when a manager approves a new person</label>
         <label class="check"><input type="checkbox" name="send_booked"> “Your ride is booked” to customers who give an email address (with their tracking link)</label>
+        <label class="check"><input type="checkbox" name="send_year"> “Your year in rides” to managers each January <span class="small muted">(rides, busiest month, top drivers, ratings)</span></label>
+        <button type="button" class="linkish small" id="yearShow">See this year’s so far</button>
+        <pre class="weekly-pre" id="yearText" hidden></pre>
         <label>Daily shuttle &amp; server report to <span class="small muted">(up to 5 addresses, comma between)</span></label><input name="report_to" placeholder="manager@yourdealership.com">
         <div id="emOptsMsg"></div>
         <button class="btn-dark btn-sm" style="margin-top:.6rem">Save</button>
@@ -845,6 +848,8 @@
       </div>
       <div data-srv="payments" class="card" style="grid-column:1/-1" id="moneyCard" hidden>
         <div class="card-head"><h2>Money by month</h2><select id="moneyMonth" aria-label="Month" style="max-width:200px"></select></div>
+        <div class="money-year"><span class="small muted">For your accountant:</span> <select id="moneyYear" aria-label="Year"></select> <a class="btn-ghost btn-sm" id="moneyCsv" href="#" download>Download the year (spreadsheet)</a></div>
+        <div id="moneyBehind"></div>
         <div class="stats" id="moneyStats"></div>
         <div id="moneyLists" class="money-lists"></div>
         <p class="small muted" id="moneyNow"></p>
@@ -3397,7 +3402,7 @@
   }
   // The Monday email to the owner (only once there are businesses to tell about).
   // The emails that went out on their own, newest first.
-  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news', health: 'Health email', demo_reply: 'Demo request reply', demo_wait: 'Demo request waiting', money: 'Monthly money summary' };
+  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news', health: 'Health email', payment: 'Card payment failed', year: 'Year in rides', demo_start: 'Demo sign-up link', demo_reply: 'Demo request reply', demo_wait: 'Demo request waiting', money: 'Monthly money summary' };
   const CREDIT = { done: 'Month given', owed: 'Owed', waiting: 'When they pay' };
   async function loadInvites() {
     const d = await api('/api/server/invites');
@@ -3615,15 +3620,22 @@
     const d = await api(`/api/server/money${month ? `?month=${encodeURIComponent(month)}` : ''}`);
     $('#moneyCard').hidden = !d.available; if (!d.available) return;
     const sum = d.summary;
+    $('#moneyBehind').innerHTML = d.behind.length ? `<div class="money-behind"><b>${d.behind.length === 1 ? '1 business is behind on payment' : `${d.behind.length} businesses are behind on payment`}</b>
+      <p class="small muted">Their card was declined. Stripe keeps trying, and their managers get an email with a link to add a new card.</p>
+      <ul>${d.behind.map((r) => `<li><b>${esc(r.name)}</b> <span class="small muted">/${esc(r.slug)} · ${usd(r.amount)}<span>/month</span> · <span>since</span> ${esc(new Date(r.updated_at).toLocaleDateString())}${r.status === 'unpaid' ? ' · <span>Stripe stopped trying</span>' : ''}${r.email ? ` · <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : ''}</span></li>`).join('')}</ul></div>` : '';
     $('#moneyMonth').innerHTML = d.months.map((m) => `<option value="${esc(m)}"${m === sum.month ? ' selected' : ''}>${esc(MONTH_NAME(m))}</option>`).join('');
     $('#moneyStats').innerHTML = [[usd(sum.earned), 'Earned'], [sum.new.length, 'New paying businesses'], [sum.ended.length, 'Cancelled'], [sum.free_months.length, 'Free months given']]
       .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
     const box = (title, rows, empty) => `<div><h3>${title}</h3>${rows.length ? `<ul>${rows.map((r) => `<li><b>${esc(r.name)}</b> <span class="small muted">/${esc(r.slug)} · ${usd(r.amount)}</span></li>`).join('')}</ul>` : `<p class="small muted">${empty}</p>`}</div>`;
     $('#moneyLists').innerHTML = box('New', sum.new, 'None this month.') + box('Cancelled', sum.ended, 'None this month.') + box('Free months', sum.free_months, 'None this month.');
     $('#moneyNow').innerHTML = `<span>Right now:</span> <b>${usd(sum.monthly_now)}</b><span>/month</span> · ${sum.paying_now === 1 ? '<span>1 paying business</span>' : `<span>${sum.paying_now} paying businesses</span>`}${sum.cancelling_now ? ` · <span>${sum.cancelling_now} cancelling at the end of their month</span>` : ''}`;
+    const yearSel = $('#moneyYear'); const keep = yearSel.value || sum.month.slice(0, 4);
+    yearSel.innerHTML = d.years.map((y) => `<option${y === keep ? ' selected' : ''}>${esc(y)}</option>`).join('');
+    $('#moneyCsv').href = `/api/server/money.csv?year=${encodeURIComponent(yearSel.value)}`;
     $('#moneyOn').checked = d.email.on; $('#moneyText').textContent = `${d.email.preview.subject}\n\n${d.email.preview.text}`;
   }
   $('#moneyMonth').addEventListener('change', (e) => loadMoney(e.target.value).catch((err) => App.flash($('#moneyMsg'), err.message, false)));
+  $('#moneyYear').addEventListener('change', (e) => { $('#moneyCsv').href = `/api/server/money.csv?year=${encodeURIComponent(e.target.value)}`; });
   $('#moneyShow').addEventListener('click', () => { $('#moneyText').hidden = !$('#moneyText').hidden; });
   $('#moneyOn').addEventListener('change', async (e) => {
     try { await api('/api/server/money-email', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#moneyMsg'), e.target.checked ? 'On.' : 'Off.', true); } catch (err) { App.flash($('#moneyMsg'), err.message, false); }
@@ -3837,12 +3849,13 @@
     $('#demoList').innerHTML = !d.demos.length ? '<p class="small muted">No requests yet. They show up here when someone fills in “Book a demo” on the website.</p>'
       : d.demos.map((r) => `<div class="demo-row${r.status === 'new' ? ' is-new' : ''}" data-demo="${r.id}">
           <div class="demo-main">
-            <div><b>${esc(r.name)}</b> · ${esc(r.business)} ${r.status === 'new' ? '<span class="badge b-warn">New</span>' : '<span class="badge b-ok">Contacted</span>'}${r.replied_at ? ' <span class="badge">Auto-replied</span>' : ''}${r.lang === 'es' ? ' <span class="badge">ES</span>' : ''}</div>
+            <div><b>${esc(r.name)}</b> · ${esc(r.business)} ${r.status === 'new' ? '<span class="badge b-warn">New</span>' : '<span class="badge b-ok">Contacted</span>'}${r.replied_at ? ' <span class="badge">Auto-replied</span>' : ''}${r.start_sent_at ? ' <span class="badge b-ok">Sign-up link sent</span>' : ''}${r.lang === 'es' ? ' <span class="badge">ES</span>' : ''}</div>
             <div class="small"><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Your Turas Lúbtha demo')}">${esc(r.email)}</a>${r.phone ? ` · <a href="tel:${esc(r.phone.replace(/[^0-9+]/g, ''))}">${esc(r.phone)}</a>` : ''}</div>
             <div class="small muted">${esc(DEMO_KIND[r.kind] || 'Other')}${r.vans ? ` · ${esc(r.vans)} vans` : ''}${r.best_time ? ` · Best time: ${esc(r.best_time)}` : ''} · ${esc(new Date(r.created_at).toLocaleString())}</div>
             ${r.message ? `<div class="small demo-msg">${esc(r.message)}</div>` : ''}
           </div>
           <div class="demo-acts">
+            <button type="button" class="btn-blue btn-sm" data-demo-start="${r.id}" title="Emails them a sign-up link with their business and email filled in">${r.start_sent_at ? 'Send sign-up link again' : 'Send sign-up link'}</button>
             <button type="button" class="btn-ghost btn-sm" data-demo-status="${r.status === 'new' ? 'contacted' : 'new'}">${r.status === 'new' ? 'Mark contacted' : 'Mark new'}</button>
             <button type="button" class="btn-ghost btn-sm btn-danger-text" data-demo-delete>Delete</button>
           </div>
@@ -3853,6 +3866,13 @@
     const id = row.dataset.demo;
     const st = e.target.closest('[data-demo-status]');
     const del = e.target.closest('[data-demo-delete]');
+    const go = e.target.closest('[data-demo-start]');
+    if (go) {
+      go.disabled = true;
+      try { const r = await api(`/api/server/demos/${id}/start`, { body: {} }); await loadDemos(); App.flash($('#demoMsg'), `Sign-up link sent to ${r.to}.`, true); }
+      catch (err) { go.disabled = false; App.flash($('#demoMsg'), err.message, false); }
+      return;
+    }
     if (!st && !del) return;
     if (del && !confirm('Delete this demo request? Their details are removed for good.')) return;
     try {
@@ -4032,12 +4052,16 @@
     for (const el of emF.elements) if (d.from_env && el.tagName !== 'BUTTON' && el.type !== 'button') el.disabled = true;
     const o = $('#emOpts').elements;
     o.from_name.value = d.from_name; o.from_name.placeholder = d.default_name; o.reply_to.value = d.reply_to; o.report_to.value = d.report_to;
-    o.send_reset.checked = d.send_reset; o.send_approved.checked = d.send_approved; o.send_booked.checked = d.send_booked;
+    o.send_reset.checked = d.send_reset; o.send_approved.checked = d.send_approved; o.send_booked.checked = d.send_booked; o.send_year.checked = !!d.send_year;
   }
+  $('#yearShow').addEventListener('click', async () => {
+    const box = $('#yearText'); if (!box.hidden) { box.hidden = true; return; }
+    try { const d = await api('/api/email/year-preview'); box.textContent = `${d.email.subject}\n\n${d.email.text}`; box.hidden = false; } catch (err) { App.flash($('#emOptsMsg'), err.message); }
+  });
   $('#emOpts').onsubmit = async (e) => {
     e.preventDefault(); const o = e.target.elements;
     try {
-      await api('/api/email', { method: 'PUT', body: { options: true, from_name: o.from_name.value, reply_to: o.reply_to.value, report_to: o.report_to.value, send_reset: o.send_reset.checked, send_approved: o.send_approved.checked, send_booked: o.send_booked.checked } });
+      await api('/api/email', { method: 'PUT', body: { options: true, from_name: o.from_name.value, reply_to: o.reply_to.value, report_to: o.report_to.value, send_reset: o.send_reset.checked, send_approved: o.send_approved.checked, send_booked: o.send_booked.checked, send_year: o.send_year.checked } });
       App.flash($('#emOptsMsg'), 'Saved.', true); loadEmail();
     } catch (err) { App.flash($('#emOptsMsg'), err.message); }
   };

@@ -71,7 +71,7 @@ function call(host, p, { body, cookie, method, raw, headers = {} } = {}) {
       res.on('end', () => {
         let json = null; try { json = JSON.parse(text); } catch { /* page */ }
         const raw2 = (res.headers['set-cookie'] || []).find((c) => /^sid=[^;]+/.test(c));
-        resolve({ status: res.statusCode, data: json, cookie: raw2 && raw2.split(';')[0] });
+        resolve({ status: res.statusCode, data: json, text, headers: res.headers, cookie: raw2 && raw2.split(';')[0] });
       });
     });
     req.on('error', reject); if (data) req.write(data); req.end();
@@ -316,6 +316,19 @@ test('the monthly money summary: paid, new, cancelled and free months, on the Se
   const pat = (await call(SITE, `/${paidSlug}/api/login`, { body: { email: 'pat@pine.test', password: 'pine-pass-123' } })).cookie;
   assert.equal((await call(HOME, '/api/server/money', { cookie: pat })).status, 401);
   assert.equal((await call(HOME, '/api/server/money-email', { method: 'PUT', cookie: boss, body: { on: 1 } })).status, 400);
+  // The year as a spreadsheet for the accountant.
+  const csv = await call(HOME, `/api/server/money.csv?year=${month.slice(0, 4)}`, { cookie: boss });
+  assert.equal(csv.status, 200); assert.match(csv.headers['content-type'], /text\/csv/); assert.match(csv.headers['content-disposition'], /turas-lubtha-money-\d{4}\.csv/);
+  const lines = csv.text.replace(/^\ufeff/, '').split('\r\n');
+  assert.equal(lines[0], '"Date","Business","Web address","What","Amount (USD)","First payment","Stripe invoice"');
+  assert.ok(lines.some((l) => /"\/tinytire","Payment","120\.00","Yes","in_t1"/.test(l)), 'first payment marked');
+  assert.ok(lines.some((l) => /"\/tinytire","Payment","120\.00","","in_t2"/.test(l)));
+  assert.ok(lines.some((l) => /"\/tinytire","Cancelled \(monthly amount lost\)"/.test(l)));
+  assert.equal(lines.filter((l) => /Free month given/.test(l)).length, 2);
+  assert.equal(lines.find((l) => /Total payments/.test(l)), `"","","","Total payments","${sum.earned.toFixed(2)}"`);
+  for (const y of ['nope', '1999', '2026.5', '', '2026e0', `${month.slice(0, 4)}&year=2020`]) assert.equal((await call(HOME, `/api/server/money.csv?year=${y}`, { cookie: boss })).status, 400, y);
+  assert.equal((await call(HOME, '/api/server/money.csv?year=2026', { cookie: pat })).status, 401);
+  assert.equal((await call(HOME, '/api/server/money.csv?year=2019', { cookie: boss })).text.split('\r\n').length, 4, 'an empty year: headings and totals');
   // On the 1st after 8am (the PC's time zone), last month's summary goes out once; not before 8, not on the 10th.
   const home = site.homeApp; const tz = 'America/Denver';
   homeDb.prepare("INSERT INTO settings (key, value) VALUES ('timezone', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(tz);

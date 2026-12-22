@@ -198,3 +198,61 @@ test('demo requests: a reply in the website’s language (once a day per address
   assert.ok(!sent.some((m) => m.to === 'ann@body.test'), 'automatic replies off');
   set(homeDb, 'demo_autoreply', '1');
 });
+
+test('a card payment fails: the managers hear once, once more after 4 days, and not after it’s paid', () => {
+  const e = business('cardco', 'dealer'); const at = today17(); const D = 86400000;
+  set(e.db, 'setup_at', new Date(at - 30 * D).toISOString());
+  const dir = site.businesses.db;
+  dir.prepare("INSERT INTO billing (slug, customer, subscription, status, amount, collect, updated_at) VALUES ('cardco', 'cus_c', 'sub_c', 'active', 129, 'card', ?)").run(new Date().toISOString());
+  sent.length = 0;
+  assert.deepEqual(e.app.locals.nudgeTick(at), [], 'paid up: nothing');
+  dir.prepare("UPDATE billing SET status = 'past_due' WHERE slug = 'cardco'").run();
+  assert.deepEqual(e.app.locals.nudgeTick(at).map((x) => x.kind), ['payment']);
+  const m = sent.find((x) => x.to === 'pat@cardco.test');
+  assert.equal(m.subject, 'cardco Auto: your shuttle payment didn\'t go through'); assert.match(m.text, /Card & invoices/); assert.match(m.text, /turaslubtha\.com\/cardco\/admin#settings\/billing/);
+  assert.match(sent.find((x) => x.to === 'rosa@cardco.test').subject, /el pago de su shuttle no se completó/);
+  assert.deepEqual(e.app.locals.nudgeTick(new Date(+at + 2 * D)), [], 'not every day');
+  sent.length = 0;
+  assert.deepEqual(e.app.locals.nudgeTick(new Date(+at + 4 * D)).map((x) => x.kind), ['payment']);
+  assert.match(sent[0].subject, /^Reminder: /);
+  assert.deepEqual(e.app.locals.nudgeTick(new Date(+at + 9 * D)), [], 'only one reminder');
+  // The owner sees it on Server → Payments.
+  assert.deepEqual(site.businesses.billing.behind().map((r) => r.slug), ['cardco']);
+  // Paid: forgotten; a later failure starts again.
+  dir.prepare("UPDATE billing SET status = 'active' WHERE slug = 'cardco'").run();
+  assert.deepEqual(e.app.locals.nudgeTick(new Date(+at + 10 * D)), []);
+  assert.deepEqual(site.businesses.billing.behind(), []);
+  dir.prepare("UPDATE billing SET status = 'past_due', collect = 'invoice' WHERE slug = 'cardco'").run();
+  assert.deepEqual(e.app.locals.nudgeTick(new Date(+at + 11 * D)), [], 'billed by invoice: the owner handles it');
+  dir.prepare("UPDATE billing SET collect = 'card' WHERE slug = 'cardco'").run();
+  assert.deepEqual(e.app.locals.nudgeTick(new Date(+at + 12 * D)).map((x) => x.kind), ['payment']);
+});
+
+test('demo requests: one click emails a ready-to-go sign-up link in their language, and marks them contacted', async () => {
+  const d = site.businesses.demos.add({ name: 'Ana Ruiz', business: 'Hotel Luna & Spa', email: 'ana@luna.test', kind: 'hotel', vans: '4-6', lang: 'es' });
+  const home = site.homeApp; const srv = await new Promise((r) => { const s = home.listen(0, () => r(s)); });
+  const b = `http://127.0.0.1:${srv.address().port}`; let cookie = '';
+  const call = async (p, o = {}) => { const res = await fetch(b + p, { method: o.method || 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify(o.body || {}) });
+    const sc = res.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0]; return { status: res.status, data: await res.json().catch(() => null) }; };
+  try {
+    assert.equal((await call(`/api/server/demos/${d.id}/start`)).status, 401);
+    await call('/api/login', { body: { email: 'owner@home.test', password: 'home-pass-1' } });
+    assert.equal((await call('/api/server/demos/999999/start')).status, 404);
+    sent.length = 0;
+    const r = await call(`/api/server/demos/${d.id}/start`); assert.equal(r.status, 200, JSON.stringify(r.data));
+    const u = new URL(r.data.link);
+    assert.equal(`${u.origin}${u.pathname}${u.hash}`, 'https://turaslubtha.com/es/#pricing');
+    assert.deepEqual([u.searchParams.get('start'), u.searchParams.get('biz'), u.searchParams.get('email'), u.searchParams.get('vans')], ['1', 'Hotel Luna & Spa', 'ana@luna.test', '4-6']);
+    const m = sent.find((x) => x.to === 'ana@luna.test'); assert.equal(m.subject, 'Su shuttle de Hotel Luna & Spa, listo para empezar'); assert.ok(m.text.includes(r.data.link)); assert.match(m.text, /Hola, Ana:/);
+    const row = site.businesses.demos.get(d.id); assert.equal(row.status, 'contacted'); assert.ok(row.start_sent_at);
+    assert.ok(site.businesses.emailLog({ limit: 5 }).some((x) => x.kind === 'demo_start' && x.to_addr === 'ana@luna.test'));
+  } finally { srv.close(); }
+});
+
+test('the automatic demo reply never repeats links or addresses typed on the form', () => {
+  const t = site.homeApp.locals.demoReplyText;
+  const m = t({ name: 'Win www.prize.test', business: 'Visit https://spam.test now', best_time: 'call bob@x.test', lang: 'en' });
+  assert.doesNotMatch(m.text, /prize|spam|bob@/); assert.match(m.text, /Hi there,/); assert.match(m.text, /a demo for your business\./); assert.doesNotMatch(m.text, /works best/);
+  assert.match(t({ name: 'Ana', business: 'cheap-pills.com', lang: 'es' }).text, /demo para su negocio\./);
+  assert.match(t({ name: 'Ana', business: 'Hotel Sol', lang: 'en' }).text, /Hi Ana,[\s\S]*demo for Hotel Sol\./, 'ordinary names are kept');
+});

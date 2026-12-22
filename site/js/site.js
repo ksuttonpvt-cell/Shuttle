@@ -193,6 +193,25 @@ var INVITE = (function () {
         .catch(function () { go.disabled = false; $('bpErr').innerHTML = TL_ES ? 'El registro funciona en turaslubtha.com. Mejor <a href="demo.html">pide una demo</a>.' : 'Signing up works on turaslubtha.com. <a href="demo.html">Book a demo</a> instead.'; });
     });
     pick(QUICK[1]); build(); draw();
+    // A sign-up link from Turas Lúbtha after a demo request (?start=1&biz=…&email=…&vans=2-3): the form opens ready to go.
+    var START = (function () {
+      try {
+        var p = new URLSearchParams(location.search); if (p.get('start') !== '1') return null;
+        var em = String(p.get('email') || '').slice(0, 200);
+        return { biz: String(p.get('biz') || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 120), email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em) ? em : '', vans: { '1': 1, '2-3': 2, '4-6': 4, '7+': 7 }[p.get('vans')] || 0 };
+      } catch (e) { return null; }
+    })();
+    var started = false;
+    var applyStart = function () {
+      if (!START || started) return; started = true;
+      if (START.vans) { S.vans = clamp('vans', START.vans); unpress(); draw(); }
+      if (!show) return;
+      $('bpCta').click(); if (START.biz) $('bpName').value = START.biz; if (START.email) $('bpEmail').value = START.email;
+      // Scroll to the form now, and again once pictures above it have loaded and moved it down.
+      var toForm = function () { $('bpForm').scrollIntoView({ block: 'center' }); };
+      toForm(); setTimeout(toForm, 400);
+      if (document.readyState !== 'complete') window.addEventListener('load', function () { setTimeout(toForm, 50); });
+    };
     if (window.fetch) {
       fetch('/api/frontdoor/pricing', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
         if (!d || !d.alc) return;
@@ -203,8 +222,9 @@ var INVITE = (function () {
         if (!trial) $('bpFine').textContent = tl('Cancel or change any time in Settings → Billing. Payments are handled by Stripe. Texts and calls are billed by your phone provider.');
         build(); pick(QUICK.find(function (q) { return q.key === 'dealer'; }) || QUICK[0]); draw();
         if (d.kiosk_price != null) document.querySelectorAll('[data-kiosk-price]').forEach(function (el) { el.textContent = show ? money(P.kiosk) + MO : tl('A monthly add-on'); });
-      }).catch(function () { /* the website on its own (no shuttle PC): keep the prices above */ });
-    }
+        applyStart();
+      }).catch(function () { /* the website on its own (no shuttle PC): keep the prices above */ }).then(applyStart);
+    } else applyStart();
   }
 })();
 
