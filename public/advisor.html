@@ -58,6 +58,10 @@
   </section>
 
   <!-- Back at the dealership: book the ride home -->
+  <section class="card" data-views="lanes">
+    <div class="card-head"><h2>Who has what</h2><span class="small muted">Every driver’s rides, in order · tap a ride to open it</span></div>
+    <div id="lanesBox"><div class="empty small">Loading…</div></div>
+  </section>
   <section class="card" id="deskRepeats" data-views="today" data-feature="repeats">
     <div class="card-head"><h2>🔁 Repeating trips</h2><button type="button" class="btn-sm" data-rep-add>＋ Add</button></div>
     <div id="deskRepeatsList"><div class="empty small">Loading…</div></div>
@@ -110,6 +114,7 @@
   const nav = App.pageNav('Front desk', [
     { id: 'queue', label: 'Queue', icon: 'list' },
     { id: 'today', label: 'Today', icon: 'chart' },
+    { id: 'lanes', label: 'Who has what', icon: 'people' },
     { id: 'ready', label: 'At the ' + App.place(), icon: 'today' },
     { id: 'map', label: 'Map & drivers', icon: 'map' },
   ], (v) => { if (v === 'map') setTimeout(() => map.invalidateSize(), 50); });
@@ -162,7 +167,12 @@
   const draw = App.ridesLayer(map);
   const vans = App.liveDrivers(map); // vans move every few seconds, with each driver's planned route
   const waitNow = App.waitMeter($('#waitNow'));
-  App.live({ rides: () => { refresh(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, drivers: () => { vans.refresh(); refresh(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, moved: () => vans.refresh(), foryou: forYou }); // changes show up right away
+  // Who has what: a column per driver, and the rides nobody has yet.
+  const lanes = App.lanes($('#lanesBox'), { onPick: (id) => { selected = id; nav.go('queue'); refresh(); } });
+  const lanesNow = () => { if (location.hash === '#lanes') lanes.refresh(); };
+  window.addEventListener('hashchange', lanesNow); lanesNow();
+  setInterval(() => { if (!document.hidden) lanesNow(); }, 30000);
+  App.live({ rides: () => { refresh(); lanesNow(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, drivers: () => { vans.refresh(); refresh(); lanesNow(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, moved: () => vans.refresh(), foryou: forYou }); // changes show up right away
   setInterval(() => waitNow.refresh(), 60000);
   // Someone else (the BDC team, usually) booked a ride for one of this advisor's customers,
   // or gave them one: show it at the top until they tap Got it.

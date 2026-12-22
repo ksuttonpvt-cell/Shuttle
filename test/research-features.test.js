@@ -36,7 +36,11 @@ async function person(role) {
   const c = client(); await c('/api/login', { email, password: 'personpw1' }); return { c, u };
 }
 const soon = (m = 60) => new Date(Date.now() + m * 60000).toISOString();
-const mkRide = async (a, extra = {}) => (await a('/api/rides', { type: 'pickup', customer_name: 'Riley Rider', customer_phone: '303-555-0111', address: '1 Main St', lat: 40.05, lng: -105.25, scheduled_at: soon(), ...extra })).data.ride;
+// A time later today in the business's time zone (Denver), so day-based reports count it even
+// when the tests run near midnight; just before midnight it's a little earlier today instead.
+const localDay = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+const sameDay = (m = 60) => { const t = Date.now() + m * 60000; return new Date(localDay(t) === localDay(Date.now()) ? t : Date.now() - 30 * 60000).toISOString(); };
+const mkRide = async (a, extra = {}) => (await a('/api/rides', { type: 'pickup', customer_name: 'Riley Rider', customer_phone: '303-555-0111', address: '1 Main St', lat: 40.05, lng: -105.25, scheduled_at: sameDay(), ...extra })).data.ride;
 const tick = () => new Promise((r) => setTimeout(r, 30));
 const textIn = (from, body) => fetch(`${base}/api/phone/incoming/sms`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ From: from, Body: body }) });
 
@@ -165,7 +169,7 @@ test('RO numbers only when turned on, and the warranty claims list', async () =>
   const csv = await a('/api/reports/warranty.csv');
   assert.equal(csv.status, 200); assert.match(csv.text, /RO-77421/); assert.match(csv.text, /To the dealership/);
   assert.doesNotMatch(csv.text, /RO-1"/);
-  const pub = await client()('/api/public/rides', { type: 'pickup', customer_name: 'Cee', customer_phone: '303-555-0153', address: '1 Main St', lat: 40.05, lng: -105.25, scheduled_at: soon(), ro_number: 'RO-X' });
+  const pub = await client()('/api/public/rides', { type: 'pickup', customer_name: 'Cee', customer_phone: '303-555-0153', address: '1 Main St', lat: 40.05, lng: -105.25, scheduled_at: sameDay(5), ro_number: 'RO-X' });
   const pid = pub.data && (pub.data.ride ? pub.data.ride.id : pub.data.id);
   if (pid) assert.equal(db.prepare('SELECT ro_number FROM rides WHERE id = ?').get(pid).ro_number, null, 'customers can\'t set one');
   await a('/api/settings', { ro_numbers: '0' }, 'PATCH');
