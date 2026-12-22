@@ -1667,3 +1667,28 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 @keyframes fun-drive { 0% { left: -80px; } 100% { left: calc(100vw + 80px); } }
 .egg-list { display: grid; gap: .45rem; } .egg-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; } .egg-row .check { margin: 0; } .egg-row button { flex: none; }
 .dn-box > button, .dn-bar button { white-space: normal; max-width: 100%; text-align: left; height: auto; line-height: 1.3; }
+/* Driver achievements */
+.ach-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .3rem 0 .8rem; }
+.ach-stats div { background: var(--subtle); border-radius: 12px; padding: .55rem .6rem; text-align: center; }
+.ach-stats b { display: block; font-size: 1.35rem; line-height: 1.2; }
+.ach-stats span { font-size: .78rem; color: var(--muted); }
+.ach-next { display: grid; gap: .5rem; margin-bottom: .9rem; }
+.ach-bar { height: 8px; border-radius: 99px; background: var(--subtle); overflow: hidden; margin-top: .2rem; }
+.ach-bar i { display: block; height: 100%; background: var(--accent, #6d28d9); border-radius: 99px; }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .5rem; }
+.ach-badge { border: 1px solid var(--line); border-radius: 12px; padding: .6rem; display: flex; flex-direction: column; gap: .15rem; opacity: .55; }
+.ach-badge.on { opacity: 1; border-color: var(--accent, #6d28d9); }
+.ach-badge.new { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #6d28d9) 35%, transparent); }
+.ach-emoji { font-size: 1.6rem; line-height: 1.1; }
+.ach-badge b { font-size: .92rem; }
+.dn-forecast { font-weight: 600; margin-bottom: .5rem; }
+.dn-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; } .dn-paper { text-decoration: none; }
+.dn-row > button, .dn-row > a { white-space: normal; max-width: 100%; text-align: left; height: auto; line-height: 1.3; }
+.lost-old { color: var(--warn, #b45309); margin-top: .2rem; }
+.lost-btns { display: flex; flex-direction: column; gap: .35rem; }
+/* Server page check-up */
+.checkup-box { border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem; margin: .8rem 0; }
+.checkup-box h3 { margin: 0 0 .4rem; }
+.checkup-counts { display: flex; flex-wrap: wrap; gap: .35rem; }
+.checkup-list { margin: .6rem 0 0; padding-left: 1.3rem; display: grid; gap: .3rem; }
+.checkup-line { margin-top: .35rem; }

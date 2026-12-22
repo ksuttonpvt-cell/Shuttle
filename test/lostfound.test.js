@@ -6,11 +6,11 @@ const assert = require('node:assert/strict');
 const { openDb } = require('../src/db');
 const { createApp, ensureAdmin } = require('../src/app');
 
-let server; let base; let db; const texts = [];
+let server; let base; let db; let app; const texts = [];
 before(async () => {
   db = seedTestSite(openDb(':memory:'), { public_requests: '1', dealer_name: 'Maple Motors', dealer_phone: '(303) 555-0100' });
   ensureAdmin(db, { email: 'admin@lf.test', password: 'adminpass1', name: 'Morgan Lee' });
-  const app = createApp(db, { noTimers: true, sms: { configured: true, from: '+13035550100', send: async (to, body) => { texts.push({ to, body }); return 'SM1'; }, checkSignature: () => true } });
+  app = createApp(db, { noTimers: true, sms: { configured: true, from: '+13035550100', send: async (to, body) => { texts.push({ to, body }); return 'SM1'; }, checkSignature: () => true } });
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -100,4 +100,17 @@ test('book this again: the tracking page offers it after a finished ride, and th
   const r2 = done({ name: 'Kim Bo', phone: '3035550155' });
   assert.equal((await client()(`/api/public/track/${r2.t}`)).data.book_again, false);
   assert.equal((await client()(`/api/public/track/${r2.t}/again`)).status, 403);
+});
+
+test('still waiting after 14 days: the desk is reminded once, and can let it go', async () => {
+  const admin = client(); await admin('/api/login', { body: { email: 'admin@lf.test', password: 'adminpass1' } });
+  await admin('/api/settings', { method: 'PATCH', body: { features_on: 'lostfound,again' } });
+  const id = (await admin('/api/lost', { body: { what: 'A blue scarf', text_customer: false } })).data.item.id;
+  db.prepare('UPDATE lost_items SET found_at = ? WHERE id = ?').run(new Date(Date.now() - 15 * 86400000).toISOString(), id);
+  const it = (await admin('/api/lost')).data.items.find((x) => x.id === id); assert.equal(it.days, 15);
+  assert.ok(app.locals.lostNudge() >= 1, 'reminded');
+  assert.equal(app.locals.lostNudge(), 0, 'only once');
+  assert.equal((await admin(`/api/lost/${id}`, { method: 'PATCH', body: { status: 'thrown' } })).status, 400);
+  assert.equal((await admin(`/api/lost/${id}`, { method: 'PATCH', body: { status: 'let_go' } })).data.item.status, 'let_go');
+  assert.ok(!(await admin('/api/lost')).data.items.some((x) => x.id === id), 'off the list');
 });

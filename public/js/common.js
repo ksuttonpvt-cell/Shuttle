@@ -1487,6 +1487,36 @@ const App = (() => {
     let day; try { day = new Intl.DateTimeFormat('en-CA', { timeZone: (App.settings && App.settings.timezone) || undefined }).format(new Date(t)); } catch { day = new Date(t).toLocaleDateString('en-CA'); }
     return list.find((d) => d.date === day) || null;
   }
+  // Drivers: what customers were told today (snow, running late, no shuttle), and a snow forecast.
+  async function todayNote(box) {
+    if (!box) return;
+    let d; try { d = await api('/api/driver/today-note'); } catch { box.hidden = true; return; }
+    const n = d.notice; const f = d.forecast;
+    const es = isEs();
+    const parts = [];
+    if (n) {
+      const note = es ? (n.note_es || n.note) : n.note;
+      parts.push(`<div class="day-notice dn-bar${n.kind === 'closed' ? ' is-closed' : ''}" role="status"><span class="dn-text"><b>${n.kind === 'late' ? `<span>⏳ Customers were told the shuttle is running about</span> ${n.minutes} <span>minutes late</span>` : n.kind === 'closed' ? '<span>⛔ Customers were told there’s no shuttle today</span>' : '<span>📣 Today’s message to customers</span>'}</b>${note ? `<div class="small">${esc(note)}</div>` : ''}</span></div>`);
+    }
+    if (f) parts.push(`<div class="day-notice dn-forecast" role="status">❄️ <span>${f.kind === 'ice' ? 'Ice is forecast today. Drive safe.' : 'Snow is forecast today. Drive safe.'}</span></div>`);
+    box.hidden = !parts.length; box.innerHTML = parts.join('');
+  }
+  // Driver achievements: their own numbers and badges (only they see them).
+  async function achievementsCard(box) {
+    if (!box) return;
+    if (!featureOn('achievements')) { box.hidden = true; return; }
+    let d; try { d = await api('/api/driver/achievements'); } catch { box.hidden = true; return; }
+    box.hidden = false;
+    const n = (v) => Number(v).toLocaleString(isEs() ? 'es-US' : 'en-US');
+    const S = d.stats; const WHAT = { rides: 'rides', people: 'people helped', miles: 'miles' };
+    const earned = d.badges.filter((b) => b.earned);
+    box.innerHTML = `<div class="card-head"><h2>🏆 My achievements</h2><span class="small muted"><span>${earned.length} of ${d.badges.length} badges</span></span></div>
+      <div class="ach-stats">${[[S.rides, 'rides'], [S.pickups, 'pick ups'], [S.dropoffs, 'drop offs'], [S.miles, 'miles'], [S.people, 'people helped'], [S.days, 'days driving']].map(([v, l]) => `<div><b>${n(v)}</b><span>${l}</span></div>`).join('')}</div>
+      ${d.next.length ? `<div class="ach-next">${d.next.map((g) => `<div><div class="small"><span>Next: ${n(g.goal)} ${WHAT[g.what]}</span> <span class="muted">(${n(g.have)})</span></div><div class="ach-bar"><i style="width:${Math.min(100, Math.round(g.have / g.goal * 100))}%"></i></div></div>`).join('')}</div>` : ''}
+      <div class="ach-grid">${d.badges.map((b) => `<div class="ach-badge${b.earned ? ' on' : ''}${b.new ? ' new' : ''}" title="${esc(b.how)}"><span class="ach-emoji" aria-hidden="true">${b.earned ? b.emoji : '🔒'}</span><b>${esc(b.name)}</b><span class="small muted">${esc(b.how)}</span></div>`).join('')}</div>`;
+    const fresh = d.badges.filter((b) => b.new);
+    if (fresh.length) setTimeout(() => emojiRain([...fresh.map((b) => b.emoji), '🎉', '✨'], fresh.length === 1 ? `New badge: ${fresh[0].name} ${fresh[0].emoji}` : `${fresh.length} new badges! 🎉`, 6), 800);
+  }
   // Lost and found: something left in the van. Staff see the list and mark things picked up;
   // drivers add what they find (and see their own).
   async function lostCard(box, { staff = true } = {}) {
@@ -1499,13 +1529,19 @@ const App = (() => {
       ${items.length ? `<ul class="lost-list">${items.map((it) => `<li>
         ${it.has_photo ? `<a href="/api/lost/${it.id}/photo" target="_blank" rel="noopener"><img class="lost-photo" src="/api/lost/${it.id}/photo" alt="${esc(it.what)}" loading="lazy"></a>` : '<span class="lost-photo lost-none" aria-hidden="true">🧳</span>'}
         <div class="lost-what"><b>${esc(it.what)}</b><div class="small muted">${rideLine(it)}</div>
-          <div class="small muted"><span>Found</span> ${esc(fmtTime(it.found_at))}${it.found_by ? ` · ${esc(it.found_by)}` : ''}${it.texted ? ' · <span>customer texted</span>' : ''}</div></div>
-        ${staff ? `<button type="button" class="btn-ghost btn-sm" data-lost-back="${it.id}">Picked up</button>` : ''}</li>`).join('')}</ul>`
+          <div class="small muted"><span>Found</span> ${esc(fmtTime(it.found_at))}${it.found_by ? ` · ${esc(it.found_by)}` : ''}${it.texted ? ' · <span>customer texted</span>' : ''}</div>
+          ${staff && it.days >= 14 ? `<div class="small lost-old">⏰ <span>${`Waiting ${it.days} days`}</span>. <span>Call them once more, or let it go.</span></div>` : ''}</div>
+        ${staff ? `<div class="lost-btns"><button type="button" class="btn-ghost btn-sm" data-lost-back="${it.id}">Picked up</button>${it.days >= 14 ? `<button type="button" class="btn-ghost btn-sm" data-lost-go="${it.id}">Let it go</button>` : ''}</div>` : ''}</li>`).join('')}</ul>`
         : `<p class="small muted" style="margin:0">${staff ? 'Nothing waiting to be picked up.' : 'Find something in the van after a ride? Add it here and the desk will know.'}</p>`}`;
     box.querySelector('[data-lost-add]').onclick = () => lostAdd(() => lostCard(box, { staff }));
     box.querySelectorAll('[data-lost-back]').forEach((b) => { b.onclick = async () => {
       b.disabled = true;
       try { await api(`/api/lost/${b.dataset.lostBack}`, { method: 'PATCH', body: { status: 'returned' } }); lostCard(box, { staff }); } catch (err) { b.disabled = false; alert(err.message); }
+    }; });
+    box.querySelectorAll('[data-lost-go]').forEach((b) => { b.onclick = async () => {
+      if (!confirm('Let it go? It comes off the list (given away or thrown out).')) return;
+      b.disabled = true;
+      try { await api(`/api/lost/${b.dataset.lostGo}`, { method: 'PATCH', body: { status: 'let_go' } }); lostCard(box, { staff }); } catch (err) { b.disabled = false; alert(err.message); }
     }; });
   }
   async function lostAdd(done) {
@@ -1536,6 +1572,7 @@ const App = (() => {
   }
   // Today's message to riders (snow, a breakdown, running late): a bar with the message, or a button to send one.
   async function dayNotice(box) {
+    const paperLink = `<a class="btn-ghost btn-sm dn-paper" href="${url('/api/run-sheet')}" target="_blank" rel="noopener" title="Today’s and tomorrow’s rides on paper, in case the internet or power goes out">🖨 Paper run sheet</a>`;
     if (!box) return;
     let d; try { d = await api('/api/day-notice'); } catch { box.hidden = true; return; }
     box.hidden = false;
@@ -1544,14 +1581,15 @@ const App = (() => {
       const n = d.notice;
       box.innerHTML = `<div class="day-notice dn-bar${n.kind === 'closed' ? ' is-closed' : ''}"><span class="dn-text"><span>${esc(KIND[n.kind])}</span>${n.kind === 'late' ? ` · <span>about ${n.minutes} minutes</span>` : ''}${n.note ? ` · ${esc(n.note)}` : ''}
         <span class="small muted">(<span>sent by</span> ${esc(n.by || '')}${n.texted ? ` · <span>${n.texted === 1 ? '1 text' : `${n.texted} texts`}</span>` : ''})</span></span>
-        <button type="button" class="btn-ghost btn-sm" data-dn-clear>Clear the message</button></div>`;
+        <button type="button" class="btn-ghost btn-sm" data-dn-clear>Clear the message</button></div><div class="dn-row">${paperLink}</div>`;
       box.querySelector('[data-dn-clear]').onclick = async () => {
         if (!confirm(n.kind === 'closed' ? 'Clear the message? Customers can book rides for today again.' : 'Clear the message from customers’ tracking pages?')) return;
         try { await api('/api/day-notice', { method: 'DELETE' }); } catch (err) { alert(err.message); } dayNotice(box);
       };
       return;
     }
-    box.innerHTML = '<button type="button" class="btn-ghost btn-sm" data-dn-open>❄️ Snow, breakdown or running late? Message today’s riders</button>';
+    const fc = d.forecast ? `<div class="day-notice dn-forecast" role="status">❄️ <span>${d.forecast.kind === 'ice' ? 'Ice is forecast today.' : 'Snow is forecast today.'}</span>${d.forecast.kind === 'snow' && d.forecast.inches >= 0.5 ? ` <span>About ${d.forecast.inches} in.</span>` : ''}</div>` : '';
+    box.innerHTML = fc + '<div class="dn-row"><button type="button" class="btn-ghost btn-sm" data-dn-open>❄️ Snow, breakdown or running late? Message today’s riders</button>' + paperLink + '</div>';
     box.querySelector('[data-dn-open]').onclick = () => {
       const m = modal(`<h2>Message today’s riders</h2>
         <p class="small muted">${d.rides ? `<span>${d.rides === 1 ? '1 ride' : `${d.rides} rides`} still to come today</span> · <span>${d.with_phone === 1 ? '1 mobile number' : `${d.with_phone} mobile numbers`}</span>.` : '<span>No rides still to come today.</span>'} <span>The message shows on their tracking pages too, until you clear it (or the day ends).</span></p>
@@ -1582,7 +1620,7 @@ const App = (() => {
     backupHtml, wireBackup, closedOn, closedWarning, dayNotice, lostCard,
     featureOn, hideSwitchedOff, rideTags, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
-    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, funTry, funMilestone, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
+    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, funTry, funMilestone, emojiRain, achievementsCard, todayNote, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
 })();

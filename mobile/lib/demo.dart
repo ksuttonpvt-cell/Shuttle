@@ -23,6 +23,8 @@ class FakeShuttle {
   final List<Map<String, dynamic>> problemsSent = [];
   final List<Map<String, dynamic>> ridePhotos = [];
   final List<Map<String, dynamic>> fuelSent = [];
+  final List<Map<String, dynamic>> lostSent = []; // things left in the van
+  Map<String, dynamic>? todayNotice; // what customers were told today (snow, running late)
   int? loopId; // the loop route the driver picked
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
@@ -118,6 +120,27 @@ class FakeShuttle {
     if (api == '/api/me/photo') {
       photo = req.method == 'DELETE' ? null : '${body()['image']}'.substring(0, 30);
       return json({'user': {}});
+    }
+    if (api == '/api/driver/today-note') return json({'notice': todayNotice, 'forecast': null});
+    if (api == '/api/driver/achievements') {
+      const names = [['first', '🚐', 'First ride', 'Finish your first ride', true], ['rides10', '🔟', '10 rides', 'Finish 10 rides', true], ['rides50', '⭐', '50 rides', 'Finish 50 rides', true],
+        ['rides100', '💯', '100 rides', 'Finish 100 rides', true], ['rides250', '🌟', '250 rides', 'Finish 250 rides', false], ['miles1000', '🗺️', '1,000 miles', 'Drive 1,000 miles on shift', true],
+        ['streak5', '🔥', 'On a roll', 'Drive 5 days in a row', true], ['night', '🌙', 'Night owl', 'Finish 10 rides after 8 PM', false]];
+      return json({
+        'stats': {'rides': 184, 'pickups': 97, 'dropoffs': 87, 'people': 231, 'miles': 1342, 'days': 41, 'best_day': 14, 'best_streak': 6, 'early': 4, 'late': 2, 'spanish': 12},
+        'badges': [for (final b in names) {'key': b[0], 'emoji': b[1], 'name': b[2], 'how': b[3], 'earned': b[4], 'new': false}],
+        'next': [{'what': 'rides', 'have': 184, 'goal': 250}, {'what': 'people', 'have': 231, 'goal': 1000}, {'what': 'miles', 'have': 1342, 'goal': 5000}],
+      });
+    }
+    if (api == '/api/lost/rides') return json({'rides': [{'id': 31, 'customer': 'Sam', 'type': 'dropoff', 'at': now.subtract(const Duration(hours: 1)).toUtc().toIso8601String()}], 'texting': true});
+    if (api == '/api/lost' && req.method == 'POST') {
+      final b = body();
+      if ('${b['what'] ?? ''}'.trim().length < 2) return json({'error': 'Say what it is.'}, 400);
+      lostSent.add(b);
+      return json({'item': {'id': lostSent.length, 'what': b['what'], 'status': 'waiting', 'texted': b['text_customer'] == true, 'ride': null}, 'texted': b['text_customer'] == true}, 201);
+    }
+    if (api == '/api/lost') {
+      return json({'items': [for (final (i, b) in lostSent.indexed) {'id': i + 1, 'what': b['what'], 'status': 'waiting', 'texted': b['text_customer'] == true, 'ride': b['ride_id'] == null ? null : {'customer': 'Sam'}}]});
     }
     if (api == '/api/driver/hours') {
       final mon = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));

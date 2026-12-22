@@ -1,5 +1,19 @@
 [
   {
+    "version": "3.64.0",
+    "date": "2026-12-22",
+    "title": "Driver achievements, a snow warning, a paper run sheet, lost and found reminders, a business check-up and driver app 1.8",
+    "changes": [
+      "Driver achievements (Settings → Features, starts off): each driver sees their own rides, pick ups, drop offs, miles, people helped and days driving, with badges for milestones (first ride, 100 rides, 1,000 miles, 5 days in a row, early bird, night owl and more). Only they see theirs.",
+      "Morning snow warning (Settings → Rides, starts off): when snow or ice is forecast at your address, managers and the desk get a notification early in the morning, and Overview shows it next to “Message today’s riders”.",
+      "Paper run sheet: one tap prints today’s and tomorrow’s rides (with blank rows to add more by hand), so the desk can keep going if the internet or power goes out.",
+      "Lost and found: anything still waiting after 14 days reminds the desk once, with a new “Let it go” button.",
+      "Server page: a check-up on every business (behind on payment, trial ending, quiet, setup stuck, your follow-up dates), with who to call first at the top.",
+      "Drivers see today’s message to customers (running late, no shuttle) and the snow forecast at the top of their page.",
+      "Driver app 1.8: My achievements, lost and found, and today’s message, in English and Spanish."
+    ]
+  },
+  {
     "version": "3.63.0",
     "date": "2026-12-22",
     "title": "Holidays in one tap, lost and found, book again, a cost calculator, a late-days report and more easter eggs",

@@ -9,6 +9,7 @@ import 'checklist.dart';
 import 'me_cards.dart';
 import 'crew.dart';
 import 'desk.dart';
+import 'extras.dart';
 import 'ride.dart';
 import 'parts.dart';
 import 'shift.dart';
@@ -122,6 +123,7 @@ class TodayTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () => d.refresh(quiet: true),
       child: ListView(padding: const EdgeInsets.all(14), children: [
+        TodayNote(driver: d),
         if (me.settings.on('backup')) BackupCallCard(driver: d),
         if (me.onDuty) TeamLine(driver: d),
         if (!me.onDuty) StartShiftCard(driver: d),
@@ -403,6 +405,8 @@ class MeTab extends StatelessWidget {
       if (me.onDuty && me.settings.on('fuel')) FuelButton(driver: d),
       if (me.settings.on('schedule')) MyShiftsCard(driver: d),
       if (me.settings.on('incidents')) ProblemCard(driver: d),
+      if (me.canDrive && me.settings.on('achievements')) AchievementsCard(driver: d),
+      if (me.settings.on('lostfound')) LostCard(driver: d),
       if (me.canDrive) PhotoCard(driver: d),
       if (me.canDrive && me.settings.on('timesheets')) HoursCard(driver: d),
       if (me.canDrive && me.settings.on('tips')) TipCard(driver: d),

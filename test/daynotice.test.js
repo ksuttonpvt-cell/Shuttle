@@ -100,3 +100,30 @@ test('late and closed days report: every message and closed day, with how many w
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM day_log WHERE day = '2000-01-03'").get().n, 1, 'past days stay');
   const adv = client(); assert.equal((await adv('/api/reports/days')).status, 401);
 });
+
+test('paper run sheet: desk and managers only; today and tomorrow, no cancelled rides; English or Spanish', async () => {
+  const { createApp: mk, ensureAdmin: ea } = require('../src/app');
+  const d2 = seedTestSite(openDb(':memory:'));
+  ea(d2, { email: 'boss@sheet.test', password: 'adminpass1', name: 'Boss' });
+  const app2 = mk(d2, { noTimers: true }); let srv; await new Promise((r) => { srv = app2.listen(0, r); });
+  const b2 = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    let cookie = '';
+    const call = async (p, { method, body } = {}) => { const r = await fetch(b2 + p, { method: method || (body ? 'POST' : 'GET'), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined }); const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0]; return { status: r.status, text: await r.text() }; };
+    assert.equal((await call('/api/run-sheet')).status, 401);
+    await call('/api/login', { body: { email: 'boss@sheet.test', password: 'adminpass1' } });
+    const ins = d2.prepare("INSERT INTO rides (type, customer_name, customer_phone, address, scheduled_at, status, track_token) VALUES (?, ?, '3035550142', '12 Elm St', ?, ?, ?)");
+    const soon = new Date(Date.now() + 3 * 3600000);
+    ins.run('pickup', 'Nora Quill', soon.toISOString(), 'requested', 'RS1');
+    ins.run('dropoff', 'Cass Gone', soon.toISOString(), 'cancelled', 'RS2');
+    ins.run('pickup', 'Far Future', new Date(Date.now() + 9 * 86400000).toISOString(), 'requested', 'RS3');
+    const r = await call('/api/run-sheet?lang=en'); assert.equal(r.status, 200);
+    assert.match(r.text, /Run sheet/); assert.match(r.text, /Nora Quill/); assert.match(r.text, /3035550142/);
+    assert.doesNotMatch(r.text, /Cass Gone/); assert.doesNotMatch(r.text, /Far Future/);
+    assert.match(r.text, /Rides added on paper/);
+    assert.match((await call('/api/run-sheet?lang=es')).text, /Hoja de viajes/);
+    await call('/api/users', { body: { name: 'Dex Drive', email: 'dex@sheet.test', role: 'driver', password: 'driverpass1' } });
+    cookie = ''; await call('/api/login', { body: { email: 'dex@sheet.test', password: 'driverpass1' } });
+    assert.equal((await call('/api/run-sheet')).status, 403, 'drivers can’t print everyone’s phone numbers');
+  } finally { srv.close(); }
+});
