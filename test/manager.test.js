@@ -224,6 +224,9 @@ test('Google reviews: 5-star customers are offered the review page, once the man
   await pub(`/api/public/track/${happy}/review`, { redirect: 'manual' });
   assert.equal((await pub(`/api/public/track/${meh}/review`, { redirect: 'manual' })).status, 404);
   assert.equal((await admin('/api/reports/feedback')).data.review_taps, 1, 'counted once per ride');
+  for (const badUrl of [{ a: 1 }, 42, 'https://', 'https://localhost/x', 'https://g.page/"><b>', 'https://user:pw@g.page/x', 'https://g.page\\evil.test'])
+    assert.equal((await admin('/api/reports/feedback/settings', { method: 'PUT', body: { review_url: badUrl } })).status, 400, JSON.stringify(badUrl));
+  assert.equal((await admin('/api/reports/feedback/settings', { method: 'PUT', body: { review_url: ' HTTPS://G.PAGE/r/Up ' } })).data.review_url, 'https://g.page/r/Up');
   await admin('/api/reports/feedback/settings', { method: 'PUT', body: { review_url: '' } });
   assert.equal((await pub(`/api/public/track/${happy}`)).data.review, false, 'cleared: not asked any more');
 });

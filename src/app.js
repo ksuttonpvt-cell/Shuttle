@@ -4777,6 +4777,11 @@ function createApp(db, opts = {}) {
       res.json({ ok: true, to: req.user.email });
     });
     // What went out on its own, newest first (a business's, or all), and a business's switch to stop its managers' emails.
+    // Invite a business: who came in through whom, and the free months (given, or still owed).
+    app.get('/api/server/invites', requireRole('admin'), (req, res) => {
+      if (!bizzes.billing) return res.json({ items: [], payments_on: false });
+      res.json({ items: bizzes.billing.allInvites(), payments_on: !!bizzes.billing.config().configured });
+    });
     app.get('/api/server/email-log', requireRole('admin'), (req, res) => {
       const slug = req.query.slug == null || req.query.slug === 'all' ? null : String(req.query.slug);
       const names = Object.fromEntries(bizzes.list().map((b) => [b.slug, (bizzes.details(b.slug) || b).name]));
@@ -4784,7 +4789,8 @@ function createApp(db, opts = {}) {
     });
     app.put('/api/server/businesses/:slug/emails', requireRole('admin'), (req, res) => {
       if (!bizzes.row(req.params.slug)) return bad(res, 'There is no business with that name.', 404);
-      bizzes.setEmailsOff(req.params.slug, (req.body || {}).on === false);
+      const on = (req.body || {}).on; if (typeof on !== 'boolean') return bad(res, 'Say on: true or on: false.');
+      bizzes.setEmailsOff(req.params.slug, !on);
       res.json({ on: !bizzes.emailsOff(req.params.slug) });
     });
     if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } }, 600000).unref();
@@ -5891,7 +5897,7 @@ function createApp(db, opts = {}) {
 
   // ---------- emails to a hosted business's managers: welcome notes, room for more, trial ending (src/nudges.js) ----------
   if (hosted) require('./nudges').mountNudges(app, { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps,
-    siteUrl: opts.siteUrl || null, billingInfo: opts.billing ? opts.billing.info : null, logEmail: opts.logEmail, emailsOff: opts.emailsOff });
+    siteUrl: opts.siteUrl || null, billingInfo: opts.billing ? opts.billing.info : null, logEmail: opts.logEmail, emailsOff: opts.emailsOff, inviteNews: opts.inviteNews });
 
   return app;
 }

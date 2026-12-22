@@ -103,7 +103,12 @@ const GUIDES = [
 function build() {
   const all = GUIDES.flatMap(([, list]) => list);
   const toc = GUIDES.map(([g, list]) => `<div class="help-group"><h2>${esc(g)}</h2><ul>${list.map(([id, t]) => `<li><a href="#${id}">${esc(t)}</a></li>`).join('')}</ul></div>`).join('');
-  const body = all.map(([id, t, steps, tip]) => `<article class="help-item" id="${id}"><h2>${esc(t)}</h2><ol>${steps.map((s) => `<li>${md(s)}</li>`).join('')}</ol>${tip ? `<p class="help-tip">${md(tip)}</p>` : ''}<a class="help-top" href="#top">Back to the list</a></article>`).join('\n      ');
+  // A picture of the screen for each guide (made with made-up businesses), light and dark; the Spanish
+  // site swaps img/help/en/ for img/help/es/ (scripts/site-es.js).
+  const PHONE = new Set(['shift', 'tracking']);
+  const shot = (id, t) => (fs.existsSync(path.join(SITE, 'img', 'help', 'en', `${id}-light.jpg`))
+    ? `<figure class="help-shot${PHONE.has(id) ? ' phone-shot' : ''}">${['light', 'dark'].map((th) => `<a class="for-${th}" href="img/help/en/${id}-${th}.jpg" target="_blank" rel="noopener"><img src="img/help/en/${id}-${th}.jpg" alt="${esc(t)}" width="${PHONE.has(id) ? 780 : 1375}" height="${PHONE.has(id) ? 1440 : 863}" loading="lazy" decoding="async"></a>`).join('')}</figure>` : '');
+  const body = all.map(([id, t, steps, tip]) => `<article class="help-item" id="${id}"><h2>${esc(t)}</h2><ol>${steps.map((s) => `<li>${md(s)}</li>`).join('')}</ol>${tip ? `<p class="help-tip">${md(tip)}</p>` : ''}${shot(id, t)}<a class="help-top" href="#top">Back to the list</a></article>`).join('\n      ');
   const index = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
   const header = index.match(/<header class="top">[\s\S]*?<\/header>/)[0]; const footer = index.match(/<footer class="foot">[\s\S]*?<\/footer>/)[0];
   const head = index.match(/<script>\(function\(\)\{var r=document\.documentElement[\s\S]*?<\/script>/)[0];

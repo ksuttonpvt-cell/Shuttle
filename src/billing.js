@@ -190,7 +190,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
         trial_end: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null });
     }
     saveBilling(slug, b);
-    if (!signup.slug && signup.ref && signup.ref !== slug && businesses.row(signup.ref)) {
+    if (!signup.slug && signup.ref && signup.ref !== slug && businesses.row(signup.ref) && !sameCompany(signup.email, signup.ref)) {
       dir.prepare('INSERT OR IGNORE INTO invited (slug, by_slug, at) VALUES (?, ?, ?)').run(slug, signup.ref, now());
       log(`${slug}: joined with ${signup.ref}'s invite link.`);
     }
@@ -315,6 +315,15 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     }
     throw new Error('Couldn’t make an invite code.');
   }
+  // Inviting yourself doesn't count: the same email, or the same company email address (not gmail and the like).
+  const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'mail.com', 'yandex.com', 'zoho.com']);
+  function sameCompany(email, bySlug) {
+    const b = dir.prepare('SELECT email FROM billing WHERE slug = ?').get(bySlug); const theirs = String((b && b.email) || '').toLowerCase().trim();
+    const mine = String(email || '').toLowerCase().trim(); if (!theirs || !mine) return false;
+    const dom = (e) => e.split('@').pop();
+    if (mine === theirs || (dom(mine) === dom(theirs) && !FREE_MAIL.has(dom(mine)))) { log(`An invite from ${bySlug} wasn’t counted: same email or company as theirs.`); return true; }
+    return false;
+  }
   const bySlugOf = (code) => { const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); return c ? (dir.prepare('SELECT slug FROM invite_codes WHERE code = ?').get(c) || {}).slug || null : null; };
   // A month of what they pay now, as credit on their Stripe account (used on the next invoices).
   async function creditMonth(slug, why, idem) {
@@ -344,6 +353,28 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       name: (businesses.details(r.slug) || { name: 'A business that left' }).name, at: r.at,
       status: r.by_credit_at ? 'credited' : r.paid_at ? 'owed' : 'waiting' }));
     return { code, url: `${String(site || '').replace(/\/+$/, '')}/?invite=${code}`, payments_on: !!cfg().secret, joined };
+  }
+  // What a business should hear about (src/nudges.js emails it once each): who joined with its link,
+  // and free months added, from the last 30 days.
+  function inviteNews(slug) {
+    const since = new Date(clock() - 30 * 86400000).toISOString(); const out = [];
+    const nameOf = (s) => (businesses.details(s) || { name: 'A business' }).name;
+    for (const r of dir.prepare('SELECT * FROM invited WHERE by_slug = ?').all(slug)) {
+      if (r.at >= since) out.push({ key: `joined:${r.slug}`, kind: 'joined', other: nameOf(r.slug) });
+      if (r.by_credit_at && r.by_credit_at >= since) out.push({ key: `credit_by:${r.slug}`, kind: 'credit_by', other: nameOf(r.slug) });
+    }
+    const mine = dir.prepare('SELECT * FROM invited WHERE slug = ?').get(slug);
+    if (mine && mine.new_credit_at && mine.new_credit_at >= since) out.push({ key: `credit_new:${slug}`, kind: 'credit_new', other: nameOf(mine.by_slug) });
+    return out;
+  }
+  // Server → Businesses → Invites: every business that came in through another, and where each free month is.
+  function allInvites() {
+    const nameOf = (s) => { const d = businesses.details(s); return d ? d.name : null; };
+    const month = (slug) => { const b = dir.prepare('SELECT amount FROM billing WHERE slug = ?').get(slug); return b ? Number(b.amount) || 0 : 0; };
+    return dir.prepare('SELECT * FROM invited ORDER BY at DESC').all().map((r) => ({
+      slug: r.slug, name: nameOf(r.slug), by_slug: r.by_slug, by_name: nameOf(r.by_slug), at: r.at, paid_at: r.paid_at,
+      new_credit: r.new_credit_at ? 'done' : r.paid_at ? 'owed' : 'waiting', new_credit_at: r.new_credit_at, new_month: month(r.slug),
+      by_credit: r.by_credit_at ? 'done' : r.paid_at ? 'owed' : 'waiting', by_credit_at: r.by_credit_at, by_month: month(r.by_slug) }));
   }
   const invitedBy = (slug) => { const r = dir.prepare('SELECT by_slug FROM invited WHERE slug = ?').get(slug); return r ? r.by_slug : null; };
 
@@ -443,7 +474,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return { ok: true, subscription: sub.id, status: sub.status, amount: q.month, days: due };
   }
 
-  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, settleInvites, quote: (c) => quote(c, prices()), prices };
+  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, inviteNews, allInvites, settleInvites, quote: (c) => quote(c, prices()), prices };
 }
 
 module.exports = { createBilling, form, subOfInvoice, STRIPE_VERSION };

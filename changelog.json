@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.59.0",
+    "date": "2026-12-22",
+    "title": "Invite news and pictured guides",
+    "changes": [
+      "Invite a business: the business that sent the link gets an email when someone joins with it, and both get one when their free month is added. These show in the Server page's email list and follow each business's Emails on/off switch.",
+      "Server → Businesses has an Invites list: who joined through whom, who is paying, and each free month (given, owed or waiting).",
+      "The website's how-to guides now have a picture of the screen for each step, in light and dark, English and Spanish.",
+      "Safer edges: a review link is checked properly (any capitals in https, no user names, a real web address), the review button goes away if ratings are switched off, the Emails on/off switch needs a clear on or off, and a business can't invite itself (the same email, or the same company email address) to get free months.",
+      "Spanish: “Driver page:” on the Getting started list, and “/month” on Billing."
+    ]
+  },
+  {
     "version": "3.58.0",
     "date": "2026-12-22",
     "title": "Reviews, guides and invites",

@@ -319,7 +319,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       ...businessOpts(slug, bdb, file),
       business: slug, superEmail: null, dbFile: file, bus: scopedBus(bus, slug),
       plan: () => businesses.getPlan(slug), // features and limits the owner set
-      logEmail: (m) => businesses.logEmail({ ...m, slug }), emailsOff: () => businesses.emailsOff(slug), // its automatic emails: logged, and the owner's off switch
+      logEmail: (m) => businesses.logEmail({ ...m, slug }), inviteNews: () => (businesses.billing ? businesses.billing.inviteNews(slug) : []), emailsOff: () => businesses.emailsOff(slug), // its automatic emails: logged, and the owner's off switch
       siteUrl: () => (/^localhost(:\d+)?$/.test(domain) ? `http://website.localhost/${slug}` : `https://${domain}/${slug}`), // for links in its emails
       ownerSupport: businesses.support, // "Message Turas Lúbtha"
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest

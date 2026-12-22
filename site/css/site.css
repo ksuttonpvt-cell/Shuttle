@@ -488,3 +488,6 @@ html[data-theme="dark"] .bp-err { color: #ffb4a8; }
 .help-tip { background: var(--surface-soft); border-left: 3px solid var(--purple); border-radius: 10px; padding: 10px 14px; margin: 14px 0 0; }
 .help-top { display: inline-block; margin-top: 12px; font-size: 14px; color: var(--muted); }
 .help-item:target h2 { color: var(--purple); }
+.help-shot { margin: 16px 0 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface-soft); box-shadow: 0 8px 24px rgba(15, 23, 42, .08); }
+.help-shot img { display: block; width: 100%; height: auto; }
+.help-shot.phone-shot { max-width: 300px; border-radius: 22px; }

@@ -89,6 +89,7 @@ function relocate(html, file, spanish) {
   const has = (f) => spanish.includes(f);
   html = html.replace(/<html lang="en"/, '<html lang="es"');
   // Files the pages share: one folder up.
+  html = html.replace(/"img\/help\/en\//g, '"img/help/es/'); // the how-to guides' pictures, in Spanish
   html = html.replace(/(href|src|srcset|content)="((?:css|js|img|vendor|fonts)\/[^"]*)"/g, '$1="../$2"');
   html = html.replace(/(href)="(manifest\.webmanifest)"/g, '$1="../$2"');
   // Pages: the Spanish one when there is one, else the English one.

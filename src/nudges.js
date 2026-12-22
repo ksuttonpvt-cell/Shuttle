@@ -109,9 +109,26 @@ function welcome(day, { first, dealer, steps, done, of, link, lang = 'en' }) {
   return { subject, text: lines.join('\n') };
 }
 
+// ---------- Invite a business: someone joined with your link; your free month is in ----------
+function inviteNote(kind, { dealer, other, link, lang = 'en' }) {
+  const L = (en, sp) => (lang === 'es' ? sp : en);
+  if (kind === 'joined') return {
+    subject: L(`${other} joined with your invite link`, `${other} se unió con su enlace de invitación`),
+    text: [L(`Good news: ${other} signed up for Turas Lúbtha with ${dealer}'s invite link.`, `Buenas noticias: ${other} se registró en Turas Lúbtha con el enlace de invitación de ${dealer}.`), '',
+      L('When they start paying, you both get a month free. We\'ll email you when yours is added.', 'Cuando empiecen a pagar, los dos reciben un mes gratis. Le avisaremos por correo cuando se agregue el suyo.'), '',
+      L(`See who joined in Settings → Billing:\n${link}`, `Vea quién se unió en Ajustes → Facturación:\n${link}`), '', 'Turas Lúbtha'].join('\n') };
+  const by = kind === 'credit_by';
+  return {
+    subject: L(`A free month for ${dealer}`, `Un mes gratis para ${dealer}`),
+    text: [by ? L(`Thanks for inviting ${other}. They've started paying, so ${dealer} gets a month free.`, `Gracias por invitar a ${other}. Ya empezaron a pagar, así que ${dealer} recibe un mes gratis.`)
+      : L(`Thanks for joining through ${other}. ${dealer} gets a month free.`, `Gracias por unirse a través de ${other}. ${dealer} recibe un mes gratis.`), '',
+      L('It\'s a credit on your account and comes off your next bill on its own. Nothing to do.', 'Es un crédito en su cuenta y se descuenta solo de su próxima factura. No tiene que hacer nada.'), '',
+      L(`Your bills are in Settings → Billing:\n${link}`, `Sus facturas están en Ajustes → Facturación:\n${link}`), '', 'Turas Lúbtha'].join('\n') };
+}
+
 // ---------- the timers inside a business's app ----------
 function mountNudges(app, ctx) {
-  const { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps, siteUrl, billingInfo, logEmail = () => {}, emailsOff = () => false } = ctx;
+  const { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps, siteUrl, billingInfo, logEmail = () => {}, emailsOff = () => false, inviteNews = () => [] } = ctx;
   const managers = () => q("SELECT name, email, lang FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0 AND email LIKE '%@%'").all();
   const hour = (at) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(at));
   const send = (kind, build) => {
@@ -161,10 +178,20 @@ function mountNudges(app, ctx) {
       setSetting('nudge_trial', pl.trial_ends);
       if (!subscribed) sent.push({ kind: 'trial', to: send('trial', (lang) => headsUp('trial', { dealer: dealer(), trialName: pl.name, trialEnds: pl.trial_ends, link: `${base}/admin#settings/billing`, lang })) });
     }
+    // Invite a business: someone joined with this business's link, or a free month was added (each told once).
+    let news = []; try { news = inviteNews() || []; } catch { /* billing isn't set up */ }
+    if (news.length) {
+      let told = []; try { told = JSON.parse(s.invite_told || '[]'); } catch { /* start again */ }
+      const fresh = news.filter((n) => !told.includes(n.key));
+      if (fresh.length) {
+        setSetting('invite_told', JSON.stringify([...told, ...fresh.map((n) => n.key)].slice(-200)));
+        for (const n of fresh) sent.push({ kind: 'invite', to: send('invite', (lang) => inviteNote(n.kind, { dealer: dealer(), other: n.other, link: `${base}/admin#settings/billing`, lang })) });
+      }
+    }
     return sent;
   }
   app.locals.nudgeTick = tick;
   if (jobsHere) setInterval(() => { if (resting()) return; try { tick(); } catch (e) { console.error('Manager emails failed:', e.message); } }, 600000).unref();
 }
 
-module.exports = { weeklyOwner, headsUp, welcome, mountNudges };
+module.exports = { weeklyOwner, headsUp, welcome, inviteNote, mountNudges };

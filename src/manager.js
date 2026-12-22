@@ -38,7 +38,12 @@ function mountManager(app, ctx) {
   // =====================================================================================
   const feedbackOn = () => getSettings().feedback_on !== '0';
   // A Google (or other) review page: offered to customers who give 5 stars. Off until a manager adds it.
-  const reviewUrl = () => { const u = String(getSettings().review_url || '').trim(); return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; };
+  // The business's review page: a real https:// web address (a name with a dot in it), or nothing.
+  const cleanReviewUrl = (v) => {
+    const u = String(v == null ? '' : v).trim(); if (!u || u.length > 490 || /[\s"'<>\\]/.test(u) || !/^https:\/\//i.test(u)) return '';
+    try { const x = new URL(u); return x.protocol === 'https:' && x.hostname.includes('.') && !x.username && !x.password ? x.href : ''; } catch { return ''; }
+  };
+  const reviewUrl = () => (featureOn('ratings') ? cleanReviewUrl(getSettings().review_url) : '');
   const alertAt = () => { const n = Number(getSettings().feedback_alert); return n >= 1 && n <= 4 ? n : 2; };
   // For the tracking page: the rating already left, or whether it can be left now (finished
   // rides, for a week).
@@ -103,9 +108,10 @@ function mountManager(app, ctx) {
     const b = req.body || {};
     if (b.on !== undefined) setSetting('feedback_on', b.on ? '1' : '0');
     if (b.review_url !== undefined) {
-      const u = String(b.review_url || '').trim();
-      if (u && !/^https:\/\/[^\s"'<>]{4,490}$/.test(u)) return bad(res, 'Paste the whole review link, starting with https://');
-      setSetting('review_url', u);
+      if (b.review_url !== null && typeof b.review_url !== 'string') return bad(res, 'Paste the whole review link, starting with https://');
+      const u = String(b.review_url || '').trim(); const clean = cleanReviewUrl(u);
+      if (u && !clean) return bad(res, 'Paste the whole review link, starting with https://');
+      setSetting('review_url', clean);
     }
     if (b.alert_at !== undefined) { const n = Math.floor(Number(b.alert_at)); if (!(n >= 1 && n <= 4)) return bad(res, 'Alert at 1 to 4 stars.'); setSetting('feedback_alert', String(n)); }
     res.json({ on: feedbackOn(), alert_at: alertAt(), review_url: reviewUrl() });
