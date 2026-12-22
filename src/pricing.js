@@ -118,7 +118,7 @@ function paidList(P = cleanPrices()) {
   const { FEATURES, CATEGORIES } = require('./businesses');
   const label = (k) => (FEATURES.find((f) => f[0] === k) || [k, k])[1];
   const cat = (k) => { const c = (FEATURES.find((f) => f[0] === k) || [])[3]; return (CATEGORIES.find(([x]) => x === c) || [c, ''])[1]; };
-  return PAID.map(([key, name, about]) => ({ key, name, about, price: P.features[key], includes: (COMES_WITH[key] || []).map(label), category: cat(key) }));
+  return PAID.map(([key, name, about]) => ({ key, name, about, price: P.features[key], includes: (COMES_WITH[key] || []).map(label), include_keys: COMES_WITH[key] || [], category: cat(key) }));
 }
 const alwaysIncluded = () => FREE.map((k) => (require('./businesses').FEATURES.find((f) => f[0] === k) || [k, k])[1]);
 

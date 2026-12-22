@@ -244,7 +244,7 @@ function createApp(db, opts = {}) {
     for (const [k, re] of FEATURE_PATHS) {
       if (!re.test(req.path) || featureOn(k)) continue;
       const why = planAllows(k) ? 'is switched off for this business (Settings → Features)' : 'isn\'t in this business\'s plan';
-      if (req.path.startsWith('/api/')) return bad(res, `${FEATURE_NAMES[k]} ${why}.`, 403);
+      if (req.path.startsWith('/api/')) return planAllows(k) ? bad(res, `${FEATURE_NAMES[k]} ${why}.`, 403) : needsMore(res, `${FEATURE_NAMES[k]} ${why}.`, `f-${k}`, 403);
       return res.status(404).type('html').send(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not available</title><body style="font:17px system-ui;padding:2rem;max-width:34rem;margin:auto"><h1>Not available</h1><p>${FEATURE_NAMES[k]} ${why}.</p><p><a href="./">Back</a></p>`);
     }
     next();
@@ -564,6 +564,8 @@ function createApp(db, opts = {}) {
   const str = (v, max = 500) => (v == null || typeof v === 'object' ? null : String(v).trim().slice(0, max) || null);
   const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
   function bad(res, msg, code = 400) { return res.status(code).json({ error: msg }); }
+  // Over the plan: the page offers the way up (Settings → Billing, with that already added). upgrade: 'vans' | 'drivers' | 'f-<feature>'.
+  const needsMore = (res, msg, upgrade, code = 400) => res.status(code).json({ error: msg, upgrade });
 
   const RIDE_SELECT = `
     SELECT r.*, a.name AS advisor_name, d.name AS driver_name, d.phone AS driver_phone,
@@ -1067,7 +1069,7 @@ function createApp(db, opts = {}) {
     const max = limitOf('max_drivers');
     if (!max) return null;
     const n = q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND removed_at IS NULL AND ${DRIVER_ROLE} AND id <> ?`).get(exceptId).n;
-    return n >= max ? `This business can have up to ${max} driver${max === 1 ? '' : 's'}. Ask Turas Lúbtha about more.` : null;
+    return n >= max ? `Your plan has room for ${max} driver${max === 1 ? '' : 's'}. Add room for more under Settings → Billing.` : null;
   }
   const vansUsed = () => q("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").get().n;
   const driversUsed = () => q(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND removed_at IS NULL AND ${DRIVER_ROLE}`).get().n;
@@ -1089,7 +1091,7 @@ function createApp(db, opts = {}) {
     const max = limitOf('max_vans');
     if (!max) return null;
     const n = q("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").get().n;
-    return n + adding > max ? `This business can have up to ${max} van${max === 1 ? '' : 's'}. Ask Turas Lúbtha about more.` : null;
+    return n + adding > max ? `Your plan has room for ${max} van${max === 1 ? '' : 's'}. Add room for more under Settings → Billing.` : null;
   }
 
   app.get('/api/users', requireRole('admin'), (req, res) => {
@@ -1163,7 +1165,7 @@ function createApp(db, opts = {}) {
     const err = validatePassword(req.body.password);
     if (err) return bad(res, err);
     if (q('SELECT id FROM users WHERE email = ?').get(email)) return bad(res, 'That email already has an account.');
-    if (rr.list.includes('driver')) { const full = driverLimitHit(); if (full) return bad(res, full); }
+    if (rr.list.includes('driver')) { const full = driverLimitHit(); if (full) return needsMore(res, full, 'drivers'); }
     const r = q('INSERT INTO users (name, email, phone, role, team, extra_roles, start_page, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(name, email, str(req.body.phone, 40), rr.role, rr.team, rr.extra_roles, rr.start_page, await hashPasswordAsync(req.body.password));
     res.status(201).json({ user: publicUser(q('SELECT * FROM users WHERE id = ?').get(r.lastInsertRowid)) });
@@ -1223,7 +1225,7 @@ function createApp(db, opts = {}) {
       user.active = b.active ? 1 : 0;
     }
     const drives = (u) => !!u.active && ((u.role === 'driver' && u.team !== 'porter') || String(u.extra_roles || '').split(',').includes('driver'));
-    if (drives(user) && !drives(before)) { const full = driverLimitHit(user.id); if (full) return bad(res, full); }
+    if (drives(user) && !drives(before)) { const full = driverLimitHit(user.id); if (full) return needsMore(res, full, 'drivers'); }
     q('UPDATE users SET name=?, email=?, phone=?, role=?, team=?, extra_roles=?, start_page=?, active=?, super_admin=?, owner=? WHERE id=?')
       .run(user.name, user.email, user.phone, user.role, user.team || null, user.extra_roles || null, user.start_page || null, user.active, user.super_admin ? 1 : 0, !hosted && user.owner ? 1 : 0, user.id);
     if (user.active) q('UPDATE users SET signup_at = NULL, signup_note = NULL WHERE id = ?').run(user.id); // turned on = approved
@@ -1394,7 +1396,7 @@ function createApp(db, opts = {}) {
   app.post('/api/vehicles', requireRole('admin'), (req, res) => {
     const { v, error } = cleanVehicle(req.body);
     if (error) return bad(res, error);
-    if (v.use !== 'loaner' && v.status !== 'retired') { const full = vanLimitHit(1); if (full) return bad(res, full); }
+    if (v.use !== 'loaner' && v.status !== 'retired') { const full = vanLimitHit(1); if (full) return needsMore(res, full, 'vans'); }
     const r = q(`INSERT INTO vehicles (${VEHICLE_FIELDS.join(',')}) VALUES (${VEHICLE_FIELDS.map(() => '?').join(',')})`)
       .run(...VEHICLE_FIELDS.map((f) => v[f] ?? null));
     q('UPDATE vehicles SET mileage_at = ? WHERE id = ?').run(now(), r.lastInsertRowid);
@@ -1438,7 +1440,7 @@ function createApp(db, opts = {}) {
     const rows = plan.map((p) => ({ action: p.action, name: p.old ? p.old.name : p.v.name, make_model: p.v.make_model, year: p.v.year, plate: p.v.plate,
       fuel: p.old?.fuel || p.v.fuel, status: p.v.status, fleet_status: p.v.fleet_status, use: p.old ? p.old.use : p.v.use, changes: Object.keys(p.changes || {}) }));
     if (req.body.preview) return res.json({ summary, rows });
-    { const full = vanLimitHit(plan.filter((p) => p.action === 'add' && p.v.use !== 'loaner' && p.v.status !== 'retired').length); if (full) return bad(res, full); }
+    { const full = vanLimitHit(plan.filter((p) => p.action === 'add' && p.v.use !== 'loaner' && p.v.status !== 'retired').length); if (full) return needsMore(res, full, 'vans'); }
     const add = q(`INSERT INTO vehicles (name, make_model, year, plate, vin, seats, mileage, status, fuel, use, fleet_id, fleet_status, color)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     db.exec('BEGIN IMMEDIATE');
