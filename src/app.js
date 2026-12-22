@@ -239,6 +239,8 @@ function createApp(db, opts = {}) {
     ['flights', /^\/api\/public\/track\/[^/]+\/where$/],
   ];
   app.use((req, res, next) => {
+    // No full front desk on this plan (or it's switched off): the simple desk does the job.
+    if (/^\/advisor\/?$/.test(req.path) && !featureOn('advisor') && req.method === 'GET') return res.redirect(302, `${req.baseUrl || ''}/desk`);
     for (const [k, re] of FEATURE_PATHS) {
       if (!re.test(req.path) || featureOn(k)) continue;
       const why = planAllows(k) ? 'is switched off for this business (Settings → Features)' : 'isn\'t in this business\'s plan';
@@ -534,7 +536,8 @@ function createApp(db, opts = {}) {
   // Pages they can open (a porter's page is the driver page).
   const canList = (u) => ROLE_ORDER.filter((r) => r !== 'porter' && (canAct(u, r) || (r === 'bdc' && rolesOf(u).includes('bdc'))));
   const pageOf = (r) => (r === 'porter' ? 'driver' : r);
-  const homeOf = (u) => (u.start_page && rolesOf(u).includes(u.start_page) ? `/${pageOf(u.start_page)}` : `/${pageOf(mainOf(u))}`);
+  const homePage = (r) => (r === 'advisor' && !featureOn('advisor') ? 'desk' : pageOf(r)); // no full front desk on the plan: the simple desk
+  const homeOf = (u) => (u.start_page && rolesOf(u).includes(u.start_page) ? `/${homePage(u.start_page)}` : `/${homePage(mainOf(u))}`);
   // A list of roles -> the columns. null = not given; { error } = a bad list.
   function rolesFrom(b) {
     const list = Array.isArray(b.roles) ? b.roles : b.role != null ? [b.role] : null;
@@ -5195,7 +5198,7 @@ function createApp(db, opts = {}) {
   // ---------- page speed on real devices ----------
   // Every page reports how long it took to load (see the end of common.js). Only times,
   // the page (tracking links shortened to /t), the kind of device and network are kept.
-  const PERF_PAGES = { '/': '/', '/admin': '/admin', '/advisor': '/advisor', '/driver': '/driver', '/login': '/login', '/request': '/request' };
+  const PERF_PAGES = { '/': '/', '/admin': '/admin', '/advisor': '/advisor', '/desk': '/desk', '/driver': '/driver', '/login': '/login', '/request': '/request' };
   const PERF_PARTS = ['dns', 'connect', 'tls', 'wait', 'download', 'build', 'ready', 'data', 'tiles'];
   app.post('/api/perf', (req, res) => {
     res.status(204).end();
@@ -5734,6 +5737,7 @@ function createApp(db, opts = {}) {
   });
   app.get('/login', (req, res, next) => (!setupDone() && noUsers() ? res.redirect('/setup') : next()), page('login.html'));
   app.get('/advisor', page('advisor.html'));
+  app.get('/desk', page('desk.html')); // the simple front desk: book a ride, see today's rides (every plan)
   app.get('/bdc', page('bdc.html'));
   app.get('/driver', page('driver.html'));
   // Just the team map, for the driver app's Team tab (drivers only; the page asks the API who's signed in).

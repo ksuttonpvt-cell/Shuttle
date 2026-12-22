@@ -385,7 +385,9 @@ const App = (() => {
       if (links.length < 2) links.length = 0;
     }
     // Pages switched off for this business aren't linked.
-    for (let i = links.length - 1; i >= 0; i--) if ((links[i][2] === 'advisor' && !featureOn('advisor')) || (links[i][2] === 'bdc' && !featureOn('bdc')) || (links[i][2] === 'parts' && !featureOn('parts'))) links.splice(i, 1);
+    // No full front desk on the plan: the simple desk takes its place.
+    for (const l of links) if (l[2] === 'advisor' && !featureOn('advisor')) l[0] = '/desk';
+    for (let i = links.length - 1; i >= 0; i--) if ((links[i][2] === 'advisor' && !featureOn('advisor') && links[i][0] !== '/desk') || (links[i][2] === 'bdc' && !featureOn('bdc')) || (links[i][2] === 'parts' && !featureOn('parts'))) links.splice(i, 1);
     if (user.role !== 'admin' && links.length < 2) links.length = 0;
     const link = ([href, label, ic]) => `<a href="${url(href)}" class="${location.pathname === url(href) ? 'active' : ''}"${location.pathname === url(href) ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
     const nav = links.map(link).join('');

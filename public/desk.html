@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Front desk</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header id="topbar"></header>
+<main class="wrap sdesk">
+  <div class="page-head">
+    <div><h1>Shuttle</h1><p>Book a ride, then watch it here.</p></div>
+    <div class="actions" style="margin:0"><a class="btn btn-ghost btn-sm" id="fullDesk" href="/advisor" hidden>Full front desk</a></div>
+  </div>
+
+  <form class="card sdesk-form" id="book" autocomplete="off" novalidate>
+    <div class="sdesk-kind" role="radiogroup" aria-label="Pick up or drop off">
+      <button type="button" class="sdesk-choice" data-type="pickup" role="radio" aria-checked="false"><span aria-hidden="true">⬆</span> Pick up<small>Bring them here</small></button>
+      <button type="button" class="sdesk-choice" data-type="dropoff" role="radio" aria-checked="false"><span aria-hidden="true">⬇</span> Drop off<small>Take them somewhere</small></button>
+    </div>
+    <div class="sdesk-fields" hidden>
+      <div class="row">
+        <div><label for="sName">Name *</label><input id="sName" maxlength="120" required autocomplete="off"></div>
+        <div><label for="sPhone">Mobile number</label><input id="sPhone" type="tel" inputmode="tel" maxlength="30" autocomplete="off"><div class="small muted">For their tracking text (optional)</div></div>
+      </div>
+      <label for="sAddr" id="sAddrLabel">Address *</label>
+      <input id="sAddr" maxlength="300" required autocomplete="off" placeholder="Start typing the street address">
+      <div id="sAddrHits" class="sdesk-hits"></div>
+      <div class="sdesk-when" role="radiogroup" aria-label="When">
+        <label class="check"><input type="radio" name="when" value="now" checked> Now</label>
+        <label class="check"><input type="radio" name="when" value="later"> Later</label>
+        <input type="datetime-local" id="sAt" aria-label="Date and time" hidden>
+      </div>
+      <div id="sMsg"></div>
+      <div class="actions"><button type="submit" class="btn-lg" id="sGo">Book the ride</button><button type="button" class="btn-ghost" id="sClear">Clear</button></div>
+    </div>
+  </form>
+
+  <section class="card">
+    <div class="card-head"><h2>Today’s rides</h2><span class="small muted" id="sCount"></span></div>
+    <div id="sList"><div class="empty small">Loading…</div></div>
+    <details id="sDoneBox" hidden><summary class="small" id="sDoneHead"></summary><div id="sDone"></div></details>
+  </section>
+</main>
+<footer class="site-foot" data-foot></footer>
+<script src="/js/es.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = App;
+  await App.requireUser('advisor');
+  // On a plan with the full front desk, this is the "Simple view": a link back, and the choice is remembered.
+  if (App.featureOn('advisor')) {
+    $('#fullDesk').hidden = false;
+    $('#fullDesk').onclick = () => { try { localStorage.removeItem('shuttle.simpleDesk'); } catch {} };
+  }
+  const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const first = (n) => String(n || '').split(' ')[0];
+
+  // ---------- book ----------
+  let type = null; let spot = null; let hitsTimer = null;
+  const fields = $('.sdesk-fields');
+  document.querySelectorAll('[data-type]').forEach((b) => { b.onclick = () => {
+    type = b.dataset.type;
+    document.querySelectorAll('[data-type]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', String(on)); });
+    $('#sAddrLabel').textContent = type === 'pickup' ? 'Pick them up at *' : 'Take them to *';
+    fields.hidden = false; $('#sName').focus();
+  }; });
+  document.querySelectorAll('[name=when]').forEach((r) => { r.onchange = () => {
+    const later = $('[name=when]:checked').value === 'later'; $('#sAt').hidden = !later;
+    if (later && !$('#sAt').value) { const d = new Date(Date.now() + 60 * 60000); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0); $('#sAt').value = App.toLocalInput(d); }
+  }; });
+  // Address: suggestions as they type (no map). Picking one pins the spot for the driver.
+  $('#sAddr').addEventListener('input', () => {
+    spot = null; clearTimeout(hitsTimer);
+    const qv = $('#sAddr').value.trim(); if (qv.length < 4) { $('#sAddrHits').innerHTML = ''; return; }
+    hitsTimer = setTimeout(async () => {
+      let r; try { r = await api(`/api/geocode?q=${encodeURIComponent(qv)}`); } catch { return; }
+      if ($('#sAddr').value.trim() !== qv) return;
+      $('#sAddrHits').innerHTML = (r.results || []).slice(0, 5).map((x, i) => `<button type="button" class="sdesk-hit" data-hit="${i}">📍 ${esc(x.label)}</button>`).join('');
+      $('#sAddrHits').querySelectorAll('[data-hit]').forEach((b) => { b.onclick = () => {
+        const x = r.results[Number(b.dataset.hit)]; spot = { lat: x.lat, lng: x.lng };
+        $('#sAddr').value = x.label.split(', ').slice(0, 4).join(', '); $('#sAddrHits').innerHTML = '';
+      }; });
+    }, 450);
+  });
+  function clear() {
+    type = null; spot = null; $('#book').reset(); $('#sAddrHits').innerHTML = ''; $('#sAt').hidden = true; fields.hidden = true; $('#sMsg').innerHTML = '';
+    document.querySelectorAll('[data-type]').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); });
+  }
+  $('#sClear').onclick = clear;
+  $('#book').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = $('#sName').value.trim(); const address = $('#sAddr').value.trim();
+    if (!type) return App.flash($('#sMsg'), 'Pick Pick up or Drop off.');
+    if (!name) { $('#sName').focus(); return App.flash($('#sMsg'), 'Add their name.'); }
+    if (!address) { $('#sAddr').focus(); return App.flash($('#sMsg'), 'Add the address.'); }
+    const later = $('[name=when]:checked').value === 'later';
+    if (later && !$('#sAt').value) return App.flash($('#sMsg'), 'Pick the date and time.');
+    const body = { type, customer_name: name, customer_phone: $('#sPhone').value.trim(), address, scheduled_at: later ? new Date($('#sAt').value).toISOString() : new Date().toISOString(), ...(spot || {}) };
+    $('#sGo').disabled = true;
+    try {
+      const r = await api('/api/rides', { body });
+      clear(); App.flash($('#sMsg'), `Booked: ${r.ride.type === 'pickup' ? 'pick up' : 'drop off'} for ${first(r.ride.customer_name)}${r.ride.customer_phone ? '. They’ll get a text to follow the van.' : '.'}`, true);
+      load();
+    } catch (err) { App.flash($('#sMsg'), err.message); }
+    finally { $('#sGo').disabled = false; }
+  };
+
+  // ---------- today's rides ----------
+  const where = (r) => {
+    if (r.status === 'requested') return r.offered_to ? `Asking ${first(r.offered_to)}` : 'Waiting for a driver';
+    if (r.status === 'assigned') return `${first(r.driver_name)} has it`;
+    if (r.status === 'en_route') return r.arrived_at ? `${first(r.driver_name)} is there` : `${first(r.driver_name)} is on the way`;
+    if (r.status === 'onboard') return `On board with ${first(r.driver_name)}`;
+    if (r.status === 'completed') return r.rideshare ? 'Sent by rideshare' : 'Done';
+    return 'Cancelled';
+  };
+  const row = (r) => {
+    const open = !['completed', 'cancelled'].includes(r.status);
+    const late = open && r.status !== 'onboard' && Date.now() - Date.parse(r.scheduled_at) > 5 * 60000;
+    return `<div class="sdesk-ride st-${r.status}${late ? ' is-late' : ''}" data-id="${r.id}">
+      <span class="sdesk-icon ${r.type === 'pickup' ? 'up' : 'down'}" aria-hidden="true">${r.type === 'pickup' ? '⬆' : '⬇'}</span>
+      <div class="sdesk-main"><b>${esc(r.customer_name)}</b> <span class="small muted">${r.type === 'pickup' ? 'Pick up' : 'Drop off'} · ${esc(clock(r.scheduled_at))}</span>
+        <div class="sdesk-where">${esc(where(r))}${late ? ' · <b class="late">late</b>' : ''}</div>
+        <div class="small muted sdesk-addr">${esc(r.address || '')}</div></div>
+      ${open ? `<div class="sdesk-acts">${r.customer_phone ? `<a class="btn btn-ghost btn-sm" href="tel:${esc(String(r.customer_phone).replace(/[^\d+]/g, ''))}" data-call-ride="${r.id}">Call</a>` : ''}<button type="button" class="btn-ghost btn-sm btn-danger-text" data-cancel="${r.id}">Cancel</button></div>` : ''}
+    </div>`;
+  };
+  let rides = [];
+  async function load() {
+    try { rides = (await api('/api/rides?scope=today')).rides; } catch (err) { $('#sList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
+    const open = rides.filter((r) => !['completed', 'cancelled'].includes(r.status)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+    const done = rides.filter((r) => ['completed', 'cancelled'].includes(r.status)).sort((a, b) => Date.parse(b.updated_at || b.scheduled_at) - Date.parse(a.updated_at || a.scheduled_at));
+    $('#sList').innerHTML = open.map(row).join('') || '<div class="empty small">No rides waiting. Book one above.</div>';
+    $('#sCount').textContent = open.length ? `${open.length} open` : '';
+    $('#sDoneBox').hidden = !done.length; $('#sDoneHead').textContent = `Done today (${done.length})`;
+    $('#sDone').innerHTML = done.map(row).join('');
+  }
+  document.addEventListener('click', async (e) => {
+    const c = e.target.closest('[data-cancel]'); if (!c) return;
+    const r = rides.find((x) => x.id === Number(c.dataset.cancel)); if (!r) return;
+    const m = App.modal(`<h2>Cancel ${esc(first(r.customer_name))}’s ride?</h2><p class="small muted">Why?</p>
+      <div class="sdesk-reasons">${['Customer cancelled', 'Got another ride', 'Booked by mistake', 'Car not ready'].map((x) => `<button type="button" class="btn-ghost" data-why="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+      <div class="msg"></div><div class="actions"><button type="button" class="btn-ghost" data-close>Keep the ride</button></div>`);
+    m.querySelectorAll('[data-why]').forEach((b) => { b.onclick = async () => {
+      try { await api(`/api/rides/${r.id}`, { method: 'PATCH', body: { status: 'cancelled', cancel_reason: b.dataset.why } }); m.close(); load(); }
+      catch (err) { App.flash(m.querySelector('.msg'), err.message); }
+    }; });
+  });
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 30000);
+  App.live({ rides: load, drivers: load });
+})();
+</script>
+</body>
+</html>

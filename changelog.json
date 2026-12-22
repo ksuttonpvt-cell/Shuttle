@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.54.0",
+    "date": "2026-12-22",
+    "title": "Simple desk",
+    "changes": [
+      "New simple front desk: tap Pick up or Drop off, type the name, phone and address, choose now or later, and book. Today's rides show below in plain words (waiting for a driver, Joe has it, on the way, on board, done), with Call and Cancel. No map and nothing else.",
+      "On the Free plan the simple desk is the front desk. On other plans, the front desk has a Simple view button, the page remembers each person's choice, and Full front desk goes back."
+    ]
+  },
+  {
     "version": "3.53.0",
     "date": "2026-12-22",
     "title": "Who has what: every driver's rides at a glance",
