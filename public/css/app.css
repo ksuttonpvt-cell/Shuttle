@@ -1620,3 +1620,5 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .fs-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .fs-act { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 520px) { .fs-list li { flex-wrap: wrap; } .fs-act { width: 100%; justify-content: flex-start; padding-left: 2.1rem; } }
+.biz-use { margin-top: .35rem; display: grid; gap: .15rem; }
+.biz-use .badge { justify-self: start; }

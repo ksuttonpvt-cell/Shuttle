@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.56.0",
+    "date": "2026-12-22",
+    "title": "Room for more, and what each business uses",
+    "changes": [
+      "When a business on a plan runs out of room for vans or drivers, or tries a feature its plan doesn't have, managers get a short window with See the new price. It opens Billing with that van, driver or feature already added, and shows the new price before anything changes. Others are told to ask a manager.",
+      "Your plan and Features now have an Add it link beside each feature that isn't in the plan, and Add room when vans or drivers are full.",
+      "Server → Businesses shows how each business is using its shuttle: rides this week (or how long it's been quiet), whether it's using all its vans or drivers, rides in all, the last shift, and the extra features it switched on.",
+      "Website: new pictures of Who has what, the simple desk and Getting started. The live demo's front desk can switch between the queue, Who has what and the simple desk.",
+      "Fixed: Settings no longer shows an error in the background on plans without the Help button."
+    ]
+  },
+  {
     "version": "3.55.0",
     "date": "2026-12-22",
     "title": "Getting started",

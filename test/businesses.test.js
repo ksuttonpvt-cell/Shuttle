@@ -115,6 +115,8 @@ test('a super admin adds a business: it gets its own empty space at turaslubtha.
   assert.equal((await call(SITE, '/pinevalley/')).location, '/pinevalley/login');
   // The owner sees how many people the business has (counts only).
   const people = (await call(HOME, '/api/server/businesses', { cookie: boss })).data.businesses[0].people;
+  const usage = (await call(HOME, '/api/server/businesses', { cookie: boss })).data.businesses[0].usage;
+  assert.deepEqual([usage.rides_week, usage.rides_total, usage.last_ride, usage.vans, usage.switched_on], [0, 0, null, 0, []], 'the owner sees how much each business uses it');
   assert.deepEqual([people.active, people.managers, people.drivers, people.rides_30d], [1, 1, 0, 0]);
   assert.equal((await call(HOME, '/api/server/businesses', { cookie: boss })).data.home.people.managers, 1, 'and for this shuttle');
   const manifest = await call(SITE, '/pinevalley/manifest.webmanifest');
@@ -273,7 +275,9 @@ test('the owner sets each business up: starting settings, features and limits', 
 
   // Features that are off are gone for them: from their settings and from the server.
   assert.equal((await call(SITE, '/harbor/api/me', { cookie: hal })).data.settings.features.reports, false);
-  assert.equal((await call(SITE, '/harbor/api/reports', { cookie: hal })).status, 403);
+  const noReports = await call(SITE, '/harbor/api/reports', { cookie: hal });
+  assert.equal(noReports.status, 403);
+  assert.equal(noReports.data.upgrade, 'f-reports', 'not in the plan: the page offers to add it');
   assert.equal((await call(SITE, '/harbor/bdc')).status, 404);
   assert.equal((await call(SITE, '/harbor/api/bdc/stats', { cookie: hal })).status, 403, 'the BDC numbers go with the BDC page');
   assert.equal((await call(SITE, '/harbor/api/users', { cookie: hal, body: { first_name: 'Bea', last_name: 'Desk', email: 'bea@harbor.test', roles: ['bdc'], password: 'password123' } })).status, 400);
@@ -282,9 +286,11 @@ test('the owner sets each business up: starting settings, features and limits', 
   assert.equal((await call(SITE, '/harbor/api/users', { cookie: hal, body: { first_name: 'Dee', last_name: 'One', email: 'dee@harbor.test', roles: ['driver'], password: 'password123' } })).status, 201);
   const second = await call(SITE, '/harbor/api/users', { cookie: hal, body: { first_name: 'Dan', last_name: 'Two', email: 'dan@harbor.test', roles: ['driver'], password: 'password123' } });
   assert.equal(second.status, 400);
-  assert.match(second.data.error, /up to 1 driver/);
+  assert.match(second.data.error, /room for 1 driver/);
+  assert.equal(second.data.upgrade, 'drivers', 'the page offers the way up');
   assert.equal((await call(SITE, '/harbor/api/vehicles', { cookie: hal, body: { name: 'Van 1', seats: 7 } })).status, 201);
-  assert.equal((await call(SITE, '/harbor/api/vehicles', { cookie: hal, body: { name: 'Van 2', seats: 7 } })).status, 400);
+  const van2 = await call(SITE, '/harbor/api/vehicles', { cookie: hal, body: { name: 'Van 2', seats: 7 } });
+  assert.equal(van2.status, 400); assert.equal(van2.data.upgrade, 'vans');
   assert.equal((await call(SITE, '/harbor/api/vehicles', { cookie: hal, body: { name: 'Loaner', use: 'loaner' } })).status, 201, 'loaners don’t count');
 
   // The owner changes the plan any time: reports back on, room for more drivers.

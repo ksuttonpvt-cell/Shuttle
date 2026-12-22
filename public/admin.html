@@ -1284,7 +1284,7 @@
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
     const meter = (label, used, max) => {
       const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0;
-      return `<div class="use-row"><div class="use-top"><b>${label}</b><span>${used} of ${max || 'unlimited'}</span></div>${max ? `<div class="use-bar${used >= max ? ' full' : ''}"><i style="width:${used ? Math.max(4, pct) : 0}%"></i></div>` : ''}</div>`;
+      return `<div class="use-row"><div class="use-top"><b>${label}</b><span>${used} of ${max || 'unlimited'}${max && used >= max ? ` · <a href="#settings/billing/${label === 'Vans' ? 'vans' : 'drivers'}">Add room</a>` : ''}</span></div>${max ? `<div class="use-bar${used >= max ? ' full' : ''}"><i style="width:${used ? Math.max(4, pct) : 0}%"></i></div>` : ''}</div>`;
     };
     const allowed = App.settings.plan_features || {};
     const list = App.settings.feature_list || [];
@@ -1292,7 +1292,7 @@
     $('#planBody').innerHTML = `
       <div class="plan-now"><span class="small muted">You're on</span><div class="plan-name">${esc(p.name)}</div>
         ${p.trial_days_left != null ? `<div class="alert alert-warn" style="margin:.5rem 0 0"><b>Free trial: ${p.trial_days_left} day${p.trial_days_left === 1 ? '' : 's'} left</b> (ends ${esc(day(p.trial_ends))}). After that you move to Free: 1 van, the basics. Nothing you've set up is deleted. To keep ${esc(p.name)}, contact Turas Lúbtha.</div>` : ''}
-        ${p.trial_ended ? `<div class="alert" style="margin:.5rem 0 0">Your ${esc(p.trial_was)} free trial ended on ${esc(day(p.trial_ended))}. Everything you set up is kept; contact Turas Lúbtha to switch it back on.</div>` : ''}</div>
+        ${p.trial_ended ? `<div class="alert" style="margin:.5rem 0 0">Your ${esc(p.trial_was)} free trial ended on ${esc(day(p.trial_ended))}. Everything you set up is kept. Pick what you need under <a href="#settings/billing">Billing</a> to switch it back on.</div>` : ''}</div>
       <h3 style="margin-top:1.1rem">In use</h3>
       ${meter('Vans', p.used.vans, p.limits.max_vans)}${meter('Drivers', p.used.drivers, p.limits.max_drivers)}
       <p class="small muted" style="margin:.3rem 0 0">Fleet vehicles (not shuttles) and managers who drive don't count.</p>
@@ -1306,8 +1306,8 @@
       <div class="small" id="askKioskMsg" role="status"></div>
       <h3 style="margin-top:1.1rem">Included</h3>
       <ul class="plan-feats">${on.map((f) => `<li>${esc(f.label)}</li>`).join('')}</ul>
-      ${off.length ? `<h3 style="margin-top:1rem">Not in your plan</h3><ul class="plan-feats plan-feats-off">${off.map((f) => `<li>${esc(f.label)}${f.from ? ` <span class="small muted">· ${esc(f.from)} and up</span>` : ''}</li>`).join('')}</ul>` : ''}
-      <p class="small muted" style="margin-top:1rem">You can switch off anything you don't use under <a href="#settings/features">Features</a>. To change plans, contact Turas Lúbtha (<a href="https://turaslubtha.com/#pricing" target="_blank" rel="noopener">plans and prices</a>).</p>`;
+      ${off.length ? `<h3 style="margin-top:1rem">Not in your plan</h3><ul class="plan-feats plan-feats-off">${off.map((f) => `<li>${esc(f.label)}${f.from ? ` <span class="small muted">· ${esc(f.from)} and up</span>` : ''} · <a class="small" href="#settings/billing/f-${esc(f.key)}">Add it</a></li>`).join('')}</ul>` : ''}
+      <p class="small muted" style="margin-top:1rem">You can switch off anything you don't use under <a href="#settings/features">Features</a>. To add vans, drivers or features, go to <a href="#settings/billing">Billing</a>: you see the new price before anything changes.</p>`;
   }
 
   document.addEventListener('click', async (e) => {
@@ -1325,7 +1325,17 @@
   let bill = null; let billChoice = null;
   const usd = (n) => `$${Math.round(n * 100) / 100}`;
   async function loadBilling() {
+    // Sent here to add something (#settings/billing/vans, …/drivers, …/f-<feature>): it's added below, ready to check and save.
+    const want = decodeURIComponent(location.hash.split('/')[2] || ''); let wantNote = '';
+    if (want) history.replaceState(null, '', '#settings/billing');
     bill = await api('/api/billing'); billChoice = JSON.parse(JSON.stringify(bill.choice));
+    if (want) {
+      if (want === 'vans' || want === 'drivers') { billChoice[want] = (billChoice[want] || 0) + 1; wantNote = want === 'vans' ? 'One more van is added below.' : 'One more driver is added below.'; }
+      else if (want.startsWith('f-')) {
+        const k = want.slice(2); const item = bill.paid.find((f) => f.key === k || (f.include_keys || []).includes(k));
+        if (item && !billChoice.features.includes(item.key)) { billChoice.features.push(item.key); wantNote = `${item.name} is added below.`; }
+      }
+    }
     const STATUS = { trialing: 'Free trial', active: 'Paid up', past_due: 'Your last payment failed. Update your card below.', unpaid: 'Unpaid. Update your card below.', canceled: 'Cancelled: you’re on the free basics.', free: 'Free' };
     const trial = bill.status === 'trialing' && bill.trial_end ? ` until ${new Date(bill.trial_end).toLocaleDateString([], { month: 'long', day: 'numeric' })}` : '';
     $('#billBody').innerHTML = `
@@ -1333,6 +1343,7 @@
         <div class="small ${['past_due', 'unpaid'].includes(bill.status) ? 'danger-text' : 'muted'}">${esc(STATUS[bill.status] || (bill.subscribed ? '' : bill.quote.month ? 'Billed by Turas Lúbtha' : 'Free'))}${esc(trial)}${bill.interval === 'year' ? ' · billed yearly' : ''}${bill.collect === 'invoice' ? ' · paid by invoice' : ''}</div>
         ${bill.ends_at ? `<div class="small muted">Cancelled: your paid features stay until ${esc(new Date(bill.ends_at).toLocaleDateString([], { month: 'long', day: 'numeric' }))}, then you’re on this plan. Change your mind any time below.</div>` : ''}</div>
         ${bill.subscribed ? `<button type="button" class="btn-ghost" id="billPortal">${bill.collect === 'invoice' ? 'Invoices' : 'Card &amp; invoices'}</button>` : ''}</div>
+      ${wantNote ? `<div class="alert alert-ok" style="margin:1rem 0 0">${esc(wantNote)} Check the new price, then <b>Save changes</b>.</div>` : ''}
       <h3 style="margin-top:1.2rem">Change your plan</h3>
       <div class="bill-grid">
         <div class="bill-qty"><label>Vans</label><div class="bill-step"><button type="button" data-bq="vans" data-d="-1" aria-label="One van fewer">−</button><output id="bqVans"></output><button type="button" data-bq="vans" data-d="1" aria-label="One van more">+</button></div><small>${bill.prices.free_vans} free, then ${usd(bill.prices.van)} each</small></div>
@@ -1445,7 +1456,7 @@
       return `<label class="feat-row${inPlan ? '' : ' feat-locked'}${parent ? ' feat-sub' : ''}" ${parent ? `data-part-of="${parent.key}"` : ''}>
         <span class="switch"><input type="checkbox" data-feat="${f.key}" ${f.starts_off ? 'data-starts-off' : ''} ${inPlan && isOn(f) ? 'checked' : ''} ${inPlan ? '' : 'disabled'}><i aria-hidden="true"></i></span>
         <span class="feat-text"><b>${esc(f.label)}</b><span class="small muted">${esc(f.note)}${parent ? ` · part of ${esc(parent.label)}` : ''}${f.starts_off ? ' · starts off for a new business' : ''}</span>
-        ${inPlan ? '' : `<span class="small feat-plan">${f.addon ? 'Add-on · ask for it under <a href="#settings/plan">Your plan</a>' : `Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}`}</span>`}</span></label>`;
+        ${inPlan ? '' : `<span class="small feat-plan">${f.addon ? 'Add-on · ask for it under <a href="#settings/plan">Your plan</a>' : `Not in your plan${f.from ? ` · comes with ${esc(f.from)} and up` : ''}${App.settings.plan_info ? ` · <a href="#settings/billing/f-${esc(f.key)}">Add it</a>` : ''}`}</span>`}</span></label>`;
     };
     const cats = App.settings.feature_categories || [{ key: '', label: '' }];
     const shown = list.filter((f) => f.key !== 'parts'); // parts runs: Settings → Parts runs
@@ -3140,13 +3151,28 @@
     const btn = !onStripe && bl.price && slug ? ` <button type="button" class="btn-ghost btn-sm" data-biz-invoice="${esc(slug)}" data-price="${esc(bl.price)}">Bill by invoice</button>` : '';
     return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span>${ends} ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}${inv}` : ''}${btn}</div>`;
   }
+  // How a business is doing: busy, quiet or stuck, and whether it's outgrowing its plan.
+  const FEAT_NAME = () => Object.fromEntries((App.settings.feature_list || []).map((f) => [f.key, f.label]));
+  function useLine(b) {
+    const u = b.usage; if (!u || !b.setup_done) return '';
+    const days = (t) => (t ? Math.floor((Date.now() - Date.parse(t)) / 86400000) : null);
+    const quiet = days(u.last_ride);
+    const state = !u.rides_total ? ['No rides yet', 'b-warn'] : quiet > 7 ? [`Quiet: last ride ${quiet} days ago`, 'b-warn'] : [`${u.rides_week} ride${u.rides_week === 1 ? '' : 's'} this week`, 'b-ok'];
+    const lim = (b.plan && b.plan.limits) || {};
+    const full = [lim.max_vans && u.vans >= lim.max_vans ? `all ${lim.max_vans} van${lim.max_vans === 1 ? '' : 's'}` : '', lim.max_drivers && b.people && b.people.drivers >= lim.max_drivers ? `all ${lim.max_drivers} driver${lim.max_drivers === 1 ? '' : 's'}` : ''].filter(Boolean);
+    const names = FEAT_NAME();
+    const extras = u.switched_on.map((k) => names[k] || k);
+    return `<div class="biz-use small"><span class="badge ${state[1]}">${esc(state[0])}</span>${full.length ? ` <span class="badge b-warn" title="Ready for a bigger plan">Using ${esc(full.join(' and '))}</span>` : ''}
+      <div class="muted">${u.rides_total} ride${u.rides_total === 1 ? '' : 's'} in all${u.last_shift ? ` · last shift ${esc(days(u.last_shift) === 0 ? 'today' : `${days(u.last_shift)}d ago`)}` : ' · no shifts yet'}</div>
+      ${extras.length ? `<div class="muted">Switched on: ${esc(extras.join(', '))}</div>` : ''}</div>`;
+  }
   function bizRow(b) {
     const status = b.paused ? '<span class="badge">Paused</span>'
       : b.setup_done ? '<span class="badge b-ok">Ready</span>'
         : '<span class="badge b-warn">Waiting for setup</span>';
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
-      <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}</td>
+      <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}</td>
       <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
@@ -3993,7 +4019,7 @@
     } catch (err) { App.flash($('#eggMsg'), err.message); e.target.checked = !e.target.checked; }
   };
   $('#eggTry').onclick = () => App.tacoRain(10);
-  loaders.settings = () => { loadLook(); loadEgg(); loadFeedback(); return loadSettings(); };
+  loaders.settings = () => { loadLook(); loadEgg(); if (App.featureOn('help')) loadFeedback().catch(() => {}); return loadSettings(); };
   loaders.comms = () => { if (featureOn('texting')) { loadSms(); loadPhone().catch(() => {}); } return loadEmail().catch(() => {}); };
   sf.onsubmit = async (e) => {
     e.preventDefault();

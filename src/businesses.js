@@ -185,6 +185,24 @@ function checkName(slug) {
 
 // How many people a business has, and how busy it is (for the owner's Businesses list).
 // Counts only: no names, emails or customer details.
+// How a business is using its shuttle, for the owner's Server page: rides lately, the last ride
+// and shift, vans in use, and the extra features it switched on.
+function usageIn(db) {
+  const one = (sql, ...a) => db.prepare(sql).get(...a);
+  const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  const set = Object.fromEntries(db.prepare("SELECT key, value FROM settings WHERE key IN ('features_on','features_off')").all().map((x) => [x.key, x.value]));
+  const list = (v) => String(v || '').split(',').filter(Boolean);
+  return {
+    rides_week: one('SELECT COUNT(*) AS n FROM rides WHERE created_at >= ?', ago(7)).n,
+    rides_month: one('SELECT COUNT(*) AS n FROM rides WHERE created_at >= ?', ago(30)).n,
+    rides_total: one('SELECT COUNT(*) AS n FROM rides').n,
+    last_ride: one('SELECT MAX(created_at) AS t FROM rides').t || null,
+    last_shift: one('SELECT MAX(started_at) AS t FROM shifts').t || null,
+    vans: one("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").n,
+    switched_on: list(set.features_on).filter((k) => OPT_IN.includes(k)),
+    switched_off: list(set.features_off).length,
+  };
+}
 function peopleIn(db) {
   const one = (sql, ...a) => db.prepare(sql.replace('FROM users WHERE', 'FROM users WHERE COALESCE(support, 0) = 0 AND')).get(...a).n;
   const has = (role) => `(role = '${role}' OR (',' || COALESCE(extra_roles, '') || ',') LIKE '%,${role},%')`;
@@ -374,15 +392,16 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   // Details for Admin → Server → Businesses, read from each business's own settings.
   function details(slug) {
     const b = row(slug); if (!b) return null;
-    let setupDone = false, staff = 0, displayName = b.name, setupCode = '', people = null;
+    let setupDone = false, staff = 0, displayName = b.name, setupCode = '', people = null, usage = null;
     try {
       const { db } = load(slug);
       const s = Object.fromEntries(db.prepare("SELECT key, value FROM settings WHERE key IN ('setup_done','dealer_name','setup_code')").all().map((x) => [x.key, x.value]));
       setupDone = s.setup_done === '1'; displayName = s.dealer_name || b.name; setupCode = setupDone ? '' : (s.setup_code || '');
       staff = db.prepare('SELECT COUNT(*) AS n FROM users WHERE active = 1').get().n;
       people = peopleIn(db);
+      usage = usageIn(db);
     } catch (e) { log(`Reading ${slug} failed: ${e.message}`); }
-    return { slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, plan: getPlan(slug) };
+    return { slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, usage, plan: getPlan(slug) };
   }
 
   // ---------- one-time hand-offs from the shared sign-in page ----------

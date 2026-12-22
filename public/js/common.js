@@ -65,8 +65,28 @@ const App = (() => {
     if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status)) { connection(false); throw Object.assign(new Error("The shuttle server isn't responding right now. It may be restarting. Try again in a minute."), { offline: true, status: res.status }); }
     connection(true);
     if (res.status === 401 && !opts.allow401) { go('/login?next=' + encodeURIComponent(location.pathname)); throw new Error('Please sign in.'); }
+    if (!res.ok && data.upgrade) throw upgradeError(data, res, opts.method || (opts.body ? 'POST' : 'GET'));
     if (!res.ok) throw Object.assign(new Error(data.error || `Something went wrong (${res.status}). Please try again.`), { status: res.status });
     return data;
+  }
+  // Over the plan (more vans or drivers, or a feature it doesn't have): managers get a window with
+  // the way up (Billing, with it already added); everyone else is told to ask a manager.
+  function upgradeError(data, res, method) {
+    const u = App.user; const boss = !!(u && (u.can || [u.role]).includes('admin'));
+    const err = Object.assign(new Error(boss ? data.error : String(data.error).replace(/ Add room for more under Settings → Billing\.$/, ' Ask a manager to add room for more.')), { status: res.status, upgrade: data.upgrade });
+    if (boss && App.settings && App.settings.plan_info && method !== 'GET') setTimeout(() => upgradeWindow(data), 0); // only for something a person did, never a background load
+    return err;
+  }
+  let upgradeOpen = false;
+  function upgradeWindow(data) {
+    if (upgradeOpen) return; upgradeOpen = true;
+    const what = data.upgrade === 'vans' ? 'another van' : data.upgrade === 'drivers' ? 'another driver' : 'this feature';
+    const m = modal(`<h2>Room for ${what}</h2><p>${esc(String(data.error).replace(/ Add room for more under Settings → Billing\.$/, ''))}</p>
+      <p class="small muted">Billing opens with ${what} already added. You see the new price before anything changes.</p>
+      <div class="actions"><a class="btn" href="${url(`/admin#settings/billing/${encodeURIComponent(data.upgrade)}`)}" data-upgrade-go>See the new price</a><button type="button" class="btn-ghost" data-close>Not now</button></div>`);
+    const done = () => { upgradeOpen = false; };
+    m.addEventListener('close', done); m.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', done));
+    m.querySelector('[data-upgrade-go]').addEventListener('click', () => { done(); m.close(); });
   }
   let offlineSince = null;
   function connection(ok) {
