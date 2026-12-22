@@ -1622,3 +1622,6 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 @media (max-width: 520px) { .fs-list li { flex-wrap: wrap; } .fs-act { width: 100%; justify-content: flex-start; padding-left: 2.1rem; } }
 .biz-use { margin-top: .35rem; display: grid; gap: .15rem; }
 .biz-use .badge { justify-self: start; }
+.weekly-box { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--line, rgba(127,127,127,.25)); }
+.weekly-box h3 { margin: 0 0 .2rem; }
+.weekly-pre { white-space: pre-wrap; font-size: .85rem; background: var(--bg-soft, rgba(127,127,127,.08)); padding: .8rem; border-radius: 10px; max-height: 420px; overflow: auto; margin-top: .6rem; }

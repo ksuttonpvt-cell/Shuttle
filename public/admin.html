@@ -895,6 +895,14 @@
         <div id="bizMsg"></div>
         <div id="bizMade"></div>
         <div class="table-wrap" id="bizList"></div>
+        <div class="weekly-box" id="weeklyBox" hidden>
+          <h3>Monday email</h3>
+          <p class="small muted">Every Monday morning: each business as busy, quiet, out of room or still setting up, with links.</p>
+          <label class="check"><input type="checkbox" id="weeklyOn"> Email me this every Monday</label>
+          <div class="actions" style="margin-top:.5rem"><button type="button" class="btn-ghost btn-sm" id="weeklyPreview">Preview</button><button type="button" class="btn-ghost btn-sm" id="weeklySend">Send me one now</button></div>
+          <div id="weeklyMsg"></div>
+          <pre class="weekly-pre" id="weeklyText" hidden></pre>
+        </div>
       </div>
       <div data-srv="glance" class="card">
         <div class="card-head"><h2>Health checks</h2><button class="btn-ghost btn-sm" id="srvRecheck">Check again</button></div>
@@ -1326,7 +1334,7 @@
   const usd = (n) => `$${Math.round(n * 100) / 100}`;
   async function loadBilling() {
     // Sent here to add something (#settings/billing/vans, …/drivers, …/f-<feature>): it's added below, ready to check and save.
-    const want = decodeURIComponent(location.hash.split('/')[2] || ''); let wantNote = '';
+    let want = ''; try { want = decodeURIComponent(location.hash.split('/')[2] || ''); } catch { /* a broken link: just open Billing */ } let wantNote = '';
     if (want) history.replaceState(null, '', '#settings/billing');
     bill = await api('/api/billing'); billChoice = JSON.parse(JSON.stringify(bill.choice));
     if (want) {
@@ -3291,10 +3299,26 @@
     showHome(d.home || {}, d.main_domain || 'turaslubtha.com');
     $('#bizDomain').textContent = `${bare(d.site || d.domain)}/`;
     $('#bizSignin').innerHTML = `Sign-in page: <a href="${esc(d.signin_url)}" target="_blank" rel="noopener">${esc(d.signin_url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`;
+    loadWeekly(d.businesses.length > 0).catch(() => { $('#weeklyBox').hidden = true; });
     $('#bizList').innerHTML = d.businesses.length
       ? `<table><thead><tr><th>Business</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${d.businesses.map(bizRow).join('')}</tbody></table>`
       : '<p class="small muted">No other businesses yet. Add one above.</p>';
   }
+  // The Monday email to the owner (only once there are businesses to tell about).
+  async function loadWeekly(has) {
+    $('#weeklyBox').hidden = !has; if (!has) return;
+    const w = await api('/api/server/weekly-email'); $('#weeklyOn').checked = w.on;
+    $('#weeklyMsg').innerHTML = !w.email_ready ? '<p class="small muted">Email isn’t set up yet (Settings → Phone & email), so nothing is sent.</p>'
+      : `<p class="small muted">Goes to ${esc(w.to.join(', ') || 'nobody yet')}${w.last_sent ? ` · last sent ${esc(new Date(w.last_sent + 'T12:00:00').toLocaleDateString())}` : ''}</p>`;
+    $('#weeklyText').textContent = `${w.preview.subject}\n\n${w.preview.text}`;
+  }
+  $('#weeklyOn').addEventListener('change', async (e) => { await api('/api/server/weekly-email', { method: 'PUT', body: { on: e.target.checked } }).catch((err) => alert(err.message)); });
+  $('#weeklyPreview').addEventListener('click', () => { $('#weeklyText').hidden = !$('#weeklyText').hidden; });
+  $('#weeklySend').addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try { const r = await api('/api/server/weekly-email/send', { body: {} }); App.flash($('#weeklyMsg'), `Sent to ${r.to}.`, true); } catch (err) { App.flash($('#weeklyMsg'), err.message, false); }
+    e.target.disabled = false;
+  });
   $('#bizName').addEventListener('input', (e) => { if (!bizSlugTouched) $('#bizSlug').value = bizSlugOf(e.target.value); });
   $('#bizSlug').addEventListener('input', (e) => { bizSlugTouched = !!e.target.value; e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); });
   $('#bizForm').addEventListener('submit', async (e) => {

@@ -1,0 +1,129 @@
+// The owner's Monday email, and a hosted business's welcome notes, room-for-more and trial emails.
+process.removeAllListeners('warning');
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+const { openDb } = require('../src/db');
+const { createApp, ensureAdmin } = require('../src/app');
+const { createBus } = require('../src/cluster');
+const { createSite } = require('../src/frontdoor');
+const { seedTestSite } = require('./helpers');
+const { weeklyOwner, headsUp, welcome } = require('../src/nudges');
+
+const sent = [];
+const mailer = { configured: true, send: async (m) => { sent.push(m); return { ok: true }; } };
+let site; let dataDir; let homeDb;
+before(() => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-nudge-'));
+  homeDb = seedTestSite(openDb(path.join(dataDir, 'shuttle.db')));
+  ensureAdmin(homeDb, { email: 'owner@home.test', password: 'home-pass-1', name: 'Home Owner' });
+  homeDb.prepare("UPDATE users SET owner = 1 WHERE email = 'owner@home.test'").run();
+  homeDb.prepare("INSERT INTO settings (key, value) VALUES ('timezone', 'America/Denver') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+  site = createSite({ db: homeDb, dataDir, domain: 'turaslubtha.com', bus: createBus(), openDb, createApp,
+    homeOpts: { noTimers: true, superEmail: 'owner@home.test', mailer, publicUrl: 'https://shuttle.test' },
+    businessOpts: () => ({ noTimers: true, mailer }), homeUrl: () => 'https://shuttle.test' });
+});
+after(() => { site.businesses.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+const today17 = () => new Date(`${new Date().toISOString().slice(0, 10)}T17:00:00Z`); // 10 or 11 in the morning in Denver
+const set = (db, k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+function business(slug, plan) {
+  site.businesses.create({ slug, name: `${slug} Auto`, by: 'owner@home.test', plan });
+  const e = site.businesses.load(slug);
+  for (const [k, v] of [['setup_done', '1'], ['dealer_name', `${slug} Auto`], ['timezone', 'America/Denver'], ['dealer_address', '1 Main St'], ['dealer_lat', '40'], ['dealer_lng', '-105']]) set(e.db, k, v);
+  e.db.prepare("INSERT INTO users (name, email, role, password_hash, lang) VALUES ('Pat Owner', ?, 'admin', 'x', NULL), ('Rosa Díaz', ?, 'admin', 'x', 'es')").run(`pat@${slug}.test`, `rosa@${slug}.test`);
+  return e;
+}
+
+test('welcome notes on day 1, 3 and 7, once each, in each manager’s language, and only while setting up', () => {
+  const e = business('welcomeco', 'free'); const tick = e.app.locals.nudgeTick; const at = today17();
+  const setupDaysAgo = (d) => set(e.db, 'setup_at', new Date(at - d * 86400000).toISOString());
+  setupDaysAgo(0.5); sent.length = 0;
+  assert.deepEqual(tick(at), [], 'not on the first day');
+  setupDaysAgo(1.2);
+  assert.deepEqual(tick(at), [{ kind: 'welcome1', to: 2 }]);
+  const en = sent.find((m) => m.to === 'pat@welcomeco.test'); const es = sent.find((m) => m.to === 'rosa@welcomeco.test');
+  assert.match(en.subject, /Welcome to Turas Lúbtha: your next step at welcomeco Auto/);
+  assert.match(en.text, /✓ Put your place on the map/); assert.match(en.text, /→ Add your van/); assert.match(en.text, /https:\/\/turaslubtha\.com\/welcomeco\/admin/);
+  assert.match(es.subject, /Bienvenido/); assert.match(es.text, /→ Agregue su camioneta/);
+  assert.deepEqual(tick(at), [], 'once');
+  setupDaysAgo(3.5); assert.deepEqual(tick(at).map((x) => x.kind), ['welcome3']);
+  // Missed day 3 and 7 (PC was off)? Only the latest goes.
+  set(e.db, 'welcome_sent', '1'); setupDaysAgo(8);
+  assert.deepEqual(tick(at).map((x) => x.kind), ['welcome7']);
+  assert.equal(e.db.prepare("SELECT value FROM settings WHERE key = 'welcome_sent'").get().value.split(',').sort().join(','), '1,3,7');
+  // Set up already (or the list hidden): no notes.
+  set(e.db, 'welcome_sent', ''); set(e.db, 'first_steps_hidden', '1'); setupDaysAgo(1.5); sent.length = 0;
+  assert.deepEqual(tick(at), []); assert.equal(sent.length, 0);
+  // Outside working hours: nothing, even when due.
+  set(e.db, 'first_steps_hidden', '0'); set(e.db, 'welcome_sent', '');
+  assert.deepEqual(tick(new Date(`${at.toISOString().slice(0, 10)}T09:00:00Z`)), [], '2–3 in the morning in Denver');
+});
+
+test('room for more: once per plan size, after the first week, with the Billing link', () => {
+  const e = business('fullco', 'free'); const tick = e.app.locals.nudgeTick; const at = today17();
+  set(e.db, 'setup_at', new Date(at - 2 * 86400000).toISOString()); set(e.db, 'welcome_sent', '1,3,7');
+  e.db.prepare("INSERT INTO vehicles (name, seats) VALUES ('Van 1', 7)").run();
+  sent.length = 0;
+  assert.deepEqual(tick(at), [], 'not in the first week');
+  set(e.db, 'setup_at', new Date(at - 9 * 86400000).toISOString());
+  assert.deepEqual(tick(at), [{ kind: 'vans', to: 2 }]);
+  const m = sent.find((x) => x.to === 'pat@fullco.test');
+  assert.match(m.subject, /fullco Auto is using all 1 van/); assert.match(m.text, /https:\/\/turaslubtha\.com\/fullco\/admin#settings\/billing\/vans/);
+  assert.match(sent.find((x) => x.to === 'rosa@fullco.test').subject, /está usando su camioneta/);
+  assert.deepEqual(tick(at), [], 'once for this plan size');
+  // A bigger plan: told again only when that fills up too.
+  site.businesses.setPlan('fullco', { preset: 'free', limits: { max_vans: 3, max_drivers: 2 } });
+  const p = site.businesses.getPlan('fullco'); site.businesses.setPlan('fullco', { ...p, limits: { ...p.limits, max_vans: 3 } });
+  assert.deepEqual(tick(at), [], '1 of 3: plenty of room');
+  e.db.prepare("INSERT INTO vehicles (name, seats) VALUES ('Van 2', 7)").run();
+  assert.deepEqual(tick(at).map((x) => x.kind), ['vans'], '2 of 3: one left');
+  assert.match(sent.at(-1).subject, /has room for one more van|tiene espacio para una camioneta más/);
+});
+
+test('the free trial ends in 3 days: one email, unless they already picked a plan', () => {
+  const e = business('trialco', 'free'); const at = today17();
+  set(e.db, 'setup_at', new Date(at - 20 * 86400000).toISOString());
+  site.businesses.setPlan('trialco', { preset: 'dealer', trial_days: 2 });
+  sent.length = 0;
+  const r = e.app.locals.nudgeTick(at);
+  assert.deepEqual(r.map((x) => x.kind), ['trial']);
+  const m = sent.find((x) => x.to === 'pat@trialco.test');
+  assert.match(m.subject, /Your Dealer free trial ends/); assert.match(m.text, /Everything you set up is kept/); assert.match(m.text, /#settings\/billing/);
+  assert.match(sent.find((x) => x.to === 'rosa@trialco.test').subject, /Su prueba gratis de Dealer termina/);
+  assert.deepEqual(e.app.locals.nudgeTick(at), [], 'once per trial');
+});
+
+test('the owner’s Monday email: busy, quiet, out of room, setting up; once a Monday; can be turned off', () => {
+  const tick = site.homeApp.locals.ownerWeeklyTick;
+  // A Monday at 9 in the morning, Denver.
+  const d = new Date(); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); const monday = new Date(`${d.toISOString().slice(0, 10)}T16:00:00Z`);
+  const tuesday = new Date(monday.getTime() + 86400000);
+  site.businesses.create({ slug: 'newco', name: 'New Co', by: 'owner@home.test' });
+  site.businesses.load('fullco').db.prepare("INSERT INTO vehicles (name, seats) VALUES ('Van 3', 7)").run(); // 3 of 3
+  sent.length = 0;
+  assert.equal(tick(tuesday), null, 'Mondays only');
+  const r = tick(monday);
+  assert.deepEqual(r.to, ['owner@home.test']);
+  assert.match(r.subject, /Your businesses this week: .*out of room/);
+  assert.match(r.text, /OUT OF ROOM[\s\S]*fullco Auto: 0 rides this week · using all 3 vans · https:\/\/turaslubtha\.com\/fullco/);
+  assert.match(r.text, /QUIET[\s\S]*welcomeco Auto: no rides yet · https:\/\/turaslubtha\.com\/welcomeco/);
+  assert.match(r.text, /SETTING UP[\s\S]*New Co: added today, setup not finished/);
+  assert.match(r.text, /https:\/\/shuttle\.test\/admin#server\/businesses/);
+  assert.equal(tick(monday), null, 'once a Monday');
+  // Off: nothing.
+  set(homeDb, 'owner_weekly', '0'); set(homeDb, 'owner_weekly_last', '');
+  assert.equal(tick(monday), null, 'turned off');
+});
+
+test('the email text on its own', () => {
+  const list = [
+    { slug: 'a', name: 'Busy Bee', setup_done: true, usage: { rides_week: 40, rides_prev_week: 31, rides_total: 300, last_ride: new Date().toISOString(), vans: 2 }, people: { drivers: 2 }, plan: { limits: { max_vans: 5, max_drivers: 5 } } },
+    { slug: 'b', name: 'Paused Pat', paused: true, setup_done: true },
+  ];
+  const m = weeklyOwner(list, { link: (s) => `https://x/${s}` });
+  assert.match(m.subject, /1 busy/); assert.match(m.text, /Busy Bee: 40 rides this week \(31 the week before\)/); assert.match(m.text, /PAUSED\n {2}• Paused Pat/);
+  assert.match(headsUp('drivers', { dealer: 'D', used: 4, max: 5, link: 'L' }).subject, /D has room for one more driver/);
+  const w = welcome(3, { first: 'Ann', dealer: 'D', steps: [{ key: 'place', label: 'Put your place on the map', done: true }, { key: 'van', label: 'Add your van', why: 'W', done: false }], done: 1, of: 2, link: 'L' });
+  assert.match(w.subject, /1 of 2 steps done at D/); assert.match(w.text, /Next: Add your van\./);
+});

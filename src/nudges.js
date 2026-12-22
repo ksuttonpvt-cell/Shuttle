@@ -1,0 +1,158 @@
+// Short emails that keep things moving, all plain text:
+//  - Monday: the owner's summary of every business (busy, quiet, out of room, waiting for setup).
+//  - A hosted business's managers: a heads-up when the vans or drivers are (nearly) all used,
+//    or the free trial ends in 3 days, with the link that opens Billing with it already added.
+//  - A new hosted business's managers: welcome notes on day 1, 3 and 7 that follow the Getting
+//    started list. They stop once it's set up (or the list is hidden).
+// Each goes once (remembered in settings), only while email is set up, in each manager's language.
+
+const DAY = 86400000;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const daysAgo = (t, at) => (t ? Math.floor((at - Date.parse(t)) / DAY) : null);
+
+// ---------- the owner's Monday summary ----------
+// list: bizzes.details() for each business. link(slug): its address. serverUrl: the Server page.
+function weeklyOwner(list, { link = (s) => s, serverUrl = '', at = Date.now() } = {}) {
+  const groups = { full: [], quiet: [], busy: [], setup: [], paused: [] };
+  for (const b of list) {
+    const u = b.usage || {}; const lim = (b.plan && b.plan.limits) || {};
+    if (b.paused) { groups.paused.push(`${b.name}`); continue; }
+    if (!b.setup_done) { const d = daysAgo(b.created_at, at); groups.setup.push(`${b.name}: added ${d === 0 ? 'today' : `${plural(d, 'day')} ago`}, setup not finished · ${link(b.slug)}`); continue; }
+    const full = [lim.max_vans && u.vans >= lim.max_vans ? `all ${plural(lim.max_vans, 'van')}` : '', lim.max_drivers && b.people && b.people.drivers >= lim.max_drivers ? `all ${plural(lim.max_drivers, 'driver')}` : ''].filter(Boolean);
+    const trend = u.rides_prev_week != null && u.rides_prev_week !== u.rides_week ? ` (${u.rides_prev_week} the week before)` : '';
+    const line = `${b.name}: ${plural(u.rides_week || 0, 'ride')} this week${trend}`;
+    if (full.length) groups.full.push(`${line} · using ${full.join(' and ')} · ${link(b.slug)}`);
+    const quiet = daysAgo(u.last_ride, at);
+    if (!u.rides_total) groups.quiet.push(`${b.name}: no rides yet · ${link(b.slug)}`);
+    else if (quiet > 7) groups.quiet.push(`${b.name}: last ride ${quiet} days ago · ${link(b.slug)}`);
+    else if (!full.length) groups.busy.push(`${line} · ${link(b.slug)}`);
+  }
+  const head = [groups.busy.length && `${groups.busy.length} busy`, groups.quiet.length && `${groups.quiet.length} quiet`, groups.full.length && `${groups.full.length} out of room`, groups.setup.length && `${groups.setup.length} setting up`].filter(Boolean);
+  const subject = `Your businesses this week: ${head.join(', ') || 'nothing yet'}`;
+  const part = (title, why, rows) => (rows.length ? [title, ...(why ? [why] : []), ...rows.map((r) => `  • ${r}`), ''] : []);
+  const lines = [
+    `${plural(list.length, 'business', 'businesses')} on Turas Lúbtha.`, '',
+    ...part('OUT OF ROOM', 'Using everything their plan allows: a good time to call about more.', groups.full),
+    ...part('QUIET', 'No rides in over a week. A quick call might help.', groups.quiet),
+    ...part('SETTING UP', '', groups.setup),
+    ...part('BUSY', '', groups.busy),
+    ...part('PAUSED', '', groups.paused),
+    ...(serverUrl ? [`Everything on the Server page: ${serverUrl}`, ''] : []),
+    'Turn this email off on the Server page → Businesses.',
+  ];
+  return { subject, text: lines.join('\n') };
+}
+
+// ---------- a business's managers: room for more, trial ending ----------
+function headsUp(kind, { dealer, used, max, trialName, trialEnds, link, lang = 'en' }) {
+  const es = lang === 'es'; const L = (en, sp) => (es ? sp : en);
+  const what = kind === 'vans' ? L('van', 'camioneta') : L('driver', 'conductor');
+  const whats = kind === 'vans' ? L('vans', 'camionetas') : L('drivers', 'conductores');
+  if (kind === 'trial') {
+    const day = new Date(trialEnds).toLocaleDateString(es ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    return {
+      subject: L(`Your ${trialName} free trial ends ${day}`, `Su prueba gratis de ${trialName} termina el ${day}`),
+      text: [
+        L(`The free trial of ${trialName} at ${dealer} ends ${day}.`, `La prueba gratis de ${trialName} en ${dealer} termina el ${day}.`), '',
+        L('After that you move to Free: 1 van, 2 drivers and the basics. Everything you set up is kept.', 'Después pasa a Gratis: 1 camioneta, 2 conductores y lo básico. Todo lo que configuró se guarda.'), '',
+        L(`To keep what you use, pick it under Billing (you see the price before anything changes):\n${link}`, `Para conservar lo que usa, elíjalo en Facturación (verá el precio antes de que cambie algo):\n${link}`), '',
+        'Turas Lúbtha',
+      ].join('\n'),
+    };
+  }
+  const full = used >= max;
+  return {
+    subject: full ? L(`${dealer} is using all ${max} ${max === 1 ? what : whats}`, `${dealer} está usando ${max === 1 ? `su ${what}` : `sus ${max} ${whats}`}`)
+      : L(`${dealer} has room for one more ${what}`, `${dealer} tiene espacio para ${kind === 'vans' ? 'una camioneta' : 'un conductor'} más`),
+    text: [
+      L(`${dealer} has ${used} of the ${max} ${max === 1 ? what : whats} in its plan.`, `${dealer} tiene ${used} de ${max} ${max === 1 ? what : whats} en su plan.`), '',
+      full ? L(`To add another, open Billing with one more already added. You see the new price before anything changes:\n${link}`, `Para agregar otra, abra Facturación con una más ya agregada. Verá el nuevo precio antes de que cambie algo:\n${link}`)
+        : L(`When you need more, Billing opens with one more already added. You see the new price before anything changes:\n${link}`, `Cuando necesite más, Facturación se abre con una más ya agregada. Verá el nuevo precio antes de que cambie algo:\n${link}`),
+      '', L(`You get this once, because you're a manager at ${dealer}.`, `Recibe esto una sola vez porque es gerente en ${dealer}.`), 'Turas Lúbtha',
+    ].join('\n'),
+  };
+}
+
+// ---------- a new business's welcome notes ----------
+const STEP_ES = {
+  place: ['Ponga su lugar en el mapa', 'Los viajes empiezan y terminan aquí.'],
+  van: ['Agregue su camioneta', 'Nombre, asientos y placa. Los conductores la eligen al empezar el turno.'],
+  driver: ['Agregue un conductor', 'Dele un acceso. Usted también puede ser conductor.'],
+  shift: ['Un conductor empieza un turno', 'En la app o la página del conductor: elija la camioneta y toque Empezar turno.'],
+  ride: ['Reserve un viaje de prueba', 'Use ＋ Nuevo viaje con su nombre y teléfono, y vea cómo le llega al conductor.'],
+  qr: ['Imprima su letrero QR', 'Los clientes lo escanean para pedir un viaje o ver dónde va la camioneta.'],
+  desk: ['Agregue a quienes reservan viajes', 'Recepción o asesores. Sáltelo si usted los reserva.'],
+};
+function welcome(day, { first, dealer, steps, done, of, link, lang = 'en' }) {
+  const es = lang === 'es'; const L = (en, sp) => (es ? sp : en);
+  const label = (s) => (es && STEP_ES[s.key] ? STEP_ES[s.key][0] : s.label);
+  const why = (s) => (es && STEP_ES[s.key] ? STEP_ES[s.key][1] : s.why);
+  const need = steps.filter((s) => !s.optional); const next = need.find((s) => !s.done) || steps.find((s) => !s.done);
+  const subject = day === 1 ? L(`Welcome to Turas Lúbtha: your next step at ${dealer}`, `Bienvenido a Turas Lúbtha: su siguiente paso en ${dealer}`)
+    : day === 3 ? L(`${done} of ${of} steps done at ${dealer}`, `${done} de ${of} pasos hechos en ${dealer}`)
+      : L(`One week in at ${dealer}: almost there`, `Una semana en ${dealer}: ya casi`);
+  const lines = [
+    L(`Hi ${first},`, `Hola, ${first}:`), '',
+    day === 1 ? L(`Thanks for setting up ${dealer}. Here's where you are:`, `Gracias por configurar ${dealer}. Así va:`)
+      : day === 3 ? L('A quick look at where you are:', 'Un vistazo a cómo va:')
+        : L(`It's been a week. A few steps left before ${dealer}'s shuttle runs on its own:`, `Ya pasó una semana. Faltan pocos pasos para que el shuttle de ${dealer} funcione solo:`),
+    '',
+    ...steps.map((s) => `  ${s.done ? '✓' : s === next ? '→' : '○'} ${label(s)}${s.optional && !s.done ? L(' (if you need it)', ' (si lo necesita)') : ''}`),
+    '',
+    ...(next ? [L(`Next: ${label(next)}.`, `Siguiente: ${label(next)}.`), why(next), ''] : []),
+    L(`Your Getting started list is at the top of the Overview, with a button for each step:\n${link}`, `Su lista de Primeros pasos está arriba en el Resumen, con un botón para cada paso:\n${link}`), '',
+    day === 7 ? L('These notes stop once you\'re set up.', 'Estas notas se detienen cuando ya esté listo.') : L('Each step ticks itself off once it\'s done.', 'Cada paso se marca solo cuando está hecho.'),
+    'Turas Lúbtha',
+  ];
+  return { subject, text: lines.join('\n') };
+}
+
+// ---------- the timers inside a business's app ----------
+function mountNudges(app, ctx) {
+  const { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps, siteUrl, billingInfo } = ctx;
+  const managers = () => q("SELECT name, email, lang FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0 AND email LIKE '%@%'").all();
+  const hour = (at) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(at));
+  const send = (build) => { let n = 0; for (const u of managers()) { const m = build(u.lang === 'es' ? 'es' : 'en', u); mailer.send({ to: u.email, subject: m.subject, text: m.text }).catch((e) => console.error(new Date().toLocaleString(), `[nudge] Emailing ${u.email} failed: ${e.message}`)); n++; } return n; };
+  const dealer = () => getSettings().dealer_name || 'Your shuttle';
+
+  // Returns what it sent (for tests): [{ kind, to }]
+  function tick(at = new Date()) {
+    const base = siteUrl && siteUrl(); const pl = planInfo();
+    if (!mailer.configured || !base || !pl) return [];
+    const h = hour(at); if (h < 8 || h >= 18) return []; // working hours, their time
+    const s = getSettings(); const sent = [];
+    const setupAge = s.setup_at ? (at - Date.parse(s.setup_at)) / DAY : null;
+    if (s.setup_done !== '1') return sent;
+    // Welcome notes: day 1, 3 and 7 after setup, only the latest one due.
+    if (setupAge != null && setupAge >= 1 && setupAge < 14) {
+      const done = String(s.welcome_sent || '').split(',').filter(Boolean);
+      const due = [7, 3, 1].find((d) => setupAge >= d && !done.includes(String(d)));
+      if (due) {
+        setSetting('welcome_sent', [...new Set([...done, '1', '3', '7'].filter((d) => Number(d) <= due))].join(','));
+        const fs = firstSteps();
+        if (fs.show) sent.push({ kind: `welcome${due}`, to: send((lang, u) => welcome(due, { first: String(u.name || '').split(' ')[0] || 'there', dealer: dealer(), steps: fs.steps, done: fs.done, of: fs.of, link: `${base}/admin`, lang })) });
+      }
+    }
+    // Room for more: once per plan size, not in the first week (the welcome notes are enough then).
+    if (setupAge == null || setupAge >= 7) {
+      for (const k of ['vans', 'drivers']) {
+        const max = Number(pl.limits && pl.limits[`max_${k}`]) || 0; const used = pl.used[k] || 0;
+        if (!max || used < 1 || used < max - (max >= 3 ? 1 : 0)) continue;
+        const key = `nudge_${k}`; if (s[key] === String(max)) continue;
+        setSetting(key, String(max));
+        sent.push({ kind: k, to: send((lang) => headsUp(k, { dealer: dealer(), used, max, link: `${base}/admin#settings/billing/${k}`, lang })) });
+      }
+    }
+    // The free trial ends in 3 days or less (and they haven't picked a paid plan yet).
+    if (pl.trial_ends && pl.trial_days_left > 0 && pl.trial_days_left <= 3 && s.nudge_trial !== pl.trial_ends) {
+      let subscribed = false; try { subscribed = !!(billingInfo && billingInfo().subscribed); } catch { /* not set up */ }
+      setSetting('nudge_trial', pl.trial_ends);
+      if (!subscribed) sent.push({ kind: 'trial', to: send((lang) => headsUp('trial', { dealer: dealer(), trialName: pl.name, trialEnds: pl.trial_ends, link: `${base}/admin#settings/billing`, lang })) });
+    }
+    return sent;
+  }
+  app.locals.nudgeTick = tick;
+  if (jobsHere) setInterval(() => { if (resting()) return; try { tick(); } catch (e) { console.error('Manager emails failed:', e.message); } }, 600000).unref();
+}
+
+module.exports = { weeklyOwner, headsUp, welcome, mountNudges };
