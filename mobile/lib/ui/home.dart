@@ -154,6 +154,7 @@ class TodayTab extends StatelessWidget {
         ],
         if (me.onDuty && me.settings.on('loops')) ...[const SizedBox(height: 12), LoopCard(driver: d)],
         const SizedBox(height: 18),
+        if (me.onDuty) ...[LeaveNoteButton(driver: d), const SizedBox(height: 8)],
         const SafetyNote(),
       ]),
     );

@@ -697,7 +697,6 @@ void main() {
       expect(find.text('Lot B is closed today. Use the side gate.'), findsOneWidget);
       expect(find.text('Low on gas.'), findsOneWidget);
       expect(find.text('☕ Time for a break?'), findsOneWidget);
-      expect(find.text('Note for the next driver'), findsOneWidget);
 
       await tester.tap(find.text('👍 Got it').first);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -705,6 +704,8 @@ void main() {
       expect(find.text('Lot B is closed today. Use the side gate.'), findsNothing);
       expect(f.teamMessages, isEmpty);
 
+      await tester.scrollUntilVisible(find.text('Note for the next driver'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Note for the next driver'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Car seat in the back.');

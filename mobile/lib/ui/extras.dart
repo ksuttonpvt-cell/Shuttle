@@ -612,32 +612,6 @@ class _NotesBoxState extends State<NotesBox> {
     await _load();
   }
 
-  Future<void> _leaveNote() async {
-    final ctl = TextEditingController();
-    final text = await showDialog<String>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('📝 Note for the next driver')),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('The next person who drives this van sees it when they start. Leave it empty to remove your note.')),
-          const SizedBox(height: 10),
-          TextField(controller: ctl, maxLength: 300, minLines: 2, maxLines: 4, decoration: InputDecoration(hintText: tr('Low on gas. Car seat in the back.'))),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: Text(tr('Save'))),
-        ],
-      ),
-    );
-    if (text == null || !mounted) return;
-    try {
-      await widget.driver.api.post('/api/driver/handoff', {'note': text});
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text.trim().isEmpty ? tr('Note removed') : tr('Note saved'))));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
-  }
-
   Widget _note(BuildContext context, {required Color color, required String head, String? sub, required String body, VoidCallback? onGotIt}) {
     final t = Theme.of(context).textTheme;
     return Padding(
@@ -688,10 +662,45 @@ class _NotesBoxState extends State<NotesBox> {
             body: bi('You’ve been going for $hrs hours. Tap a break below when you stop, and no new rides will come to you.', 'Llevas $hrs horas. Toca un descanso abajo cuando pares y no te llegarán viajes nuevos.')));
       }
     }
-    if (me != null && me.onDuty) {
-      out.add(Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _leaveNote, icon: const Icon(Icons.edit_note), label: Text(tr('Note for the next driver')))));
-    }
     if (out.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
   }
+}
+
+// At the bottom of Today while on shift: leave a note for whoever drives this van next.
+Future<void> leaveVanNote(BuildContext context, Driver driver) async {
+  final ctl = TextEditingController();
+  final text = await showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(tr('📝 Note for the next driver')),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('The next person who drives this van sees it when they start. Leave it empty to remove your note.')),
+        const SizedBox(height: 10),
+        TextField(controller: ctl, maxLength: 300, minLines: 2, maxLines: 4, decoration: InputDecoration(hintText: tr('Low on gas. Car seat in the back.'))),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: Text(tr('Save'))),
+      ],
+    ),
+  );
+  if (text == null || !context.mounted) return;
+  try {
+    await driver.api.post('/api/driver/handoff', {'note': text});
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text.trim().isEmpty ? tr('Note removed') : tr('Note saved'))));
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+  }
+}
+
+
+class LeaveNoteButton extends StatelessWidget {
+  const LeaveNoteButton({super.key, required this.driver});
+  final Driver driver;
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.center,
+        child: TextButton.icon(onPressed: () => leaveVanNote(context, driver), icon: const Icon(Icons.edit_note), label: Text(tr('Note for the next driver'))),
+      );
 }
