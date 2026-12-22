@@ -102,6 +102,55 @@
   }
   App.quickDrive = quickDrive;
 
+  // ---------- Who has what: a column per driver with every ride they have, and the rides nobody has ----------
+  // el: where it goes. onPick(rideId): open that ride. Returns { refresh }.
+  function lanes(el, { onPick } = {}) {
+    const { esc } = App;
+    const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const STEP = { requested: 'Waiting for a driver', assigned: 'Up next', en_route: 'On the way', onboard: 'On board' };
+    let data = null;
+    const rideRow = (r, { pick = false, drivers = [] } = {}) => {
+      const up = r.type === 'pickup';
+      const step = r.status === 'en_route' && r.arrived ? 'Driver is there' : STEP[r.status];
+      const time = r.status === 'onboard' ? '' : r.eta ? `ETA ${clock(r.eta)}` : clock(r.scheduled_at);
+      return `<button type="button" class="lane-ride s-${r.status}${r.late_min ? ' is-late' : ''}${r.urgent ? ' is-urgent' : ''}" data-ride="${r.id}">
+        <span class="lane-kind ${up ? 'up' : 'down'}" aria-hidden="true">${up ? '⬆' : '⬇'}</span>
+        <span class="lane-main"><span><b>${esc(r.customer)}</b>${r.passengers > 1 ? ` <span class="muted">+${r.passengers - 1}</span>` : ''}${r.accessible ? ' ♿' : ''}${r.urgent ? ' <span class="badge s-urgent">Urgent</span>' : ''}</span>
+          <span class="small">${up ? 'Pick up' : 'Drop off'} · ${esc(step)}${time ? ` · ${esc(time)}` : ''}${r.late_min ? ` · <b class="late">${r.late_min} min late</b>` : ''}</span>
+          <span class="small muted lane-addr">${esc(r.address)}</span>
+          ${r.booked_by ? `<span class="small muted">Booked by ${esc(r.booked_by)}</span>` : ''}
+          ${pick ? (r.offered_to ? `<span class="small">⏳ Offered to ${esc(r.offered_to.split(' ')[0])}</span>` : '') : ''}</span></button>
+        ${pick && drivers.length ? `<label class="lane-give small"><span class="sr-only">Give ${esc(r.customer)}'s ride to</span><select data-give="${r.id}"><option value="">Give to…</option>${drivers.map((d) => `<option value="${d.id}">${esc(d.name.split(' ')[0])}${d.rides.length ? ` (${d.rides.length})` : ' (free)'}</option>`).join('')}</select></label>` : ''}`;
+    };
+    function render() {
+      if (!data) return;
+      const on = data.drivers.filter((d) => d.on_duty);
+      const col = (d) => {
+        const seats = d.seats ? ` · ${d.on_board}/${d.seats} seats` : d.on_board ? ` · ${d.on_board} on board` : '';
+        const state = !d.on_duty ? '<span class="badge s-cancelled">Off shift</span>' : d.on_break ? `<span class="badge s-requested">On ${esc(d.on_break.kind)}</span>` : !d.rides.length ? '<span class="badge s-completed">Free</span>' : '';
+        return `<section class="lane" aria-label="${esc(d.name)}"><header class="lane-head"><div><b>🚐 ${esc(d.name)}</b> ${state}</div>
+          <div class="small muted">${esc(d.van || 'No van picked')}${seats}${d.rides.length ? ` · ${d.rides.length} ride${d.rides.length === 1 ? '' : 's'}` : ''}${d.free_at ? ` · free about ${esc(clock(d.free_at))}` : ''}</div></header>
+          <div class="lane-list">${d.rides.map((r) => rideRow(r)).join('') || '<div class="empty small">Nothing yet.</div>'}</div></section>`;
+      };
+      el.innerHTML = `<div class="lanes">
+        <section class="lane lane-wait" aria-label="Waiting for a driver"><header class="lane-head"><div><b>⏳ Waiting for a driver</b> ${data.waiting.length ? `<span class="badge s-requested">${data.waiting.length}</span>` : ''}</div>
+          <div class="small muted">The closest free driver is offered each one.</div></header>
+          <div class="lane-list">${data.waiting.slice(0, 30).map((r) => `<div class="lane-item">${rideRow(r, { pick: true, drivers: on })}</div>`).join('') || '<div class="empty small">✅ Every ride has a driver.</div>'}${data.waiting.length > 30 ? `<div class="small muted">+ ${data.waiting.length - 30} more in the queue</div>` : ''}</div></section>
+        ${data.drivers.map(col).join('') || '<section class="lane"><div class="empty small">Nobody on shift right now.</div></section>'}
+      </div><p class="small muted" style="margin:.5rem 0 0">Updated ${esc(clock(data.at))}. Each driver’s rides are in the order they’ll do them.</p>`;
+    }
+    el.addEventListener('click', (e) => { const b = e.target.closest('[data-ride]'); if (b && onPick) onPick(Number(b.dataset.ride)); });
+    el.addEventListener('change', async (e) => {
+      const sel = e.target.closest('[data-give]'); if (!sel || !sel.value) return;
+      try { await App.api(`/api/rides/${sel.dataset.give}`, { method: 'PATCH', body: { driver_id: Number(sel.value) } }); refresh(); }
+      catch (err) { sel.value = ''; alert(err.message); }
+    });
+    async function refresh() { try { data = await App.api('/api/desk/lanes'); render(); } catch (err) { el.innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; } }
+    setInterval(render, 60000);
+    return { refresh };
+  }
+  App.lanes = lanes;
+
   App.carLoans = { load: loadLoans };
   App.repeats = { load: loadRepeats, form: repeatForm, find: (id) => reps.find((r) => String(r.id) === String(id)) };
 })();

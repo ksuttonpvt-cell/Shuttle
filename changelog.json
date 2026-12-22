@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.53.0",
+    "date": "2026-12-22",
+    "title": "Who has what: every driver's rides at a glance",
+    "changes": [
+      "Front desk → Who has what: a column for each driver with every ride they have, in the order they'll do them (pick up or drop off, time, how many on board, who booked it), and a Waiting for a driver column with who each ride is being offered to. Give a waiting ride to a driver right from the column, or tap any ride to open it.",
+      "The driver page shows the rest of the team in one line: who's free, how many rides each has and about when they'll be free, and how many rides are waiting.",
+      "Lock-screen alerts card: a tip for Firefox users on putting the Shuttle on the home screen."
+    ]
+  },
+  {
     "version": "3.52.1",
     "date": "2026-12-19",
     "title": "Pick-up hours for each day",

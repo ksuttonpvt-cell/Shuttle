@@ -91,7 +91,9 @@ test('the backup check opens the newest backup in a spare copy and remembers the
 
 test('Reports count the rides for Spanish-speaking customers', async () => {
   const a = await boss();
-  const r = await a('/api/reports');
+  // Through tomorrow (Denver time): the rides above are booked an hour or two ahead, which is tomorrow near midnight.
+  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+  const r = await a(`/api/reports?to=${tomorrow}`);
   const sp = r.data.spanish;
   assert.ok(sp.rides >= 1 && sp.spanish >= 1 && sp.spanish <= sp.rides);
   assert.ok(Array.isArray(sp.weeks) && Array.isArray(sp.busiest_hours));
@@ -106,7 +108,7 @@ test('the how-to sheets page opens', async () => {
 
 test('replying SÍ to the reminder confirms the ride (accents and all)', async () => {
   const a = await boss();
-  const id = (await a('/api/rides', { type: 'pickup', customer_name: 'Rosa Ruiz', customer_phone: '303-555-0188', address: '1 Main St', scheduled_at: new Date(Date.now() + 3600000).toISOString(), lat: 40.01, lng: -105.27, lang: 'es' })).data.ride.id;
+  const id = (await a('/api/rides', { type: 'pickup', customer_name: 'Rosa Ruiz', customer_phone: '303-555-0188', address: '1 Main St', scheduled_at: (() => { const day = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/Denver' }); const t = Date.now() + 3600000; return new Date(day(t) === day(Date.now()) ? t : Date.now() - 30 * 60000).toISOString(); })(), lat: 40.01, lng: -105.27, lang: 'es' })).data.ride.id;
   const r = await fetch(`${base}/api/phone/incoming/sms`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ From: '+13035550188', Body: 'SÍ' }) });
   assert.equal(r.status, 200);
   assert.equal(db.prepare('SELECT confirm FROM rides WHERE id = ?').get(id).confirm, 'confirmed');

@@ -30,6 +30,7 @@
   <div class="drv-label hidden" id="afterLabel" data-views="today">After that</div>
   <section class="card list-card hidden" id="afterCard" data-views="today"></section>
   <section class="card empty-card hidden" id="idleCard" data-views="today"></section>
+  <div class="team-line small" id="teamLine" data-views="today" hidden></div>
 
   <!-- Rides: every ride, and the route planner -->
   <section class="card hidden" id="routeCard" data-views="rides"></section>
@@ -725,6 +726,9 @@
     function draw() {
       const say = msg ? `<div class="small" style="margin-top:.5rem">${msg}</div>` : '';
       const install = installPrompt && !installed ? '<button class="btn-ghost btn-sm" data-push="install">📲 Install the Shuttle app</button>' : '';
+      // Firefox (and other browsers without the install button): add it from the browser's menu.
+      const isFirefox = /Firefox|FxiOS/.test(navigator.userAgent);
+      const ffTip = isFirefox && !installed && !isIOS ? '<p class="small muted" style="margin:.4rem 0 0">Using Firefox? Alerts work here. To put the Shuttle on your home screen, open the menu (⋮) and choose <b>Install</b> or <b>Add to Home screen</b>.</p>' : '';
       let body;
       if (isIOS && !installed) {
         body = `<p class="small" style="margin:.3rem 0">To get ride alerts on an iPhone's lock screen:</p>
@@ -744,7 +748,7 @@
         body = `<p class="small" style="margin:.3rem 0">Get new rides on your lock screen, even when the app is closed or the phone is locked.</p>
           <div class="actions"><button class="btn-blue" data-push="on">🔔 Turn on notifications</button>${install}</div>`;
       }
-      card.innerHTML = `<h2 style="margin:0">Lock-screen alerts</h2>${body}${say}`;
+      card.innerHTML = `<h2 style="margin:0">Lock-screen alerts</h2>${body}${ffTip}${say}`;
     }
     async function act(what) {
       msg = '';
@@ -1014,7 +1018,17 @@
 
   const vans = App.liveDrivers(map, { exclude: me.id, routes: false });
   // Changes (new rides, assignments, offers) show up right away instead of on the next check.
-  App.live({ rides: () => refresh(), offer: () => offers.check(true), drivers: () => vans.refresh(), moved: () => vans.refresh(), parts: () => partsBanner() });
+  // The rest of the team, one line each, so drivers know who's busy and who's free.
+  async function teamLine() {
+    const el = $('#teamLine'); if (!el) return;
+    let t; try { t = await api('/api/driver/team-line'); } catch { el.hidden = true; return; }
+    const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const who = t.team.map((d) => `<b>${esc(d.name)}</b>: ${d.on_break ? 'on break' : !d.rides ? 'free now' : `${d.rides} ride${d.rides === 1 ? '' : 's'}${d.free_at ? `, free about ${clock(d.free_at)}` : ''}`}`);
+    if (t.waiting) who.push(`⏳ <b>${t.waiting}</b> waiting for a driver`);
+    el.hidden = !who.length; el.innerHTML = `👥 ${who.join(' · ')}`;
+  }
+  teamLine(); setInterval(() => { if (!document.hidden) teamLine(); }, 60000);
+  App.live({ rides: () => { refresh(); teamLine(); }, offer: () => offers.check(true), drivers: () => { vans.refresh(); teamLine(); }, moved: () => vans.refresh(), parts: () => partsBanner() });
 
   async function refresh() {
     // Notice if the shift was ended elsewhere (e.g. the automatic end of shift at night).

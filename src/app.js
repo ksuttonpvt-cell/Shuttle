@@ -3248,6 +3248,42 @@ function createApp(db, opts = {}) {
   // Everything a person answering a customer's call needs at a glance: every driver on shift and
   // what they're doing, rides that need attention (no driver yet, running late, customer replied),
   // and how far along each open ride is (arrival time, stops before it, place in line).
+  // Who has what: every driver on shift (or still holding rides) with all their open rides in the
+  // order they'll do them, and the rides nobody has yet. Drivers see a short version (teamLine).
+  function lanes() {
+    const nowMs = Date.now();
+    const open = q(`${RIDE_SELECT} WHERE r.status IN ('requested','assigned','en_route','onboard') ORDER BY r.scheduled_at`).all();
+    const ORDER = { onboard: 0, en_route: 1, assigned: 2, requested: 3 };
+    const card = (r) => {
+      const p = rideProgress(r);
+      return { id: r.id, type: r.type, status: r.status, customer: r.customer_name, passengers: r.passengers || 1, address: r.address || '',
+        scheduled_at: r.scheduled_at, eta: p.eta || null, urgent: r.priority === 'urgent', arrived: !!r.arrived_at, accessible: !!r.accessible,
+        late_min: r.status !== 'onboard' && nowMs - Date.parse(r.scheduled_at) > 5 * 60000 ? Math.round((nowMs - Date.parse(r.scheduled_at)) / 60000) : null,
+        booked_by: r.booked_by_name || r.advisor_name || (r.source === 'customer' ? 'Online request' : r.source === 'kiosk' ? 'Kiosk' : r.source === 'repeat' ? 'Repeating trip' : ''),
+        offered_to: r.offered_to || null };
+    };
+    const holders = new Set(open.map((r) => r.driver_id).filter(Boolean));
+    const people = q(`SELECT u.*, v.name AS vehicle_name, v.seats AS vehicle_seats FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id
+                      WHERE u.active = 1 AND (( ${IS_DRIVER()} AND u.on_duty = 1) OR u.id IN (${[...holders].map(() => '?').join(',') || 'NULL'})) ORDER BY u.name`).all(...holders);
+    const drivers = people.map((u) => {
+      const route = liveRoute(u); const stops = route ? route.stops : [];
+      const rank = new Map(); stops.forEach((x, i) => [x.ride_id, ...(x.load_ids || []), ...(x.drop_ids || [])].filter(Boolean).forEach((id) => { if (!rank.has(id)) rank.set(id, i); }));
+      const mine = open.filter((r) => r.driver_id === u.id)
+        .sort((a, b) => ORDER[a.status] - ORDER[b.status] || (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99) || Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+      return { id: u.id, name: u.name, on_duty: !!u.on_duty, on_break: breakOf(u), van: u.vehicle_name || null, seats: u.vehicle_seats || null,
+        on_board: mine.filter((r) => r.status === 'onboard').reduce((n, r) => n + (r.passengers || 1), 0),
+        free_at: stops.length ? stops[stops.length - 1].eta : null, rides: mine.map(card) };
+    });
+    const waiting = open.filter((r) => !r.driver_id).map(card).sort((a, b) => (b.urgent - a.urgent) || Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+    return { drivers, waiting, at: new Date(nowMs).toISOString() };
+  }
+  app.get('/api/desk/lanes', requireRole('advisor'), (req, res) => res.json(lanes()));
+  // For drivers: the rest of the team in one line each ("Maria: 3 rides, free about 2:40").
+  app.get('/api/driver/team-line', requireRole('driver'), (req, res) => {
+    const l = lanes();
+    res.json({ team: l.drivers.filter((d) => d.id !== req.user.id && d.on_duty).map((d) => ({ name: d.name.split(' ')[0], rides: d.rides.length, on_break: !!d.on_break, free_at: d.free_at, van: d.van })),
+      waiting: l.waiting.length });
+  });
   app.get('/api/desk/board', requireRole('advisor'), (req, res) => {
     const nowMs = Date.now();
     const open = q(`${RIDE_SELECT} WHERE r.status IN ('requested','assigned','en_route','onboard') ORDER BY r.scheduled_at`).all();
