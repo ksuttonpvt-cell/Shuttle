@@ -49,6 +49,13 @@
     <div class="row"><div><label>Do trips cross a state line?</label><select id="rState"><option value="no">No, all in one state</option><option value="yes">Yes, sometimes</option></select></div><div></div></div>
     <div id="rulesOut" class="rules-out"></div></div>`);
 
+  // First steps for a new business, at the top of Overview (shown only while there's something to do).
+  const dashPane = pane('dash');
+  if (dashPane) dashPane.insertAdjacentHTML('afterbegin', `<div class="card first-steps" style="grid-column:1/-1" id="firstSteps" hidden>
+    <div class="card-head"><h2>👋 Getting started</h2><div class="actions" style="margin:0"><span class="small muted" id="fsCount"></span><button type="button" class="btn-ghost btn-sm" data-fs-hide>Hide</button></div></div>
+    <div class="fs-bar" aria-hidden="true"><span id="fsBar"></span></div><ol class="fs-list" id="fsList"></ol>
+    <p class="small muted" style="margin-bottom:0">Each step ticks itself off once it’s done. This goes away when you’re set up.</p></div>`);
+
   // ---------- once the page knows who's signed in ----------
   const ready = new Promise((resolve) => { const t = setInterval(() => { if (typeof App !== "undefined" && App.user && App.settings) { clearInterval(t); resolve(); } }, 80); });
   ready.then(start);
@@ -301,9 +308,38 @@
     }
     ['#rSeats', '#rPay', '#rState'].forEach((s) => { $(s).onchange = paintRules; }); paintRules();
 
+    // ===== Getting started =====
+    async function loadFirstSteps(fs) {
+      const box = $('#firstSteps'); if (!box) return;
+      try { fs = fs || await api('/api/admin/first-steps'); } catch { box.hidden = true; return; }
+      box.hidden = !fs.show; if (!fs.show) return;
+      $('#fsCount').textContent = `${fs.done} of ${fs.of} done`;
+      $('#fsBar').style.width = `${Math.round((fs.done / fs.of) * 100)}%`;
+      const driverUrl = `${App.baseUrl || location.origin}/driver`;
+      const next = fs.steps.find((x) => !x.done && !x.optional);
+      $('#fsList').innerHTML = fs.steps.map((x) => {
+        const act = x.done ? '' : x.go === 'newride' ? '<button type="button" class="btn-sm" data-fs-ride>＋ New ride</button>'
+          : x.go ? `<a class="btn btn-sm ${x === next ? '' : 'btn-ghost'}" href="${esc(x.go)}">${x.key === 'place' ? 'Settings' : x.key === 'van' ? 'Vehicles' : x.key === 'qr' ? 'QR codes' : 'People'}</a>` : '';
+        const mark = !x.done && (x.key === 'qr' || x.key === 'desk') ? `<button type="button" class="btn-ghost btn-sm" data-fs-done="${x.key}">${x.key === 'desk' ? 'Skip' : 'Done'}</button>` : '';
+        const extra = x.key === 'shift' && !x.done ? `<div class="small">Driver page: <a href="${esc(driverUrl)}" target="_blank" rel="noopener">${esc(driverUrl)}</a></div>` : '';
+        return `<li class="${x.done ? 'is-done' : ''}${x === next ? ' is-next' : ''}"><span class="fs-tick" aria-hidden="true">${x.done ? '✓' : ''}</span>
+          <div class="fs-text"><b>${esc(x.label)}</b>${x.optional ? ' <span class="small muted">(if you need it)</span>' : ''}${x.done ? '<span class="sr-only"> (done)</span>' : `<div class="small muted">${esc(x.why)}</div>${extra}`}</div>
+          <div class="fs-act">${act}${mark}</div></li>`;
+      }).join('');
+    }
+    document.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-fs-ride]')) { const b = document.getElementById('mgrNewRide'); if (b) b.click(); return; }
+      const d = e.target.closest('[data-fs-done]');
+      if (d) { try { loadFirstSteps(await api('/api/admin/first-steps', { body: { done: d.dataset.fsDone } })); } catch (err) { alert(err.message); } return; }
+      if (e.target.closest('[data-fs-hide]')) { try { await api('/api/admin/first-steps', { body: { hide: true } }); } catch { /* fine */ } $('#firstSteps').hidden = true; }
+    });
+    App.markFirstStep = (k) => api('/api/admin/first-steps', { body: { done: k } }).then(loadFirstSteps).catch(() => {});
+    setInterval(() => { const box = $('#firstSteps'); if (box && !box.hidden && !document.hidden && dashPane && !dashPane.classList.contains('hidden')) loadFirstSteps(); }, 20000);
+
     // ===== load what's on screen =====
     function onShow() {
       const [tab, sub] = location.hash.slice(1).split('/');
+      if (!tab || tab === 'dash') loadFirstSteps();
       if (tab === 'vehicles') { loadPapers(); loadCosts(); loadLoans(); loadPlaces(); loadLoops(); }
       if (tab === 'reports') { loadDriving(); loadTrips(); loadAccessible(); loadPartTime(); }
       if (tab === 'history') loadRepeats();

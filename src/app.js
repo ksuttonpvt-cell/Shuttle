@@ -5515,6 +5515,38 @@ function createApp(db, opts = {}) {
   });
 
   // ---------- QR codes + share links ----------
+  // First steps for a new business: a short list on the manager's Overview that ticks itself off
+  // from what's set up. Gone once it's all done, once they hide it, or for a business that's
+  // already busy (20 finished rides).
+  const roleIs = (r) => `(role = '${r}' OR (',' || COALESCE(extra_roles, '') || ',') LIKE '%,${r},%')`;
+  function firstSteps() {
+    const st = getSettings(); const marked = String(st.first_steps_done || '').split(',');
+    const count = (sql, ...a) => q(sql).get(...a).n;
+    const steps = [
+      { key: 'place', label: 'Put your place on the map', why: 'Rides start and end here, and drivers are sent here.', go: '#settings', done: !!(st.dealer_lat && st.dealer_lng && st.dealer_address) },
+      { key: 'van', label: 'Add your van', why: 'Its name, seats and plate. Drivers pick it when they start a shift.', go: '#vehicles', done: count('SELECT COUNT(*) AS n FROM vehicles') > 0 },
+      { key: 'driver', label: 'Add a driver', why: 'Give them a sign-in. You can be a driver too (People → your name → Driver).', go: '#users', done: count(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND ${roleIs('driver')}`) > 0 },
+      { key: 'shift', label: 'A driver starts a shift', why: 'On the driver app or the Driver page: pick the van, tap Start shift. The van shows on your map.', go: null, done: count('SELECT COUNT(*) AS n FROM shifts') > 0 },
+      { key: 'ride', label: 'Book a test ride', why: 'Use ＋ New ride, with your own name and phone, and watch the driver get it.', go: 'newride', done: count('SELECT COUNT(*) AS n FROM rides') > 0 },
+      ...(featureOn('qr') ? [{ key: 'qr', label: 'Print your QR sign', why: 'Customers scan it to ask for a ride or see where the van is.', go: '#links', done: marked.includes('qr') }] : []),
+      { key: 'desk', label: 'Add the people who book rides', why: 'Front desk or service advisors. Skip this if you book them yourself.', go: '#users', optional: true, done: marked.includes('desk') || count(`SELECT COUNT(*) AS n FROM users WHERE active = 1 AND ${roleIs('advisor')}`) > 0 },
+    ];
+    const need = steps.filter((x) => !x.optional);
+    const busy = count("SELECT COUNT(*) AS n FROM rides WHERE status = 'completed'") >= 20;
+    return { show: st.first_steps_hidden !== '1' && !busy && need.some((x) => !x.done), steps, done: need.filter((x) => x.done).length, of: need.length };
+  }
+  app.get('/api/admin/first-steps', requireRole('admin'), (req, res) => res.json(firstSteps()));
+  app.post('/api/admin/first-steps', requireRole('admin'), (req, res) => {
+    const b = req.body || {};
+    if (b.hide === true) setSetting('first_steps_hidden', '1');
+    else if (b.hide === false) setSetting('first_steps_hidden', '0');
+    if (b.done !== undefined) {
+      if (!['qr', 'desk'].includes(String(b.done))) return bad(res, 'That step ticks itself off.');
+      const marked = new Set(String(getSettings().first_steps_done || '').split(',').filter(Boolean)); marked.add(String(b.done));
+      setSetting('first_steps_done', [...marked].join(','));
+    }
+    res.json(firstSteps());
+  });
   app.get('/api/links', requireRole(), (req, res) => {
     const base = baseUrl(req);
     res.json({ links: [

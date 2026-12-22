@@ -1605,3 +1605,18 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .sdesk-acts { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
 .sdesk-reasons { display: grid; gap: .4rem; }
 @media (max-width: 520px) { .sdesk-ride { flex-wrap: wrap; } .sdesk-acts { width: 100%; justify-content: flex-start; padding-left: 2rem; } }
+
+/* Getting started (manager Overview) */
+.first-steps { border: 1px solid color-mix(in srgb, var(--accent, #e11d48) 45%, var(--line)); }
+.fs-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; margin: -.2rem 0 .6rem; }
+.fs-bar span { display: block; height: 100%; background: #16a34a; border-radius: 99px; transition: width .3s; }
+.fs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
+.fs-list li { display: flex; gap: .7rem; align-items: flex-start; padding: .55rem .2rem; border-bottom: 1px solid var(--line); }
+.fs-list li:last-child { border-bottom: 0; }
+.fs-tick { flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: .8rem; font-weight: 800; margin-top: .1rem; }
+.fs-list li.is-done .fs-tick { background: #16a34a; border-color: #16a34a; color: #fff; }
+.fs-list li.is-done .fs-text b { color: var(--muted); text-decoration: line-through; font-weight: 600; }
+.fs-list li.is-next .fs-tick { border-color: var(--accent, #e11d48); }
+.fs-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fs-act { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 520px) { .fs-list li { flex-wrap: wrap; } .fs-act { width: 100%; justify-content: flex-start; padding-left: 2.1rem; } }
