@@ -20,6 +20,7 @@ const { quote, QUICK } = require('../src/pricing');
 const SITE = 'turaslubtha.com';
 const HOME = 'shuttle.test';
 const WHSEC = 'whsec_testsecret1234567890';
+let homeDb; const mails = [];
 
 // A pretend Stripe: remembers what it was asked and answers like Stripe does.
 const stripeCalls = [];
@@ -52,10 +53,10 @@ async function fakeStripe(url, o = {}) {
 let server; let port; let site; let dataDir;
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-bill-'));
-  const homeDb = seedTestSite(openDb(path.join(dataDir, 'shuttle.db')));
+  homeDb = seedTestSite(openDb(path.join(dataDir, 'shuttle.db')));
   ensureAdmin(homeDb, { email: 'boss@home.test', password: 'home-pass-1', name: 'Home Boss' });
   site = createSite({ db: homeDb, dataDir, domain: SITE, bus: createBus(), openDb, createApp, stripeFetch: fakeStripe,
-    homeOpts: { noTimers: true, superEmail: 'boss@home.test', publicUrl: 'https://shuttle.test' }, businessOpts: () => ({ noTimers: true }), homeUrl: () => 'https://shuttle.test' });
+    homeOpts: { noTimers: true, superEmail: 'boss@home.test', publicUrl: 'https://shuttle.test', mailer: { configured: true, send: async (m) => { mails.push(m); return { ok: true }; }, config: () => null } }, businessOpts: () => ({ noTimers: true }), homeUrl: () => 'https://shuttle.test' });
   await new Promise((r) => { server = http.createServer(site.handler).listen(0, r); });
   port = server.address().port;
 });
@@ -246,6 +247,22 @@ test('dropping to free waits for the paid month to end; changing back un-cancels
   await call(SITE, `/${paidSlug}/api/billing/change`, { cookie: pat, body: { choice: QUICK[3] } });
 });
 
+test('why are you leaving: a business answers; the owner sees it; nobody else does', async () => {
+  const pat = (await call(SITE, `/${paidSlug}/api/login`, { body: { email: 'pat@pine.test', password: 'pine-pass-123' } })).cookie;
+  assert.equal((await call(SITE, `/${paidSlug}/api/billing/leaving`, { body: { reasons: ['price'] } })).status, 401);
+  assert.equal((await call(SITE, `/${paidSlug}/api/billing/leaving`, { cookie: pat, body: {} })).status, 400, 'nothing picked');
+  assert.equal((await call(SITE, `/${paidSlug}/api/billing/leaving`, { cookie: pat, body: { reasons: 'price' } })).status, 400);
+  assert.equal((await call(SITE, `/${paidSlug}/api/billing/leaving`, { cookie: pat, body: { reasons: ['made-up'] } })).status, 400, 'unknown reasons dropped');
+  const r = await call(SITE, `/${paidSlug}/api/billing/leaving`, { cookie: pat, body: { reasons: ['price', 'season', 'price', '<b>'], comment: '  Back in the spring.\u0007 ' } });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await call(SITE, `/${paidSlug}/api/billing/leaving`, { cookie: pat, body: { reasons: ['hard'] } })).status, 200, 'a second answer the same day is taken quietly');
+  assert.equal((await call(HOME, '/api/server/leaving', { cookie: pat })).status, 401);
+  const list = (await call(HOME, '/api/server/leaving', { cookie: boss })).data.items;
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].slug, list[0].reasons, list[0].comment, list[0].by], [paidSlug, ['price', 'season'], 'Back in the spring.', 'pat@pine.test']);
+  assert.ok(list[0].was_month > 0); assert.ok(list[0].name);
+});
+
 test('the owner bills a dealer group by invoice (net 30)', async () => {
   // Tiny Tire (free) grows into a group: the owner sets its plan, then bills it by invoice.
   const plan = { ...site.businesses.getPlan('tinytire'), limits: { max_vans: 5, max_drivers: 12 } };
@@ -273,4 +290,40 @@ test('a subscription that ends moves the business to the free basics', async () 
   assert.equal((await call(SITE, '/api/stripe/webhook', { raw: old.raw, headers: old.headers })).status, 400, 'an old message is turned away');
   // The PC's own shuttle has no billing page.
   assert.equal((await call(HOME, '/api/billing', { cookie: boss })).status, 404);
+});
+
+test('the monthly money summary: paid, new, cancelled and free months, on the Server page and on the 1st by email', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const before = site.businesses.billing.moneyMonth(month);
+  assert.equal(before.new.length, 1, 'the invited business paid for the first time'); assert.equal(before.free_months.length, 2, 'both invite months');
+  // Tiny Tire (billed by invoice) pays twice (Stripe sends one of them twice), then its plan ends.
+  const sub = site.businesses.db.prepare("SELECT subscription FROM billing WHERE slug = 'tinytire'").get().subscription; assert.ok(sub);
+  const pay = (id, cents) => signed({ type: 'invoice.paid', data: { object: { id, amount_paid: cents, subscription: sub } } });
+  for (const ev of [pay('in_t1', 12000), pay('in_t1', 12000), pay('in_t2', 12000), pay('in_t3', 0)]) assert.equal((await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers })).status, 200);
+  const end = signed({ type: 'customer.subscription.deleted', data: { object: { id: sub, status: 'canceled' } } });
+  await call(SITE, '/api/stripe/webhook', { raw: end.raw, headers: end.headers }); await call(SITE, '/api/stripe/webhook', { raw: end.raw, headers: end.headers });
+  const sum = site.businesses.billing.moneyMonth(month);
+  assert.equal(Math.round((sum.earned - before.earned) * 100), 24000, 'counted once each; $0 invoices aren’t payments');
+  assert.equal(sum.payments - before.payments, 2);
+  assert.deepEqual(sum.new.map((r) => r.slug).sort(), [before.new[0].slug, 'tinytire'].sort());
+  assert.deepEqual(sum.ended.map((r) => [r.slug, r.amount > 0]), [['tinytire', true]], 'Pine Valley never paid, so it isn’t counted as cancelled');
+  assert.equal(site.businesses.billing.moneyMonth('2026-13'), null);
+  // The owner's view.
+  assert.equal((await call(HOME, '/api/server/money?month=nope', { cookie: boss })).status, 400);
+  const v = (await call(HOME, `/api/server/money?month=${month}`, { cookie: boss })).data;
+  assert.equal(v.summary.ended.length, 1); assert.ok(v.months.includes(month)); assert.match(v.email.preview.subject, /in, 2 new, 1 cancelled$/);
+  assert.match(v.email.preview.text, /Cancelled: 1\n  • .*\/tinytire/); assert.match(v.email.preview.text, /Free months given \(invites\): 2/);
+  const pat = (await call(SITE, `/${paidSlug}/api/login`, { body: { email: 'pat@pine.test', password: 'pine-pass-123' } })).cookie;
+  assert.equal((await call(HOME, '/api/server/money', { cookie: pat })).status, 401);
+  assert.equal((await call(HOME, '/api/server/money-email', { method: 'PUT', cookie: boss, body: { on: 1 } })).status, 400);
+  // On the 1st after 8am (the PC's time zone), last month's summary goes out once; not before 8, not on the 10th.
+  const home = site.homeApp; const tz = 'America/Denver';
+  homeDb.prepare("INSERT INTO settings (key, value) VALUES ('timezone', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(tz);
+  assert.equal(home.locals.moneyTick(new Date('2027-01-01T13:00:00Z')), null, '6am there');
+  assert.equal(home.locals.moneyTick(new Date('2027-01-10T18:00:00Z')), null, 'the 10th');
+  const sent = home.locals.moneyTick(new Date('2027-01-01T16:00:00Z'));
+  assert.equal(sent.month, '2026-12'); assert.deepEqual(sent.to, ['boss@home.test']); assert.match(sent.subject, /^December 2026: /);
+  assert.equal(home.locals.moneyTick(new Date('2027-01-02T16:00:00Z')), null, 'once');
+  await call(HOME, '/api/server/money-email', { method: 'PUT', cookie: boss, body: { on: false } });
+  assert.equal(home.locals.moneyTick(new Date('2027-02-01T16:00:00Z')), null, 'turned off');
 });

@@ -449,10 +449,14 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   const setEmailsOff = (slug, off) => setMeta(`emails_off:${slug}`, off ? '1' : '');
 
   // ---------- "Book a demo" requests ----------
+  // lang: the website page it came from (en | es); replied_at: the automatic reply went out; reminded_at: the owner was reminded it's waiting.
+  for (const [c, t] of [['lang', 'TEXT'], ['replied_at', 'TEXT'], ['reminded_at', 'TEXT']]) {
+    if (!dir.prepare('PRAGMA table_info(demo_requests)').all().some((x) => x.name === c)) dir.exec(`ALTER TABLE demo_requests ADD COLUMN ${c} ${t}`);
+  }
   const demoListeners = [];
   function addDemo(d) {
-    const id = Number(dir.prepare(`INSERT INTO demo_requests (created_at, name, business, email, phone, kind, vans, best_time, message)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(now(), d.name, d.business, d.email, d.phone || null, d.kind || null, d.vans || null, d.best_time || null, d.message || null).lastInsertRowid);
+    const id = Number(dir.prepare(`INSERT INTO demo_requests (created_at, name, business, email, phone, kind, vans, best_time, message, lang)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(now(), d.name, d.business, d.email, d.phone || null, d.kind || null, d.vans || null, d.best_time || null, d.message || null, d.lang === 'es' ? 'es' : 'en').lastInsertRowid);
     const row = dir.prepare('SELECT * FROM demo_requests WHERE id = ?').get(id);
     for (const fn of demoListeners) { try { fn(row); } catch (e) { log(`Demo request notice failed: ${e.message}`); } }
     return row;
@@ -465,6 +469,12 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     setStatus: (id, status) => dir.prepare('UPDATE demo_requests SET status = ? WHERE id = ?').run(status, id).changes > 0,
     remove: (id) => dir.prepare('DELETE FROM demo_requests WHERE id = ?').run(id).changes > 0,
     onNew: (fn) => { demoListeners.push(fn); },
+    markReplied: (id) => dir.prepare('UPDATE demo_requests SET replied_at = ? WHERE id = ?').run(now(), id),
+    // Has this email had an automatic reply in the last day? (One reply, however many times the form is sent.)
+    repliedSince: (email, iso) => !!dir.prepare('SELECT 1 FROM demo_requests WHERE lower(email) = lower(?) AND replied_at > ?').get(email, iso),
+    // Still new after a day (and less than a week old), and the owner hasn't been reminded.
+    waiting: (beforeIso, afterIso) => dir.prepare("SELECT * FROM demo_requests WHERE status = 'new' AND reminded_at IS NULL AND created_at < ? AND created_at > ? ORDER BY id").all(beforeIso, afterIso),
+    markReminded: (ids) => { const st = dir.prepare('UPDATE demo_requests SET reminded_at = ? WHERE id = ?'); for (const i of ids) st.run(now(), i); },
   };
 
   // ---------- Licenses: businesses on their own server get updates with a key ----------

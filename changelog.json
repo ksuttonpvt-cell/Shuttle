@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.60.0",
+    "date": "2026-12-22",
+    "title": "Health emails, demo replies, leaving question and money summary",
+    "changes": [
+      "Health emails: the owner gets an email when something on the server PC needs a look: a nightly backup that's late or didn't pass its check, backup copies that didn't arrive, a nearly full disk, updates that stopped working, or lots of errors. One email per problem, again after 3 days if it's still there. On/off on Server → Backups.",
+      "Book a demo: the person who asked gets a friendly reply right away, in English or Spanish to match the website, with links to the live demo and the how-to guides. If a request isn't marked contacted after a day, the owner gets one reminder. Both can be seen on Server → Demo requests.",
+      "When a business cancels or moves to Free, it's asked one short, optional question: why are you leaving? The answers show on the Server page under Why businesses left.",
+      "Server → Payments has Money by month: what was earned, new paying businesses, cancellations and free months given, plus what comes in each month right now. The same summary is emailed to the owner on the 1st (can be turned off).",
+      "When Stripe or the phone service turns something down, the page now shows their reason instead of saying the server isn't responding."
+    ]
+  },
+  {
     "version": "3.59.0",
     "date": "2026-12-22",
     "title": "Invite news and pictured guides",

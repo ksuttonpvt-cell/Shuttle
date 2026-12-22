@@ -75,6 +75,7 @@
       var d={}; Array.prototype.forEach.call(form.elements,function(el){ if(el.name) d[el.name]=el.value.trim(); });
       if(!d.name||!d.business||!d.email){ say('Escribe tu nombre, tu negocio y tu correo.'); return (d.name?(d.business?form.email:form.business):form.name).focus(); }
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)){ say("Ese correo no parece correcto."); return form.email.focus(); }
+      d.lang=document.documentElement.lang==='es'?'es':'en';
       btn.disabled=true; btn.textContent='Enviando…';
       fetch('/api/frontdoor/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
         .then(function(r){ return r.json().catch(function(){return {error:'Algo salió mal. Inténtalo de nuevo.'};}); })

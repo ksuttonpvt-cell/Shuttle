@@ -165,3 +165,36 @@ test('invite news: the inviter hears who joined, and both hear when their free m
   assert.match(sent.find((x) => x.to === 'rosa@joiner.test').text, /recibe un mes gratis/);
   assert.deepEqual([by.app.locals.nudgeTick(at), fresh.app.locals.nudgeTick(at)], [[], []], 'once each');
 });
+
+test('demo requests: a reply in the website’s language (once a day per address), and one reminder to the owner after a day', async () => {
+  const home = site.homeApp; sent.length = 0;
+  const d = site.businesses.demos.add({ name: 'Luz Ortega', business: 'Hotel Sol', email: 'luz@sol.test', kind: 'hotel', vans: '2-3', best_time: 'mañanas', lang: 'es' });
+  await new Promise((r) => setTimeout(r, 20));
+  const reply = sent.find((m) => m.to === 'luz@sol.test');
+  assert.equal(reply.subject, 'Gracias por su interés en Turas Lúbtha');
+  assert.match(reply.text, /Hola, Luz:/); assert.match(reply.text, /Hotel Sol/); assert.match(reply.text, /nos dijo que le conviene: mañanas/); assert.match(reply.text, /turaslubtha\.com\/es\/live\.html/);
+  assert.ok(sent.some((m) => m.to === 'owner@home.test' && /Demo request: Hotel Sol/.test(m.subject)), 'the owner still hears about it');
+  sent.length = 0;
+  site.businesses.demos.add({ name: 'Luz Ortega', business: 'Hotel Sol', email: 'LUZ@sol.test', lang: 'es' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(!sent.some((m) => /luz@sol\.test/i.test(m.to)), 'sent the form twice: one reply');
+  const en = home.locals.demoReplyText({ name: 'Sam', business: 'Pine Auto', lang: 'en' });
+  assert.equal(en.subject, 'Thanks for asking about Turas Lúbtha'); assert.match(en.text, /Hi Sam,/); assert.match(en.text, /turaslubtha\.com\/live\.html/); assert.doesNotMatch(en.text, /works best/);
+  // A day later it's still new: one reminder, for both requests.
+  sent.length = 0;
+  assert.deepEqual(home.locals.demoWaitTick(Date.now() + 3600000), [], 'not a day yet');
+  const ids = home.locals.demoWaitTick(Date.now() + 25 * 3600000);
+  assert.equal(ids.length, 2); assert.ok(ids.includes(d.id));
+  await new Promise((r) => setTimeout(r, 20));
+  const rem = sent.find((m) => m.to === 'owner@home.test'); assert.match(rem.subject, /2 demo requests are still waiting/); assert.match(rem.text, /luz@sol\.test/);
+  assert.deepEqual(home.locals.demoWaitTick(Date.now() + 26 * 3600000), [], 'once');
+  // Marked contacted, or turned off: nothing.
+  const e = site.businesses.demos.add({ name: 'Max', business: 'Max Parking', email: 'max@park.test', lang: 'en' });
+  site.businesses.demos.setStatus(e.id, 'contacted');
+  assert.deepEqual(home.locals.demoWaitTick(Date.now() + 25 * 3600000), []);
+  set(homeDb, 'demo_autoreply', '0'); sent.length = 0;
+  site.businesses.demos.add({ name: 'Ann', business: 'Ann Body Shop', email: 'ann@body.test' });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(!sent.some((m) => m.to === 'ann@body.test'), 'automatic replies off');
+  set(homeDb, 'demo_autoreply', '1');
+});

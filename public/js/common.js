@@ -62,7 +62,8 @@ const App = (() => {
     let data = {};
     try { data = await res.json(); } catch { /* not json (e.g. a Cloudflare error page) */ }
     // 502/503/504/530 come from Cloudflare when the shuttle server itself is off or unreachable.
-    if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status)) { connection(false); throw Object.assign(new Error("The shuttle server isn't responding right now. It may be restarting. Try again in a minute."), { offline: true, status: res.status }); }
+    // (A 502 or 503 with our own error message is the server saying another service, like Stripe or the phone service, said no.)
+    if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status) && !([502, 503].includes(res.status) && typeof data.error === 'string' && data.error)) { connection(false); throw Object.assign(new Error("The shuttle server isn't responding right now. It may be restarting. Try again in a minute."), { offline: true, status: res.status }); }
     connection(true);
     if (res.status === 401 && !opts.allow401) { go('/login?next=' + encodeURIComponent(location.pathname)); throw new Error('Please sign in.'); }
     if (!res.ok && data.upgrade) throw upgradeError(data, res, opts.method || (opts.body ? 'POST' : 'GET'));

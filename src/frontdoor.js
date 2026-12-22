@@ -194,6 +194,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
       name: field(b.name, 100), business: field(b.business, 120), email: field(b.email, 200), phone: field(b.phone, 40),
       kind: DEMO_KINDS.has(b.kind) ? b.kind : 'other', vans: DEMO_VANS.has(b.vans) ? b.vans : '', best_time: field(b.best_time, 100),
       message: String(b.message == null ? '' : b.message).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trim().slice(0, 1000),
+      lang: b.lang === 'es' ? 'es' : 'en',
     };
     if (!d.name || !d.business || !d.email) return res.status(400).json({ error: 'Please fill in your name, business and email.' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return res.status(400).json({ error: 'That email doesn’t look right.' });
@@ -331,6 +332,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
         change: (choice, o) => businesses.billing.change(slug, choice, o),
         portal: (returnUrl) => businesses.billing.portal(slug, returnUrl),
         quote: (choice) => businesses.billing.quote(choice),
+        leaving: (r) => businesses.billing.leaving(slug, r),
         invite: () => businesses.billing.invite(slug, /^localhost(:\d+)?$/.test(domain) ? 'http://website.localhost' : `https://${domain}`),
       },
     }),

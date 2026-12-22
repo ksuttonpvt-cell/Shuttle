@@ -775,6 +775,10 @@
     <div class="grid cols-2">
       <div data-srv="inbox" class="card" style="grid-column:1/-1" id="demoCard" hidden>
         <div class="card-head"><h2>Demo requests <span class="badge b-warn" id="demoNew" hidden></span></h2><span class="small muted">From “Book a demo” on the website</span></div>
+        <div class="demo-auto"><label class="check"><input type="checkbox" id="demoAuto"> <span>Send an automatic reply to each request <span class="small muted">(in English or Spanish, with the live demo and guides)</span></span></label>
+          <button type="button" class="linkish small" id="demoAutoShow">See the reply</button></div>
+        <pre class="weekly-pre" id="demoAutoText" hidden></pre>
+        <p class="small muted" style="margin:.2rem 0 .6rem">If a request isn’t marked contacted after a day, you get one reminder email.</p>
         <div id="demoMsg"></div>
         <div id="demoList"></div>
       </div>
@@ -790,6 +794,12 @@
         <div class="small" id="licMsg" role="status"></div>
         <div id="licNew"></div>
         <div class="table-wrap" id="licList"></div>
+      </div>
+      <div data-srv="inbox" class="card" style="grid-column:1/-1" id="leaveCard" hidden>
+        <div class="card-head"><h2>Why businesses left</h2><span class="small muted" id="leaveCount"></span></div>
+        <p class="small muted" style="margin-top:0">What they said when they cancelled or moved to Free (it’s optional, so not everyone answers).</p>
+        <div id="leaveTally" class="leave-tally"></div>
+        <div id="leaveRows"></div>
       </div>
       <div data-srv="inbox" class="card" style="grid-column:1/-1" id="supCard" hidden>
         <div class="card-head"><h2>Messages from businesses <span class="badge b-warn" id="supNew" hidden></span></h2><span class="small muted">Help → “Turas Lúbtha (the app)”, from anyone at any business</span></div>
@@ -832,6 +842,16 @@
           <div class="small muted" id="alcExamples" style="margin-top:.6rem"></div>
           <div class="actions"><button>Save prices</button><span class="small" id="alcMsg" role="status"></span></div>
         </form>
+      </div>
+      <div data-srv="payments" class="card" style="grid-column:1/-1" id="moneyCard" hidden>
+        <div class="card-head"><h2>Money by month</h2><select id="moneyMonth" aria-label="Month" style="max-width:200px"></select></div>
+        <div class="stats" id="moneyStats"></div>
+        <div id="moneyLists" class="money-lists"></div>
+        <p class="small muted" id="moneyNow"></p>
+        <div class="demo-auto"><label class="check"><input type="checkbox" id="moneyOn"> <span>Email me this on the 1st of each month <span class="small muted">(last month’s numbers)</span></span></label>
+          <button type="button" class="linkish small" id="moneyShow">See the email</button></div>
+        <pre class="weekly-pre" id="moneyText" hidden></pre>
+        <div class="small" id="moneyMsg" role="status"></div>
       </div>
       <div data-srv="payments" class="card" style="grid-column:1/-1" id="payCard" hidden>
         <div class="card-head"><h2>Payments (Stripe)</h2><span class="small" id="payState"></span></div>
@@ -985,6 +1005,13 @@
         <div class="actions"><button type="button" class="btn-ghost" id="checkUpdates">Check for updates now</button>
           <button type="button" class="btn-dark" id="srvRestart">Restart the site</button></div>
         <details style="margin-top:.6rem"><summary class="small">Recent changes installed</summary><ol class="small" id="srvHistory" style="padding-left:1.2rem" translate="no"></ol></details>
+      </div>
+      <div data-srv="backups" class="card" style="grid-column:1/-1" id="healthCard" hidden>
+        <div class="card-head"><h2>Health emails</h2><span class="small" id="healthState"></span></div>
+        <p class="small muted" style="margin-top:0">An email when something on this PC needs a look: a nightly backup that’s late or didn’t pass its check, backup copies that didn’t arrive, a nearly full disk, updates that stopped working, or lots of errors. One email per problem, again after 3 days if it’s still there.</p>
+        <label class="check"><input type="checkbox" id="healthOn"> <span>Email me about problems</span></label>
+        <div id="healthNow" class="small" style="margin-top:.5rem"></div>
+        <div class="small" id="healthMsg" role="status"></div>
       </div>
       <div data-srv="backups" class="card">
         <div class="card-head"><h2>Backups</h2><button class="btn-blue btn-sm" id="srvBackupNow">Back up now</button></div>
@@ -1397,13 +1424,40 @@
       try { await navigator.clipboard.writeText(f.value); App.flash($('#inviteMsg'), 'Copied.', true); } catch { App.flash($('#inviteMsg'), 'Select the link and copy it.', false); }
     };
   }
-  let quoteTimer = null;
+  let quoteTimer = null; let billQuote = null;
+  const LEAVE = [['price', 'It costs too much'], ['not_using', 'We don’t use it enough'], ['missing', 'It’s missing something we need'], ['hard', 'It was hard to use'],
+    ['switched', 'We’re moving to something else'], ['closing', 'We’re stopping the shuttle'], ['season', 'Slow season, we’ll be back'], ['other', 'Something else']];
+  // Resolves true to go on (answered or skipped), false if they closed it (nothing changes).
+  function askLeaving() {
+    return new Promise((done) => {
+      let result = false;
+      const m = App.modal(`<h2>Before you go: why are you leaving?</h2>
+        <p class="small muted">Optional, but it really helps us. Pick any that fit.</p>
+        <div class="leave-list">${LEAVE.map(([k, t]) => `<label class="check"><input type="checkbox" value="${k}"> <span>${esc(t)}</span></label>`).join('')}</div>
+        <label for="leaveNote">Anything else? <span class="muted">(optional)</span></label>
+        <textarea id="leaveNote" rows="3" maxlength="1000"></textarea>
+        <div class="small" id="leaveMsg" role="status"></div>
+        <div class="actions"><button type="button" class="btn-blue" data-leave="send">Send and continue</button><button type="button" class="btn-ghost" data-leave="skip">Skip</button><button type="button" class="btn-ghost" data-leave="stay">Keep my plan</button></div>`);
+      m.addEventListener('close', () => done(result));
+      m.addEventListener('click', async (e) => {
+        const a = e.target.closest('[data-leave]'); if (!a) return;
+        if (a.dataset.leave === 'stay') { m.close(); return; }
+        if (a.dataset.leave === 'send') {
+          const reasons = [...m.querySelectorAll('.leave-list input:checked')].map((i) => i.value); const comment = m.querySelector('#leaveNote').value.trim();
+          if (!reasons.length && !comment) { App.flash(m.querySelector('#leaveMsg'), 'Pick a reason or write a few words, or press Skip.', false); return; }
+          a.disabled = true;
+          try { await api('/api/billing/leaving', { body: { reasons, comment } }); } catch { /* never stand in the way of the change */ }
+        }
+        result = true; m.close();
+      });
+    });
+  }
   function drawBillChoice() {
     $('#bqVans').textContent = billChoice.vans; $('#bqDrivers').textContent = billChoice.drivers; $('#bqKiosks').textContent = billChoice.kiosks;
     $$('[data-bf]').forEach((c) => { c.checked = billChoice.features.includes(c.dataset.bf); }); $('#bfParts').checked = billChoice.parts;
     clearTimeout(quoteTimer);
     quoteTimer = setTimeout(async () => {
-      const { quote } = await api('/api/billing/quote', { body: { choice: billChoice } });
+      const { quote } = await api('/api/billing/quote', { body: { choice: billChoice } }); billQuote = quote;
       $('#bqTotal').innerHTML = `${usd(quote.month)}<small>/month</small>`;
       const diff = Math.round((quote.month - bill.quote.month) * 100) / 100;
       $('#bqDiff').textContent = diff ? `${diff > 0 ? '+' : '−'}${usd(Math.abs(diff))} a month` : 'No change';
@@ -1417,7 +1471,10 @@
     if (q && billChoice) { const k = q.dataset.bq; billChoice[k] = Math.max(k === 'kiosks' ? 0 : 1, (billChoice[k] || 0) + Number(q.dataset.d)); drawBillChoice(); return; }
     if (e.target.closest('#billPortal')) { try { const r = await api('/api/billing/portal', { body: {} }); location.href = r.url; } catch (err) { App.flash($('#billMsg'), err.message, false); } return; }
     if (e.target.closest('#billSave')) {
-      const b = e.target.closest('#billSave'); b.disabled = true;
+      const b = e.target.closest('#billSave');
+      // Cancelling, or going from paid to Free: one short, optional question first.
+      if (billQuote && billQuote.month <= 0 && (bill.subscribed || (bill.quote && bill.quote.month > 0)) && !(await askLeaving())) return;
+      b.disabled = true;
       try {
         const r = await api('/api/billing/change', { body: { choice: billChoice } });
         if (r.checkout) { location.href = r.checkout; return; }
@@ -3340,7 +3397,7 @@
   }
   // The Monday email to the owner (only once there are businesses to tell about).
   // The emails that went out on their own, newest first.
-  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news' };
+  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news', health: 'Health email', demo_reply: 'Demo request reply', demo_wait: 'Demo request waiting', money: 'Monthly money summary' };
   const CREDIT = { done: 'Month given', owed: 'Owed', waiting: 'When they pay' };
   async function loadInvites() {
     const d = await api('/api/server/invites');
@@ -3553,6 +3610,24 @@
 
   // ---------- Payments (Stripe) and build-your-plan prices ----------
   let payInfo = null;
+  const MONTH_NAME = (m) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  async function loadMoney(month) {
+    const d = await api(`/api/server/money${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+    $('#moneyCard').hidden = !d.available; if (!d.available) return;
+    const sum = d.summary;
+    $('#moneyMonth').innerHTML = d.months.map((m) => `<option value="${esc(m)}"${m === sum.month ? ' selected' : ''}>${esc(MONTH_NAME(m))}</option>`).join('');
+    $('#moneyStats').innerHTML = [[usd(sum.earned), 'Earned'], [sum.new.length, 'New paying businesses'], [sum.ended.length, 'Cancelled'], [sum.free_months.length, 'Free months given']]
+      .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+    const box = (title, rows, empty) => `<div><h3>${title}</h3>${rows.length ? `<ul>${rows.map((r) => `<li><b>${esc(r.name)}</b> <span class="small muted">/${esc(r.slug)} · ${usd(r.amount)}</span></li>`).join('')}</ul>` : `<p class="small muted">${empty}</p>`}</div>`;
+    $('#moneyLists').innerHTML = box('New', sum.new, 'None this month.') + box('Cancelled', sum.ended, 'None this month.') + box('Free months', sum.free_months, 'None this month.');
+    $('#moneyNow').innerHTML = `<span>Right now:</span> <b>${usd(sum.monthly_now)}</b><span>/month</span> · ${sum.paying_now === 1 ? '<span>1 paying business</span>' : `<span>${sum.paying_now} paying businesses</span>`}${sum.cancelling_now ? ` · <span>${sum.cancelling_now} cancelling at the end of their month</span>` : ''}`;
+    $('#moneyOn').checked = d.email.on; $('#moneyText').textContent = `${d.email.preview.subject}\n\n${d.email.preview.text}`;
+  }
+  $('#moneyMonth').addEventListener('change', (e) => loadMoney(e.target.value).catch((err) => App.flash($('#moneyMsg'), err.message, false)));
+  $('#moneyShow').addEventListener('click', () => { $('#moneyText').hidden = !$('#moneyText').hidden; });
+  $('#moneyOn').addEventListener('change', async (e) => {
+    try { await api('/api/server/money-email', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#moneyMsg'), e.target.checked ? 'On.' : 'Off.', true); } catch (err) { App.flash($('#moneyMsg'), err.message, false); }
+  });
   async function loadPayments() {
     payInfo = await api('/api/server/billing');
     $('#payCard').hidden = !payInfo.available; $('#alcCard').hidden = !payInfo.available;
@@ -3749,15 +3824,20 @@
 
   // ---------- Demo requests ----------
   const DEMO_KIND = { dealership: 'Car dealership', hotel: 'Hotel', parking: 'Airport parking', other: 'Other' };
+  $('#demoAuto').addEventListener('change', async (e) => {
+    try { await api('/api/server/demos/autoreply', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#demoMsg'), e.target.checked ? 'Automatic replies on.' : 'Automatic replies off.', true); } catch (err) { App.flash($('#demoMsg'), err.message, false); }
+  });
+  $('#demoAutoShow').addEventListener('click', () => { $('#demoAutoText').hidden = !$('#demoAutoText').hidden; });
   async function loadDemos() {
     const d = await api('/api/server/demos');
     $('#demoCard').hidden = !d.available;
     if (!d.available) return;
     $('#demoNew').hidden = !d.new; $('#demoNew').textContent = `${d.new} new`;
+    $('#demoAuto').checked = !!d.autoreply; if (d.reply_preview) $('#demoAutoText').textContent = `${d.reply_preview.subject}\n\n${d.reply_preview.text}`;
     $('#demoList').innerHTML = !d.demos.length ? '<p class="small muted">No requests yet. They show up here when someone fills in “Book a demo” on the website.</p>'
       : d.demos.map((r) => `<div class="demo-row${r.status === 'new' ? ' is-new' : ''}" data-demo="${r.id}">
           <div class="demo-main">
-            <div><b>${esc(r.name)}</b> · ${esc(r.business)} ${r.status === 'new' ? '<span class="badge b-warn">New</span>' : '<span class="badge b-ok">Contacted</span>'}</div>
+            <div><b>${esc(r.name)}</b> · ${esc(r.business)} ${r.status === 'new' ? '<span class="badge b-warn">New</span>' : '<span class="badge b-ok">Contacted</span>'}${r.replied_at ? ' <span class="badge">Auto-replied</span>' : ''}${r.lang === 'es' ? ' <span class="badge">ES</span>' : ''}</div>
             <div class="small"><a href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Your Turas Lúbtha demo')}">${esc(r.email)}</a>${r.phone ? ` · <a href="tel:${esc(r.phone.replace(/[^0-9+]/g, ''))}">${esc(r.phone)}</a>` : ''}</div>
             <div class="small muted">${esc(DEMO_KIND[r.kind] || 'Other')}${r.vans ? ` · ${esc(r.vans)} vans` : ''}${r.best_time ? ` · Best time: ${esc(r.best_time)}` : ''} · ${esc(new Date(r.created_at).toLocaleString())}</div>
             ${r.message ? `<div class="small demo-msg">${esc(r.message)}</div>` : ''}
@@ -3782,7 +3862,25 @@
     } catch (err) { App.flash($('#demoMsg'), err.message); }
   });
 
-  loaders.server = () => { loadPayments().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  async function loadLeaving() {
+    const { items } = await api('/api/server/leaving'); $('#leaveCard').hidden = false; const LEAVE_TEXT = Object.fromEntries(LEAVE);
+    $('#leaveCount').textContent = items.length ? (items.length === 1 ? '1 answer' : `${items.length} answers`) : '';
+    const tally = {}; for (const r of items) for (const k of r.reasons) tally[k] = (tally[k] || 0) + 1;
+    $('#leaveTally').innerHTML = Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="badge"><span>${esc(LEAVE_TEXT[k] || k)}</span> · ${n}</span>`).join(' ');
+    $('#leaveRows').innerHTML = !items.length ? '<p class="small muted">No answers yet.</p>' : `<div class="table-wrap"><table><thead><tr><th>When</th><th>Business</th><th>Why</th><th>Was paying</th></tr></thead><tbody>${items.map((r) => `<tr>
+      <td class="small">${esc(new Date(r.created_at).toLocaleDateString())}</td><td><b>${esc(r.name)}</b><div class="small muted">/${esc(r.slug)}</div></td>
+      <td>${r.reasons.map((k) => `<div>${esc(LEAVE_TEXT[k] || k)}</div>`).join('')}${r.comment ? `<div class="small demo-msg">${esc(r.comment)}</div>` : ''}</td>
+      <td class="small">${r.was_month ? `${usd(r.was_month)}<span>/month</span>` : '<span>Free or trial</span>'}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  async function loadHealth() {
+    const d = await api('/api/server/health-email'); $('#healthCard').hidden = false; $('#healthOn').checked = d.on;
+    $('#healthState').innerHTML = d.problems.length ? `<span class="badge b-warn">${d.problems.length === 1 ? '1 thing needs a look' : `${d.problems.length} things need a look`}</span>` : '<span class="badge b-ok">All good</span>';
+    $('#healthNow').innerHTML = `${d.problems.length ? `<ul class="health-list">${d.problems.map((p) => `<li><b>${esc(p.title)}</b><div class="muted">${esc(p.detail)}</div></li>`).join('')}</ul>` : ''}${!d.email_ready ? '<p class="muted">Email isn’t set up yet (Settings → Phone & email), so nothing is sent.</p>' : d.to.length ? `<p class="muted"><span>Sent to:</span> ${esc(d.to.join(', '))}</p>` : ''}`;
+  }
+  $('#healthOn').addEventListener('change', async (e) => {
+    try { await api('/api/server/health-email', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#healthMsg'), e.target.checked ? 'On.' : 'Off.', true); } catch (err) { App.flash($('#healthMsg'), err.message, false); }
+  });
+  loaders.server = () => { loadPayments().catch(() => {}); loadHealth().catch(() => {}); loadLeaving().catch(() => {}); loadMoney().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 

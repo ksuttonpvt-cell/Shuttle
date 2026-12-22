@@ -69,6 +69,13 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       collect      TEXT,                    -- card (default) | invoice (sent an invoice, net terms)
       updated_at   TEXT NOT NULL
     );`);
+  // Money that moved, for the monthly summary: payments, first payments, plans that ended, free months given.
+  // ref is unique, so Stripe sending the same message twice counts once.
+  dir.exec(`CREATE TABLE IF NOT EXISTS money (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, slug TEXT NOT NULL,
+    kind TEXT NOT NULL,   -- paid | new | ended | free_month
+    amount REAL NOT NULL DEFAULT 0, ref TEXT NOT NULL UNIQUE)`);
+  const money = (slug, kind, amount, ref) => dir.prepare('INSERT OR IGNORE INTO money (at, slug, kind, amount, ref) VALUES (?, ?, ?, ?, ?)').run(now(), slug, kind, Math.round((Number(amount) || 0) * 100) / 100, ref).changes > 0;
   // "Invite a business": each business's own code, and who came in through whose.
   dir.exec(`
     CREATE TABLE IF NOT EXISTS invite_codes ( -- one per business, made the first time it opens Invite a business
@@ -273,6 +280,8 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     // They chose a $0 plan themselves (it waited for the paid month to end): use it.
     if (choice && quote(choice, prices()).month <= 0) businesses.setPlan(slug, planFromChoice(quote(choice, prices()).choice, allKeys, prices()));
     else businesses.setPlan(slug, planFromPreset('free'));
+    const was = dir.prepare('SELECT subscription, amount, status FROM billing WHERE slug = ?').get(slug) || {};
+    if (was.subscription && Number(was.amount) > 0 && dir.prepare("SELECT 1 FROM money WHERE slug = ? AND kind = 'paid'").get(slug)) money(slug, 'ended', was.amount, `ended:${was.subscription}`);
     saveBilling(slug, { status: 'canceled', subscription: null, item: null, amount: 0, ends_at: null });
     log(`${slug}: subscription ended (${why}); now on the free basics.`);
   }
@@ -297,6 +306,11 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       const slug = slugBySub(subOfInvoice(o));
       if (slug) {
         saveBilling(slug, { status: 'active' });
+        const paid = (Number(o.amount_paid) || 0) / 100;
+        if (paid > 0) {
+          if (!dir.prepare("SELECT 1 FROM money WHERE slug = ? AND kind = 'paid'").get(slug)) money(slug, 'new', paid, `new:${slug}`);
+          money(slug, 'paid', paid, `inv:${o.id || ev.id}`);
+        }
         // A business that came in with an invite link paid for real (not a $0 trial invoice): both get a month free.
         if (Number(o.amount_paid) > 0 && dir.prepare('UPDATE invited SET paid_at = ? WHERE slug = ? AND paid_at IS NULL').run(now(), slug).changes) log(`${slug}: first payment on an invite; a month free for both.`);
         await settleInvites().catch((e) => log(`Invite credits: ${e.message}`));
@@ -331,6 +345,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     const amt = cents(Number(b && b.amount) || 0);
     if (!b || !b.customer || !b.subscription || b.collect === 'invoice' || ['canceled', 'free'].includes(b.status) || amt <= 0) return false; // not paying by card (yet): waits
     await stripe('POST', `/customers/${encodeURIComponent(b.customer)}/balance_transactions`, { amount: -amt, currency: cfg().currency || 'usd', description: why.slice(0, 350) }, idem);
+    money(slug, 'free_month', amt / 100, `free:${idem}`);
     return true;
   }
   async function settleInvites() {
@@ -474,7 +489,57 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return { ok: true, subscription: sub.id, status: sub.status, amount: q.month, days: due };
   }
 
-  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, inviteNews, allInvites, settleInvites, quote: (c) => quote(c, prices()), prices };
+  // ---------- The monthly money summary (month: 'YYYY-MM', in UTC) ----------
+  function moneyMonth(month) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) return null;
+    const [y, m] = month.split('-').map(Number);
+    const from = new Date(Date.UTC(y, m - 1, 1)).toISOString(); const to = new Date(Date.UTC(y, m, 1)).toISOString();
+    const rows = dir.prepare('SELECT * FROM money WHERE at >= ? AND at < ? ORDER BY at').all(from, to);
+    const name = (slug) => { const d = businesses.details(slug); return d ? d.name : slug; };
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const pick = (kind) => rows.filter((x) => x.kind === kind).map((x) => ({ slug: x.slug, name: name(x.slug), amount: x.amount, at: x.at }));
+    const paid = rows.filter((x) => x.kind === 'paid');
+    const now_ = dir.prepare("SELECT slug, amount, interval FROM billing WHERE subscription IS NOT NULL AND amount > 0 AND status IN ('active', 'past_due', 'trialing') AND ends_at IS NULL").all();
+    const leaving_ = dir.prepare("SELECT COUNT(*) AS n FROM billing WHERE subscription IS NOT NULL AND ends_at IS NOT NULL").get().n;
+    const free = pick('free_month');
+    return {
+      month, earned: r2(paid.reduce((n, x) => n + x.amount, 0)), payments: paid.length,
+      new: pick('new'), ended: pick('ended'), free_months: free, free_given: r2(free.reduce((n, x) => n + x.amount, 0)),
+      // Right now (not just this month): what comes in each month, and from how many businesses.
+      monthly_now: r2(now_.reduce((n, x) => n + Number(x.amount || 0), 0)), paying_now: now_.length, cancelling_now: leaving_,
+    };
+  }
+  // Months that have anything in them, newest first (for the picker), always including this month.
+  const moneyMonths = () => {
+    const cur = new Date().toISOString().slice(0, 7);
+    const got = dir.prepare("SELECT DISTINCT substr(at, 1, 7) AS m FROM money ORDER BY m DESC LIMIT 36").all().map((r) => r.m);
+    return [...new Set([cur, ...got])].sort().reverse();
+  };
+
+  // ---------- "Why are you leaving?" (asked when a business cancels or drops to Free) ----------
+  dir.exec(`CREATE TABLE IF NOT EXISTS leaving (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL, slug TEXT NOT NULL,
+    reasons TEXT NOT NULL DEFAULT '[]', comment TEXT, was_month REAL, by TEXT)`);
+  const LEAVE_REASONS = ['price', 'not_using', 'missing', 'hard', 'switched', 'closing', 'season', 'other'];
+  function leaving(slug, { reasons, comment, by } = {}) {
+    const list = Array.isArray(reasons) ? [...new Set(reasons.filter((r) => LEAVE_REASONS.includes(r)))] : [];
+    const text = String(comment == null ? '' : comment).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trim().slice(0, 1000);
+    if (!list.length && !text) return { error: 'Pick a reason or write a few words.' };
+    // One answer a day per business is plenty.
+    if (dir.prepare('SELECT 1 FROM leaving WHERE slug = ? AND created_at > ?').get(slug, new Date(Date.now() - 86400000).toISOString())) return { ok: true, already: true };
+    const b = dir.prepare('SELECT amount FROM billing WHERE slug = ?').get(slug);
+    dir.prepare('INSERT INTO leaving (created_at, slug, reasons, comment, was_month, by) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(now(), slug, JSON.stringify(list), text || null, b ? Number(b.amount) || 0 : 0, by ? String(by).slice(0, 200) : null);
+    log(`${slug}: said why they're leaving (${list.join(', ') || 'a note'}).`);
+    return { ok: true };
+  }
+  const allLeaving = () => dir.prepare('SELECT * FROM leaving ORDER BY id DESC LIMIT 300').all().map((r) => {
+    const d = businesses.details ? businesses.details(r.slug) : null;
+    let reasons = []; try { reasons = JSON.parse(r.reasons); } catch { /* none */ }
+    return { ...r, reasons, name: d ? d.name : r.slug, gone: !d };
+  });
+
+  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, inviteNews, allInvites, settleInvites, leaving, allLeaving, LEAVE_REASONS, moneyMonth, moneyMonths, quote: (c) => quote(c, prices()), prices };
 }
 
 module.exports = { createBilling, form, subOfInvoice, STRIPE_VERSION };
