@@ -1420,7 +1420,7 @@ const App = (() => {
     const catchUp = () => { for (const fn of Object.values(handlers)) Promise.resolve().then(() => fn({ catchUp: true })).catch(() => {}); };
     es.onopen = () => { liveState.connected = true; if (wasDown) { wasDown = false; catchUp(); } };
     es.addEventListener('hello', (e) => { try { App.checkBuild(JSON.parse(e.data).build); } catch { /* ignore */ } });
-    es.addEventListener('fun', (e) => { try { const d = JSON.parse(e.data); if (d.kind === 'milestone') funMilestone(d.n); } catch { /* ignore */ } });
+    es.addEventListener('fun', (e) => { try { const d = JSON.parse(e.data); if (d.kind === 'milestone') funMilestone(d.n); if (d.kind === 'teamgoal') funTeamGoal(d.n); } catch { /* ignore */ } });
     es.onerror = () => { liveState.connected = false; wasDown = true; };
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (liveState.hiddenAt || 0) > 30000) catchUp(); if (document.hidden) liveState.hiddenAt = Date.now(); });
     for (const [event, fn] of Object.entries(handlers)) {
@@ -1485,7 +1485,13 @@ const App = (() => {
     const list = (App.settings && Array.isArray(App.settings.closed_days)) ? App.settings.closed_days : [];
     const t = Date.parse(iso); if (!list.length || !Number.isFinite(t)) return null;
     let day; try { day = new Intl.DateTimeFormat('en-CA', { timeZone: (App.settings && App.settings.timezone) || undefined }).format(new Date(t)); } catch { day = new Date(t).toLocaleDateString('en-CA'); }
-    return list.find((d) => d.date === day) || null;
+    const all = list.filter((d) => d.date === day); if (!all.length) return null;
+    const d = all.find((x) => !x.open) || all[0];
+    if (d.open && d.close) {
+      let hm; try { hm = new Intl.DateTimeFormat('en-GB', { timeZone: (App.settings && App.settings.timezone) || undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t)); } catch { hm = new Date(t).toTimeString().slice(0, 5); }
+      if (hm >= d.open && hm <= d.close) return null;
+    }
+    return d;
   }
   // Drivers: what customers were told today (snow, running late, no shuttle), and a snow forecast.
   async function todayNote(box) {
@@ -1500,6 +1506,32 @@ const App = (() => {
     }
     if (f) parts.push(`<div class="day-notice dn-forecast" role="status">❄️ <span>${f.kind === 'ice' ? 'Ice is forecast today. Drive safe.' : 'Snow is forecast today. Drive safe.'}</span></div>`);
     box.hidden = !parts.length; box.innerHTML = parts.join('');
+  }
+  // The team's goal for the week: one shared number, no ranking.
+  async function goalCard(box) {
+    if (!box) return;
+    let d; try { d = (await api('/api/team-goal')).team_goal; } catch { d = null; }
+    if (!d) { box.hidden = true; return; }
+    box.hidden = false;
+    const n = (v) => Number(v).toLocaleString(isEs() ? 'es-US' : 'en-US');
+    const pct = Math.min(100, Math.round(d.done / d.goal * 100)); const left = Math.max(0, d.goal - d.done);
+    box.innerHTML = `<div class="card-head"><h2>🎯 Team goal this week</h2><b>${n(d.done)} / ${n(d.goal)}</b></div>
+      <div class="ach-bar goal-bar"><i style="width:${pct}%"></i></div>
+      <p class="small muted" style="margin:.4rem 0 0">${d.hit ? '<span>🎉 Goal reached! Nice work, team.</span>' : `<span>${left === 1 ? '1 ride to go' : `${n(left)} rides to go`}</span> · <span>${d.days_left === 1 ? '1 day left' : `${d.days_left} days left`}</span>`}</p>`;
+    if (!box.dataset.live) { box.dataset.live = '1'; live({ rides: () => goalCard(box) }); }
+  }
+  function funTeamGoal(n) { emojiRain(['🎯', '🎉', '🚐', '⭐', '🙌'], `Team goal reached: ${Number(n).toLocaleString()} rides this week! 🎉`, 8); }
+  // Thank-yous: kind words customers left for this driver.
+  async function thanksCard(box) {
+    if (!box) return;
+    let d; try { d = await api('/api/driver/thanks'); } catch { box.hidden = true; return; }
+    if (!d.on) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = `<div class="card-head"><h2>💬 Thank-yous</h2>${d.thanks.length ? `<span class="small muted"><span>${d.thanks.length === 1 ? '1 kind word' : `${d.thanks.length} kind words`}</span></span>` : ''}</div>
+      ${d.thanks.length ? `<ul class="thanks-list">${d.thanks.slice(0, 20).map((t) => `<li class="${t.new ? 'new' : ''}"><div class="thanks-q">“${esc(t.comment)}”</div><div class="small muted">${'★'.repeat(t.stars)} · ${esc(t.customer)} · ${esc(fmtTime(t.at))}</div></li>`).join('')}</ul>`
+        : '<p class="small muted" style="margin:0">When a customer leaves kind words with their rating, you’ll see them here.</p>'}`;
+    const fresh = d.thanks.filter((t) => t.new);
+    if (fresh.length) setTimeout(() => emojiRain(['💬', '💛', '🙌', '⭐'], fresh.length === 1 ? `${fresh[0].customer || 'A customer'} said thank you 💛` : `${fresh.length} new thank-yous 💛`, 5), 1500);
   }
   // Driver achievements: their own numbers and badges (only they see them).
   async function achievementsCard(box) {
@@ -1614,13 +1646,13 @@ const App = (() => {
       };
     };
   }
-  const closedWarning = (d) => `⚠️ The shuttle is marked closed that day${d.note ? ` (${d.note})` : ''}. You can still book it.`;
+  const closedWarning = (d) => (d.open ? `⚠️ The shuttle runs short hours that day (${d.open}–${d.close})${d.note ? ` (${d.note})` : ''}. You can still book it.` : `⚠️ The shuttle is marked closed that day${d.note ? ` (${d.note})` : ''}. You can still book it.`);
 
   return {
     backupHtml, wireBackup, closedOn, closedWarning, dayNotice, lostCard,
     featureOn, hideSwitchedOff, rideTags, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
-    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, funTry, funMilestone, emojiRain, achievementsCard, todayNote, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
+    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, funTry, funMilestone, emojiRain, achievementsCard, thanksCard, todayNote, goalCard, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
 })();

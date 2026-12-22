@@ -650,6 +650,35 @@ void main() {
     });
   });
 
+  group('driver extras (1.9)', () {
+    testWidgets('team goal on Today, thank-yous on Me', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle()..signedIn = true;
+      f.teamGoal = 300;
+      f.thanksOn = true;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store);
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('🎯 Team goal this week'), findsOneWidget);
+      expect(find.text('212 / 300'), findsOneWidget);
+      expect(find.text('88 rides to go · 3 days left'), findsOneWidget);
+
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('💬 Thank-yous'), 300, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(find.text('“So friendly and on time. Thank you!”'), findsOneWidget);
+      d.dispose();
+    });
+  });
+
   group('managers and advisors', () {
     Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, String role, {bool parts = false}) async {
       tester.view.physicalSize = const Size(1080, 2400);

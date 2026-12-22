@@ -474,4 +474,9 @@ const esText = <String, String>{
   'Finish 10 rides before 7 AM': 'Termina 10 viajes antes de las 7 AM',
   'Finish 10 rides after 8 PM': 'Termina 10 viajes después de las 8 PM',
   'Finish 10 rides with Spanish-speaking customers': 'Termina 10 viajes con clientes que hablan español',
+  // 1.9: team goal, thank-yous
+  '🎯 Team goal this week': '🎯 Meta del equipo esta semana',
+  '🎉 Goal reached! Nice work, team.': '🎉 ¡Meta lograda! Buen trabajo, equipo.',
+  '💬 Thank-yous': '💬 Agradecimientos',
+  'When a customer leaves kind words with their rating, you’ll see them here.': 'Cuando un cliente deje palabras amables con su calificación, las verás aquí.',
 };

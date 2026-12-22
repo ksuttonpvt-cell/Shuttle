@@ -37,6 +37,9 @@ function mountManager(app, ctx) {
   // Customer feedback
   // =====================================================================================
   const feedbackOn = () => getSettings().feedback_on !== '0';
+  // Thank-yous: kind comments (4 or 5 stars, with words) go to the driver. Off until a manager turns it on.
+  const thanksOn = () => featureOn('ratings') && getSettings().thanks_to_drivers === '1';
+  const kind = (r) => r.stars >= 4 && !!(r.comment && r.comment.trim()) && !r.hidden;
   // A Google (or other) review page: offered to customers who give 5 stars. Off until a manager adds it.
   // The business's review page: a real https:// web address (a name with a dot in it), or nothing.
   const cleanReviewUrl = (v) => {
@@ -73,6 +76,9 @@ function mountManager(app, ctx) {
     if (!(stars >= 1 && stars <= 5)) return bad(res, 'Pick 1 to 5 stars.');
     const comment = str((req.body || {}).comment, 600) || null;
     q('INSERT INTO ride_ratings (ride_id, driver_id, stars, comment, created_at) VALUES (?, ?, ?, ?, ?)').run(ride.id, ride.driver_id || null, stars, comment, now());
+    if (thanksOn() && ride.driver_id && kind({ stars, comment })) {
+      quietly(push.notifyUsers([ride.driver_id], { title: `💬 ${first(ride.customer_name)} said thank you`, body: comment.slice(0, 140), tag: `thanks-${ride.id}`, url: '/driver#me' }));
+    }
     if (stars <= alertAt()) {
       tellManagers({ title: `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)} from ${first(ride.customer_name)}${ride.driver_name ? ` (driver ${first(ride.driver_name)})` : ''}`,
         body: comment ? comment.slice(0, 140) : 'No comment left. Tap to see the ride.', tag: `rating-${ride.id}`, url: '/admin#reports' });
@@ -96,7 +102,8 @@ function mountManager(app, ctx) {
       stars: [1, 2, 3, 4, 5].map((s) => rows.filter((r) => r.stars === s).length),
       drivers: [...drivers.values()].map((d) => ({ name: d.name, count: d.count, avg: avg(d.list), low: d.list.filter((r) => r.stars <= alertAt()).length }))
         .sort((a, b) => b.count - a.count),
-      recent: rows.slice(0, 40).map((r) => ({ ride_id: r.ride_id, stars: r.stars, comment: r.comment, customer: first(r.customer_name), driver: r.driver_name, type: r.type, at: r.created_at })),
+      thanks: thanksOn(),
+      recent: rows.slice(0, 40).map((r) => ({ ride_id: r.ride_id, stars: r.stars, comment: r.comment, customer: first(r.customer_name), driver: r.driver_name, type: r.type, at: r.created_at, hidden: !!r.hidden, to_driver: thanksOn() && !!r.driver_id && kind(r) })),
     };
   }
   app.get('/api/reports/feedback', requireRole('admin'), (req, res) => {
@@ -114,7 +121,23 @@ function mountManager(app, ctx) {
       setSetting('review_url', clean);
     }
     if (b.alert_at !== undefined) { const n = Math.floor(Number(b.alert_at)); if (!(n >= 1 && n <= 4)) return bad(res, 'Alert at 1 to 4 stars.'); setSetting('feedback_alert', String(n)); }
-    res.json({ on: feedbackOn(), alert_at: alertAt(), review_url: reviewUrl() });
+    if (b.thanks !== undefined) setSetting('thanks_to_drivers', b.thanks ? '1' : '0');
+    res.json({ on: feedbackOn(), alert_at: alertAt(), review_url: reviewUrl(), thanks: thanksOn() });
+  });
+  // Keep one comment from its driver (or show it again).
+  app.post('/api/reports/feedback/:ride/hide', requireRole('admin'), (req, res) => {
+    const n = q('UPDATE ride_ratings SET hidden = ? WHERE ride_id = ?').run((req.body || {}).hidden === false ? 0 : 1, Number(req.params.ride)).changes;
+    if (!n) return bad(res, 'Not found.', 404);
+    res.json({ ok: true });
+  });
+  // The driver's own thank-yous from the last 90 days, newest first. New ones are marked once.
+  app.get('/api/driver/thanks', requireRole('driver'), (req, res) => {
+    if (!thanksOn()) return res.json({ on: false, thanks: [] });
+    const rows = q(`SELECT rr.ride_id, rr.stars, rr.comment, rr.created_at, rr.driver_seen_at, rr.hidden, r.customer_name, r.lang FROM ride_ratings rr JOIN rides r ON r.id = rr.ride_id
+                    WHERE rr.driver_id = ? AND rr.created_at >= ? ORDER BY rr.created_at DESC LIMIT 60`).all(req.user.id, new Date(Date.now() - 90 * 86400000).toISOString()).filter(kind);
+    const out = rows.map((r) => ({ stars: r.stars, comment: r.comment, customer: r.customer_name ? first(r.customer_name) : '', at: r.created_at, lang: r.lang === 'es' ? 'es' : 'en', new: !r.driver_seen_at }));
+    if (req.query.peek !== '1') { const mark = q('UPDATE ride_ratings SET driver_seen_at = ? WHERE ride_id = ? AND driver_seen_at IS NULL'); for (const r of rows) if (!r.driver_seen_at) mark.run(now(), r.ride_id); }
+    res.json({ on: true, thanks: out });
   });
 
   // =====================================================================================

@@ -18,6 +18,7 @@
     <div id="staleNote"></div>
     <div id="dayNoticeBox" class="dn-box" hidden></div>
     <div class="stats" id="stats"></div>
+    <div class="card team-goal" id="goalCard" style="grid-column:1/-1" hidden></div>
     <div class="card" id="lostCard" style="grid-column:1/-1" hidden></div>
     <div class="card hidden" id="todayCard"><div class="card-head"><h2>Today by the hour</h2><span class="small muted" id="todayNote"></span></div><div id="todayPlan"></div></div>
     <!-- Rides | drivers | map (stacks on phones) -->
@@ -300,13 +301,15 @@
         <h2>Rides &amp; customers</h2>
         <p class="small muted" style="margin-top:0">How far the shuttle goes, how long it waits, and what customers can do.</p>
       <div class="closed-box" id="closedBox">
-        <h3 style="margin:0 0 .2rem">Closed days</h3>
-        <p class="small muted" style="margin:0 0 .5rem">Holidays and other days the shuttle doesn’t run. Customers can’t book rides on these days (online or at a kiosk) and see your note. The front desk is warned but can still book one.</p>
+        <h3 style="margin:0 0 .2rem">Closed days and short hours</h3>
+        <p class="small muted" style="margin:0 0 .5rem">Holidays and other days the shuttle doesn’t run, or runs shorter hours (like 9 to 2 on Christmas Eve). Customers can’t book rides outside those times (online or at a kiosk) and see your note. The front desk is warned but can still book one.</p>
         <div id="closedList"></div>
         <div class="closed-add">
           <div><label for="closedDate">Day</label><input id="closedDate" type="date"></div>
           <div class="grow"><label for="closedNote">Note for customers <span class="small muted">(optional)</span></label><input id="closedNote" maxlength="120" placeholder="Closed for Christmas. Back Friday at 7 AM."></div>
           <div class="grow"><label for="closedNoteEs">In Spanish <span class="small muted">(optional)</span></label><input id="closedNoteEs" maxlength="120" placeholder="Cerrado por Navidad. Volvemos el viernes a las 7 AM."></div>
+          <div class="closed-hours"><label class="check"><input type="checkbox" id="closedShort"> <span>Short hours instead (open part of the day)</span></label>
+            <div class="row2" id="closedHoursRow" hidden><div><label for="closedOpen">From</label><input id="closedOpen" type="time" value="09:00"></div><div><label for="closedClose">Until</label><input id="closedClose" type="time" value="14:00"></div></div></div>
           <button type="button" class="btn-ghost btn-sm" id="closedAdd">Add day</button>
         </div>
         <button type="button" class="btn-ghost btn-sm" id="closedHolidays" style="margin-top:.5rem">📅 Add the usual holidays</button>
@@ -344,6 +347,9 @@
       <label>End all driver shifts automatically at</label>
       <input name="auto_end_shift" type="time" style="max-width:200px">
       <p class="small muted" style="margin:.25rem 0 0">Every evening at this time, drivers still on duty are taken off shift (they stop getting new-ride alerts and their vehicle is freed). Rides they're finishing stay with them. Clear the time to turn this off.</p>
+      <h3 style="margin:1rem 0 .2rem">🎯 Team goal for the week</h3>
+      <p class="small muted" style="margin:0 0 .3rem">Every finished ride counts toward one number for the whole team, Monday to Sunday. Drivers and the desk see the progress, and everyone gets a little party when you reach it. Nobody is ranked. Leave it empty to turn it off.</p>
+      <input name="team_goal" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="300" style="max-width:200px" aria-label="Rides a week">
       <h3 style="margin:1rem 0 .2rem">Driver location</h3>
       <p class="small muted" style="margin:0 0 .3rem">Drivers' phones share their location whenever the driver page is open. On a low battery (Android phones; iPhones don't tell websites their battery level):</p>
       <div class="grid cols-2" style="gap:.5rem">
@@ -1133,7 +1139,7 @@
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
   const me = await App.requireUser('admin');
   App.dayNotice(document.getElementById('dayNoticeBox'));
-  App.lostCard(document.getElementById('lostCard'));
+  App.goalCard(document.getElementById('goalCard')); App.lostCard(document.getElementById('lostCard'));
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
   const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
@@ -1949,6 +1955,27 @@
   const FUEL = { gas: '⛽ Gas', hybrid: '🔋 Hybrid', plugin: '🔌 Plug-in', electric: '⚡ Electric' };
   const VSTATUS = { available: '<span class="badge s-completed">Active</span>', maintenance: '<span class="badge s-en_route">In shop</span>', retired: '<span class="badge s-cancelled">Retired</span>' };
   let vehUse = null;
+  // A van in the shop on set days: "In the shop Dec 28 – Jan 2 · brakes".
+  const shortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const outLine = (v) => (v.out_from ? `<div class="small van-out">🔧 <span>${v.out_from <= new Date().toLocaleDateString('en-CA') ? 'In the shop until' : 'In the shop'}</span> ${v.out_from <= new Date().toLocaleDateString('en-CA') ? esc(shortDay(v.out_until)) : `${esc(shortDay(v.out_from))} – ${esc(shortDay(v.out_until))}`}${v.out_note ? ` · ${esc(v.out_note)}` : ''}</div>` : '');
+  function vanOutModal(v) {
+    const today = new Date().toLocaleDateString('en-CA');
+    const m = App.modal(`<h2>${esc(v.name)}: in the shop</h2>
+      <p class="small muted" style="margin-top:0">Pick the days it’s away. On those days it shows as In shop and drivers can’t pick it. It comes back by itself the day after.</p>
+      ${v.driver_name ? `<p class="small van-out">⚠️ <span>${esc(v.driver_name)}</span> <span>is driving it right now. Let them know before today’s date.</span></p>` : ''}
+      <div class="row2"><div><label for="outFrom">First day</label><input type="date" id="outFrom" min="${today}" value="${esc(v.out_from || today)}"></div>
+      <div><label for="outUntil">Last day</label><input type="date" id="outUntil" min="${today}" value="${esc(v.out_until || '')}"></div></div>
+      <label for="outNote">Why <span class="small muted">(optional)</span></label><input id="outNote" maxlength="120" placeholder="Brakes and tires" value="${esc(v.out_note || '')}">
+      <div class="small" id="outMsg" role="status"></div>
+      <div class="actions"><button type="button" class="btn-blue" data-out-save>Save</button>${v.out_from ? '<button type="button" class="btn-ghost" data-out-clear>It’s back now</button>' : ''}<button type="button" class="btn-ghost" data-out-cancel>Cancel</button></div>`);
+    $('[data-out-cancel]', m).onclick = () => m.close();
+    $('[data-out-save]', m).onclick = async () => {
+      try { await api(`/api/vehicles/${v.id}/out`, { method: 'PUT', body: { from: $('#outFrom', m).value, until: $('#outUntil', m).value, note: $('#outNote', m).value } }); m.close(); loadVehicles(); }
+      catch (err) { App.flash($('#outMsg', m), err.message, false); }
+    };
+    const clear = $('[data-out-clear]', m);
+    if (clear) clear.onclick = async () => { try { await api(`/api/vehicles/${v.id}/out`, { method: 'DELETE' }); m.close(); loadVehicles(); } catch (err) { App.flash($('#outMsg', m), err.message, false); } };
+  }
   function paintVehicles() {
     const n = { shuttle: vehicles.filter((v) => v.use !== 'loaner').length, loaner: vehicles.filter((v) => v.use === 'loaner').length, all: vehicles.length };
     if (!vehUse) vehUse = n.shuttle ? 'shuttle' : 'all';
@@ -1962,9 +1989,9 @@
           ${v.driver_name ? `<div class="small">🚐 ${esc(v.driver_name)} driving now</div>` : ''}${v.notes ? `<div class="small">📝 ${esc(v.notes)}</div>` : ''}</td>
         <td class="small" style="white-space:nowrap">${v.fuel ? FUEL[v.fuel] : '<span class="muted">—</span>'}</td>
         <td>${v.seats}</td><td>${(v.miles_now ?? v.mileage) != null ? Number(v.miles_now ?? v.mileage).toLocaleString() : '—'}</td>
-        <td>${VSTATUS[v.status]}</td>
+        <td>${VSTATUS[v.status]}${outLine(v)}</td>
         <td>${v.use === 'loaner' ? '<button class="btn-ghost btn-sm" data-use-set="shuttle">Make shuttle</button>' : '<span class="badge b-shuttle">Shuttle</span>'}</td>
-        <td style="white-space:nowrap"><button class="btn-ghost btn-sm" data-edit>Edit</button>${v.use !== 'loaner' ? ' <button class="btn-ghost btn-sm" data-use-set="loaner" title="Stop using as a shuttle">Make fleet vehicle</button>' : ''}</td></tr>`).join('')}</table>`
+        <td style="white-space:nowrap"><button class="btn-ghost btn-sm" data-edit>Edit</button>${v.status !== 'retired' && v.use !== 'loaner' ? ' <button class="btn-ghost btn-sm" data-out>🔧 In the shop…</button>' : ''}${v.use !== 'loaner' ? ' <button class="btn-ghost btn-sm" data-use-set="loaner" title="Stop using as a shuttle">Make fleet vehicle</button>' : ''}</td></tr>`).join('')}</table>`
       : `<div class="empty">${vehicles.length ? 'No vehicles match.' : 'No vehicles yet. Tap Add a vehicle, or import your vehicle list.'}</div>`;
     $('#loanerTools').classList.toggle('hidden', !(vehUse === 'loaner' && n.loaner));
     $('#loanersDel').textContent = `Delete all ${n.loaner} fleet vehicle${n.loaner === 1 ? '' : 's'}`;
@@ -2043,6 +2070,7 @@
       catch (err) { alert(err.message); }
       return;
     }
+    if (e.target.closest('[data-out]')) return vanOutModal(v);
     if (e.target.closest('[data-edit]')) {
       for (const el of vf.elements) if (el.name && el.type !== 'checkbox' && v[el.name] !== undefined) el.value = v[el.name] ?? '';
       vf.elements.accessible.checked = !!v.accessible;
@@ -2356,11 +2384,14 @@
       <div class="table-wrap" style="margin-top:.6rem"><table><tr><th>Driver</th><th>Ratings</th><th>Average</th><th>Low (${fb.alert_at}★ or less)</th></tr>
         ${fb.drivers.map((d) => `<tr><td>${esc(d.name)}</td><td>${d.count}</td><td>${d.avg} ★</td><td>${d.low ? `<span class="badge s-cancelled">${d.low}</span>` : '0'}</td></tr>`).join('')}</table></div>
       <div class="rt-list">${fb.recent.slice(0, 12).map((r) => `<div class="rt-item ${r.stars <= fb.alert_at ? 'low' : ''}">${starLine(r.stars)} <b>${esc(r.customer)}</b>
-        <span class="small muted">· ${esc(r.driver || 'no driver')} · ${App.fmtTime(r.at)}</span>${r.comment ? `<div>“${esc(r.comment)}”</div>` : ''}</div>`).join('')}</div>`;
+        <span class="small muted">· ${esc(r.driver || 'no driver')} · ${App.fmtTime(r.at)}</span>${r.comment ? `<div>“${esc(r.comment)}”</div>` : ''}
+        ${fb.thanks && r.comment && r.stars >= 4 && r.driver ? `<div class="small rt-thanks">${r.hidden ? '<span class="muted">🙈 <span>Hidden from the driver</span></span>' : '💬 <span>The driver sees this</span>'} <button type="button" class="linkish small" data-fb-hide="${r.ride_id}" data-hidden="${r.hidden ? '1' : '0'}">${r.hidden ? 'Show it' : 'Hide it'}</button></div>` : ''}</div>`).join('')}</div>`;
+    $$('[data-fb-hide]', $('#fbBox')).forEach((b) => { b.onclick = async () => { try { await api(`/api/reports/feedback/${b.dataset.fbHide}/hide`, { body: { hidden: b.dataset.hidden !== '1' } }); loadRatings(); } catch (err) { alert(err.message); } }; });
   }
   $('#fbSet').onclick = () => {
     const m = App.modal(`<h2>Customer ratings</h2>
       <label class="check"><input type="checkbox" data-on ${!fb || fb.on ? 'checked' : ''}> Ask customers to rate their ride (on their tracking link, after the ride)</label>
+      <label class="check"><input type="checkbox" data-thanks ${fb && fb.thanks ? 'checked' : ''}> 💬 Send kind comments to the driver (4 or 5 stars with words). You can hide any one from the list.</label>
       <label>Tell managers when a ride gets</label>
       <select data-at>${[1, 2, 3, 4].map((n) => `<option value="${n}" ${(fb ? fb.alert_at : 2) === n ? 'selected' : ''}>${n} star${n === 1 ? '' : 's'} or less</option>`).join('')}</select>
       <label for="fbReview" style="margin-top:.8rem">Google review link (optional)</label>
@@ -2368,7 +2399,7 @@
       <p class="small muted" style="margin:.3rem 0 0">Customers who give 5 stars are asked to leave a review here. In your Google Business Profile, choose <b>Ask for reviews</b> (or <b>Get more reviews</b>) and copy the link. Leave it empty to not ask.</p>
       <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     $('[data-save]', m).onclick = async () => {
-      try { await api('/api/reports/feedback/settings', { method: 'PUT', body: { on: $('[data-on]', m).checked, alert_at: Number($('[data-at]', m).value), review_url: $('[data-review]', m).value.trim() } }); m.close(); loadRatings(); }
+      try { await api('/api/reports/feedback/settings', { method: 'PUT', body: { on: $('[data-on]', m).checked, thanks: $('[data-thanks]', m).checked, alert_at: Number($('[data-at]', m).value), review_url: $('[data-review]', m).value.trim() } }); m.close(); loadRatings(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };
   };
@@ -2747,6 +2778,7 @@
     sf.elements.driver_gps_toggle.checked = settings.driver_gps_toggle === '1';
     sf.elements.ride_offers.checked = settings.ride_offers !== '0';
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
+    if (sf.elements.team_goal) sf.elements.team_goal.value = settings.team_goal || '';
     if (sf.elements.snow_warn) sf.elements.snow_warn.checked = settings.snow_warn === '1';
     sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
     const at = [Number(settings.dealer_lat), Number(settings.dealer_lng)];
@@ -3961,9 +3993,10 @@
   }
   // ---------- closed days (Settings → Rides) ----------
   let closedList = [];
+  const shortHm = (hm) => { const [h, m] = String(hm).split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
   function drawClosed() {
     const fmt = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-    $('#closedList').innerHTML = closedList.length ? `<ul class="closed-list">${closedList.map((d, i) => `<li><b>${esc(fmt(d.date))}</b>${d.note ? ` <span class="small muted">${esc(d.note)}</span>` : ''}${d.note_es ? ` <span class="small muted">· ${esc(d.note_es)}</span>` : ''} <button type="button" class="linkish small" data-closed-del="${i}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">No closed days set.</p>';
+    $('#closedList').innerHTML = closedList.length ? `<ul class="closed-list">${closedList.map((d, i) => `<li><b>${esc(fmt(d.date))}</b>${d.open ? ` <span class="badge b-warn">🕘 ${esc(shortHm(d.open))}–${esc(shortHm(d.close))}</span>` : ''}${d.note ? ` <span class="small muted">${esc(d.note)}</span>` : ''}${d.note_es ? ` <span class="small muted">· ${esc(d.note_es)}</span>` : ''} <button type="button" class="linkish small" data-closed-del="${i}">Remove</button></li>`).join('')}</ul>` : '<p class="small muted">No closed days set.</p>';
   }
   async function saveClosed(list) {
     const r = await api('/api/closed-days', { method: 'PUT', body: { days: list } }); closedList = r.days; App.settings.closed_days = r.days; drawClosed();
@@ -3990,9 +4023,10 @@
   });
   $('#closedAdd').addEventListener('click', async () => {
     const date = $('#closedDate').value; if (!date) return App.flash($('#closedMsg'), 'Pick a day first.', false);
-    try { await saveClosed([...closedList.filter((d) => d.date !== date), { date, note: $('#closedNote').value, note_es: $('#closedNoteEs').value }]); $('#closedDate').value = ''; $('#closedNote').value = ''; $('#closedNoteEs').value = ''; App.flash($('#closedMsg'), 'Added.', true); }
+    try { await saveClosed([...closedList.filter((d) => d.date !== date), { date, note: $('#closedNote').value, note_es: $('#closedNoteEs').value, ...($('#closedShort').checked ? { open: $('#closedOpen').value, close: $('#closedClose').value } : {}) }]); $('#closedShort').checked = false; $('#closedHoursRow').hidden = true; $('#closedDate').value = ''; $('#closedNote').value = ''; $('#closedNoteEs').value = ''; App.flash($('#closedMsg'), 'Added.', true); }
     catch (err) { App.flash($('#closedMsg'), err.message, false); }
   });
+  $('#closedShort').addEventListener('change', (e) => { $('#closedHoursRow').hidden = !e.target.checked; });
   $('#closedList').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-closed-del]'); if (!b) return;
     try { await saveClosed(closedList.filter((_, i) => i !== Number(b.dataset.closedDel))); App.flash($('#closedMsg'), 'Removed.', true); } catch (err) { App.flash($('#closedMsg'), err.message, false); }
@@ -4363,6 +4397,7 @@
     body.driver_gps_toggle = sf.elements.driver_gps_toggle.checked ? '1' : '0';
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
+    if (sf.elements.team_goal) body.team_goal = sf.elements.team_goal.value.trim();
     if (sf.elements.snow_warn) body.snow_warn = sf.elements.snow_warn.checked ? '1' : '0';
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';
     { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));

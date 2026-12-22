@@ -462,6 +462,8 @@ function openDb(file) {
   addColumn('rides', 'repeat_id', 'INTEGER');     // booked on its own from a repeating trip
   addColumn('vehicles', 'accessible', 'INTEGER NOT NULL DEFAULT 0'); // has a lift or ramp
   addColumn('ride_ratings', 'review_at', 'TEXT'); // a happy customer tapped "Leave a Google review" (counted once)
+  addColumn('ride_ratings', 'hidden', 'INTEGER NOT NULL DEFAULT 0'); // a manager kept this comment from the driver
+  addColumn('ride_ratings', 'driver_seen_at', 'TEXT'); // the driver has seen this thank-you
   addColumn('rides', 'ready_asked_at', 'TEXT'); // "your car is ready, reply READY" was texted (on the drop off) // the customer's language for texts and the tracking page: en (default) | es
   addColumn('users', 'break_kind', 'TEXT');   // set while on a break: break | lunch
   addColumn('users', 'break_at', 'TEXT');

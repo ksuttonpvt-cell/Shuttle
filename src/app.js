@@ -63,6 +63,7 @@ const DEFAULT_SETTINGS = {
   ride_offers: '1',
   discord_invite: '',       // optional "Join our Discord" link shown in the Help window
   snow_warn: '0',          // a morning heads-up to managers and the desk when snow or ice is forecast for today
+  team_goal: '',           // rides the whole team aims for each week (Mon–Sun); empty: off
   fun_extras: '',           // more easter eggs, each switched on by a manager: seasons, holidays, weather, surprises
   easter_egg: '0',          // Easter egg: tacos rain for 10 seconds every Tuesday at noon (off until turned on)
   look: 'branded',          // 'branded' (your name, logo and colors) or 'classic', for everyone
@@ -1419,6 +1420,8 @@ function createApp(db, opts = {}) {
     q(`UPDATE vehicles SET ${VEHICLE_FIELDS.map((f) => `${f}=?`).join(',')} WHERE id = ?`)
       .run(...VEHICLE_FIELDS.map((f) => v[f] ?? null), existing.id);
     if ((v.mileage ?? null) !== (existing.mileage ?? null)) q('UPDATE vehicles SET mileage_at = ? WHERE id = ?').run(now(), existing.id); // GPS miles count from here
+    // A manager changing the status by hand takes over from "in the shop" dates.
+    if (v.status !== existing.status && (existing.out_from || existing.out_auto)) q('UPDATE vehicles SET out_from = NULL, out_until = NULL, out_note = NULL, out_auto = 0 WHERE id = ?').run(existing.id);
     res.json({ vehicle: q('SELECT * FROM vehicles WHERE id = ?').get(existing.id) });
   });
 
@@ -2644,10 +2647,23 @@ function createApp(db, opts = {}) {
     const today = localDate(new Date().toISOString());
     return (Array.isArray(list) ? list : []).filter((d) => d && DAY_RE.test(d.date) && d.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
   }
-  const closedOn = (iso) => { const t = Date.parse(iso); if (!Number.isFinite(t)) return null; const day = localDate(new Date(t).toISOString()); return closedDays().find((d) => d.date === day) || null; };
+  // A day with short hours (open/close set) is only "closed" outside those hours.
+  const hmIn = (t) => new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+  const closedOn = (iso) => {
+    const t = Date.parse(iso); if (!Number.isFinite(t)) return null;
+    const day = localDate(new Date(t).toISOString()); const all = closedDays().filter((x) => x.date === day); if (!all.length) return null;
+    const d = all.find((x) => !x.open) || all[0]; // "no shuttle today" wins over short hours
+    if (d.open && d.close) { const hm = hmIn(t); if (hm >= d.open && hm <= d.close) return null; }
+    return d;
+  };
+  const clock12 = (hm, es) => { const [h, m] = hm.split(':').map(Number); return es ? `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'a.m.' : 'p.m.'}` : `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`; };
   function closedMessage(d, es) {
     const day = new Date(`${d.date}T12:00:00Z`).toLocaleDateString(es ? 'es-US' : 'en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
     const note = es ? (d.note_es || d.note) : d.note; const phone = contactPhone();
+    if (d.open && d.close) {
+      return es ? `El ${day} el shuttle funciona solo de ${clock12(d.open, true)} a ${clock12(d.close, true)}.${note ? ` ${note}` : ''} Elija una hora en ese horario${phone ? ` o llámenos al ${phone}` : ''}.`
+        : `On ${day} the shuttle only runs from ${clock12(d.open)} to ${clock12(d.close)}.${note ? ` ${note}` : ''} Please pick a time in those hours${phone ? ` or call us at ${phone}` : ''}.`;
+    }
     return es ? `El shuttle no funciona el ${day}.${note ? ` ${note}` : ''} Elija otro día${phone ? ` o llámenos al ${phone}` : ''}.`
       : `The shuttle isn't running on ${day}.${note ? ` ${note}` : ''} Please pick another day${phone ? ` or call us at ${phone}` : ''}.`;
   }
@@ -2664,7 +2680,9 @@ function createApp(db, opts = {}) {
       if (!d || typeof d !== 'object' || typeof d.date !== 'string' || !DAY_RE.test(d.date) || (new Date(`${d.date}T12:00:00Z`).toISOString() || '').slice(0, 10) !== d.date) return bad(res, 'Pick each day from the calendar.');
       if (d.date < today || seen.has(d.date)) continue; seen.add(d.date);
       const clean = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 120) : '');
-      out.push({ date: d.date, note: clean(d.note), note_es: clean(d.note_es) });
+      const HM = /^([01]\d|2[0-3]):[0-5]\d$/; const hours = d.open || d.close;
+      if (hours && (!HM.test(String(d.open || '')) || !HM.test(String(d.close || '')) || d.open >= d.close)) return bad(res, 'For short hours, pick a start time before the end time.');
+      out.push({ date: d.date, note: clean(d.note), note_es: clean(d.note_es), ...(hours ? { open: d.open, close: d.close } : {}) });
     }
     out.sort((a, b) => (a.date < b.date ? -1 : 1));
     setSetting('closed_days', JSON.stringify(out)); logClosedDays(out, req.user.name || req.user.email);
@@ -3304,9 +3322,39 @@ function createApp(db, opts = {}) {
     return hit;
   }
   app.locals.checkMilestone = checkMilestone;
-  function afterRidesChanged() { if (milestoneTimer || !funOn('surprises')) return; milestoneTimer = setTimeout(() => { milestoneTimer = null; try { checkMilestone(); } catch { /* never mind */ } }, 1500); milestoneTimer.unref?.(); }
+  // ---------- the team's goal for the week: every finished ride counts toward one number ----------
+  const teamGoal = () => { const n = Math.floor(Number(getSettings().team_goal)); return n >= 1 && n <= 100000 ? n : 0; };
+  function weekStart(at = new Date()) {
+    const today = localDate(at.toISOString());
+    const wd = new Date(`${today}T12:00:00Z`).getUTCDay(); // 0 Sunday
+    return new Date(Date.parse(`${today}T12:00:00Z`) - ((wd + 6) % 7) * 86400000).toISOString().slice(0, 10);
+  }
+  function teamGoalState(at = new Date()) {
+    const goal = teamGoal(); if (!goal) return null;
+    const ws = weekStart(at); const we = new Date(Date.parse(`${ws}T12:00:00Z`) + 7 * 86400000).toISOString().slice(0, 10);
+    const done = q("SELECT COUNT(*) AS n FROM rides WHERE status = 'completed' AND completed_at >= ? AND completed_at < ?")
+      .get(localMidnight(ws, tz()).toISOString(), localMidnight(we, tz()).toISOString()).n;
+    const daysLeft = Math.max(0, Math.round((Date.parse(`${we}T12:00:00Z`) - Date.parse(`${localDate(at.toISOString())}T12:00:00Z`)) / 86400000));
+    return { goal, done, week_start: ws, days_left: daysLeft, hit: done >= goal };
+  }
+  function checkTeamGoal() {
+    const st = teamGoalState(); if (!st || !st.hit || getSettings().team_goal_hit === st.week_start) return null;
+    setSetting('team_goal_hit', st.week_start);
+    live.send('fun', { kind: 'teamgoal', n: st.goal });
+    return st.goal;
+  }
+  app.locals.checkTeamGoal = checkTeamGoal; app.locals.teamGoalState = teamGoalState;
+  app.get('/api/team-goal', requireRole(), (req, res) => res.json({ team_goal: teamGoalState() }));
+  function afterRidesChanged() {
+    if (milestoneTimer || (!funOn('surprises') && !teamGoal())) return;
+    milestoneTimer = setTimeout(() => { milestoneTimer = null; try { checkMilestone(); } catch { /* never mind */ } try { checkTeamGoal(); } catch { /* never mind */ } }, 1500); milestoneTimer.unref?.();
+  }
   // ---------- paper run sheet (src/runsheet.js) ----------
   require('./runsheet').mountRunSheet(app, { q, requireRole, tz, localDate, brandName, contactPhone });
+  // ---------- vans in the shop on set days (src/vanout.js) ----------
+  const vanOut = require('./vanout').mountVanOut(app, { db, q, requireRole, bad, localDate, live, ridesChanged });
+  app.locals.vanOutTick = vanOut.tick;
+  if (jobsHere) { setTimeout(() => { try { vanOut.tick(); } catch (e) { console.error('Van dates failed:', e.message); } }, 5000).unref(); setInterval(() => { if (gone()) return; try { vanOut.tick(); } catch (e) { console.error('Van dates failed:', e.message); } }, 600000).unref(); }
   // ---------- driver achievements (src/achievements.js) ----------
   require('./achievements').mountAchievements(app, { db, q, requireRole, tz });
   // ---------- lost and found (src/lostfound.js) ----------
@@ -3504,8 +3552,9 @@ function createApp(db, opts = {}) {
     for (const r of had) if (!list.some((d) => d.date === r.day)) q('DELETE FROM day_log WHERE id = ?').run(r.id);
     for (const d of list) {
       const row = q("SELECT id FROM day_log WHERE kind = 'closed_day' AND day = ?").get(d.date);
-      if (row) q('UPDATE day_log SET note = ? WHERE id = ?').run(d.note || '', row.id);
-      else q("INSERT INTO day_log (day, kind, note, by_name, at) VALUES (?, 'closed_day', ?, ?, ?)").run(d.date, d.note || '', by, now());
+      const note = `${d.open ? `Short hours ${d.open}–${d.close}. ` : ''}${d.note || ''}`.trim();
+      if (row) q('UPDATE day_log SET note = ? WHERE id = ?').run(note, row.id);
+      else q("INSERT INTO day_log (day, kind, note, by_name, at) VALUES (?, 'closed_day', ?, ?, ?)").run(d.date, note, by, now());
     }
   }
   // ---------- today's message to riders (snow, a breakdown, running late) ----------
@@ -3567,7 +3616,7 @@ function createApp(db, opts = {}) {
     n.texted = sent; setSetting('day_notice', JSON.stringify(n));
     q('INSERT INTO day_log (day, kind, minutes, note, by_name, texted, rides, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(n.day, n.kind, n.minutes || null, n.note || '', n.by || '', sent, rides.length, n.at);
     // No shuttle today: also stop new bookings for today (a closed day, with the same note).
-    if (n.kind === 'closed' && !closedOn(new Date().toISOString())) {
+    if (n.kind === 'closed' && !closedDays().some((x) => x.date === n.day && !x.open)) {
       let list = []; try { list = JSON.parse(getSettings().closed_days || '[]'); } catch { list = []; }
       setSetting('closed_days', JSON.stringify([...(Array.isArray(list) ? list : []), { date: n.day, note: n.note, note_es: n.note_es }].sort((x, y) => (x.date < y.date ? -1 : 1))));
     }
@@ -3851,6 +3900,7 @@ function createApp(db, opts = {}) {
       if (k === 'dealer_name' && !v) return bad(res, 'Give your business a name.');
       if (YES_NO_SETTINGS.includes(k)) v = req.body[k] && req.body[k] !== '0' ? '1' : '0';
       if (k === 'look' && v === 'corwin') v = 'branded'; // its old name
+      if (k === 'team_goal') { v = v.trim(); if (v && !(/^\d{1,6}$/.test(v) && Number(v) >= 1 && Number(v) <= 100000)) return bad(res, 'The team goal is a number of rides, like 300, or leave it empty.'); if (v) v = String(Number(v)); }
       if (k === 'fun_extras') v = [...new Set(v.split(',').map((x) => x.trim()).filter((x) => ['seasons', 'holidays', 'weather', 'surprises'].includes(x)))].join(',');
       if (k === 'look' && !['classic', 'branded'].includes(v)) return bad(res, 'Pick Classic or Branded.');
       if (k === 'business_type' && !['dealership', 'shuttle'].includes(v)) return bad(res, 'Pick a dealership or a shuttle service.');
