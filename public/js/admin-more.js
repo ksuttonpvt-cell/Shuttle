@@ -321,7 +321,7 @@
         const act = x.done ? '' : x.go === 'newride' ? '<button type="button" class="btn-sm" data-fs-ride>＋ New ride</button>'
           : x.go ? `<a class="btn btn-sm ${x === next ? '' : 'btn-ghost'}" href="${esc(x.go)}">${x.key === 'place' ? 'Settings' : x.key === 'van' ? 'Vehicles' : x.key === 'qr' ? 'QR codes' : 'People'}</a>` : '';
         const mark = !x.done && (x.key === 'qr' || x.key === 'desk') ? `<button type="button" class="btn-ghost btn-sm" data-fs-done="${x.key}">${x.key === 'desk' ? 'Skip' : 'Done'}</button>` : '';
-        const extra = x.key === 'shift' && !x.done ? `<div class="small">Driver page: <a href="${esc(driverUrl)}" target="_blank" rel="noopener">${esc(driverUrl)}</a></div>` : '';
+        const extra = x.key === 'shift' && !x.done ? `<div class="small"><span>Driver page:</span> <a href="${esc(driverUrl)}" target="_blank" rel="noopener">${esc(driverUrl)}</a></div>` : '';
         return `<li class="${x.done ? 'is-done' : ''}${x === next ? ' is-next' : ''}"><span class="fs-tick" aria-hidden="true">${x.done ? '✓' : ''}</span>
           <div class="fs-text"><b>${esc(x.label)}</b>${x.optional ? ' <span class="small muted">(if you need it)</span>' : ''}${x.done ? '<span class="sr-only"> (done)</span>' : `<div class="small muted">${esc(x.why)}</div>${extra}`}</div>
           <div class="fs-act">${act}${mark}</div></li>`;

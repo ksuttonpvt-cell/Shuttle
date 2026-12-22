@@ -906,8 +906,13 @@
         </div>
         <div class="weekly-box" id="mailLogBox" hidden>
           <div class="card-head"><h3>Emails sent</h3><select id="mailLogBiz" aria-label="Which business"></select></div>
-          <p class="small muted">What went out on its own: your Monday email, and welcome notes, room-for-more and trial emails to managers. <b>Emails on/off</b> beside a business stops its managers’ emails.</p>
+          <p class="small muted">What went out on its own: your Monday email, and welcome notes, room-for-more, trial and invite emails to managers. <b>Emails on/off</b> beside a business stops its managers’ emails.</p>
           <div class="table-wrap" id="mailLog"></div>
+        </div>
+        <div class="weekly-box" id="invitesBox" hidden>
+          <h3>Invites</h3>
+          <p class="small muted">Businesses that joined with another’s invite link. When the new one pays for real, each gets a month of what it pays as credit on Stripe. A month waits while that business isn’t paying by card.</p>
+          <div class="table-wrap" id="invitesList"></div>
         </div>
       </div>
       <div data-srv="glance" class="card">
@@ -3328,14 +3333,27 @@
     $('#bizDomain').textContent = `${bare(d.site || d.domain)}/`;
     $('#bizSignin').innerHTML = `Sign-in page: <a href="${esc(d.signin_url)}" target="_blank" rel="noopener">${esc(d.signin_url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`;
     loadWeekly(d.businesses.length > 0).catch(() => { $('#weeklyBox').hidden = true; });
-    lastBizList = d.businesses; loadMailLog(d.businesses).catch(() => { $('#mailLogBox').hidden = true; });
+    lastBizList = d.businesses; loadMailLog(d.businesses).catch(() => { $('#mailLogBox').hidden = true; }); loadInvites().catch(() => { $('#invitesBox').hidden = true; });
     $('#bizList').innerHTML = d.businesses.length
       ? `<table><thead><tr><th>Business</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${d.businesses.map(bizRow).join('')}</tbody></table>`
       : '<p class="small muted">No other businesses yet. Add one above.</p>';
   }
   // The Monday email to the owner (only once there are businesses to tell about).
   // The emails that went out on their own, newest first.
-  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite reward' };
+  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite news' };
+  const CREDIT = { done: 'Month given', owed: 'Owed', waiting: 'When they pay' };
+  async function loadInvites() {
+    const d = await api('/api/server/invites');
+    $('#invitesBox').hidden = !d.items.length && !d.payments_on; if ($('#invitesBox').hidden) return;
+    const day = (iso) => esc(new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }));
+    const who = (name, slug) => (name ? `${esc(name)} <span class="small muted">/${esc(slug)}</span>` : `<span class="muted">/${esc(slug)} (deleted)</span>`);
+    const credit = (st, at, amt) => `<span class="badge ${st === 'done' ? 'b-ok' : st === 'owed' ? 'b-warn' : ''}">${esc(CREDIT[st])}</span>${amt ? ` <span class="small muted">${esc(usd(amt))}</span>` : ''}${at ? `<div class="small muted">${day(at)}</div>` : ''}`;
+    $('#invitesList').innerHTML = d.items.length ? `<table><thead><tr><th>Joined</th><th>Invited by</th><th>Paying</th><th>Their month</th><th>Inviter’s month</th></tr></thead><tbody>${d.items.map((r) => `<tr>
+      <td><b>${who(r.name, r.slug)}</b><div class="small muted">${day(r.at)}</div></td><td>${who(r.by_name, r.by_slug)}</td>
+      <td>${r.paid_at ? `Since ${day(r.paid_at)}` : '<span class="muted">Not yet</span>'}</td>
+      <td>${credit(r.new_credit, r.new_credit_at, r.new_month)}</td><td>${credit(r.by_credit, r.by_credit_at, r.by_month)}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="small muted">Nobody has joined with an invite link yet. Each business finds its link in Settings → Billing.</p>';
+  }
   async function loadMailLog(list) {
     $('#mailLogBox').hidden = !list.length; if (!list.length) return;
     const sel = $('#mailLogBiz'); const keep = sel.value || 'all';

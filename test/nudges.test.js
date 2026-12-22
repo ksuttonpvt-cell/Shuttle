@@ -142,3 +142,26 @@ test('every automatic email is logged for the owner, and a business’s emails c
   site.businesses.setEmailsOff('quietco', false);
   assert.deepEqual(e.app.locals.nudgeTick(at).map((x) => x.kind), ['welcome1'], 'back on: the note goes');
 });
+
+test('invite news: the inviter hears who joined, and both hear when their free month is added (once each)', () => {
+  const by = business('inviter', 'dealer'); const fresh = business('joiner', 'dealer'); const at = today17();
+  for (const e of [by, fresh]) set(e.db, 'setup_at', new Date(at - 30 * 86400000).toISOString());
+  const dir = site.businesses.db; const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
+  dir.prepare('INSERT INTO invited (slug, by_slug, at) VALUES (?, ?, ?)').run('joiner', 'inviter', ago(1));
+  dir.prepare('INSERT INTO invited (slug, by_slug, at, by_credit_at) VALUES (?, ?, ?, ?)').run('trialco', 'inviter', ago(60), ago(90)); // long ago: not news
+  sent.length = 0;
+  assert.deepEqual(by.app.locals.nudgeTick(at).map((x) => x.kind), ['invite']);
+  let m = sent.find((x) => x.to === 'pat@inviter.test');
+  assert.match(m.subject, /joiner Auto joined with your invite link/); assert.match(m.text, /you both get a month free/); assert.match(m.text, /#settings\/billing/);
+  assert.match(sent.find((x) => x.to === 'rosa@inviter.test').subject, /se unió con su enlace/);
+  assert.deepEqual(fresh.app.locals.nudgeTick(at), [], 'nothing for the new one yet');
+  // The new business paid: both were credited.
+  dir.prepare('UPDATE invited SET paid_at = ?, new_credit_at = ?, by_credit_at = ? WHERE slug = ?').run(ago(0), ago(0), ago(0), 'joiner');
+  sent.length = 0;
+  assert.deepEqual(by.app.locals.nudgeTick(at).map((x) => x.kind), ['invite'], 'the joined note isn’t sent again');
+  assert.match(sent.find((x) => x.to === 'pat@inviter.test').text, /Thanks for inviting joiner Auto/);
+  assert.deepEqual(fresh.app.locals.nudgeTick(at).map((x) => x.kind), ['invite']);
+  m = sent.find((x) => x.to === 'pat@joiner.test'); assert.match(m.subject, /A free month for joiner Auto/); assert.match(m.text, /joining through inviter Auto/);
+  assert.match(sent.find((x) => x.to === 'rosa@joiner.test').text, /recibe un mes gratis/);
+  assert.deepEqual([by.app.locals.nudgeTick(at), fresh.app.locals.nudgeTick(at)], [[], []], 'once each');
+});

@@ -216,6 +216,17 @@ test('invite a business: once the new one really pays, both get a month free (on
     // A made-up code, or one sent by a business that's changing its own plan, counts for nothing.
     const r2 = await call(SITE, '/api/frontdoor/checkout', { body: { name: 'Birch Hotel', email: 'bo@birch.test', choice: QUICK[0], interval: 'month', invite: 'NOPE2345' } });
     assert.ok(r2.status === 200, JSON.stringify(r2.data));
+    // Inviting yourself (the same company email) doesn't count.
+    const me = await call(SITE, '/api/frontdoor/checkout', { body: { name: 'Pine Valley Two', email: 'sam@pine.test', choice: QUICK[3], interval: 'month', invite: inv.code } });
+    assert.equal(me.status, 200, JSON.stringify(me.data)); assert.ok(me.data.slug);
+    assert.equal(site.businesses.billing.invitedBy(me.data.slug), null);
+    // The owner sees it on Server → Businesses → Invites; a business can't.
+    const all = (await call(HOME, '/api/server/invites', { cookie: boss })).data;
+    assert.equal(all.payments_on, true);
+    const row = all.items.find((x) => x.slug === w.slug);
+    assert.deepEqual([row.name, row.by_name, row.new_credit, row.by_credit, row.new_month, row.by_month], ['Aspen Body Shop', 'Pine Valley Auto', 'done', 'done', 171.5, 206]);
+    assert.ok(row.paid_at);
+    assert.notEqual((await call(SITE, `/${paidSlug}/api/server/invites`, { cookie: pat })).status, 200);
   } finally { sessSub = 'sub_1'; sessCus = 'cus_1'; }
 });
 
