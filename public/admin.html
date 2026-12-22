@@ -18,6 +18,7 @@
     <div id="staleNote"></div>
     <div id="dayNoticeBox" class="dn-box" hidden></div>
     <div class="stats" id="stats"></div>
+    <div class="card" id="msgCard" style="grid-column:1/-1"></div>
     <div class="card team-goal" id="goalCard" style="grid-column:1/-1" hidden></div>
     <div class="card" id="lostCard" style="grid-column:1/-1" hidden></div>
     <div class="card hidden" id="todayCard"><div class="card-head"><h2>Today by the hour</h2><span class="small muted" id="todayNote"></span></div><div id="todayPlan"></div></div>
@@ -347,6 +348,9 @@
       <label>End all driver shifts automatically at</label>
       <input name="auto_end_shift" type="time" style="max-width:200px">
       <p class="small muted" style="margin:.25rem 0 0">Every evening at this time, drivers still on duty are taken off shift (they stop getting new-ride alerts and their vehicle is freed). Rides they're finishing stay with them. Clear the time to turn this off.</p>
+      <h3 style="margin:1rem 0 .2rem">☕ Break reminder</h3>
+      <p class="small muted" style="margin:0 0 .3rem">A gentle “Time for a break?” on the driver’s phone after this long on shift without a break. Once per stretch; it starts over after each break. Needs Breaks and lunch switched on.</p>
+      <select name="break_remind_hours" style="max-width:200px" aria-label="Break reminder"><option value="">Off</option><option value="2">After 2 hours</option><option value="3">After 3 hours</option><option value="4">After 4 hours</option><option value="5">After 5 hours</option><option value="6">After 6 hours</option></select>
       <h3 style="margin:1rem 0 .2rem">🎯 Team goal for the week</h3>
       <p class="small muted" style="margin:0 0 .3rem">Every finished ride counts toward one number for the whole team, Monday to Sunday. Drivers and the desk see the progress, and everyone gets a little party when you reach it. Nobody is ranked. Leave it empty to turn it off.</p>
       <input name="team_goal" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="300" style="max-width:200px" aria-label="Rides a week">
@@ -1135,11 +1139,33 @@
     m.querySelector('.modal').style.maxWidth = '620px';
     Rides.newRideForm(m.querySelector('#mgrRide'), () => m.close()); // the ride lists update by themselves
   };
+// Messages to all drivers: write one, see who tapped Got it.
+async function drawMsgs() {
+  const box = document.getElementById('msgCard'); if (!box) return;
+  const { api, esc, fmtTime } = App;
+  let list = []; try { list = (await api('/api/team-messages')).messages; } catch { /* drawn empty */ }
+  const open = box.dataset.open === '1';
+  box.innerHTML = `<div class="card-head"><h2>📣 Message all drivers</h2>${open ? '' : '<button type="button" class="btn-sm" id="msgNew">Write one</button>'}</div>
+    ${open ? `<form id="msgForm"><textarea name="body" rows="2" maxlength="500" required placeholder="Lot B is closed today. Use the side gate." aria-label="Message"></textarea>
+      <div class="actions"><button type="submit">Send to drivers</button><button type="button" class="btn-ghost" id="msgCancel">Cancel</button></div><div id="msgMsg"></div></form>` : ''}
+    ${list.length ? list.slice(0, 3).map((m) => `<div class="msg-item"><p style="margin:.4rem 0 0">${esc(m.body)}</p>
+      <p class="small muted msg-reads">${fmtTime(m.at)} · ${m.unread.length ? `<span>👍 Got it:</span> ${m.read.length ? esc(m.read.map((x) => x.name.split(' ')[0]).join(', ')) : '—'} · <span>Not yet:</span> ${esc(m.unread.map((x) => x.split(' ')[0]).join(', '))}` : '<span>✅ Everyone has read it</span>'}
+      <button type="button" class="btn-ghost btn-sm" data-msg-del="${m.id}">Remove</button></p></div>`).join('') : (open ? '' : '<p class="small muted" style="margin:.2rem 0 0">One note to every driver. Drivers on shift get a notification, and you see who has read it.</p>')}`;
+  const nb = box.querySelector('#msgNew'); if (nb) nb.onclick = () => { box.dataset.open = '1'; drawMsgs().then(() => box.querySelector('textarea')?.focus()); };
+  const cb = box.querySelector('#msgCancel'); if (cb) cb.onclick = () => { box.dataset.open = ''; drawMsgs(); };
+  const f = box.querySelector('#msgForm');
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api('/api/team-messages', { body: { body: f.elements.body.value } }); box.dataset.open = ''; drawMsgs(); }
+    catch (err) { App.flash(box.querySelector('#msgMsg'), err.message); }
+  };
+  box.querySelectorAll('[data-msg-del]').forEach((b) => { b.onclick = async () => { if (!confirm('Remove this message? Drivers who haven’t read it won’t see it.')) return; try { await api(`/api/team-messages/${b.dataset.msgDel}`, { method: 'DELETE' }); } catch { /* ignore */ } drawMsgs(); }; });
+}
 (async () => {
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
   const me = await App.requireUser('admin');
   App.dayNotice(document.getElementById('dayNoticeBox'));
-  App.goalCard(document.getElementById('goalCard')); App.lostCard(document.getElementById('lostCard'));
+  drawMsgs();   App.goalCard(document.getElementById('goalCard')); App.lostCard(document.getElementById('lostCard'));
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
   const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
@@ -1621,7 +1647,7 @@
   const draw = App.ridesLayer(map);
   const vans = App.liveDrivers(map); // vans move every few seconds, with each driver's planned route
   const dashOpen = () => !$('[data-pane="dash"]').classList.contains('hidden');
-  App.live({ lost: () => App.lostCard(document.getElementById('lostCard')), rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
+  App.live({ notes: () => { if (document.getElementById('msgCard')?.dataset.open !== '1') drawMsgs(); }, lost: () => App.lostCard(document.getElementById('lostCard')), rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
   let openRides = []; let drivers = [];
   const dashBoard = App.driversBoard($('#dashBoard'));
   // Map mode: the map fills the window; open rides and drivers float over it.
@@ -1989,7 +2015,7 @@
           ${v.driver_name ? `<div class="small">🚐 ${esc(v.driver_name)} driving now</div>` : ''}${v.notes ? `<div class="small">📝 ${esc(v.notes)}</div>` : ''}</td>
         <td class="small" style="white-space:nowrap">${v.fuel ? FUEL[v.fuel] : '<span class="muted">—</span>'}</td>
         <td>${v.seats}</td><td>${(v.miles_now ?? v.mileage) != null ? Number(v.miles_now ?? v.mileage).toLocaleString() : '—'}</td>
-        <td>${VSTATUS[v.status]}${outLine(v)}</td>
+        <td>${VSTATUS[v.status]}${outLine(v)}${v.handoff_note ? `<div class="small handoff-line">📝 ${esc(v.handoff_note)} <span class="muted">· ${esc(v.handoff_by_name || '')}</span> <button type="button" class="btn-ghost btn-sm" data-handoff-clear>Clear</button></div>` : ''}</td>
         <td>${v.use === 'loaner' ? '<button class="btn-ghost btn-sm" data-use-set="shuttle">Make shuttle</button>' : '<span class="badge b-shuttle">Shuttle</span>'}</td>
         <td style="white-space:nowrap"><button class="btn-ghost btn-sm" data-edit>Edit</button>${v.status !== 'retired' && v.use !== 'loaner' ? ' <button class="btn-ghost btn-sm" data-out>🔧 In the shop…</button>' : ''}${v.use !== 'loaner' ? ' <button class="btn-ghost btn-sm" data-use-set="loaner" title="Stop using as a shuttle">Make fleet vehicle</button>' : ''}</td></tr>`).join('')}</table>`
       : `<div class="empty">${vehicles.length ? 'No vehicles match.' : 'No vehicles yet. Tap Add a vehicle, or import your vehicle list.'}</div>`;
@@ -2071,6 +2097,7 @@
       return;
     }
     if (e.target.closest('[data-out]')) return vanOutModal(v);
+    if (e.target.closest('[data-handoff-clear]')) { try { await api(`/api/vehicles/${v.id}/handoff`, { method: 'DELETE' }); await loadVehicles(); } catch (err) { alert(err.message); } return; }
     if (e.target.closest('[data-edit]')) {
       for (const el of vf.elements) if (el.name && el.type !== 'checkbox' && v[el.name] !== undefined) el.value = v[el.name] ?? '';
       vf.elements.accessible.checked = !!v.accessible;
@@ -2779,6 +2806,7 @@
     sf.elements.ride_offers.checked = settings.ride_offers !== '0';
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
     if (sf.elements.team_goal) sf.elements.team_goal.value = settings.team_goal || '';
+    if (sf.elements.break_remind_hours) sf.elements.break_remind_hours.value = settings.break_remind_hours || '';
     if (sf.elements.snow_warn) sf.elements.snow_warn.checked = settings.snow_warn === '1';
     sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
     const at = [Number(settings.dealer_lat), Number(settings.dealer_lng)];
@@ -4398,6 +4426,7 @@
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
     if (sf.elements.team_goal) body.team_goal = sf.elements.team_goal.value.trim();
+    if (sf.elements.break_remind_hours) body.break_remind_hours = sf.elements.break_remind_hours.value;
     if (sf.elements.snow_warn) body.snow_warn = sf.elements.snow_warn.checked ? '1' : '0';
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';
     { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));

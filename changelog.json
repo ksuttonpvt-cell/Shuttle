@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.66.0",
+    "date": "2026-12-22",
+    "title": "Message all drivers, notes for the next driver, break reminder, remembered addresses, kind words in the monthly report, driver app 1.10",
+    "changes": [
+      "Message all drivers (Overview): a manager writes one note, every driver sees it, drivers on shift get a notification, and the manager sees who tapped Got it.",
+      "Note for the next driver: a driver leaves a short note in their van (\"Low on gas\"). The next driver of that van sees it when they start; managers see it under Vehicles and can clear it.",
+      "Break reminder (Settings → Drivers; off by default): after 2 to 6 hours on shift without a break, a gentle \"Time for a break?\" once per stretch.",
+      "The booking page remembers the last 3 addresses used on that phone, as one-tap buttons, with a Forget these link.",
+      "The monthly one-pager now ends with up to three kind words from customers.",
+      "Driver app 1.10: messages, van notes and the break reminder on Today, in English and Spanish."
+    ]
+  },
+  {
     "version": "3.65.0",
     "date": "2026-12-22",
     "title": "Team goal, thank-yous for drivers, short hours, vans in the shop, and driver app 1.9",

@@ -565,3 +565,133 @@ class _ThanksCardState extends State<ThanksCard> {
     ]);
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Notes for this driver: messages from the manager, a note left in this van, a break reminder,
+// and a button to leave a note for whoever drives this van next.
+// ---------------------------------------------------------------------------------------------
+class NotesBox extends StatefulWidget {
+  const NotesBox({super.key, required this.driver});
+  final Driver driver;
+  @override
+  State<NotesBox> createState() => _NotesBoxState();
+}
+
+class _NotesBoxState extends State<NotesBox> {
+  Map<String, dynamic>? _d;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await widget.driver.api.get('/api/driver/notes');
+      if (mounted) setState(() => _d = d);
+    } catch (_) {
+      // Older shuttle, or no signal: show nothing.
+    }
+  }
+
+  Future<void> _seen(String path, [Map<String, dynamic> body = const {}]) async {
+    try {
+      await widget.driver.api.post(path, body);
+    } catch (_) {
+      // Try again next time.
+    }
+    await _load();
+  }
+
+  Future<void> _leaveNote() async {
+    final ctl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('📝 Note for the next driver')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('The next person who drives this van sees it when they start. Leave it empty to remove your note.')),
+          const SizedBox(height: 10),
+          TextField(controller: ctl, maxLength: 300, minLines: 2, maxLines: 4, decoration: InputDecoration(hintText: tr('Low on gas. Car seat in the back.'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, ctl.text), child: Text(tr('Save'))),
+        ],
+      ),
+    );
+    if (text == null || !mounted) return;
+    try {
+      await widget.driver.api.post('/api/driver/handoff', {'note': text});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text.trim().isEmpty ? tr('Note removed') : tr('Note saved'))));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Widget _note(BuildContext context, {required Color color, required String head, String? sub, required String body, VoidCallback? onGotIt}) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        child: Container(
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: color, width: 4))),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(head, style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+            if (sub != null && sub.isNotEmpty) Text(sub, style: t.bodySmall),
+            const SizedBox(height: 6),
+            Text(body, style: t.bodyLarge),
+            if (onGotIt != null) Align(alignment: Alignment.centerRight, child: FilledButton.tonal(onPressed: onGotIt, child: Text(tr('👍 Got it')))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  String _time(String? iso) {
+    final d = DateTime.tryParse(iso ?? '')?.toLocal();
+    if (d == null) return '';
+    final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+    return '$h:${d.minute.toString().padLeft(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = widget.driver.me;
+    final d = _d;
+    final out = <Widget>[];
+    final scheme = Theme.of(context).colorScheme;
+    if (d != null) {
+      for (final raw in (d['messages'] as List? ?? const [])) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        out.add(_note(context, color: scheme.primary, head: '📣 ${m['by'] ?? ''}', sub: _time('${m['at']}'), body: '${m['body']}',
+            onGotIt: () => _seen('/api/driver/notes/${m['id']}/seen')));
+      }
+      if (d['handoff'] is Map) {
+        final h = Map<String, dynamic>.from(d['handoff'] as Map);
+        out.add(_note(context, color: Colors.orange.shade700, head: bi('📝 Note in ${h['vehicle']}', '📝 Nota en ${h['vehicle']}'), sub: '${h['by'] ?? ''} · ${_time('${h['at']}')}', body: '${h['note']}',
+            onGotIt: () => _seen('/api/driver/handoff/seen', {'vehicle_id': h['vehicle_id']})));
+      }
+      if (d['break_due'] is Map && me?.onBreak == null) {
+        final hrs = (d['break_due'] as Map)['hours'];
+        out.add(_note(context, color: Colors.green.shade700, head: tr('☕ Time for a break?'),
+            body: bi('You’ve been going for $hrs hours. Tap a break below when you stop, and no new rides will come to you.', 'Llevas $hrs horas. Toca un descanso abajo cuando pares y no te llegarán viajes nuevos.')));
+      }
+    }
+    if (me != null && me.onDuty) {
+      out.add(Align(alignment: Alignment.centerRight, child: TextButton.icon(onPressed: _leaveNote, icon: const Icon(Icons.edit_note), label: Text(tr('Note for the next driver')))));
+    }
+    if (out.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out);
+  }
+}

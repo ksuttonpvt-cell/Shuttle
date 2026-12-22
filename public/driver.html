@@ -23,6 +23,7 @@
   <div id="gpsBar" class="gps-bar" role="status" aria-live="polite" data-views="today me"></div>
   <a class="card drv-parts" id="partsBanner" href="/driver/parts" data-views="today" hidden></a>
   <section class="card backup-banner hidden" id="backupCard" data-views="today me" aria-live="polite"></section>
+  <div id="notesBox" data-views="today" hidden></div>
   <section class="card break-card hidden" id="breakCard" data-views="today me" aria-live="polite"></section>
   <section class="card hidden" id="startCard" data-views="today"></section>
   <div class="drv-label hidden" id="nextLabel" data-views="today"></div>
@@ -370,7 +371,7 @@
       $('#shift').querySelectorAll('[data-tipdel]').forEach((btn) => { btn.onclick = async () => { ({ user: me } = await api(`/api/me/tips/${encodeURIComponent(btn.dataset.tipdel)}`, { method: 'DELETE' })); drawShift(); }; });
     }
     drawLoopPick();
-    drawBreak();
+    drawBreak(); drawNotes();
     if (me.on_duty) {
       $('#endShift').onclick = () => {
         const end = async (handBack) => {
@@ -419,6 +420,41 @@
         await api('/api/driver/fuel', { body: { kind: $('[name=fk]:checked', m).value, amount: n('[data-amount]'), cost: n('[data-cost]'), odometer: n('[data-odo]') } });
         m.close(); App.modal('<h2>Saved ✓</h2><p>Thanks. It’s on the van’s record.</p><div class="actions"><button data-close>OK</button></div>');
       } catch (err) { App.flash($('.msg', m), err.message); }
+    };
+  }
+
+  // Messages from the manager, a note left in this van by the last driver, and a break reminder.
+  async function drawNotes() {
+    const box = $('#notesBox');
+    let d; try { d = await api('/api/driver/notes'); } catch { return; }
+    const parts = [];
+    for (const m of d.messages) {
+      parts.push(`<section class="card note-card"><div class="note-head">📣 <b>${esc(m.by || '')}</b> <span class="small muted">${App.fmtTime(m.at)}</span></div>
+        <p class="note-body">${esc(m.body)}</p><button type="button" class="btn-sm" data-msg-seen="${m.id}">👍 Got it</button></section>`);
+    }
+    if (d.handoff) {
+      parts.push(`<section class="card note-card note-van"><div class="note-head">📝 <b><span>Note in</span> ${esc(d.handoff.vehicle)}</b> <span class="small muted">· ${esc(d.handoff.by || '')}, ${App.fmtTime(d.handoff.at)}</span></div>
+        <p class="note-body">${esc(d.handoff.note)}</p><button type="button" class="btn-sm" id="handoffSeen">👍 Got it</button></section>`);
+    }
+    if (d.break_due && !me.on_break && App.featureOn('breaks')) {
+      parts.push(`<section class="card note-card note-break"><div class="note-head">☕ <b>Time for a break?</b></div>
+        <p class="note-body"><span>You've been going for</span> ${esc(String(d.break_due.hours))} <span>hours.</span> <span>Tap a break below when you stop, and no new rides will come to you.</span></p></section>`);
+    }
+    if (me.on_duty) parts.push(`<div class="note-leave"><button type="button" class="btn-ghost btn-sm" id="leaveNote">📝 Note for the next driver</button></div>`);
+    box.innerHTML = parts.join('');
+    box.hidden = !parts.length;
+    box.querySelectorAll('[data-msg-seen]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await api(`/api/driver/notes/${b.dataset.msgSeen}/seen`, { body: {} }); } catch { /* try again later */ } drawNotes(); }; });
+    const hs = $('#handoffSeen'); if (hs) hs.onclick = async () => { hs.disabled = true; try { await api('/api/driver/handoff/seen', { body: { vehicle_id: d.handoff.vehicle_id } }); } catch { /* later */ } drawNotes(); };
+    const ln = $('#leaveNote'); if (ln) ln.onclick = () => leaveNote();
+  }
+  function leaveNote() {
+    const m = App.modal(`<h2>📝 Note for the next driver</h2>
+      <p class="small muted" style="margin-top:0">The next person who drives this van sees it when they start. Leave it empty to remove your note.</p>
+      <textarea id="handoffText" rows="3" maxlength="300" placeholder="Low on gas. Car seat in the back."></textarea>
+      <div class="actions"><button type="button" id="handoffSave">Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div><div id="handoffMsg"></div>`);
+    m.querySelector('#handoffSave').onclick = async () => {
+      try { await api('/api/driver/handoff', { body: { note: m.querySelector('#handoffText').value } }); m.close(); drawNotes(); }
+      catch (err) { App.flash(m.querySelector('#handoffMsg'), err.message); }
     };
   }
 
@@ -1033,7 +1069,7 @@
     el.hidden = !who.length; el.innerHTML = `👥 ${who.join(' · ')}`;
   }
   teamLine(); setInterval(() => { if (!document.hidden) teamLine(); }, 60000);
-  App.live({ rides: () => { refresh(); teamLine(); }, offer: () => offers.check(true), drivers: () => { vans.refresh(); teamLine(); }, moved: () => vans.refresh(), parts: () => partsBanner() });
+  App.live({ notes: () => drawNotes(), rides: () => { refresh(); teamLine(); }, offer: () => offers.check(true), drivers: () => { vans.refresh(); teamLine(); }, moved: () => vans.refresh(), parts: () => partsBanner() });
 
   async function refresh() {
     // Notice if the shift was ended elsewhere (e.g. the automatic end of shift at night).

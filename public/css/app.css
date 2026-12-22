@@ -1702,3 +1702,15 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .rt-thanks { margin-top: .2rem; }
 .goal-bar { height: 12px; }
 .team-goal .card-head b { font-size: 1.15rem; }
+#notesBox { display: grid; gap: .6rem; margin-bottom: .6rem; }
+#notesBox[hidden] { display: none; }
+.note-card { margin: 0; border-left: 4px solid var(--accent, #2563eb); }
+.note-card.note-van { border-left-color: #d97706; }
+.note-card.note-break { border-left-color: #16a34a; }
+.note-head { display: flex; gap: .35rem; align-items: baseline; flex-wrap: wrap; }
+.note-body { margin: .35rem 0 .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-leave { text-align: right; }
+.msg-reads { margin: .25rem 0 0; }
+.handoff-line { color: #b45309; }
+.my-places { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: 0 0 .5rem; }
+.my-places .link-btn { background: none; border: 0; padding: 0 .2rem; text-decoration: underline; color: inherit; cursor: pointer; }
