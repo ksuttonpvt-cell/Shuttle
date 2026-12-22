@@ -3527,4 +3527,10 @@ window.ES_TEXT = {
   ': you see the new price before anything changes.': ': verá el nuevo precio antes de que cambie algo.',
   'Pick what you need under': 'Elija lo que necesita en',
   'to switch it back on.': 'para volver a activarlo.',
+  // Server → Businesses: the Monday email
+  'Monday email': 'Correo del lunes',
+  'Every Monday morning: each business as busy, quiet, out of room or still setting up, with links.': 'Cada lunes por la mañana: cada negocio como activo, tranquilo, sin espacio o todavía configurándose, con enlaces.',
+  'Email me this every Monday': 'Enviármelo cada lunes',
+  'Send me one now': 'Enviarme uno ahora',
+  'Email isn’t set up yet (Settings → Phone & email), so nothing is sent.': 'El correo aún no está configurado (Configuración → Teléfono y correo), así que no se envía nada.',
 };

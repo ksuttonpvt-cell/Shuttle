@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.57.0",
+    "date": "2026-12-22",
+    "title": "Emails that keep things moving",
+    "changes": [
+      "Monday email for the owner: every business as busy, quiet (no rides in over a week), out of room (using all its vans or drivers) or still setting up, each with its link. Turn it on or off, preview it or send one now on Server → Businesses.",
+      "Managers at a hosted business get one short email when their vans or drivers are all used (or one is left on bigger plans), with a link that opens Billing with one more already added. Once per plan size, and not in the first week.",
+      "When a free trial has 3 days left, managers get one email saying when it ends, that everything is kept, and how to keep what they use. Not sent if they already picked a paid plan.",
+      "New businesses get welcome notes on day 1, 3 and 7 that follow the Getting started list: what's done, what's next, and a link to the Overview. They stop once the business is set up.",
+      "These emails go in each manager's language (English or Spanish), only during working hours, and only when email is set up.",
+      "Fixes from break-testing: a broken Billing link no longer stops Billing from opening; the Server page counts rides by when they were for, leaving out cancelled ones."
+    ]
+  },
+  {
     "version": "3.56.0",
     "date": "2026-12-22",
     "title": "Room for more, and what each business uses",

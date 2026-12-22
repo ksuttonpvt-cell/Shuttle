@@ -4743,6 +4743,36 @@ function createApp(db, opts = {}) {
     bus.publish('businesses-changed');
     res.status(201).json({ business: bizOut(req, bizzes.details(made.business.slug)) });
   });
+  // ---------- the owner's Monday email: every business, busy, quiet or out of room (src/nudges.js) ----------
+  if (bizzes && !hosted) {
+    const { weeklyOwner } = require('./nudges');
+    const owners = () => q("SELECT email FROM users WHERE owner = 1 AND role = 'admin' AND active = 1 AND email LIKE '%@%'").all().map((u) => u.email);
+    const ownerBase = () => String(getSettings().link_base || opts.publicUrl || getSettings().site_url || process.env.PUBLIC_URL || publicBase || '').trim().replace(/\/+$/, '');
+    const weekly = () => weeklyOwner(bizzes.list().map((b) => bizzes.details(b.slug)).filter(Boolean),
+      { link: (slug) => `https://${bizDomain}/${slug}`, serverUrl: ownerBase() ? `${ownerBase()}/admin#server/businesses` : '' });
+    function weeklyTick(at = new Date()) {
+      const st = getSettings(); if (st.owner_weekly === '0' || !mailer.configured || !bizzes.list().length) return null;
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), weekday: 'short', hour: '2-digit', hourCycle: 'h23' }).formatToParts(at).map((x) => [x.type, x.value]));
+      if (parts.weekday !== 'Mon' || Number(parts.hour) < 7) return null;
+      const today = localDate(at.toISOString()); if (st.owner_weekly_last === today) return null;
+      setSetting('owner_weekly_last', today);
+      const m = weekly(); const to = owners();
+      for (const addr of to) mailer.send({ to: addr, subject: m.subject, text: m.text }).catch((e) => console.error(new Date().toLocaleString(), `[weekly] Emailing ${addr} failed: ${e.message}`));
+      return { ...m, to };
+    }
+    app.locals.ownerWeeklyTick = weeklyTick;
+    app.get('/api/server/weekly-email', requireRole('admin'), (req, res) => {
+      const st = getSettings(); res.json({ on: st.owner_weekly !== '0', email_ready: !!mailer.configured, last_sent: st.owner_weekly_last || null, to: owners(), preview: weekly() });
+    });
+    app.put('/api/server/weekly-email', requireRole('admin'), (req, res) => { setSetting('owner_weekly', (req.body || {}).on === false ? '0' : '1'); res.json({ on: getSettings().owner_weekly !== '0' }); });
+    app.post('/api/server/weekly-email/send', requireRole('admin'), async (req, res) => {
+      if (!mailer.configured) return bad(res, 'Email isn’t set up yet (Settings → Phone & email).');
+      const m = weekly();
+      try { await mailer.send({ to: req.user.email, subject: `[Test] ${m.subject}`, text: m.text }, { timeoutMs: 15000 }); } catch (e) { return bad(res, `Sending failed: ${e.message}`, 502); }
+      res.json({ ok: true, to: req.user.email });
+    });
+    if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } }, 600000).unref();
+  }
   // ---------- "Book a demo" requests from the website (Server → Demo requests) ----------
   if (bizzes && bizzes.demos && !hosted) {
     const KIND = { dealership: 'car dealership', hotel: 'hotel', parking: 'airport parking', other: 'business' };
@@ -5752,6 +5782,7 @@ function createApp(db, opts = {}) {
       for (const [k, v] of Object.entries({ dealer_name: name, business_type: b.business_type, place_word: word, dealer_phone: str(b.dealer_phone, 40) || '',
         dealer_address: str(b.dealer_address, 300) || '', dealer_lat: String(lat), dealer_lng: String(lng), timezone: zone,
         brand_color: hex(b.brand_color, DEFAULT_SETTINGS.brand_color), brand_dark: hex(b.brand_dark, DEFAULT_SETTINGS.brand_dark), setup_done: '1' })) setSetting(k, v);
+      if (!getSettings().setup_at) setSetting('setup_at', now()); // the welcome emails count days from here
       q("DELETE FROM settings WHERE key = 'setup_code'").run();
       db.exec('COMMIT');
     } catch (e) { try { db.exec('ROLLBACK'); } catch { /* done */ } return bad(res, e.message, e.code === 409 ? 409 : 500); }
@@ -5841,6 +5872,10 @@ function createApp(db, opts = {}) {
       try { q('DELETE FROM perf WHERE at < ?').run(new Date(Date.now() - 14 * 86400000).toISOString()); } catch (e) { console.error('Clearing old page speeds failed:', e.message); }
     }, 10 * 60000).unref();
   }
+
+  // ---------- emails to a hosted business's managers: welcome notes, room for more, trial ending (src/nudges.js) ----------
+  if (hosted) require('./nudges').mountNudges(app, { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps,
+    siteUrl: opts.siteUrl || null, billingInfo: opts.billing ? opts.billing.info : null });
 
   return app;
 }

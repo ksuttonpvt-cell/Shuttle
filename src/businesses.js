@@ -196,6 +196,7 @@ function usageIn(db) {
     // By when the ride was for (not booked), leaving out cancelled ones and rides still to come.
     rides_week: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at >= ? AND scheduled_at <= ?", ago(7), ago(0)).n,
     rides_month: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at >= ? AND scheduled_at <= ?", ago(30), ago(0)).n,
+    rides_prev_week: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at >= ? AND scheduled_at < ?", ago(14), ago(7)).n,
     rides_total: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at <= ?", ago(0)).n,
     last_ride: one("SELECT MAX(scheduled_at) AS t FROM rides WHERE status <> 'cancelled' AND scheduled_at <= ?", ago(0)).t || null,
     last_shift: one('SELECT MAX(started_at) AS t FROM shifts').t || null,
