@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.55.0",
+    "date": "2026-12-22",
+    "title": "Getting started",
+    "changes": [
+      "New businesses see a Getting started list at the top of the manager's Overview: put your place on the map, add your van, add a driver, a driver starts a shift, book a test ride, print your QR sign, and (if needed) add the people who book rides.",
+      "Each step ticks itself off as it gets done, with a button that goes right to the place to do it. The list hides itself once you're set up, and a busy business never sees it. Hide puts it away any time."
+    ]
+  },
+  {
     "version": "3.54.2",
     "date": "2026-12-22",
     "title": "Driver app 1.7.7",

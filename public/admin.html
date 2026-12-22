@@ -2005,6 +2005,7 @@
   // A one-page sign for the counter or waiting room: English, Spanish, or both on one page.
   // The sign is its own window (no staff translator there), so each language is written out here.
   function printSign(url, lang = 'en') {
+    if (App.markFirstStep) App.markFirstStep('qr'); // the getting-started step
     const dealer = App.settings.dealer_name || 'Dealership';
     const phone = App.settings.dealer_phone || '';
     const SIGN = {
