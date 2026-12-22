@@ -126,6 +126,21 @@ function inviteNote(kind, { dealer, other, link, lang = 'en' }) {
       L(`Your bills are in Settings → Billing:\n${link}`, `Sus facturas están en Ajustes → Facturación:\n${link}`), '', 'Turas Lúbtha'].join('\n') };
 }
 
+// ---------- a card payment didn't go through ----------
+function paymentNote(again, { dealer, link, lang = 'en' }) {
+  const es = lang === 'es'; const L = (en, sp) => (es ? sp : en);
+  return {
+    subject: again ? L(`Reminder: ${dealer}'s shuttle payment still needs a new card`, `Recordatorio: el pago del shuttle de ${dealer} aún necesita otra tarjeta`)
+      : L(`${dealer}: your shuttle payment didn't go through`, `${dealer}: el pago de su shuttle no se completó`),
+    text: [L('Hi,', 'Hola:'), '',
+      again ? L('The card on file still isn’t working, so the payment for your shuttle hasn’t gone through yet.', 'La tarjeta registrada sigue sin funcionar, así que el pago de su shuttle aún no se ha completado.')
+        : L('The card on file for your shuttle was declined. This happens when a card expires or the bank stops a charge, and it’s easy to fix.', 'La tarjeta registrada para su shuttle fue rechazada. Pasa cuando una tarjeta vence o el banco detiene un cobro, y es fácil de arreglar.'), '',
+      L('Open Billing and press “Card & invoices” to add a new card:', 'Abra Facturación y pulse «Tarjeta y facturas» para agregar otra tarjeta:'), link, '',
+      L('Everything keeps working while you sort it out. Stripe will try the card again over the next few days.', 'Todo sigue funcionando mientras lo resuelve. Stripe volverá a intentar el cobro en los próximos días.'), '',
+      L('Questions? Just reply to this email.', '¿Preguntas? Responda a este correo.'), 'Turas Lúbtha'].join('\n'),
+  };
+}
+
 // ---------- the timers inside a business's app ----------
 function mountNudges(app, ctx) {
   const { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps, siteUrl, billingInfo, logEmail = () => {}, emailsOff = () => false, inviteNews = () => [] } = ctx;
@@ -178,6 +193,15 @@ function mountNudges(app, ctx) {
       setSetting('nudge_trial', pl.trial_ends);
       if (!subscribed) sent.push({ kind: 'trial', to: send('trial', (lang) => headsUp('trial', { dealer: dealer(), trialName: pl.name, trialEnds: pl.trial_ends, link: `${base}/admin#settings/billing`, lang })) });
     }
+    // A card payment failed: tell the managers once, and once more after 4 days if it still hasn't gone through.
+    let bill = null; try { bill = billingInfo ? billingInfo() : null; } catch { /* billing isn't set up */ }
+    const behind = !!(bill && bill.subscribed && ['past_due', 'unpaid'].includes(bill.status) && bill.collect !== 'invoice');
+    let pay = null; try { pay = JSON.parse(s.nudge_pay || 'null'); } catch { pay = null; }
+    if (!behind) { if (pay) setSetting('nudge_pay', ''); }
+    else if (!pay || (!pay.again && at - Date.parse(pay.first) >= 4 * DAY)) {
+      const again = !!pay; setSetting('nudge_pay', JSON.stringify(again ? { ...pay, again: at.toISOString() } : { first: at.toISOString() }));
+      sent.push({ kind: 'payment', to: send('payment', (lang) => paymentNote(again, { dealer: dealer(), link: `${base}/admin#settings/billing`, lang })) });
+    }
     // Invite a business: someone joined with this business's link, or a free month was added (each told once).
     let news = []; try { news = inviteNews() || []; } catch { /* billing isn't set up */ }
     if (news.length) {
@@ -194,4 +218,4 @@ function mountNudges(app, ctx) {
   if (jobsHere) setInterval(() => { if (resting()) return; try { tick(); } catch (e) { console.error('Manager emails failed:', e.message); } }, 600000).unref();
 }
 
-module.exports = { weeklyOwner, headsUp, welcome, inviteNote, mountNudges };
+module.exports = { weeklyOwner, headsUp, welcome, inviteNote, paymentNote, mountNudges };

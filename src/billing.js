@@ -509,6 +509,20 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       monthly_now: r2(now_.reduce((n, x) => n + Number(x.amount || 0), 0)), paying_now: now_.length, cancelling_now: leaving_,
     };
   }
+  // A whole year of money, for the accountant: each payment (marking first payments), free month and cancellation.
+  function moneyYear(year) {
+    const y = Number(year); if (!Number.isInteger(y) || y < 2000 || y > 2100) return null;
+    const rows = dir.prepare("SELECT * FROM money WHERE kind != 'new' AND at >= ? AND at < ? ORDER BY at, id").all(`${y}-01-01`, `${y + 1}-01-01`);
+    const firstPaid = new Map(); // each business's earliest payment (by date, then by when it was recorded)
+    for (const r of dir.prepare("SELECT slug, id FROM money WHERE kind = 'paid' ORDER BY at DESC, id DESC").all()) firstPaid.set(r.slug, r.id);
+    const names = new Map();
+    const name = (slug) => { if (!names.has(slug)) { const d = businesses.details(slug); names.set(slug, d ? d.name : slug); } return names.get(slug); };
+    return rows.map((r) => ({ at: r.at, slug: r.slug, name: name(r.slug), kind: r.kind, amount: r.amount, first: r.kind === 'paid' && firstPaid.get(r.slug) === r.id,
+      stripe: r.kind === 'paid' ? r.ref.replace(/^inv:/, '') : '' }));
+  }
+  // Businesses whose card payment didn't go through (Stripe is still trying), oldest first.
+  const behind = () => dir.prepare("SELECT slug, amount, status, email, collect, updated_at FROM billing WHERE subscription IS NOT NULL AND status IN ('past_due', 'unpaid') ORDER BY updated_at").all()
+    .map((r) => { const d = businesses.details(r.slug); return { ...r, name: d ? d.name : r.slug }; });
   // Months that have anything in them, newest first (for the picker), always including this month.
   const moneyMonths = () => {
     const cur = new Date().toISOString().slice(0, 7);
@@ -539,7 +553,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return { ...r, reasons, name: d ? d.name : r.slug, gone: !d };
   });
 
-  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, inviteNews, allInvites, settleInvites, leaving, allLeaving, LEAVE_REASONS, moneyMonth, moneyMonths, quote: (c) => quote(c, prices()), prices };
+  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, inviteNews, allInvites, settleInvites, leaving, allLeaving, LEAVE_REASONS, moneyMonth, moneyMonths, moneyYear, behind, quote: (c) => quote(c, prices()), prices };
 }
 
 module.exports = { createBilling, form, subOfInvoice, STRIPE_VERSION };

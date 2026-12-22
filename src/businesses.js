@@ -449,8 +449,9 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   const setEmailsOff = (slug, off) => setMeta(`emails_off:${slug}`, off ? '1' : '');
 
   // ---------- "Book a demo" requests ----------
-  // lang: the website page it came from (en | es); replied_at: the automatic reply went out; reminded_at: the owner was reminded it's waiting.
-  for (const [c, t] of [['lang', 'TEXT'], ['replied_at', 'TEXT'], ['reminded_at', 'TEXT']]) {
+  // lang: the website page it came from (en | es); replied_at: the automatic reply went out; reminded_at: the owner was reminded it's waiting;
+  // start_sent_at: the owner sent a ready-to-go sign-up link.
+  for (const [c, t] of [['lang', 'TEXT'], ['replied_at', 'TEXT'], ['reminded_at', 'TEXT'], ['start_sent_at', 'TEXT']]) {
     if (!dir.prepare('PRAGMA table_info(demo_requests)').all().some((x) => x.name === c)) dir.exec(`ALTER TABLE demo_requests ADD COLUMN ${c} ${t}`);
   }
   const demoListeners = [];
@@ -469,6 +470,8 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     setStatus: (id, status) => dir.prepare('UPDATE demo_requests SET status = ? WHERE id = ?').run(status, id).changes > 0,
     remove: (id) => dir.prepare('DELETE FROM demo_requests WHERE id = ?').run(id).changes > 0,
     onNew: (fn) => { demoListeners.push(fn); },
+    get: (id) => dir.prepare('SELECT * FROM demo_requests WHERE id = ?').get(id) || null,
+    markStarted: (id) => dir.prepare('UPDATE demo_requests SET start_sent_at = ? WHERE id = ?').run(now(), id),
     markReplied: (id) => dir.prepare('UPDATE demo_requests SET replied_at = ? WHERE id = ?').run(now(), id),
     // Has this email had an automatic reply in the last day? (One reply, however many times the form is sent.)
     repliedSince: (email, iso) => !!dir.prepare('SELECT 1 FROM demo_requests WHERE lower(email) = lower(?) AND replied_at > ?').get(email, iso),

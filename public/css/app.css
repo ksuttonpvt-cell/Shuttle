@@ -1637,3 +1637,8 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .money-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .4rem 1rem; margin: .6rem 0; }
 .money-lists h3 { font-size: .95rem; margin: 0 0 .3rem; }
 .money-lists ul { margin: 0; padding-left: 1.1rem; }
+.money-behind { border: 1px solid var(--amber); background: var(--amber-bg); border-radius: 10px; padding: .6rem .8rem; margin-bottom: .8rem; }
+.money-behind p { margin: .2rem 0 .4rem; }
+.money-behind ul { margin: 0; padding-left: 1.1rem; }
+.money-year { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin: -.2rem 0 .8rem; }
+.money-year select { width: auto; max-width: 120px; margin: 0; }
