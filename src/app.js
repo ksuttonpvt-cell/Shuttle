@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS = {
   auto_sign_out: '00:00',  // everyone is signed out at this local time each day ('' = off)
   ride_offers: '1',
   discord_invite: '',       // optional "Join our Discord" link shown in the Help window
+  fun_extras: '',           // more easter eggs, each switched on by a manager: seasons, holidays, weather, surprises
   easter_egg: '0',          // Easter egg: tacos rain for 10 seconds every Tuesday at noon (off until turned on)
   look: 'branded',          // 'branded' (your name, logo and colors) or 'classic', for everyone
   business_type: 'dealership', // dealership | shuttle (hotel, airport parking, office, events…)
@@ -237,6 +238,8 @@ function createApp(db, opts = {}) {
     ['quickdrive', /^\/api\/(quickdrive|reports\/part-time)/],
     ['accessible', /^\/api\/reports\/accessible/],
     ['flights', /^\/api\/public\/track\/[^/]+\/where$/],
+    ['lostfound', /^\/api\/lost(\/|$)/],
+    ['again', /^\/api\/public\/track\/[^/]+\/again$/],
   ];
   app.use((req, res, next) => {
     // No full front desk on this plan (or it's switched off): the simple desk does the job.
@@ -304,7 +307,7 @@ function createApp(db, opts = {}) {
   };
   bus.on('live', (m) => rawLive.send(m.event, m.data, m.to));
   let ridesVersion = 0;
-  const ridesChanged = () => { ridesVersion++; bus.publish('changed'); };
+  const ridesChanged = () => { ridesVersion++; bus.publish('changed'); afterRidesChanged(); };
   bus.on('changed', () => { ridesVersion++; });
   app.use((req, res, next) => {
     if (req.method !== 'GET') {
@@ -2647,6 +2650,10 @@ function createApp(db, opts = {}) {
       : `The shuttle isn't running on ${day}.${note ? ` ${note}` : ''} Please pick another day${phone ? ` or call us at ${phone}` : ''}.`;
   }
   app.locals.closedOn = closedOn;
+  app.get('/api/closed-days/holidays', requireRole('admin'), (req, res) => {
+    const have = new Set(closedDays().map((d) => d.date));
+    res.json({ holidays: require('./holidays').upcoming(localDate(new Date().toISOString())).map((h) => ({ ...h, already: have.has(h.date) })) });
+  });
   app.put('/api/closed-days', requireRole('admin'), (req, res) => {
     const list = (req.body || {}).days;
     if (!Array.isArray(list) || list.length > 60) return bad(res, 'Send up to 60 closed days.');
@@ -2658,7 +2665,7 @@ function createApp(db, opts = {}) {
       out.push({ date: d.date, note: clean(d.note), note_es: clean(d.note_es) });
     }
     out.sort((a, b) => (a.date < b.date ? -1 : 1));
-    setSetting('closed_days', JSON.stringify(out));
+    setSetting('closed_days', JSON.stringify(out)); logClosedDays(out, req.user.name || req.user.email);
     res.json({ days: out });
   });
   // "Ride back on a later day": the return ride, booked with the first one. The ride back goes the
@@ -2807,6 +2814,11 @@ function createApp(db, opts = {}) {
     const key = `public|${clientIp(req)}`;
     if (limits.count(key, 3600000) >= 10) return bad(res, T('Too many requests. Please call us.', 'Demasiadas solicitudes. Llámenos, por favor.'), 429);
     limits.hit(key, 3600000);
+    // "Book this again" from a finished ride's tracking link: the same number as last time, unless they typed a new one.
+    if (!str(req.body.customer_phone) && featureOn('again') && typeof req.body.again === 'string') {
+      const was = q("SELECT customer_phone FROM rides WHERE track_token = ? AND status = 'completed' AND cleared_at IS NULL").get(trackCode(req.body.again));
+      if (was && was.customer_phone) req.body.customer_phone = was.customer_phone;
+    }
     if (!str(req.body.customer_phone)) return bad(res, T('A phone number is required so the driver can reach you.', 'Necesitamos un número de teléfono para que el conductor pueda comunicarse con usted.'));
     if (shuttlePaused()) return bad(res, pausedMessage(req.body.lang === 'es'), 409);
     if (featureOn('hours') && getSettings().qualify_ask === '1' && getSettings().who_rides && !req.body.qualifies) {
@@ -3206,6 +3218,61 @@ function createApp(db, opts = {}) {
     atLocal, cleanRide, insertRide, pushNewRide, ridesChanged, scheduleOfferSweep, live, atomic, openShift, closeShifts, publicUser, baseUrl, randomToken, brandName,
     limits, clientIp, QRCode, canAct, pub: path.join(__dirname, '..', 'public'), path,
   }));
+  // ---------- more easter eggs: weather at the place, and ride milestones ----------
+  const FUN = ['seasons', 'holidays', 'weather', 'surprises'];
+  const funOn = (k) => String(getSettings().fun_extras || '').split(',').includes(k);
+  // The weather at the business's address (Open-Meteo, no key needed), looked up at most every 30 minutes.
+  let weatherCache = null; let weatherAt = 0; let weatherBusy = null;
+  const weatherKind = (code, temp) => {
+    if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+    if (code >= 95) return 'storm';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if (temp != null && temp >= 95) return 'hot';
+    if (temp != null && temp <= 15) return 'cold';
+    return null;
+  };
+  async function weatherNow() {
+    const s = getSettings(); const lat = Number(s.dealer_lat); const lng = Number(s.dealer_lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!lat && !lng)) return null;
+    if (weatherCache && Date.now() - weatherAt < 30 * 60000 && weatherCache.where === `${lat},${lng}`) return weatherCache;
+    if (weatherBusy) return weatherBusy;
+    const get = opts.weatherFetch || (async (la, ln) => {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${ln.toFixed(3)}&current=temperature_2m,weather_code,is_day&temperature_unit=fahrenheit`, { signal: AbortSignal.timeout(5000) });
+      if (!r.ok) throw new Error(`weather ${r.status}`); return r.json();
+    });
+    weatherBusy = (async () => {
+      try {
+        const j = await get(lat, lng); const c = j && j.current ? j.current : {};
+        const code = Number(c.weather_code); const temp = Number.isFinite(Number(c.temperature_2m)) ? Math.round(Number(c.temperature_2m)) : null;
+        weatherCache = { where: `${lat},${lng}`, code: Number.isFinite(code) ? code : null, temp_f: temp, kind: weatherKind(code, temp) };
+      } catch { weatherCache = { where: `${lat},${lng}`, code: null, temp_f: null, kind: null }; }
+      weatherAt = Date.now(); weatherBusy = null; return weatherCache;
+    })();
+    return weatherBusy;
+  }
+  app.get('/api/fun/weather', requireRole(), async (req, res) => {
+    if (!funOn('weather')) return res.json({ weather: null });
+    const w = await weatherNow(); res.json({ weather: w ? { kind: w.kind, temp_f: w.temp_f } : null });
+  });
+  // Ride milestones: the 100th, 250th, 500th, 1,000th finished ride… one celebration on every open staff page.
+  const MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+  let milestoneTimer = null;
+  function checkMilestone() {
+    if (!funOn('surprises')) return null;
+    const n = q("SELECT COUNT(*) AS n FROM rides WHERE status = 'completed'").get().n;
+    const last = Number(getSettings().milestone_last) || 0;
+    const hit = MILESTONES.filter((m) => m <= n && m > last).pop();
+    if (!hit) return null;
+    setSetting('milestone_last', String(hit));
+    if (n - hit > 3) return null; // switched on long after it passed: no party for old news
+    live.send('fun', { kind: 'milestone', n: hit });
+    return hit;
+  }
+  app.locals.checkMilestone = checkMilestone;
+  function afterRidesChanged() { if (milestoneTimer || !funOn('surprises')) return; milestoneTimer = setTimeout(() => { milestoneTimer = null; try { checkMilestone(); } catch { /* never mind */ } }, 1500); milestoneTimer.unref?.(); }
+  // ---------- lost and found (src/lostfound.js) ----------
+  const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live });
+  if (jobsHere) setInterval(() => { if (gone()) return; try { lostKit.tidy(); } catch (e) { console.error('Lost and found tidy failed:', e.message); } }, 6 * 3600000).unref();
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
   app.get('/api/billing', requireRole('admin'), (req, res) => { if (!opts.billing) return noBilling(res); res.json(opts.billing.info()); });
@@ -3385,6 +3452,22 @@ function createApp(db, opts = {}) {
     res.json({ at: new Date(nowMs).toISOString(), drivers, attention: { late, waiting, said }, progress });
   });
 
+  // ---------- the record of late and closed days (Reports → Late and closed days) ----------
+  db.exec(`CREATE TABLE IF NOT EXISTS day_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, kind TEXT NOT NULL, minutes INTEGER, note TEXT,
+    by_name TEXT, texted INTEGER NOT NULL DEFAULT 0, rides INTEGER, at TEXT NOT NULL, cleared_at TEXT)`);
+  db.exec('CREATE INDEX IF NOT EXISTS day_log_day ON day_log(day)');
+  // Closed days: one row each, kept in step with the list (a future day taken off the list goes too).
+  function logClosedDays(list, by) {
+    const today = localDate(new Date().toISOString());
+    const had = q("SELECT id, day FROM day_log WHERE kind = 'closed_day' AND day >= ?").all(today);
+    for (const r of had) if (!list.some((d) => d.date === r.day)) q('DELETE FROM day_log WHERE id = ?').run(r.id);
+    for (const d of list) {
+      const row = q("SELECT id FROM day_log WHERE kind = 'closed_day' AND day = ?").get(d.date);
+      if (row) q('UPDATE day_log SET note = ? WHERE id = ?').run(d.note || '', row.id);
+      else q("INSERT INTO day_log (day, kind, note, by_name, at) VALUES (?, 'closed_day', ?, ?, ?)").run(d.date, d.note || '', by, now());
+    }
+  }
   // ---------- today's message to riders (snow, a breakdown, running late) ----------
   // One button: every customer with a ride still to come today gets a text in their language, and
   // the same note shows on their tracking page. "No shuttle today" also closes today for new bookings.
@@ -3406,6 +3489,14 @@ function createApp(db, opts = {}) {
     return q("SELECT * FROM rides WHERE status IN ('requested','assigned','en_route') AND scheduled_at >= ? AND scheduled_at <= ? ORDER BY scheduled_at")
       .all(new Date(Date.now() - 36 * 3600000).toISOString(), new Date(Date.now() + 36 * 3600000).toISOString()).filter((r) => localDate(r.scheduled_at) === today);
   };
+  app.get('/api/reports/days', requireRole('admin'), (req, res) => {
+    const days = [30, 90, 365].includes(Number(req.query.days)) ? Number(req.query.days) : 90;
+    const today = localDate(new Date().toISOString());
+    const from = new Date(Date.parse(`${today}T12:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
+    const rows = q('SELECT day, kind, minutes, note, by_name, texted, rides, at, cleared_at FROM day_log WHERE day >= ? AND day <= ? ORDER BY day DESC, at DESC').all(from, today);
+    const count = (k) => new Set(rows.filter((r) => k.includes(r.kind)).map((r) => r.day)).size;
+    res.json({ days, rows, summary: { late: count(['late']), no_shuttle: count(['closed']), closed: count(['closed_day']), other: count(['other']), texted: rows.reduce((a, r) => a + (r.texted || 0), 0) } });
+  });
   app.get('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
     const rides = todaysOpenRides();
     res.json({ notice: dayNotice(), rides: rides.length, with_phone: new Set(rides.map((r) => toE164(r.customer_phone || '')).filter(Boolean)).size, texting: !!sms.configured });
@@ -3429,6 +3520,7 @@ function createApp(db, opts = {}) {
       }
     }
     n.texted = sent; setSetting('day_notice', JSON.stringify(n));
+    q('INSERT INTO day_log (day, kind, minutes, note, by_name, texted, rides, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(n.day, n.kind, n.minutes || null, n.note || '', n.by || '', sent, rides.length, n.at);
     // No shuttle today: also stop new bookings for today (a closed day, with the same note).
     if (n.kind === 'closed' && !closedOn(new Date().toISOString())) {
       let list = []; try { list = JSON.parse(getSettings().closed_days || '[]'); } catch { list = []; }
@@ -3440,12 +3532,21 @@ function createApp(db, opts = {}) {
   });
   app.delete('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
     const n = dayNotice(); setSetting('day_notice', '');
+    if (n) q('UPDATE day_log SET cleared_at = ? WHERE day = ? AND kind = ? AND at = ?').run(now(), n.day, n.kind, n.at);
     // Lift the closed day it added (only if it's the same day and nobody changed the note).
     if (n && n.kind === 'closed') {
       let list = []; try { list = JSON.parse(getSettings().closed_days || '[]'); } catch { list = []; }
       setSetting('closed_days', JSON.stringify((Array.isArray(list) ? list : []).filter((d) => !(d.date === n.day && (d.note || '') === n.note))));
     }
     res.json({ ok: true });
+  });
+  // "Book this again": what the booking page fills in (never the whole phone number).
+  const canBookAgain = (ride) => featureOn('again') && getSettings().public_requests === '1' && ride.status === 'completed' && !ride.cleared_at;
+  app.get('/api/public/track/:token/again', (req, res) => {
+    const ride = trackedRide(req, res); if (!ride) return;
+    if (!canBookAgain(ride)) return bad(res, 'This ride can’t be booked again from here. Please call us.', 404);
+    const digits = String(ride.customer_phone || '').replace(/\D/g, '');
+    res.json({ type: ride.type, customer_name: ride.customer_name, address: ride.address, lat: ride.lat, lng: ride.lng, lang: ride.lang === 'es' ? 'es' : 'en', phone_end: digits.length >= 4 ? digits.slice(-2) : '' });
   });
   app.get('/api/public/track/:token', (req, res) => {
     const ride = trackedRide(req, res);
@@ -3477,6 +3578,7 @@ function createApp(db, opts = {}) {
       rider_status: featureOn('flights') && ride.rider_status ? { status: ride.rider_status, door: ride.rider_door || '', at: ride.rider_status_at } : null,
       can_status: canSayWhere(ride),
       accessible: !!ride.accessible,
+      book_again: canBookAgain(ride),
       // Today's message to riders (snow, running late), on rides still to come today.
       day_notice: (() => { const n = dayNotice(); return n && ['requested', 'assigned', 'en_route'].includes(ride.status) && localDate(ride.scheduled_at) === n.day ? { kind: n.kind, text: dayNoticeText(n, ride.lang === 'es') } : null; })(),
       return_ride: featureOn('returns') ? returnInfo(ride) : null,
@@ -3704,6 +3806,7 @@ function createApp(db, opts = {}) {
       if (k === 'dealer_name' && !v) return bad(res, 'Give your business a name.');
       if (YES_NO_SETTINGS.includes(k)) v = req.body[k] && req.body[k] !== '0' ? '1' : '0';
       if (k === 'look' && v === 'corwin') v = 'branded'; // its old name
+      if (k === 'fun_extras') v = [...new Set(v.split(',').map((x) => x.trim()).filter((x) => ['seasons', 'holidays', 'weather', 'surprises'].includes(x)))].join(',');
       if (k === 'look' && !['classic', 'branded'].includes(v)) return bad(res, 'Pick Classic or Branded.');
       if (k === 'business_type' && !['dealership', 'shuttle'].includes(v)) return bad(res, 'Pick a dealership or a shuttle service.');
       if (k === 'place_word') { v = v.trim().toLowerCase(); if (v && !/^[a-z][a-z '&-]{1,29}$/.test(v)) return bad(res, 'Use a short word for your base, like hotel, office or terminal.'); }

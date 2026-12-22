@@ -249,3 +249,27 @@ window.addEventListener('message', function (e) {
   top.parentNode.insertBefore(bar, top);
   bar.querySelector('button').addEventListener('click', function () { bar.remove(); try { localStorage.setItem(KEY, '1'); } catch (e) { /* fine */ } });
 })();
+
+// Cost calculator (home page, #calc): a shuttle ride (driver time + van miles) next to a rideshare for
+// the same trip, from the visitor's own numbers. Nothing is sent anywhere.
+(function () {
+  var f = document.getElementById('calcForm'); var out = document.getElementById('calcOut'); if (!f || !out) return;
+  var num = function (n) { var v = Number(f.elements[n].value); return Number.isFinite(v) && v >= 0 ? v : 0; };
+  var usd = function (v, cents) { return '$' + v.toLocaleString(TL_ES ? 'es-US' : 'en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 }); };
+  function draw() {
+    var rides = Math.min(num('rides'), 500); var days = Math.min(num('days'), 31);
+    var ride = num('minutes') / 60 * num('pay') + num('miles') * num('permile');
+    var rs = num('rideshare'); var month = rides * days;
+    var diff = (rs - ride) * month;
+    var big = !month ? (TL_ES ? 'Ponga cuántos viajes hace al día.' : 'Put in how many rides you do a day.')
+      : Math.abs(diff) < 1 ? (TL_ES ? 'Con estos números cuestan casi lo mismo.' : 'At these numbers they cost about the same.')
+      : diff > 0 ? (TL_ES ? 'Su propio shuttle le ahorra unos ' + usd(diff) + ' al mes.' : 'Your own shuttle saves about ' + usd(diff) + ' a month.')
+      : (TL_ES ? 'Con estos números, los viajes por app cuestan unos ' + usd(-diff) + ' menos al mes.' : 'At these numbers, rideshares cost about ' + usd(-diff) + ' less a month.');
+    out.innerHTML = '<div class="calc-row"><span>' + (TL_ES ? 'Un viaje en su shuttle' : 'A ride in your shuttle') + '</span><b>' + usd(ride, true) + '</b></div>'
+      + '<div class="calc-row"><span>' + (TL_ES ? 'El mismo viaje por app' : 'The same trip by rideshare') + '</span><b>' + usd(rs, true) + '</b></div>'
+      + '<div class="calc-row"><span>' + (TL_ES ? 'Viajes al mes' : 'Rides a month') + '</span><b>' + month.toLocaleString(TL_ES ? 'es-US' : 'en-US') + '</b></div>'
+      + '<div class="calc-big">' + big + '</div>'
+      + '<p>' + (TL_ES ? 'Solo cuenta el tiempo del conductor y las millas de la van, no el software. <a href="#pricing">Vea los precios</a>.' : 'This counts driver time and van miles only, not the software. <a href="#pricing">See the prices</a>.') + '</p>';
+  }
+  f.addEventListener('input', draw); draw();
+})();

@@ -1655,3 +1655,15 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .dn-kinds { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
 .dn-box { margin: 0 0 .8rem; grid-column: 1 / -1; }
 .bn-date { display: flex; align-items: center; gap: .5rem; } .bn-date input { margin: 0; }
+.hol-list { display: grid; gap: .3rem; max-height: 55vh; overflow: auto; margin: .5rem 0; }
+.lost-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.lost-list li { display: flex; gap: .7rem; align-items: center; border-top: 1px solid var(--line); padding-top: .6rem; }
+.lost-list li:first-child { border-top: 0; padding-top: 0; }
+.lost-photo { width: 52px; height: 52px; border-radius: 10px; object-fit: cover; flex: none; display: grid; place-items: center; background: var(--subtle); font-size: 1.4rem; }
+.lost-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* More easter eggs */
+.fun-toast { background: #fff; color: #1f2937; max-width: calc(100vw - 32px); text-align: center; }
+.fun-van { position: fixed; left: -80px; bottom: 10px; font-size: 44px; z-index: 4000; pointer-events: none; transform: scaleX(-1); animation: fun-drive 8s linear forwards; filter: drop-shadow(0 3px 3px rgba(0,0,0,.25)); }
+@keyframes fun-drive { 0% { left: -80px; } 100% { left: calc(100vw + 80px); } }
+.egg-list { display: grid; gap: .45rem; } .egg-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; } .egg-row .check { margin: 0; } .egg-row button { flex: none; }
+.dn-box > button, .dn-bar button { white-space: normal; max-width: 100%; text-align: left; height: auto; line-height: 1.3; }

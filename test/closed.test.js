@@ -78,3 +78,22 @@ test('a kiosk: no pick-up times on a closed day, and today closed shows a banner
   await admin('/api/closed-days', { method: 'PUT', body: { days: [] } });
   assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 201, 'open again');
 });
+
+test('the usual holidays: the right dates, the next 12 months, and which are already added', async () => {
+  const { upcoming, nth } = require('../src/holidays');
+  assert.equal(nth(2027, 11, 4, 4), '2027-11-25'); assert.equal(nth(2027, 5, 1, -1), '2027-05-31'); assert.equal(nth(2028, 9, 1, 1), '2028-09-04');
+  assert.equal(nth(2026, 1, 1, 3), '2026-01-19'); assert.equal(nth(2026, 5, 1, -1), '2026-05-25');
+  const list = upcoming('2026-12-22');
+  assert.equal(list[0].key, 'xmaseve'); assert.equal(list.find((h) => h.key === 'christmas').date, '2026-12-25');
+  assert.ok(!list.some((h) => h.date >= '2027-12-22'), 'only a year ahead');
+  assert.deepEqual(list.filter((h) => h.ticked).map((h) => h.key), ['christmas', 'newyear', 'memorial', 'july4', 'labor', 'thanksgiving']);
+  assert.equal(list.find((h) => h.key === 'thanksgiving').note_es, 'Cerrado por Día de Acción de Gracias.');
+  const admin = client(); await admin('/api/login', { body: { email: 'admin@closed.test', password: 'adminpass1' } });
+  assert.equal((await client()('/api/closed-days/holidays')).status, 401);
+  const h = (await admin('/api/closed-days/holidays')).data.holidays;
+  assert.ok(h.length >= 12 && h.length <= 14);
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [{ date: h[1].date, note: 'x' }] } });
+  const again = (await admin('/api/closed-days/holidays')).data.holidays;
+  assert.equal(again[1].already, true); assert.equal(again[0].already, false);
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [] } });
+});

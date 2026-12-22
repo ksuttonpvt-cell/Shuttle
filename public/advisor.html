@@ -20,6 +20,7 @@
     </div>
   </div>
   <div id="dayNoticeBox" class="dn-box" hidden></div>
+  <section class="card" id="lostCard" hidden></section>
   <div id="forYou" aria-live="polite"></div>
   <div id="quickDrive" class="quick-drive" data-feature="quickdrive"></div>
 
@@ -113,6 +114,7 @@
   const { $, api, esc } = App;
   await App.requireUser('advisor');
   App.dayNotice(document.getElementById('dayNoticeBox'));
+  App.lostCard(document.getElementById('lostCard'));
   $('#simpleView').onclick = () => { try { localStorage.setItem('shuttle.simpleDesk', '1'); } catch { /* fine */ } };
 
   // Queue / Back at the dealership / Map: the side menu on a computer, the bottom bar on a phone.
@@ -177,7 +179,7 @@
   const lanesNow = () => { if (location.hash === '#lanes') lanes.refresh(); };
   window.addEventListener('hashchange', lanesNow); lanesNow();
   setInterval(() => { if (!document.hidden) lanesNow(); }, 30000);
-  App.live({ rides: () => { refresh(); lanesNow(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, drivers: () => { vans.refresh(); refresh(); lanesNow(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, moved: () => vans.refresh(), foryou: forYou }); // changes show up right away
+  App.live({ lost: () => App.lostCard(document.getElementById('lostCard')), rides: () => { refresh(); lanesNow(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, drivers: () => { vans.refresh(); refresh(); lanesNow(); waitNow.refresh(); deskBoard.refresh().catch(() => {}); }, moved: () => vans.refresh(), foryou: forYou }); // changes show up right away
   setInterval(() => waitNow.refresh(), 60000);
   // Someone else (the BDC team, usually) booked a ride for one of this advisor's customers,
   // or gave them one: show it at the top until they tap Got it.

@@ -366,6 +366,7 @@ const App = (() => {
     hideSwitchedOff();
     renderTopbar(user, settings);
     trialBar(user, settings);
+    setTimeout(() => startFun(settings), 0);
     return user;
   }
 
@@ -1298,6 +1299,97 @@ const App = (() => {
       setTimeout(() => { sky.remove(); toast.remove(); raining = false; }, 5200);
     }, seconds * 1000);
   }
+  // ---------- More easter eggs (each switched on in Settings → Easter eggs) ----------
+  // Seasons and holidays: a short shower of emoji the first time someone opens a page that day.
+  // Weather: the same, when it's snowing, raining, stormy, very hot or very cold at your place.
+  // Surprises: a van that drives past now and then, a party for ride milestones, and a few secrets.
+  function emojiRain(emojis, text, seconds = 6) {
+    if (raining) return; raining = true;
+    const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sky = document.createElement('div'); sky.className = 'taco-sky'; sky.setAttribute('aria-hidden', 'true');
+    const toast = document.createElement('div'); toast.className = 'taco-toast fun-toast'; toast.setAttribute('role', 'status'); toast.textContent = text;
+    document.body.append(sky, toast);
+    const until = Date.now() + seconds * 1000;
+    const drop = () => {
+      const t = document.createElement('span'); t.className = 'taco'; t.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+      const size = 18 + Math.random() * 30; const fall = 2.6 + Math.random() * 3;
+      t.style.cssText = `left:${Math.random() * 100}vw;font-size:${size}px;animation-duration:${fall}s;--spin:${(Math.random() < 0.5 ? -1 : 1) * (90 + Math.random() * 360)}deg;--drift:${(Math.random() - 0.5) * 140}px`;
+      sky.appendChild(t); setTimeout(() => t.remove(), fall * 1000 + 100);
+    };
+    const timer = calm ? null : setInterval(() => { if (Date.now() < until) drop(); }, 140);
+    setTimeout(() => { clearInterval(timer); toast.classList.add('bye'); setTimeout(() => { sky.remove(); toast.remove(); raining = false; }, 5200); }, seconds * 1000);
+  }
+  function vanDriveBy(n = 1) {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (let i = 0; i < n; i++) {
+      const v = document.createElement('div'); v.className = 'fun-van'; v.setAttribute('aria-hidden', 'true'); v.textContent = '🚐';
+      v.style.animationDelay = `${i * 0.7}s`; v.style.bottom = `${8 + (i % 3) * 22}px`;
+      document.body.appendChild(v); setTimeout(() => v.remove(), 9000 + i * 700);
+    }
+  }
+  const FUN_SEASONS = { '03-20': [['🌸', '🌷', '🌱'], 'Spring is here 🌸'], '06-21': [['☀️', '😎', '🌻'], 'Hello, summer ☀️'], '09-22': [['🍂', '🍁'], 'Hello, fall 🍂'], '12-21': [['❄️', '⛄'], 'Winter is here ❄️'] };
+  function funHoliday(y, md) {
+    const nthDay = (m, wd, n) => { const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(); return `${String(m).padStart(2, '0')}-${String(1 + ((wd - first + 7) % 7) + (n - 1) * 7).padStart(2, '0')}`; };
+    const list = { '01-01': [['🎉', '🥳', '✨'], 'Happy New Year! 🎉'], '02-14': [['💝', '💖', '🌹'], 'Happy Valentine’s Day 💝'], '03-17': [['☘️', '🍀'], 'Happy St. Patrick’s Day ☘️'],
+      '04-22': [['🌎', '🌱', '🌳'], 'Happy Earth Day 🌎'], '07-04': [['🎆', '🎇', '⭐'], 'Happy Fourth of July 🎆'], '10-31': [['🎃', '👻', '🦇'], 'Happy Halloween 🎃'],
+      '12-24': [['🎄', '🎁', '⭐'], 'Happy holidays 🎄'], '12-25': [['🎄', '🎁', '❄️'], 'Merry Christmas 🎄'], '12-31': [['🎉', '🥂', '✨'], 'Happy New Year’s Eve 🥂'] };
+    list[nthDay(11, 4, 4)] = [['🦃', '🥧', '🍂'], 'Happy Thanksgiving 🦃'];
+    return list[md] || null;
+  }
+  const FUN_WEATHER = { snow: [['❄️', '🌨️'], 'It’s snowing at your place. Drive safe out there ❄️'], rain: [['💧', '☔'], 'Rain at your place. Take it slow ☔'],
+    storm: [['⚡', '🌧️'], 'Storms at your place. Stay safe ⚡'], hot: [['☀️', '🥵'], 'It’s hot out there. Drink some water ☀️'], cold: [['🥶', '❄️'], 'It’s freezing out there. Bundle up 🥶'] };
+  // Once a day (or a half day for weather) on this device.
+  function onceHere(key) { try { if (localStorage.getItem(`shuttle.fun.${key}`)) return false; localStorage.setItem(`shuttle.fun.${key}`, '1'); return true; } catch { return false; } }
+  function localParts() {
+    const tzName = document.documentElement.dataset.tz || undefined;
+    let p; try { p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tzName, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value])); }
+    catch { p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value])); }
+    return { y: Number(p.year), md: `${p.month}-${p.day}`, day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+  }
+  let funStarted = false;
+  function startFun(settings) {
+    if (funStarted) return; funStarted = true;
+    const on = new Set(String((settings && settings.fun_extras) || '').split(',').filter(Boolean));
+    if (!on.size) return;
+    const t = localParts();
+    const queue = [];
+    if (on.has('holidays')) { const h = funHoliday(t.y, t.md); if (h && onceHere(`h-${t.day}`)) queue.push(() => emojiRain(h[0], h[1])); }
+    if (on.has('seasons') && FUN_SEASONS[t.md] && onceHere(`s-${t.day}`)) queue.push(() => emojiRain(FUN_SEASONS[t.md][0], FUN_SEASONS[t.md][1]));
+    if (on.has('weather')) {
+      api('/api/fun/weather').then(({ weather }) => {
+        if (!weather || !FUN_WEATHER[weather.kind]) return;
+        if (!onceHere(`w-${weather.kind}-${t.day}-${t.hour < 12 ? 'am' : 'pm'}`)) return;
+        const w = FUN_WEATHER[weather.kind]; setTimeout(() => emojiRain(w[0], w[1]), queue.length ? 12000 : 1500);
+      }).catch(() => {});
+    }
+    queue.forEach((fn, i) => setTimeout(fn, 1500 + i * 12000));
+    if (on.has('surprises')) {
+      // Now and then a van drives past the bottom of the page.
+      if (Math.random() < 1 / 40) setTimeout(() => vanDriveBy(1), 4000 + Math.random() * 20000);
+      // ↑ ↑ ↓ ↓ ← → ← → B A: a van parade.
+      const code = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']; let at = 0;
+      document.addEventListener('keydown', (e) => { at = e.key === code[at] || e.key.toLowerCase() === code[at] ? at + 1 : (e.key === code[0] ? 1 : 0); if (at === code.length) { at = 0; vanDriveBy(6); } });
+      // Type "vroom" (not in a box): a van parade too.
+      let typed = '';
+      document.addEventListener('keydown', (e) => { if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return; typed = (typed + (e.key.length === 1 ? e.key.toLowerCase() : '')).slice(-5); if (typed === 'vroom') { typed = ''; vanDriveBy(5); } });
+      // Press and hold the logo for 2 seconds: confetti (and the logo link doesn't open).
+      let holdTimer = null; let held = false;
+      document.addEventListener('pointerdown', (e) => { if (!e.target.closest('header .brand')) return; held = false; holdTimer = setTimeout(() => { held = true; emojiRain(['🎉', '🎊', '✨'], 'You found it! 🎉', 5); }, 2000); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((k) => document.addEventListener(k, () => clearTimeout(holdTimer), true));
+      document.addEventListener('click', (e) => { if (held && e.target.closest('header .brand')) { e.preventDefault(); held = false; } }, true);
+      document.addEventListener('contextmenu', (e) => { if (e.target.closest('header .brand') && holdTimer) e.preventDefault(); });
+    }
+  }
+  function funMilestone(n) { emojiRain(['🎉', '🎊', '🚐', '✨'], `Ride #${Number(n).toLocaleString()}! Nice work, team 🎉`, 8); }
+  function funTry(kind) {
+    const t = localParts();
+    if (kind === 'seasons') { const k = Object.keys(FUN_SEASONS).find((x) => x >= t.md) || '03-20'; emojiRain(FUN_SEASONS[k][0], FUN_SEASONS[k][1]); }
+    if (kind === 'holidays') { const h = funHoliday(t.y, t.md) || funHoliday(t.y, '10-31'); emojiRain(h[0], h[1]); }
+    if (kind === 'weather') {
+      api('/api/fun/weather').then(({ weather }) => { const w = FUN_WEATHER[(weather && weather.kind) || 'snow'] || FUN_WEATHER.snow; emojiRain(w[0], weather && weather.kind ? w[1] : `${w[1]}`); }).catch(() => emojiRain(FUN_WEATHER.snow[0], FUN_WEATHER.snow[1]));
+    }
+    if (kind === 'surprises') vanDriveBy(4);
+  }
   (function watchForTuesdayNoon() {
     const root = document.documentElement;
     if (root.dataset.egg !== '1') return;
@@ -1328,6 +1420,7 @@ const App = (() => {
     const catchUp = () => { for (const fn of Object.values(handlers)) Promise.resolve().then(() => fn({ catchUp: true })).catch(() => {}); };
     es.onopen = () => { liveState.connected = true; if (wasDown) { wasDown = false; catchUp(); } };
     es.addEventListener('hello', (e) => { try { App.checkBuild(JSON.parse(e.data).build); } catch { /* ignore */ } });
+    es.addEventListener('fun', (e) => { try { const d = JSON.parse(e.data); if (d.kind === 'milestone') funMilestone(d.n); } catch { /* ignore */ } });
     es.onerror = () => { liveState.connected = false; wasDown = true; };
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - (liveState.hiddenAt || 0) > 30000) catchUp(); if (document.hidden) liveState.hiddenAt = Date.now(); });
     for (const [event, fn] of Object.entries(handlers)) {
@@ -1394,6 +1487,53 @@ const App = (() => {
     let day; try { day = new Intl.DateTimeFormat('en-CA', { timeZone: (App.settings && App.settings.timezone) || undefined }).format(new Date(t)); } catch { day = new Date(t).toLocaleDateString('en-CA'); }
     return list.find((d) => d.date === day) || null;
   }
+  // Lost and found: something left in the van. Staff see the list and mark things picked up;
+  // drivers add what they find (and see their own).
+  async function lostCard(box, { staff = true } = {}) {
+    if (!box) return;
+    if (!featureOn('lostfound')) { box.hidden = true; return; }
+    box.hidden = false;
+    let items = []; try { items = (await api('/api/lost')).items; } catch { /* drawn empty */ }
+    const rideLine = (it) => (it.ride ? `<span>${it.ride.customer ? `<span>From</span> ${esc(it.ride.customer)}${staff && it.ride.phone ? ` · ${esc(it.ride.phone)}` : ''} · ` : ''}${esc(fmtTime(it.ride.at))}</span>` : '<span>Ride not known</span>');
+    box.innerHTML = `<div class="card-head"><h2>🧳 Lost and found</h2><div class="actions" style="margin:0"><button type="button" class="btn-sm" data-lost-add>＋ Something left in the van</button></div></div>
+      ${items.length ? `<ul class="lost-list">${items.map((it) => `<li>
+        ${it.has_photo ? `<a href="/api/lost/${it.id}/photo" target="_blank" rel="noopener"><img class="lost-photo" src="/api/lost/${it.id}/photo" alt="${esc(it.what)}" loading="lazy"></a>` : '<span class="lost-photo lost-none" aria-hidden="true">🧳</span>'}
+        <div class="lost-what"><b>${esc(it.what)}</b><div class="small muted">${rideLine(it)}</div>
+          <div class="small muted"><span>Found</span> ${esc(fmtTime(it.found_at))}${it.found_by ? ` · ${esc(it.found_by)}` : ''}${it.texted ? ' · <span>customer texted</span>' : ''}</div></div>
+        ${staff ? `<button type="button" class="btn-ghost btn-sm" data-lost-back="${it.id}">Picked up</button>` : ''}</li>`).join('')}</ul>`
+        : `<p class="small muted" style="margin:0">${staff ? 'Nothing waiting to be picked up.' : 'Find something in the van after a ride? Add it here and the desk will know.'}</p>`}`;
+    box.querySelector('[data-lost-add]').onclick = () => lostAdd(() => lostCard(box, { staff }));
+    box.querySelectorAll('[data-lost-back]').forEach((b) => { b.onclick = async () => {
+      b.disabled = true;
+      try { await api(`/api/lost/${b.dataset.lostBack}`, { method: 'PATCH', body: { status: 'returned' } }); lostCard(box, { staff }); } catch (err) { b.disabled = false; alert(err.message); }
+    }; });
+  }
+  async function lostAdd(done) {
+    let d = { rides: [], texting: false }; try { d = await api('/api/lost/rides'); } catch { /* no rides to pick from */ }
+    let photo = null;
+    const m = modal(`<h2>Something left in the van</h2>
+      <label for="lostRide">Which ride?</label>
+      <select id="lostRide"><option value="">Not sure</option>${d.rides.map((r) => `<option value="${r.id}">${esc(r.customer)} · ${esc(fmtTime(r.at))}</option>`).join('')}</select>
+      <label for="lostWhat">What is it?</label><input id="lostWhat" maxlength="120" placeholder="A black umbrella">
+      <div class="actions" style="margin:.6rem 0 0"><button type="button" class="btn-ghost btn-sm" data-lost-photo>📷 Add a photo</button><span class="small muted" id="lostPhotoNote"></span></div>
+      ${d.texting ? '<label class="check" id="lostTextRow" hidden><input type="checkbox" id="lostText" checked> <span>Text the customer that we have it (in their language)</span></label>' : ''}
+      <div class="small" id="lostMsg" role="status"></div>
+      <div class="actions"><button type="button" class="btn-blue" data-lost-save>Save</button><button type="button" class="btn-ghost" data-lost-cancel>Cancel</button></div>`);
+    const row = m.querySelector('#lostTextRow');
+    m.querySelector('#lostRide').onchange = (e) => { if (row) row.hidden = !e.target.value; };
+    m.querySelector('[data-lost-cancel]').onclick = () => m.close();
+    m.querySelector('[data-lost-photo]').onclick = async () => {
+      try { const p = await pickPhoto({ full: true, camera: true }); if (p) { photo = p; m.querySelector('#lostPhotoNote').textContent = isEs() ? 'Foto lista.' : 'Photo ready.'; } } catch (err) { flash(m.querySelector('#lostMsg'), err.message); }
+    };
+    m.querySelector('[data-lost-save]').onclick = async (e) => {
+      const ride = m.querySelector('#lostRide').value;
+      e.target.disabled = true;
+      try {
+        await api('/api/lost', { body: { ride_id: ride || null, what: m.querySelector('#lostWhat').value, photo, text_customer: !!(ride && row && m.querySelector('#lostText').checked) } });
+        m.close(); if (done) done();
+      } catch (err) { e.target.disabled = false; flash(m.querySelector('#lostMsg'), err.message); }
+    };
+  }
   // Today's message to riders (snow, a breakdown, running late): a bar with the message, or a button to send one.
   async function dayNotice(box) {
     if (!box) return;
@@ -1439,10 +1579,10 @@ const App = (() => {
   const closedWarning = (d) => `⚠️ The shuttle is marked closed that day${d.note ? ` (${d.note})` : ''}. You can still book it.`;
 
   return {
-    backupHtml, wireBackup, closedOn, closedWarning, dayNotice,
+    backupHtml, wireBackup, closedOn, closedWarning, dayNotice, lostCard,
     featureOn, hideSwitchedOff, rideTags, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
-    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
+    brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, funTry, funMilestone, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
     STATUS_LABEL, TYPE_LABEL,
   };
 })();

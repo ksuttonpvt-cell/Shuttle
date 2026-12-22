@@ -28,6 +28,8 @@
     '<div id="tripsBody"><div class="empty">Loading…</div></div>'));
   add(reports, card('accessible', 'accCard', '♿ Accessible rides', '<select id="accDays" aria-label="Days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>',
     '<div id="accBody"><div class="empty">Loading…</div></div><p class="small muted" style="margin-bottom:0">Every wheelchair-accessible request and how it was filled, next to the wait for every other ride. Keep it as proof of equal service.</p>'));
+  add(reports, card('reports', 'daysCard', '⏳ Late and closed days', '<select id="daysDays" aria-label="Days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select>',
+    '<div id="daysBody"><div class="empty">Loading…</div></div><p class="small muted" style="margin-bottom:0">Every day riders were told the shuttle was late or not running, and every closed day. Look for a pattern: a van that keeps breaking down, or a season that needs a plan.</p>'));
   add(reports, card('quickdrive', 'ptCard', '🙋 Desk staff who drive', '<select id="ptDays" aria-label="Days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>',
     '<div id="ptBody"><div class="empty">Loading…</div></div><p class="small muted" style="margin-bottom:0">Shuttle time by people whose main job isn’t driving: the true cost of “whoever is free drives”.</p>'));
   add(pane('history'), `<div class="card" data-feature="repeats" id="repeatsCard" style="margin-top:1rem"><div class="card-head"><h2>🔁 Repeating trips</h2><div class="actions" style="margin:0"><button type="button" class="btn-sm" data-rep-add>＋ Add</button></div></div>
@@ -252,6 +254,15 @@
         ${d.vans ? '' : '<p class="small late">No van is marked accessible. Mark the ones with a lift or ramp under Vehicles → Edit.</p>'}`;
     }
     $('#accDays').onchange = loadAccessible;
+    const DAY_KIND = { late: '⏳ Running late', closed: '⛔ No shuttle today', other: '📣 Message', closed_day: '📅 Closed day' };
+    async function loadDays() {
+      let d; try { d = await api(`/api/reports/days?days=${$('#daysDays').value}`); } catch (err) { return errBox($('#daysBody'), err); }
+      const day = (x) => new Date(`${x}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+      const S = d.summary;
+      $('#daysBody').innerHTML = `<div class="stats" style="margin-bottom:.6rem"><div class="stat"><b>${S.late}</b><span>days running late</span></div><div class="stat"><b>${S.no_shuttle}</b><span>days with no shuttle</span></div><div class="stat"><b>${S.closed}</b><span>closed days</span></div><div class="stat"><b>${S.texted}</b><span>texts to riders</span></div></div>
+        ${d.rows.length ? `<div class="table-wrap"><table class="mini-table"><tr><th>Day</th><th>What</th><th>Note</th><th>Riders told</th><th>By</th></tr>${d.rows.map((r) => `<tr><td>${esc(day(r.day))}</td><td>${esc(DAY_KIND[r.kind] || r.kind)}${r.kind === 'late' && r.minutes ? ` · <span>${r.minutes} min</span>` : ''}</td><td>${esc(r.note || '')}</td><td>${r.kind === 'closed_day' ? '—' : r.texted}</td><td>${esc(r.by_name || '')}</td></tr>`).join('')}</table></div>` : '<div class="empty">No late or closed days in this time.</div>'}`;
+    }
+    $('#daysDays').onchange = loadDays;
     async function loadPartTime() {
       if (!featureOn('quickdrive')) return;
       let d; try { d = await api(`/api/reports/part-time?days=${$('#ptDays').value}`); } catch (err) { return errBox($('#ptBody'), err); }
@@ -341,7 +352,7 @@
       const [tab, sub] = location.hash.slice(1).split('/');
       if (!tab || tab === 'dash') loadFirstSteps();
       if (tab === 'vehicles') { loadPapers(); loadCosts(); loadLoans(); loadPlaces(); loadLoops(); }
-      if (tab === 'reports') { loadDriving(); loadTrips(); loadAccessible(); loadPartTime(); }
+      if (tab === 'reports') { loadDriving(); loadTrips(); loadAccessible(); loadPartTime(); loadDays(); }
       if (tab === 'history') loadRepeats();
       if (tab === 'settings' && sub === 'rides') loadHours();
     }

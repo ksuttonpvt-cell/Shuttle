@@ -144,6 +144,7 @@
       buttons.push(`<a class="cust-btn" href="/api/public/track/${encodeURIComponent(token)}/calendar">${S('Add to calendar', 'Agregar al calendario')}</a>`);
     }
 
+    if (data.book_again) buttons.push(`<a class="cust-btn" href="${esc(App.url(`/request?again=${encodeURIComponent(token)}&lang=${ride.lang}`))}">${S('🔁 Book this ride again', '🔁 Reservar este viaje otra vez')}</a>`);
     $('#actions').innerHTML = buttons.join('');
     $('#actions').classList.toggle('hidden', !buttons.length);
 
