@@ -1245,6 +1245,11 @@ body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align:
 .bill-step output { min-width: 3em; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
 .bill-lines { list-style: none; margin: .6rem 0 0; padding: 0; font-size: .9rem; }
 .bill-lines li { display: flex; justify-content: space-between; gap: .8rem; padding: .3rem 0; border-bottom: 1px solid var(--line); }
+.invite-box { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.invite-row { display: flex; gap: .5rem; }
+.invite-row input { flex: 1; min-width: 0; font-family: var(--mono, monospace); font-size: .85rem; }
+.invite-list { list-style: none; margin: .6rem 0 0; padding: 0; }
+.invite-list li { padding: .35rem 0; border-bottom: 1px solid var(--line); }
 .bill-lines li span:last-child { font-weight: 700; font-variant-numeric: tabular-nums; }
 .pay-steps { padding-left: 1.2rem; display: grid; gap: .35rem; margin: 0 0 .8rem; }
 .pay-steps code { background: var(--subtle); padding: .1rem .35rem; border-radius: 6px; overflow-wrap: anywhere; }

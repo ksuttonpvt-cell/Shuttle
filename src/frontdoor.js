@@ -162,7 +162,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     signups.set(ip, [...recent, Date.now()]); if (signups.size > 20000) signups.clear();
     try {
       const b = req.body || {};
-      const r = await billing.checkout({ name: b.name, email: b.email, choice: b.choice, interval: b.interval, origin: siteBase(req) });
+      const r = await billing.checkout({ name: b.name, email: b.email, choice: b.choice, interval: b.interval, origin: siteBase(req), invite: typeof b.invite === 'string' ? b.invite : null });
       if (r.error) return res.status(r.no_payments ? 409 : 400).json(r);
       res.json(r);
     } catch (e) { console.error('Checkout:', e.message); res.status(502).json({ error: 'Payment couldn’t start just now. Please try again in a minute.' }); }
@@ -319,6 +319,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       ...businessOpts(slug, bdb, file),
       business: slug, superEmail: null, dbFile: file, bus: scopedBus(bus, slug),
       plan: () => businesses.getPlan(slug), // features and limits the owner set
+      logEmail: (m) => businesses.logEmail({ ...m, slug }), emailsOff: () => businesses.emailsOff(slug), // its automatic emails: logged, and the owner's off switch
       siteUrl: () => (/^localhost(:\d+)?$/.test(domain) ? `http://website.localhost/${slug}` : `https://${domain}/${slug}`), // for links in its emails
       ownerSupport: businesses.support, // "Message Turas Lúbtha"
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest
@@ -330,6 +331,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
         change: (choice, o) => businesses.billing.change(slug, choice, o),
         portal: (returnUrl) => businesses.billing.portal(slug, returnUrl),
         quote: (choice) => businesses.billing.quote(choice),
+        invite: () => businesses.billing.invite(slug, /^localhost(:\d+)?$/.test(domain) ? 'http://website.localhost' : `https://${domain}`),
       },
     }),
   });

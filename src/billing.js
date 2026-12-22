@@ -69,6 +69,22 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       collect      TEXT,                    -- card (default) | invoice (sent an invoice, net terms)
       updated_at   TEXT NOT NULL
     );`);
+  // "Invite a business": each business's own code, and who came in through whose.
+  dir.exec(`
+    CREATE TABLE IF NOT EXISTS invite_codes ( -- one per business, made the first time it opens Invite a business
+      slug       TEXT PRIMARY KEY,
+      code       TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS invited (      -- a business that signed up with another's invite link
+      slug          TEXT PRIMARY KEY,         -- the new business
+      by_slug       TEXT NOT NULL,            -- the one that invited it
+      at            TEXT NOT NULL,
+      paid_at       TEXT,                     -- its first real payment: both get a month free
+      new_credit_at TEXT,                     -- the month credited to the new business (on Stripe)
+      by_credit_at  TEXT                      -- the month credited to the inviter (waits until it pays by card)
+    );`);
+  if (!dir.prepare('PRAGMA table_info(signups)').all().some((c) => c.name === 'ref')) dir.exec('ALTER TABLE signups ADD COLUMN ref TEXT');
   for (const [col, type] of [['ends_at', 'TEXT'], ['collect', 'TEXT']]) {
     if (!dir.prepare('PRAGMA table_info(billing)').all().some((c) => c.name === col)) dir.exec(`ALTER TABLE billing ADD COLUMN ${col} ${type}`);
   }
@@ -174,20 +190,26 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
         trial_end: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null });
     }
     saveBilling(slug, b);
+    if (!signup.slug && signup.ref && signup.ref !== slug && businesses.row(signup.ref)) {
+      dir.prepare('INSERT OR IGNORE INTO invited (slug, by_slug, at) VALUES (?, ?, ?)').run(slug, signup.ref, now());
+      log(`${slug}: joined with ${signup.ref}'s invite link.`);
+    }
     dir.prepare("UPDATE signups SET status = 'done', done_slug = ? WHERE id = ?").run(slug, signup.id);
+    if (b.customer) await settleInvites().catch((e) => log(`Invite credits: ${e.message}`)); // an inviter that just started paying gets its month
     log(`${slug}: ${signup.slug ? 'moved to a paid plan' : 'signed up'} (${q.month ? `$${q.month}/mo` : 'free'}).`);
     return { slug, created: !signup.slug };
   }
 
   // Start a sign-up: free plans are made now; paid ones go to Stripe checkout.
-  async function checkout({ name, email, choice, interval, origin, slug = null, returnUrl = null }) {
+  async function checkout({ name, email, choice, interval, origin, slug = null, returnUrl = null, invite = null }) {
     const nm = String(name || '').trim().slice(0, 120); const em = String(email || '').trim().toLowerCase().slice(0, 200);
     if (!slug && !nm) return { error: 'Enter your business name.' };
     if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/.test(em)) return { error: 'Enter a valid email address.' };
     const iv = interval === 'year' ? 'year' : 'month';
     const q = quote(choice, prices());
     const id = crypto.randomBytes(16).toString('hex');
-    dir.prepare('INSERT INTO signups (id, created_at, name, email, choice, interval, slug) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, now(), nm || slug, em, JSON.stringify(q.choice), iv, slug);
+    const ref = !slug && invite ? bySlugOf(invite) : null; // an invite link only counts for a new business
+    dir.prepare('INSERT INTO signups (id, created_at, name, email, choice, interval, slug, ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, now(), nm || slug, em, JSON.stringify(q.choice), iv, slug, ref);
     if (q.month <= 0) {
       if (slug) return { error: 'Pick at least one paid feature, or more vans or drivers.' };
       const r = await fulfil(getSignup(id));
@@ -272,10 +294,58 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     } else if (ev.type === 'invoice.payment_failed') {
       const slug = slugBySub(subOfInvoice(o)); if (slug) { saveBilling(slug, { status: 'past_due' }); log(`${slug}: a payment failed; Stripe will try again.`); }
     } else if (ev.type === 'invoice.paid') {
-      const slug = slugBySub(subOfInvoice(o)); if (slug) saveBilling(slug, { status: 'active' });
+      const slug = slugBySub(subOfInvoice(o));
+      if (slug) {
+        saveBilling(slug, { status: 'active' });
+        // A business that came in with an invite link paid for real (not a $0 trial invoice): both get a month free.
+        if (Number(o.amount_paid) > 0 && dir.prepare('UPDATE invited SET paid_at = ? WHERE slug = ? AND paid_at IS NULL').run(now(), slug).changes) log(`${slug}: first payment on an invite; a month free for both.`);
+        await settleInvites().catch((e) => log(`Invite credits: ${e.message}`));
+      }
     }
     return { status: 200, ok: true };
   }
+
+  // ---------- Invite a business: a month free for both once the new one pays ----------
+  const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I/L to misread
+  function codeOf(slug) {
+    const had = dir.prepare('SELECT code FROM invite_codes WHERE slug = ?').get(slug); if (had) return had.code;
+    for (let i = 0; i < 20; i++) {
+      const code = Array.from(crypto.randomBytes(8), (b) => CODE_ABC[b % CODE_ABC.length]).join('');
+      if (dir.prepare('INSERT OR IGNORE INTO invite_codes (slug, code, created_at) VALUES (?, ?, ?)').run(slug, code, now()).changes) return code;
+    }
+    throw new Error('Couldn’t make an invite code.');
+  }
+  const bySlugOf = (code) => { const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); return c ? (dir.prepare('SELECT slug FROM invite_codes WHERE code = ?').get(c) || {}).slug || null : null; };
+  // A month of what they pay now, as credit on their Stripe account (used on the next invoices).
+  async function creditMonth(slug, why, idem) {
+    const b = dir.prepare('SELECT * FROM billing WHERE slug = ?').get(slug);
+    const amt = cents(Number(b && b.amount) || 0);
+    if (!b || !b.customer || !b.subscription || b.collect === 'invoice' || ['canceled', 'free'].includes(b.status) || amt <= 0) return false; // not paying by card (yet): waits
+    await stripe('POST', `/customers/${encodeURIComponent(b.customer)}/balance_transactions`, { amount: -amt, currency: cfg().currency || 'usd', description: why.slice(0, 350) }, idem);
+    return true;
+  }
+  async function settleInvites() {
+    if (!cfg().secret) return;
+    const due = dir.prepare('SELECT * FROM invited WHERE paid_at IS NOT NULL AND (new_credit_at IS NULL OR by_credit_at IS NULL)').all();
+    const nameOf = (s) => (businesses.details(s) || { name: s }).name;
+    for (const r of due) {
+      if (!r.new_credit_at && await creditMonth(r.slug, `A month free: thanks for joining through ${nameOf(r.by_slug)}`, `invite-new-${r.slug}`)) {
+        dir.prepare('UPDATE invited SET new_credit_at = ? WHERE slug = ?').run(now(), r.slug); log(`${r.slug}: a month credited (joined by invite).`);
+      }
+      if (!r.by_credit_at && businesses.row(r.by_slug) && await creditMonth(r.by_slug, `A month free: thanks for inviting ${nameOf(r.slug)}`, `invite-by-${r.slug}`)) {
+        dir.prepare('UPDATE invited SET by_credit_at = ? WHERE slug = ?').run(now(), r.slug); log(`${r.by_slug}: a month credited (invited ${r.slug}).`);
+      }
+    }
+  }
+  // Settings → Billing → Invite a business: the link, and who joined with it.
+  function invite(slug, site) {
+    const code = codeOf(slug);
+    const joined = dir.prepare('SELECT * FROM invited WHERE by_slug = ? ORDER BY at DESC').all(slug).map((r) => ({
+      name: (businesses.details(r.slug) || { name: 'A business that left' }).name, at: r.at,
+      status: r.by_credit_at ? 'credited' : r.paid_at ? 'owed' : 'waiting' }));
+    return { code, url: `${String(site || '').replace(/\/+$/, '')}/?invite=${code}`, payments_on: !!cfg().secret, joined };
+  }
+  const invitedBy = (slug) => { const r = dir.prepare('SELECT by_slug FROM invited WHERE slug = ?').get(slug); return r ? r.by_slug : null; };
 
   // ---------- a business's own billing (Settings → Billing) ----------
   function info(slug) {
@@ -373,7 +443,7 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
     return { ok: true, subscription: sub.id, status: sub.status, amount: q.month, days: due };
   }
 
-  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, quote: (c) => quote(c, prices()), prices };
+  return { config, setConfig, test, checkout, welcome, webhook, verify, info, change, portal, statusOf, billByInvoice, fulfil, invite, invitedBy, settleInvites, quote: (c) => quote(c, prices()), prices };
 }
 
 module.exports = { createBilling, form, subOfInvoice, STRIPE_VERSION };

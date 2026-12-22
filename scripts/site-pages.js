@@ -566,7 +566,7 @@ function menus() {
 }
 function sitemap() {
   const fixed = [['', 'weekly', '1.0'], ['live.html', 'monthly', '0.8'], ['demo.html', 'monthly', '0.7']];
-  const tail = [['driver.html', 'monthly', '0.5'], ['privacy.html', 'yearly', '0.2'], ['terms.html', 'yearly', '0.2']];
+  const tail = [['help.html', 'monthly', '0.6'], ['driver.html', 'monthly', '0.5'], ['privacy.html', 'yearly', '0.2'], ['terms.html', 'yearly', '0.2']];
   const rows = [...fixed, ...PAGES.map((p) => [p.file, 'monthly', p.who === 'biz' ? '0.8' : '0.7']), ...tail];
   // The Spanish pages too (scripts/site-es.js builds them), right after the English list.
   const es = new Set(require('./site-es').PAGES());
@@ -582,6 +582,7 @@ ${rows.map(([p, c, pr]) => `  <url><loc>${BASE}${p}</loc><changefreq>${c}</chang
 if (require.main === module) {
   menus(); homeCards();
   for (const p of PAGES) fs.writeFileSync(path.join(SITE, p.file), page(p));
+  require('./site-help').build(); // the how-to guides (site/help.html)
   sitemap();
   // The Spanish website is built from these pages, so it's rebuilt each time too.
   const es = require('./site-es').build();

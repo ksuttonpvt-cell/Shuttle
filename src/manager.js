@@ -37,15 +37,25 @@ function mountManager(app, ctx) {
   // Customer feedback
   // =====================================================================================
   const feedbackOn = () => getSettings().feedback_on !== '0';
+  // A Google (or other) review page: offered to customers who give 5 stars. Off until a manager adds it.
+  const reviewUrl = () => { const u = String(getSettings().review_url || '').trim(); return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : ''; };
   const alertAt = () => { const n = Number(getSettings().feedback_alert); return n >= 1 && n <= 4 ? n : 2; };
   // For the tracking page: the rating already left, or whether it can be left now (finished
   // rides, for a week).
   ctx.rateState = (ride) => {
     const r = q('SELECT stars, comment FROM ride_ratings WHERE ride_id = ?').get(ride.id);
-    if (r) return { rating: r, can_rate: false };
+    if (r) return { rating: { stars: r.stars, comment: r.comment }, can_rate: false, review: r.stars >= 5 && !!reviewUrl() };
     const fresh = ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000;
     return { rating: null, can_rate: featureOn('ratings') && feedbackOn() && ride.status === 'completed' && !!fresh };
   };
+  // "Leave a Google review": counted once per ride, then on to the review page.
+  app.get('/api/public/track/:token/review', (req, res) => {
+    const ride = trackedRide(req, res); if (!ride) return;
+    const url = reviewUrl(); const r = q('SELECT stars FROM ride_ratings WHERE ride_id = ?').get(ride.id);
+    if (!url || !r || r.stars < 5) return bad(res, 'There’s no review page for this ride.', 404);
+    q('UPDATE ride_ratings SET review_at = ? WHERE ride_id = ? AND review_at IS NULL').run(now(), ride.id);
+    res.set('Referrer-Policy', 'no-referrer').redirect(url);
+  });
   app.post('/api/public/track/:token/rate', (req, res) => {
     const key = `rate|${clientIp(req)}`;
     if (limits.count(key, 3600000) >= 20) return bad(res, 'Too many tries. Please try again later.', 429);
@@ -77,7 +87,7 @@ function mountManager(app, ctx) {
       const d = drivers.get(k) || { name: k, count: 0, list: [] }; d.count++; d.list.push(r); drivers.set(k, d);
     }
     return {
-      from, to, count: rows.length, avg: avg(rows), alert_at: alertAt(), on: feedbackOn(),
+      from, to, count: rows.length, avg: avg(rows), alert_at: alertAt(), on: feedbackOn(), review_url: reviewUrl(), review_taps: rows.filter((r) => r.review_at).length,
       stars: [1, 2, 3, 4, 5].map((s) => rows.filter((r) => r.stars === s).length),
       drivers: [...drivers.values()].map((d) => ({ name: d.name, count: d.count, avg: avg(d.list), low: d.list.filter((r) => r.stars <= alertAt()).length }))
         .sort((a, b) => b.count - a.count),
@@ -92,8 +102,13 @@ function mountManager(app, ctx) {
   app.put('/api/reports/feedback/settings', requireRole('admin'), (req, res) => {
     const b = req.body || {};
     if (b.on !== undefined) setSetting('feedback_on', b.on ? '1' : '0');
+    if (b.review_url !== undefined) {
+      const u = String(b.review_url || '').trim();
+      if (u && !/^https:\/\/[^\s"'<>]{4,490}$/.test(u)) return bad(res, 'Paste the whole review link, starting with https://');
+      setSetting('review_url', u);
+    }
     if (b.alert_at !== undefined) { const n = Math.floor(Number(b.alert_at)); if (!(n >= 1 && n <= 4)) return bad(res, 'Alert at 1 to 4 stars.'); setSetting('feedback_alert', String(n)); }
-    res.json({ on: feedbackOn(), alert_at: alertAt() });
+    res.json({ on: feedbackOn(), alert_at: alertAt(), review_url: reviewUrl() });
   });
 
   // =====================================================================================

@@ -24,11 +24,12 @@ const WHSEC = 'whsec_testsecret1234567890';
 // A pretend Stripe: remembers what it was asked and answers like Stripe does.
 const stripeCalls = [];
 let subStatus = 'trialing'; let cancelAt = null;
+let sessSub = 'sub_1'; let sessCus = 'cus_1'; // what the next finished checkout says it made
 async function fakeStripe(url, o = {}) {
   const u = new URL(url); const body = Object.fromEntries(new URLSearchParams(o.body || ''));
   stripeCalls.push({ method: o.method, path: u.pathname, body, auth: o.headers && o.headers.Authorization, version: o.headers && o.headers['Stripe-Version'], idem: o.headers && o.headers['Idempotency-Key'] });
   const ok = (j) => ({ ok: true, status: 200, json: async () => j });
-  const sub = () => ({ id: 'sub_1', status: subStatus, trial_end: 1900000000, cancel_at: cancelAt, items: { data: [{ id: 'si_2', price: { product: 'prod_1' } }] } });
+  const sub = (id = 'sub_1') => ({ id, status: subStatus, trial_end: 1900000000, cancel_at: cancelAt, items: { data: [{ id: 'si_2', price: { product: 'prod_1' } }] } });
   if (u.pathname === '/v1/subscriptions/sub_1' && o.method === 'POST') {
     if (body.cancel_at_period_end === 'true') cancelAt = 1950000000; else if (body.cancel_at_period_end === 'false') cancelAt = null;
     return ok(sub());
@@ -40,9 +41,10 @@ async function fakeStripe(url, o = {}) {
   if (u.pathname === '/v1/checkout/sessions' && o.method === 'POST') return ok({ id: `cs_test_${stripeCalls.length}`, url: `https://checkout.stripe.test/${stripeCalls.length}` });
   if (u.pathname.startsWith('/v1/checkout/sessions/')) {
     const made = stripeCalls.find((c) => c.path === '/v1/checkout/sessions' && c.method === 'POST' && `cs_test_${stripeCalls.indexOf(c) + 1}` === u.pathname.split('/').pop());
-    return ok({ id: u.pathname.split('/').pop(), status: 'complete', customer: 'cus_1', subscription: sub(), metadata: { signup: made && made.body['metadata[signup]'] } });
+    return ok({ id: u.pathname.split('/').pop(), status: 'complete', customer: sessCus, subscription: sub(sessSub), metadata: { signup: made && made.body['metadata[signup]'] } });
   }
   if (u.pathname === '/v1/subscriptions/sub_1') return ok(sub());
+  if (/^\/v1\/customers\/cus_\w+\/balance_transactions$/.test(u.pathname) && o.method === 'POST') return ok({ id: `cbtxn_${stripeCalls.length}`, amount: Number(body.amount) });
   if (u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.test/p_1' });
   return { ok: false, status: 404, json: async () => ({ error: { message: 'No such thing' } }) };
 }
@@ -180,6 +182,41 @@ test('payments that fail and then succeed (invoices in the newer shape)', async 
   await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
   assert.equal(site.businesses.billing.statusOf(paidSlug).status, 'past_due');
   ev = inv('invoice.paid'); await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+});
+
+test('invite a business: once the new one really pays, both get a month free (once)', async () => {
+  const pat = (await call(SITE, `/${paidSlug}/api/login`, { body: { email: 'pat@pine.test', password: 'pine-pass-123' } })).cookie;
+  const inv = (await call(SITE, `/${paidSlug}/api/billing/invite`, { cookie: pat })).data;
+  assert.match(inv.code, /^[A-Z2-9]{8}$/); assert.equal(inv.url, `https://${SITE}/?invite=${inv.code}`); assert.equal(inv.payments_on, true); assert.deepEqual(inv.joined, []);
+  assert.equal((await call(SITE, `/${paidSlug}/api/billing/invite`, { cookie: pat })).data.code, inv.code, 'the same link every time');
+  sessSub = 'sub_9'; sessCus = 'cus_9';
+  try {
+    const r = await call(SITE, '/api/frontdoor/checkout', { body: { name: 'Aspen Body Shop', email: 'ash@aspen.test', choice: QUICK[1], interval: 'month', invite: inv.code.toLowerCase() } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const made = stripeCalls.filter((c) => c.path === '/v1/checkout/sessions').pop();
+    const w = (await call(SITE, `/api/frontdoor/welcome?s=cs_test_${stripeCalls.indexOf(made) + 1}`)).data;
+    assert.equal(w.name, 'Aspen Body Shop');
+    assert.equal(site.businesses.billing.invitedBy(w.slug), paidSlug);
+    let joined = (await call(SITE, `/${paidSlug}/api/billing/invite`, { cookie: pat })).data.joined;
+    assert.deepEqual(joined.map((j) => [j.name, j.status]), [['Aspen Body Shop', 'waiting']]);
+    const credits = () => stripeCalls.filter((c) => /balance_transactions/.test(c.path));
+    const paid = (amount) => signed({ type: 'invoice.paid', data: { object: { id: `in_${amount}`, amount_paid: amount, parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_9' } } } } });
+    let ev = paid(0); await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+    assert.equal(credits().length, 0, 'a $0 trial invoice isn’t paying yet');
+    ev = paid(17150); assert.equal((await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers })).status, 200);
+    const c = credits();
+    assert.deepEqual(c.map((x) => [x.path, x.body.amount, x.idem]).sort(), [
+      ['/v1/customers/cus_1/balance_transactions', '-20600', `invite-by-${w.slug}`],
+      ['/v1/customers/cus_9/balance_transactions', '-17150', `invite-new-${w.slug}`]]);
+    assert.match(c.find((x) => x.path.includes('cus_1')).body.description, /inviting Aspen Body Shop/);
+    joined = (await call(SITE, `/${paidSlug}/api/billing/invite`, { cookie: pat })).data.joined;
+    assert.equal(joined[0].status, 'credited');
+    ev = paid(17151); await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+    assert.equal(credits().length, 2, 'only the first payment counts');
+    // A made-up code, or one sent by a business that's changing its own plan, counts for nothing.
+    const r2 = await call(SITE, '/api/frontdoor/checkout', { body: { name: 'Birch Hotel', email: 'bo@birch.test', choice: QUICK[0], interval: 'month', invite: 'NOPE2345' } });
+    assert.ok(r2.status === 200, JSON.stringify(r2.data));
+  } finally { sessSub = 'sub_1'; sessCus = 'cus_1'; }
 });
 
 test('dropping to free waits for the paid month to end; changing back un-cancels', async () => {

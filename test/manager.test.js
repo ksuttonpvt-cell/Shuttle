@@ -23,12 +23,12 @@ after(() => server.close());
 
 function client() {
   let cookie = '';
-  return async (path, { method, body } = {}) => {
-    const res = await fetch(base + path, { method: method || (body ? 'POST' : 'GET'),
+  return async (path, { method, body, redirect } = {}) => {
+    const res = await fetch(base + path, { method: method || (body ? 'POST' : 'GET'), redirect: redirect || 'follow',
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), Cookie: cookie }, body: body ? JSON.stringify(body) : undefined });
     const sc = res.headers.getSetCookie().find((c) => c.startsWith('sid=')); if (sc) cookie = sc.split(';')[0];
     const type = res.headers.get('content-type') || '';
-    return { status: res.status, data: type.includes('json') ? await res.json() : await res.text() };
+    return { status: res.status, location: res.headers.get('location'), data: type.includes('json') ? await res.json() : await res.text() };
   };
 }
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
@@ -205,4 +205,25 @@ test('daily summary: preview, settings, test email, and the timer sends once a d
   db.prepare("DELETE FROM settings WHERE key = 'summary_sent_day'").run();
   const m = app.locals.summaryTick(at('08'));
   assert.equal(m.day, addDays(today(), -1));
+});
+
+test('Google reviews: 5-star customers are offered the review page, once the manager adds it', async () => {
+  const mk = async (name) => { const r = await admin('/api/rides', { body: { type: 'pickup', customer_name: name, customer_phone: '(303) 555-0143', address: '1500 Pearl St, Boulder', lat: 40.019, lng: -105.274, scheduled_at: new Date().toISOString() } });
+    db.prepare("UPDATE rides SET status = 'completed', completed_at = ?, driver_id = ? WHERE id = ?").run(new Date().toISOString(), driverId, r.data.ride.id); return r.data.ride.track_token; };
+  const pub = client();
+  const happy = await mk('Hana Happy'); const meh = await mk('Moe Meh');
+  await pub(`/api/public/track/${happy}/rate`, { body: { stars: 5 } }); await pub(`/api/public/track/${meh}/rate`, { body: { stars: 4 } });
+  assert.equal((await pub(`/api/public/track/${happy}`)).data.review, false, 'no link set: not asked');
+  assert.equal((await pub(`/api/public/track/${happy}/review`)).status, 404);
+  assert.equal((await admin('/api/reports/feedback/settings', { method: 'PUT', body: { review_url: 'javascript:alert(1)' } })).status, 400);
+  assert.equal((await admin('/api/reports/feedback/settings', { method: 'PUT', body: { review_url: 'https://g.page/r/pine-valley/review' } })).data.review_url, 'https://g.page/r/pine-valley/review');
+  assert.equal((await pub(`/api/public/track/${happy}`)).data.review, true);
+  assert.equal((await pub(`/api/public/track/${meh}`)).data.review, false, 'only 5 stars');
+  const go = await pub(`/api/public/track/${happy}/review`, { redirect: 'manual' });
+  assert.equal(go.status, 302); assert.equal(go.location, 'https://g.page/r/pine-valley/review');
+  await pub(`/api/public/track/${happy}/review`, { redirect: 'manual' });
+  assert.equal((await pub(`/api/public/track/${meh}/review`, { redirect: 'manual' })).status, 404);
+  assert.equal((await admin('/api/reports/feedback')).data.review_taps, 1, 'counted once per ride');
+  await admin('/api/reports/feedback/settings', { method: 'PUT', body: { review_url: '' } });
+  assert.equal((await pub(`/api/public/track/${happy}`)).data.review, false, 'cleared: not asked any more');
 });
