@@ -64,6 +64,7 @@
   <section class="card" id="shift" data-views="me"></section>
   <section class="card" id="myShifts" data-views="me"></section>
   <section class="card" id="probCard" data-views="me"></section>
+  <section class="card" id="lostCard" data-views="me" hidden></section>
   <section class="card" id="pushCard" data-views="me"></section>
 </main>
 <script src="/vendor/leaflet/leaflet.js"></script>
@@ -1157,7 +1158,7 @@
   App.poll(() => partsBanner(), 20000, { background: true });
   await loadPlan();
   await drawShift();
-  drawProblems(); drawBackup();
+  drawProblems(); drawBackup(); App.lostCard(document.getElementById('lostCard'), { staff: false });
   App.poll(() => drawBackup(), 20000, { background: true });
   // The planned van is picked already.
   { const t = plan.shifts.find((s) => s.day === plan.today); const sel = $('#vehSel'); if (t && t.vehicle_id && sel && !sel.value && sel.querySelector(`option[value="${t.vehicle_id}"]:not([disabled])`)) sel.value = String(t.vehicle_id); }

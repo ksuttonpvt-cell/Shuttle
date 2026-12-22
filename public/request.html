@@ -174,7 +174,7 @@
       // The same checks the server makes, caught on the step where they're typed.
       you: () => {
         const raw = f.elements.customer_phone.value.trim(); const d = raw.replace(/\D/g, '');
-        if (!(d.length === 10 || (d.length === 11 && d[0] === '1') || (raw.startsWith('+') && d.length >= 10 && d.length <= 15))) return S('Please enter your full mobile number, with area code.', 'Escriba su número de celular completo, con código de área.');
+        if (!(againPhone && !raw) && !(d.length === 10 || (d.length === 11 && d[0] === '1') || (raw.startsWith('+') && d.length >= 10 && d.length <= 15))) return S('Please enter your full mobile number, with area code.', 'Escriba su número de celular completo, con código de área.');
         const em = f.elements.customer_email.value.trim();
         if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return S('That email doesn’t look right. Check it, or leave it blank.', 'Ese correo no parece correcto. Revíselo o déjelo en blanco.');
         return null;
@@ -216,7 +216,7 @@
         const when = new Date(v.scheduled_at);
         const people = Number(v.passengers) || 1;
         $('#summary').innerHTML = `<b>${S('Your ride', 'Su viaje')}</b>
-          <div>${v.type === 'pickup' ? S('⬆ Pick up', '⬆ Recogida') : S('⬇ Drop off', '⬇ Traslado')} ${S('for', 'para')} <b>${App.esc(v.customer_name)}</b> · ${App.esc(v.customer_phone)}</div>
+          <div>${v.type === 'pickup' ? S('⬆ Pick up', '⬆ Recogida') : S('⬇ Drop off', '⬇ Traslado')} ${S('for', 'para')} <b>${App.esc(v.customer_name)}</b> · ${App.esc(v.customer_phone || (againPhone ? S(`same number (…${againPhone})`, `el mismo número (…${againPhone})`) : ''))}</div>
           <div>📍 ${App.esc(v.address)}</div>
           <div>🕒 ${Number.isNaN(when.getTime()) ? '' : App.fmtTime(when.toISOString())} · ${people} ${people === 1 ? S('person', 'persona') : S('people', 'personas')}</div>
           ${v.flight ? `<div>✈️ ${App.esc(v.flight.toUpperCase())}</div>` : ''}${v.accessible ? `<div>♿ ${S('Wheelchair-accessible van', 'Van accesible para silla de ruedas')}</div>` : ''}
@@ -277,9 +277,26 @@
   // From a text-in reply: /request?phone=+13035550142 fills in their number.
   const prePhone = new URLSearchParams(location.search).get('phone');
   if (prePhone && /^\+?[\d\-() .]{7,20}$/.test(prePhone) && !f.elements.customer_phone.value) f.elements.customer_phone.value = prePhone;
+  // "Book this again" from a finished ride's tracking page: the same ride, on a new day.
+  const againCode = new URLSearchParams(location.search).get('again');
+  let againPhone = '';
+  if (againCode && /^[A-Za-z0-9_-]{4,64}$/.test(againCode)) {
+    try {
+      const a = await api(`/api/public/track/${encodeURIComponent(againCode)}/again`);
+      choose(a.type); f.elements.customer_name.value = a.customer_name; f.elements.address.value = a.address;
+      if (a.lat != null) { f.elements.lat.value = a.lat; f.elements.lng.value = a.lng; }
+      if (a.phone_end) {
+        againPhone = a.phone_end; const ph = f.elements.customer_phone;
+        ph.required = false; ph.placeholder = S(`Same number as last time (ends in ${a.phone_end})`, `El mismo número de la última vez (termina en ${a.phone_end})`);
+      }
+      paintWhere(); steps.go(3);
+      App.flash($('#msg'), S('Same ride as last time: just pick the day and time.', 'El mismo viaje de la última vez: solo elija el día y la hora.'), true);
+    } catch { /* an old or wrong link: start from the beginning */ }
+  }
   f.onsubmit = async (e) => {
     e.preventDefault();
     const body = Object.fromEntries(new FormData(f));
+    if (againPhone && !body.customer_phone.trim()) body.again = againCode;
     const at = new Date(body.scheduled_at);
     if (Number.isNaN(at.getTime())) { steps.go(3); return App.flash($('#msg'), S('Pick a date and time.', 'Elija una fecha y hora.')); }
     body.scheduled_at = at.toISOString();

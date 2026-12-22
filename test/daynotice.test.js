@@ -82,3 +82,21 @@ test('no shuttle today: texts without a link, closes today for new bookings, and
   assert.equal((await admin('/api/day-notice', { body: { kind: 'other', note: 'Use the side door today.', text: false } })).data.sent, 0);
   assert.equal(texts.length, 0);
 });
+
+test('late and closed days report: every message and closed day, with how many were texted', opts, async () => {
+  const admin = client(); await admin('/api/login', { body: { email: 'admin@dn.test', password: 'adminpass1' } });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+  const later = new Date(Date.now() + 20 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [{ date: later, note: 'Holiday' }] } });
+  db.prepare("INSERT INTO day_log (day, kind, note, by_name, at) VALUES ('2000-01-03', 'closed_day', 'old', 'x', ?)").run(new Date().toISOString());
+  const r = await admin('/api/reports/days?days=90'); assert.equal(r.status, 200);
+  assert.ok(r.data.rows.every((x) => x.day <= today && x.day >= '2000-02-01'), 'only the period, nothing ahead');
+  assert.ok(r.data.summary.late >= 1); assert.ok(r.data.summary.no_shuttle >= 1);
+  const late = r.data.rows.find((x) => x.kind === 'late'); assert.equal(late.minutes, 30); assert.equal(late.by_name, 'Morgan Lee'); assert.ok(late.cleared_at, 'cleared');
+  // The future closed day is logged, and goes if it's taken off the list.
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM day_log WHERE kind = 'closed_day' AND day = ?").get(later).n, 1);
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [] } });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM day_log WHERE kind = 'closed_day' AND day = ?").get(later).n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM day_log WHERE day = '2000-01-03'").get().n, 1, 'past days stay');
+  const adv = client(); assert.equal((await adv('/api/reports/days')).status, 401);
+});

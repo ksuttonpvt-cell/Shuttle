@@ -340,6 +340,25 @@
     </div>
   </section>
 
+  <section class="section calc" id="calc" style="padding-top:0">
+    <div class="wrap">
+      <div class="reveal"><div class="kicker">Cost calculator</div><h2>What does a shuttle ride cost you?</h2>
+        <p class="intro">Put in your own numbers to compare driving people yourself with sending them in a rideshare. It’s a rough guide: your real costs will vary.</p></div>
+      <div class="calc-box reveal">
+        <form class="calc-in" id="calcForm" onsubmit="return false">
+          <label><span>Rides a day</span><input type="number" name="rides" min="1" max="500" step="1" value="20" inputmode="numeric"></label>
+          <label><span>Minutes of driving per ride, there and back</span><input type="number" name="minutes" min="1" max="240" step="1" value="25" inputmode="numeric"></label>
+          <label><span>Miles per ride, there and back</span><input type="number" name="miles" min="0" max="300" step="0.5" value="8" inputmode="decimal"></label>
+          <label><span>Driver pay per hour ($)</span><input type="number" name="pay" min="0" max="200" step="0.5" value="18" inputmode="decimal"></label>
+          <label><span>Van cost per mile: fuel, wear, insurance ($)</span><input type="number" name="permile" min="0" max="10" step="0.05" value="0.60" inputmode="decimal"></label>
+          <label><span>What a rideshare costs for the same trip ($)</span><input type="number" name="rideshare" min="0" max="500" step="0.5" value="20" inputmode="decimal"></label>
+          <label><span>Days open a month</span><input type="number" name="days" min="1" max="31" step="1" value="22" inputmode="numeric"></label>
+        </form>
+        <div class="calc-out" id="calcOut" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
   <section class="section faq" id="questions">
     <div class="wrap">
       <h2 class="reveal">Questions</h2>

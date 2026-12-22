@@ -502,3 +502,18 @@ html[data-theme="dark"] .bp-err { color: #ffb4a8; }
 .qa-page details[open] summary::after { content: "–"; }
 .qa-page details p { margin-top: 10px; color: var(--text); max-width: 680px; }
 .qa-page .faq-more { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* Cost calculator (index.html #calc) */
+.calc-box { margin-top: 32px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.calc-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+.calc-in label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.calc-in label span { min-height: 2.6em; display: flex; align-items: flex-end; }
+.calc-in input { font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface, #fff); color: var(--ink); width: 100%; }
+.calc-out { border-radius: var(--radius); padding: 24px; background: linear-gradient(140deg, var(--purple), var(--purple-dark)); color: #fff; }
+.calc-out .calc-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.15); font-size: 16px; }
+.calc-out .calc-row b { font-size: 22px; }
+.calc-out .calc-big { font-size: clamp(24px, 3vw, 32px); font-weight: 800; margin: 16px 0 6px; line-height: 1.2; }
+.calc-out p { opacity: .85; font-size: 14px; margin: 8px 0 0; }
+.calc-out a { color: #fff; }
+@media (max-width: 860px) { .calc-box { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .calc-in { grid-template-columns: 1fr; } .calc-in label span { min-height: 0; } }

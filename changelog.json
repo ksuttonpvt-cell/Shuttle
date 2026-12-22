@@ -1,5 +1,19 @@
 [
   {
+    "version": "3.63.0",
+    "date": "2026-12-22",
+    "title": "Holidays in one tap, lost and found, book again, a cost calculator, a late-days report and more easter eggs",
+    "changes": [
+      "Closed days: \"Add the usual holidays\" lists the next 12 months of US holidays (the main six ticked) with notes in English and Spanish.",
+      "Lost and found (Settings → Features, starts off): drivers and the desk note something left in the van, with a photo. The customer can get a text in their language, and the desk keeps the list until it's picked up.",
+      "Book this again (starts off): after a finished ride, the customer's tracking page offers the same ride on a new day, already filled in. The phone number is never shown; they can keep the same one.",
+      "Website: a cost calculator on the home page compares a ride in your own shuttle with a rideshare, using the visitor's own numbers, in English and Spanish.",
+      "Reports: Late and closed days lists every day riders were told the shuttle was late or not running, and every closed day, with how many riders were texted.",
+      "Easter eggs (each off until switched on): the first day of each season, holidays, the weather at your place (snow, rain, storms, heat, cold), and surprises like a van driving by, a party at ride milestones and a few secrets. Staff pages only.",
+      "Fixed: the snow-day message button made the dashboard and front desk scroll sideways on phones."
+    ]
+  },
+  {
     "version": "3.62.0",
     "date": "2026-12-22",
     "title": "Closed days, today's message to riders, owner notes, a questions page and calendar links",

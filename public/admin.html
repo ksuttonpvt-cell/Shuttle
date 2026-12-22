@@ -18,6 +18,7 @@
     <div id="staleNote"></div>
     <div id="dayNoticeBox" class="dn-box" hidden></div>
     <div class="stats" id="stats"></div>
+    <div class="card" id="lostCard" style="grid-column:1/-1" hidden></div>
     <div class="card hidden" id="todayCard"><div class="card-head"><h2>Today by the hour</h2><span class="small muted" id="todayNote"></span></div><div id="todayPlan"></div></div>
     <!-- Rides | drivers | map (stacks on phones) -->
     <div class="desk3">
@@ -308,6 +309,7 @@
           <div class="grow"><label for="closedNoteEs">In Spanish <span class="small muted">(optional)</span></label><input id="closedNoteEs" maxlength="120" placeholder="Cerrado por Navidad. Volvemos el viernes a las 7 AM."></div>
           <button type="button" class="btn-ghost btn-sm" id="closedAdd">Add day</button>
         </div>
+        <button type="button" class="btn-ghost btn-sm" id="closedHolidays" style="margin-top:.5rem">📅 Add the usual holidays</button>
         <div class="small" id="closedMsg" role="status"></div>
       </div>
       <label>Shuttle service area (miles from the dealership)</label>
@@ -627,9 +629,16 @@
       <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-ghost btn-sm hidden" id="fbRemove">Remove all webhooks</button></div>
     </form>
     <details style="margin-top:.6rem"><summary class="small">Recent messages</summary><div id="fbList" class="small"></div></details>
-    <h2 style="margin-top:1.6rem">Easter egg</h2>
-    <label class="check"><input type="checkbox" id="eggOn"> 🌮 Taco rain every Tuesday at noon (for 10 seconds, on every open page)</label>
-    <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-ghost btn-sm" id="eggTry">Try it now</button></div>
+    <h2 style="margin-top:1.6rem">Easter eggs</h2>
+    <p class="small muted" style="margin:.2rem 0 .5rem">Little surprises for your team on the staff pages. Customers never see them. Each one is off until you switch it on.</p>
+    <div class="egg-list">
+      <div class="egg-row"><label class="check"><input type="checkbox" id="eggOn"> <span>🌮 Taco rain every Tuesday at noon (for 10 seconds, on every open page)</span></label><button type="button" class="btn-ghost btn-sm" id="eggTry">Try it</button></div>
+      <div class="egg-row"><label class="check"><input type="checkbox" data-fun="seasons"> <span>🍂 The first day of each season</span></label><button type="button" class="btn-ghost btn-sm" data-fun-try="seasons">Try it</button></div>
+      <div class="egg-row"><label class="check"><input type="checkbox" data-fun="holidays"> <span>🎃 Holidays: New Year, Valentine’s, St. Patrick’s, Halloween, Thanksgiving, Christmas and more</span></label><button type="button" class="btn-ghost btn-sm" data-fun-try="holidays">Try it</button></div>
+      <div class="egg-row"><label class="check"><input type="checkbox" data-fun="weather"> <span>❄️ The weather at your place: snow, rain, storms, very hot or very cold</span></label><button type="button" class="btn-ghost btn-sm" data-fun-try="weather">Try it</button></div>
+      <div class="egg-row"><label class="check"><input type="checkbox" data-fun="surprises"> <span>🚐 Surprises: a van that drives by now and then, a party at ride milestones, and a few secrets to find</span></label><button type="button" class="btn-ghost btn-sm" data-fun-try="surprises">Try it</button></div>
+    </div>
+    <p class="small muted" style="margin:.4rem 0 0">Seasons and holidays show once a day on each screen. The weather comes from Open-Meteo, using your business address.</p>
     <div id="eggMsg"></div>
     </div>
     <p class="small muted" id="serverNote" style="margin:1.4rem 0 0">Software updates, backups, the server log and restart are on the <b>Server</b> page.</p>
@@ -1122,6 +1131,7 @@
   const { $, $$, api, esc, fmtTime, statusBadge, typeBadge } = App;
   const me = await App.requireUser('admin');
   App.dayNotice(document.getElementById('dayNoticeBox'));
+  App.lostCard(document.getElementById('lostCard'));
   // What this business gets (set by Turas Lúbtha). null = everything.
   const { featureOn } = App; // plan + Settings → Features (switched-off parts are already hidden)
   const ROLE = { admin: 'Manager', advisor: 'Front desk', bdc: 'BDC', driver: 'Driver', parts: 'Parts counter', porter: 'Porter' };
@@ -1603,7 +1613,7 @@
   const draw = App.ridesLayer(map);
   const vans = App.liveDrivers(map); // vans move every few seconds, with each driver's planned route
   const dashOpen = () => !$('[data-pane="dash"]').classList.contains('hidden');
-  App.live({ rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
+  App.live({ lost: () => App.lostCard(document.getElementById('lostCard')), rides: () => dashOpen() && loadDash(), drivers: () => { vans.refresh(); if (dashOpen()) loadDash(); }, moved: () => vans.refresh() });
   let openRides = []; let drivers = [];
   const dashBoard = App.driversBoard($('#dashBoard'));
   // Map mode: the map fills the window; open rides and drivers float over it.
@@ -3942,6 +3952,25 @@
     const r = await api('/api/closed-days', { method: 'PUT', body: { days: list } }); closedList = r.days; App.settings.closed_days = r.days; drawClosed();
   }
   function loadClosed() { closedList = Array.isArray(App.settings.closed_days) ? App.settings.closed_days : []; drawClosed(); $('#closedDate').min = new Date().toLocaleDateString('en-CA'); }
+  $('#closedHolidays').addEventListener('click', async () => {
+    let list; try { list = (await api('/api/closed-days/holidays')).holidays; } catch (err) { return App.flash($('#closedMsg'), err.message, false); }
+    const es = document.documentElement.lang === 'es';
+    const fmt = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString(es ? 'es' : 'en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    const m = App.modal(`<h2>Add the usual holidays</h2>
+      <p class="small muted">The next 12 months. Tick the days the shuttle doesn’t run. Each gets a note for customers in English and Spanish, which you can change after.</p>
+      <div class="hol-list">${list.map((h, i) => `<label class="check"><input type="checkbox" data-hol="${i}" ${h.already ? 'checked disabled' : h.ticked ? 'checked' : ''}> <span><b>${esc(es ? h.name_es : h.name)}</b> <span class="small muted">${esc(fmt(h.date))}${h.already ? ' · <span>already added</span>' : ''}</span></span></label>`).join('')}</div>
+      <div class="small" id="holMsg" role="status"></div>
+      <div class="actions"><button type="button" class="btn-blue" data-hol-add>Add the ticked days</button><button type="button" class="btn-ghost" data-hol-cancel>Cancel</button></div>`);
+    m.querySelector('[data-hol-cancel]').onclick = () => m.close();
+    m.querySelector('[data-hol-add]').onclick = async () => {
+      const pick = [...m.querySelectorAll('[data-hol]:checked:not(:disabled)')].map((x) => list[Number(x.dataset.hol)]);
+      if (!pick.length) return m.close();
+      try {
+        await saveClosed([...closedList.filter((d) => !pick.some((h) => h.date === d.date)), ...pick.map((h) => ({ date: h.date, note: h.note, note_es: h.note_es }))]);
+        m.close(); App.flash($('#closedMsg'), pick.length === 1 ? 'Added 1 day.' : `Added ${pick.length} days.`, true);
+      } catch (err) { App.flash(m.querySelector('#holMsg'), err.message, false); }
+    };
+  });
   $('#closedAdd').addEventListener('click', async () => {
     const date = $('#closedDate').value; if (!date) return App.flash($('#closedMsg'), 'Pick a day first.', false);
     try { await saveClosed([...closedList.filter((d) => d.date !== date), { date, note: $('#closedNote').value, note_es: $('#closedNoteEs').value }]); $('#closedDate').value = ''; $('#closedNote').value = ''; $('#closedNoteEs').value = ''; App.flash($('#closedMsg'), 'Added.', true); }
@@ -4286,7 +4315,16 @@
   };
 
   // ---------- easter egg ----------
-  async function loadEgg() { const { settings } = await api('/api/me'); $('#eggOn').checked = settings.easter_egg !== '0'; }
+  async function loadEgg() {
+    const { settings } = await api('/api/me'); $('#eggOn').checked = settings.easter_egg !== '0';
+    const on = String(settings.fun_extras || '').split(','); document.querySelectorAll('[data-fun]').forEach((c) => { c.checked = on.includes(c.dataset.fun); });
+  }
+  document.querySelectorAll('[data-fun]').forEach((c) => { c.onchange = async () => {
+    const list = [...document.querySelectorAll('[data-fun]:checked')].map((x) => x.dataset.fun).join(',');
+    try { await api('/api/settings', { method: 'PATCH', body: { fun_extras: list } }); App.settings.fun_extras = list; App.flash($('#eggMsg'), 'Saved.', true); }
+    catch (err) { c.checked = !c.checked; App.flash($('#eggMsg'), err.message); }
+  }; });
+  document.querySelectorAll('[data-fun-try]').forEach((b) => { b.onclick = () => App.funTry(b.dataset.funTry); });
   $('#eggOn').onchange = async (e) => {
     try {
       await api('/api/settings', { method: 'PATCH', body: { easter_egg: e.target.checked ? '1' : '0' } });
