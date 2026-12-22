@@ -41,13 +41,13 @@
       try { await api(`/api/car-loans/${id}/back`, { body }); m.close(); (after || loadLoans)(); } catch (err) { flash($('.msg', m), err.message); } };
   };
 
-  const DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const DAYN = window.StaffLang && window.StaffLang.es ? ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   let reps = []; let repBox = null;
   async function loadRepeats(box = repBox) {
     const { api, esc, fmtTime, featureOn } = ctx();
     if (!featureOn('repeats') || !box) return; repBox = box;
     try { reps = (await api('/api/repeats')).repeats; } catch (err) { return errBox(box, err); }
-    box.innerHTML = reps.length ? reps.map((r) => `<div class="rep-row" data-rid="${r.id}"><div><b>${esc(r.label || r.customer_name)}</b>${r.active ? '' : ' <span class="badge s-cancelled">Paused</span>'} · ${r.type === 'pickup' ? 'Pick up' : 'Drop off'} ${esc(r.time)} · ${r.days.length === 7 ? 'every day' : r.days.map((d) => DAYN[d]).join(', ')}
+    box.innerHTML = reps.length ? reps.map((r) => `<div class="rep-row" data-rid="${r.id}"><div><b>${esc(r.label || r.customer_name)}</b>${r.active ? '' : ' <span class="badge s-cancelled">Paused</span>'} · <span>${r.type === 'pickup' ? 'Pick up' : 'Drop off'}</span> ${esc(r.time)} · <span>${r.days.length === 7 ? 'every day' : r.days.map((d) => DAYN[d]).join(', ')}</span>
         <div class="small muted">📍 ${esc(r.address)} · ${r.passengers} rider${r.passengers === 1 ? '' : 's'}${r.bags != null ? ` · ${r.bags} bags` : ''}${r.flight ? ` · ✈️ ${esc(r.flight)}` : ''}${r.next ? ` · next ${esc(fmtTime(r.next))}` : ''}</div></div>
       <button type="button" class="btn-ghost btn-sm" data-rep-edit>Edit</button></div>`).join('') : '<div class="empty">No repeating trips.</div>';
   }

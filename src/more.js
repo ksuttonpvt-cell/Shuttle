@@ -122,7 +122,7 @@ function mountMore(app, ctx) {
   const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
   const daysUntil = (day) => Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today()}T12:00:00Z`)) / 86400000);
   const prettyDay = (day) => (day ? new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : '');
-  const isDay = (v) => (DAY.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) ? String(v) : null);
+  const isDay = (v) => (DAY.test(String(v || '')) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`)) && new Date(`${v}T12:00:00Z`).toISOString().slice(0, 10) === String(v) ? String(v) : null); // a real date (no Feb 30)
 
   // =====================================================================================
   // Papers
@@ -137,7 +137,7 @@ function mountMore(app, ctx) {
   };
   function cleanPaper(b, old = {}) {
     const kind = b.kind !== undefined ? String(b.kind) : old.kind;
-    if (!PAPERS[kind]) return { error: 'Pick what kind of paper this is.' };
+    if (!Object.hasOwn(PAPERS, kind)) return { error: 'Pick what kind of paper this is.' };
     const who = PAPERS[kind].who;
     let driverId = b.driver_id !== undefined ? num(b.driver_id) : old.driver_id; let vehicleId = b.vehicle_id !== undefined ? num(b.vehicle_id) : old.vehicle_id;
     if (who === 'driver') vehicleId = null; if (who === 'vehicle') driverId = null;
@@ -235,7 +235,7 @@ ${incidents.map((i) => `<tr><td>${escHtml(prettyDay(localDate(i.at)))}</td><td>$
   const EXP_SELECT = 'SELECT e.*, v.name AS vehicle_name FROM expenses e LEFT JOIN vehicles v ON v.id = e.vehicle_id';
   const outExpense = (e) => ({ id: e.id, vehicle_id: e.vehicle_id, vehicle_name: e.vehicle_name || null, day: e.day, kind: e.kind, kind_name: EXPENSE_KINDS[e.kind] || 'Other', cost: e.cost, odometer: e.odometer, vendor: e.vendor || '', note: e.note || '' });
   function cleanExpense(b, old = {}) {
-    const kind = b.kind !== undefined ? String(b.kind) : old.kind; if (!EXPENSE_KINDS[kind]) return { error: 'Pick what it was for.' };
+    const kind = b.kind !== undefined ? String(b.kind) : old.kind; if (!Object.hasOwn(EXPENSE_KINDS, kind)) return { error: 'Pick what it was for.' };
     const day = b.day !== undefined ? isDay(b.day) : old.day; if (!day) return { error: 'Add the date.' };
     const cost = b.cost !== undefined ? num(b.cost) : old.cost; if (cost == null || cost < 0 || cost > 100000) return { error: 'Enter what it cost.' };
     const vid = b.vehicle_id !== undefined ? num(b.vehicle_id) : old.vehicle_id; if (vid && !q('SELECT 1 FROM vehicles WHERE id = ?').get(vid)) return { error: 'That vehicle was not found.' };
@@ -304,7 +304,7 @@ ${incidents.map((i) => `<tr><td>${escHtml(prettyDay(localDate(i.at)))}</td><td>$
   const activePlaces = () => { if (!placesCache || Date.now() - placesAt > 30000) { placesCache = q('SELECT * FROM fee_places WHERE active = 1').all(); placesAt = Date.now(); } return placesCache; };
   // Trips per place and van in a month (or a date range), with the fee they'd come to.
   app.get('/api/reports/places', requireRole('admin'), (req, res) => {
-    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? String(req.query.month) : today().slice(0, 7);
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month || '')) ? String(req.query.month) : today().slice(0, 7);
     const from = `${month}-01`; const next = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 1)).toISOString().slice(0, 10);
     const lo = new Date(Date.parse(`${from}T00:00:00Z`) - 86400000).toISOString(); const hi = new Date(Date.parse(`${next}T00:00:00Z`) + 86400000).toISOString();
     const rows = q(`SELECT pv.*, p.name AS place, p.fee, v.name AS vehicle, u.name AS driver FROM place_visits pv JOIN fee_places p ON p.id = pv.place_id

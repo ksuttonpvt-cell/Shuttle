@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.54.1",
+    "date": "2026-12-22",
+    "title": "Fixes from break-testing",
+    "changes": [
+      "Papers and van costs no longer accept made-up kinds or dates that don't exist (like February 30).",
+      "The airport/fee places report no longer errors on a bad month in the address.",
+      "A long \"at the curb, door…\" note no longer pushes the phone screen sideways.",
+      "More of the new tools read in Spanish: paper names, place circles, repeating-trip days, the cost note and the Give to… menu."
+    ]
+  },
+  {
     "version": "3.54.0",
     "date": "2026-12-22",
     "title": "Simple desk",

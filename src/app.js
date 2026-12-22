@@ -1268,7 +1268,7 @@ function createApp(db, opts = {}) {
   app.post('/api/me/tips', requireRole('driver'), (req, res) => {
     const b = req.body || {}; const service = String(b.service || '');
     if (q('SELECT tips_off FROM users WHERE id = ?').get(req.user.id).tips_off) return bad(res, 'A manager has turned off tips for you.', 403);
-    if (!TIP_SERVICES[service]) return bad(res, 'Pick where customers can tip you.');
+    if (!Object.hasOwn(TIP_SERVICES, service)) return bad(res, 'Pick where customers can tip you.');
     const h = tipHandle(service, b.handle);
     if (!h) return bad(res, TIP_SERVICES[service].ask);
     const list = tipList(q('SELECT tips FROM users WHERE id = ?').get(req.user.id)).filter((x) => x.service !== service);

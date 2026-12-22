@@ -2179,7 +2179,7 @@
         ${c.periods.map((p) => p.tracked ? `<tr><td>${label(p.period)}</td><td>${p.rides}</td><td>${p.miles}</td><td>${p.hours}</td><td>${$m(p.van)}</td><td>${$m(p.pay)}</td>${c.fuel_logged ? `<td>${$m(p.fuel)}</td>` : ''}${c.repairs_logged ? `<td>${$m(p.repairs)}</td>` : ''}<td><b>${$m(p.total)}</b></td><td>${$m(p.per_ride)}</td></tr>`
           : `<tr class="muted"><td>${label(p.period)}</td><td>${p.rides}</td><td colspan="${6 + (c.fuel_logged ? 1 : 0) + (c.repairs_logged ? 1 : 0)}" class="small">No shifts or fuel recorded, so it's left out of the totals</td></tr>`).join('')}</table></div>
       ${costCompare(c, $m)}${usage}
-      <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · plus fuel drivers logged' : ''}${c.repairs_logged ? ' · plus repairs and van costs (Vehicles)' : ''}. Miles are GPS miles on shift; hours are time on shift less breaks.</p>`;
+      <p class="small muted" style="margin-bottom:0">${c.rates.per_mile != null ? `${$m(c.rates.per_mile)} a mile` : 'No cost per mile set'} · ${c.rates.hourly != null ? `${$m(c.rates.hourly)} an hour` : 'no pay rate set'}${c.fuel_logged ? ' · <span>plus fuel drivers logged</span>' : ''}${c.repairs_logged ? ' · <span>plus repairs and van costs (Vehicles)</span>' : ''}. <span>Miles are GPS miles on shift; hours are time on shift less breaks.</span></p>`;
   }
   $('#costRates').onclick = async () => {
     let c; try { c = await api('/api/reports/costs'); } catch (err) { return alert(err.message); }
