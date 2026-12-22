@@ -45,6 +45,15 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{font:600 13px Inter,sans-serif;min-height:40px;padding:0 12px;border:0;background:var(--card);color:var(--mut);cursor:pointer}
 .seg button[aria-pressed=true]{background:#2a2346;color:var(--ink)}
+.fmode{display:flex;margin:0 0 10px;overflow-x:auto;max-width:100%}.fmode button{flex:1 0 auto}
+.lanes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(170px,1fr);gap:8px;overflow-x:auto;padding-bottom:4px}
+.lane{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:grid;gap:6px;align-content:start}
+.lane.wait{border-color:#a16207}.lane .lh2 b{display:block;font-size:14px}.lane .lh2 small,.lcard small{display:block;color:var(--mut);font-size:12px}
+.lcard{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;padding:7px 8px;text-align:left;color:inherit;font:inherit;cursor:pointer;width:100%}
+.lcard.lc-onboard{border-left-color:var(--green)}.lcard.lc-en_route,.lcard.lc-arrived{border-left-color:var(--blue)}.lcard.on{outline:2px solid var(--brand2)}
+.sbig{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.sbig button{min-height:76px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 17px Inter,sans-serif;cursor:pointer}
+.sbig small{display:block;font:500 12px Inter,sans-serif;color:var(--mut);margin-top:2px}
+.srow{padding:9px 4px;border-top:1px solid var(--line)}.srow small{color:var(--mut);font-size:12px}.srow .say{font-weight:700;margin:2px 0}.srow .say.ok{color:#4ade80}
 .area{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:12px;padding:0 4px 0 10px;min-height:40px;background:var(--card);font:600 13px Inter,sans-serif;color:var(--mut)}
 .area select{background:transparent;color:var(--ink);border:0;font:700 13px Inter,sans-serif;min-height:38px;cursor:pointer}
 .area select option{background:#141a24}
@@ -245,6 +254,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   <section data-v="front" hidden>
     <div class="g2b">
       <div class="panel"><div class="ph"><h2>Shuttle queue</h2><button class="btn sm main" id="newRideBtn">New ride</button></div>
+        <div class="seg fmode" role="group" aria-label="How to see the rides"><button type="button" data-fmode="queue" aria-pressed="true">Queue</button><button type="button" data-fmode="lanes" aria-pressed="false">Who has what</button><button type="button" data-fmode="simple" aria-pressed="false">Simple desk</button></div>
         <div class="meter" data-meter></div>
         <form class="form" id="newRide" hidden>
           <label for="nrName">Customer</label><input id="nrName" value="Morgan Diaz" maxlength="40">
@@ -755,6 +765,24 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // ---------- front desk ----------
   let selected = null;
   $('#nrWhere').innerHTML = [...PLACES.map(([n, node]) => `<option value="${node.c},${node.r}">${esc(n)}</option>`), ...[[2, 1], [LASTC - 2, 3], [0, LASTR - 1], [LASTC, LASTR]].map(([c, r]) => `<option value="${c},${r}">${esc(addrOf({ c, r }))}</option>`)].join('');
+  // The front desk three ways: the queue, Who has what (a column per driver), and the simple desk.
+  let fMode = 'queue';
+  const arrow = (r) => (r.type === 'pickup' ? '<span style="color:var(--blue)">⬆</span>' : '<span style="color:var(--amber)">⬇</span>');
+  function lanesView(list) {
+    const card = (r) => `<button class="lcard lc-${r.status}${selected === r.id ? ' on' : ''}" data-ride="${r.id}"><b>${arrow(r)} ${esc(r.name)}</b><small>${TYPE(r)} · ${LABEL[r.status]} · ${clock(r.due)}</small><small>${esc(r.addr)}</small></button>`;
+    const waiting = list.filter((r) => r.status === 'requested');
+    const lane = (cls, head, sub, rides) => `<div class="lane${cls}"><div class="lh2"><b>${head}</b><small>${sub}</small></div>${rides.map(card).join('') || `<small class="k">${S('Nothing right now', 'Nada por ahora')}</small>`}</div>`;
+    return `<div class="lanes">${lane(' wait', `⏳ ${S('Waiting for a driver', 'Esperando conductor')} (${waiting.length})`, S('The closest free driver is offered each one', 'A cada uno se le ofrece el conductor libre más cercano'), waiting)}${
+      vans.map((v) => lane('', `${vanIcon(v.color, 22)} ${esc(v.driver)}`, `${esc(v.name)} · ${doing(v) || S(`${v.jobs.length} ride${v.jobs.length === 1 ? '' : 's'}`, `${v.jobs.length} viaje${v.jobs.length === 1 ? '' : 's'}`)}`, v.jobs)).join('')}</div>`;
+  }
+  function simpleView(list) {
+    const say = (r) => { const v = vanOf(r); const n = v ? esc(v.first) : '';
+      return r.status === 'onboard' ? [S(`On board with ${n}`, `A bordo con ${n}`), ' ok'] : r.status === 'arrived' ? [S(`${n} is there`, `${n} ya llegó`), ''] : r.status === 'en_route' ? [S(`${n} is on the way`, `${n} va en camino`), ''] : r.status === 'assigned' ? [S(`${n} has it`, `${n} lo tiene`), ''] : [S('Waiting for a driver', 'Esperando conductor'), '']; };
+    return `<div class="sbig"><button type="button" data-simple="pickup">⬆ ${S('Pick up', 'Recoger')}<small>${S('Bring them here', 'Traerlo aquí')}</small></button><button type="button" data-simple="dropoff">⬇ ${S('Drop off', 'Dejar')}<small>${S('Take them somewhere', 'Llevarlo a algún lugar')}</small></button></div>${
+      list.map((r) => { const [line, cls] = say(r); return `<div class="srow"><b>${arrow(r)} ${esc(r.name)}</b> <small>${TYPE(r)} · ${clock(r.due)}</small><div class="say${cls}">${line}</div><small>${esc(r.addr)}</small></div>`; }).join('')}`;
+  }
+  document.querySelectorAll('[data-fmode]').forEach((b) => { b.onclick = () => { fMode = b.dataset.fmode; document.querySelectorAll('[data-fmode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(true); }; });
+  $('#fQueue').addEventListener('click', (e) => { const b = e.target.closest('[data-simple]'); if (!b) return; $('#nrType').value = b.dataset.simple; $('#newRide').hidden = false; $('#nrName').focus(); });
   $('#newRideBtn').onclick = () => { $('#newRide').hidden = !$('#newRide').hidden; };
   $('#nrCancel').onclick = () => { $('#newRide').hidden = true; };
   $('#newRide').onsubmit = (e) => {
@@ -836,14 +864,14 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   // ---------- views ----------
   const INTRO = ES ? {
     manager: 'El gerente ve todo a la vez: la fila que se ordena sola, cada van en el mapa y lo que cada conductor y cliente está viendo ahora mismo. Fíjate en las horas pico, las cancelaciones, un conductor atrapado en el tráfico y los almuerzos.',
-    front: 'La recepción reserva un viaje en segundos y lo ve avanzar. Elige un viaje a la izquierda o presiona Nuevo viaje.',
+    front: 'La recepción reserva un viaje en segundos y lo ve avanzar. Elige un viaje a la izquierda o presiona Nuevo viaje. Prueba Quién tiene qué para ver una columna por conductor, o la Recepción sencilla.',
     bdc: 'Llama un cliente: “¿Dónde está mi shuttle?” Escribe su nombre y la respuesta está ahí, con la van en el mapa.',
     driver: 'La app del conductor en el teléfono de Sam. Avanza sola mientras Sam maneja.',
     customer: 'El cliente recibe un mensaje con un enlace. Sin app que descargar.',
     kiosk: 'El quiosco del vestíbulo. Los clientes reservan su propio viaje y aparece en todas las pantallas.',
   } : {
     manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now. Watch for rushes, cancellations, a driver stuck in traffic and lunch breaks.',
-    front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride.',
+    front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride. Try Who has what for a column per driver, or the Simple desk.',
     bdc: 'A customer calls: “Where’s my shuttle?” Type their name and the answer is right there, with the van on the map.',
     driver: 'The driver app on Sam’s phone. It moves on its own as Sam drives.',
     customer: 'The customer gets a text with a link. No app to download.',
@@ -890,7 +918,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     }
     if (view === 'front') {
       if (document.activeElement && document.activeElement.closest('#fDetail')) { /* keep the buttons steady while pressed */ } else $('#fDetail').innerHTML = frontDetail();
-      $('#fQueue').innerHTML = queueRows(list, { clickable: true, selected });
+      $('#fQueue').innerHTML = fMode === 'lanes' ? lanesView(list) : fMode === 'simple' ? simpleView(list) : queueRows(list, { clickable: true, selected });
     }
     if (view === 'bdc') {
       if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
