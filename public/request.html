@@ -40,6 +40,7 @@
     </section>
     <section data-step="where" data-title="Location" data-title-es="Lugar" hidden>
       <h2 class="step-q" id="addrLabel">Where should we pick you up?</h2>
+      <div class="my-places" id="myPlaces" hidden></div>
       <input name="address" required autocomplete="street-address" placeholder="Street address" data-es-ph="Dirección">
       <div data-results></div>
       <input type="hidden" name="lat"><input type="hidden" name="lng">
@@ -268,6 +269,30 @@
     } else { $('#pinmsg').textContent = PIN_HINT(); $('#pinmsg').classList.remove('late'); }
   };
   paintWhere();
+  // Addresses used before on this phone: one tap to use again. Kept only in this browser.
+  const PLACES_KEY = 'shuttle.myPlaces';
+  const myPlaces = () => { try { const a = JSON.parse(localStorage.getItem(PLACES_KEY) || '[]'); return Array.isArray(a) ? a.filter((p) => p && typeof p.address === 'string').slice(0, 3) : []; } catch { return []; } };
+  const paintPlaces = () => {
+    const box = $('#myPlaces'); const list = myPlaces();
+    box.hidden = !list.length; if (!list.length) { box.innerHTML = ''; return; }
+    box.innerHTML = `<span class="small muted">${S('Used before on this phone:', 'Usadas antes en este teléfono:')}</span>
+      ${list.map((p, i) => `<button type="button" class="btn-ghost btn-sm" data-myplace="${i}" title="${App.esc(p.address)}">📍 ${App.esc(p.address.split(',')[0])}</button>`).join('')}
+      <button type="button" class="link-btn small" id="forgetPlaces">${S('Forget these', 'Olvidar')}</button>`;
+    box.querySelectorAll('[data-myplace]').forEach((b) => { b.onclick = () => {
+      const p = list[Number(b.dataset.myplace)]; f.elements.address.value = p.address;
+      f.elements.lat.value = p.lat ?? ''; f.elements.lng.value = p.lng ?? '';
+      if (p.lat != null && map && map.setView) { try { map.setView([p.lat, p.lng], 15); } catch { /* map not ready */ } }
+      paintWhere();
+    }; });
+    $('#forgetPlaces').onclick = () => { try { localStorage.removeItem(PLACES_KEY); } catch { /* private mode */ } paintPlaces(); };
+  };
+  const rememberPlace = (address, lat, lng) => {
+    if (!address) return;
+    const k = address.toLowerCase().trim();
+    const list = [{ address, lat: lat === '' || lat == null ? null : Number(lat), lng: lng === '' || lng == null ? null : Number(lng) }, ...myPlaces().filter((p) => p.address.toLowerCase().trim() !== k)].slice(0, 3);
+    try { localStorage.setItem(PLACES_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+  };
+  paintPlaces();
   // Typing a new address clears the old pin, so the distance is always checked for the right spot.
   f.elements.address.addEventListener('input', () => {
     f.elements.lat.value = ''; f.elements.lng.value = '';
@@ -276,7 +301,7 @@
   // Texts come in the page's language; picking the other one on the last step switches the page too.
   f.elements.lang.value = lang;
   f.elements.lang.addEventListener('change', () => setLang(f.elements.lang.value));
-  relang = () => { f.elements.lang.value = lang; paintNowWait(); paintWhere(); paintExtras(); App.flash($('#msg'), ''); steps.repaint(); };
+  relang = () => { f.elements.lang.value = lang; paintNowWait(); paintWhere(); paintPlaces(); paintExtras(); App.flash($('#msg'), ''); steps.repaint(); };
   // A link can skip the question: /request?type=pickup or /request?type=dropoff
   const preset = new URLSearchParams(location.search).get('type');
   if (WORDING[preset]) { choose(preset); steps.go(1); }
@@ -312,6 +337,7 @@
     if (info.qualify_ask && !$('#qualifyBox').hidden && !body.qualifies) return App.flash($('#msg'), S('Please tick the box to say the shuttle is for you.', 'Marque la casilla para confirmar que el shuttle es para usted.'));
     try {
       const { token } = await api('/api/public/rides', { body });
+      rememberPlace(body.address, body.lat, body.lng);
       App.go('/t/' + token);
     } catch (err) { App.flash($('#msg'), err.message); }
   };

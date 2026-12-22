@@ -27,6 +27,10 @@ class FakeShuttle {
   Map<String, dynamic>? todayNotice; // what customers were told today (snow, running late)
   int teamGoal = 0; // rides a week for the whole team; 0: off
   bool thanksOn = false; // kind customer comments go to the driver
+  List<Map<String, dynamic>> teamMessages = []; // messages from the manager not yet read
+  Map<String, dynamic>? handoff; // a note left in this van by the last driver
+  String? handoffSaved; // what this driver left for the next one
+  num breakDueHours = 0; // a break reminder is showing
   int? loopId; // the loop route the driver picked
   /// The driver's tip apps, as the shuttle keeps them.
   final List<Map<String, dynamic>> tips = [];
@@ -124,6 +128,21 @@ class FakeShuttle {
       return json({'user': {}});
     }
     if (api == '/api/driver/today-note') return json({'notice': todayNotice, 'forecast': null});
+    if (api == '/api/driver/notes') return json({'messages': teamMessages, 'handoff': handoff, 'break_due': breakDueHours > 0 ? {'hours': breakDueHours} : null});
+    if (api.startsWith('/api/driver/notes/') && api.endsWith('/seen')) {
+      final id = int.tryParse(api.split('/')[4]);
+      teamMessages.removeWhere((m) => m['id'] == id);
+      return json({'ok': true});
+    }
+    if (api == '/api/driver/handoff/seen') {
+      handoff = null;
+      return json({'ok': true});
+    }
+    if (api == '/api/driver/handoff' && req.method == 'POST') {
+      final b = body();
+      handoffSaved = '${b['note'] ?? ''}'.trim();
+      return json({'ok': true, 'note': handoffSaved!.isEmpty ? null : handoffSaved});
+    }
     if (api == '/api/team-goal') return json({'team_goal': teamGoal == 0 ? null : {'goal': teamGoal, 'done': 212, 'week_start': '2027-01-11', 'days_left': 3, 'hit': 212 >= teamGoal}});
     if (api == '/api/driver/thanks') {
       return json({'on': thanksOn, 'thanks': thanksOn ? [{'stars': 5, 'comment': 'So friendly and on time. Thank you!', 'customer': 'Rosa', 'at': now.subtract(const Duration(hours: 3)).toUtc().toIso8601String(), 'lang': 'en', 'new': true}] : []});

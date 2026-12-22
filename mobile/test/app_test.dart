@@ -679,6 +679,44 @@ void main() {
     });
   });
 
+  group('notes for drivers (1.10)', () {
+    testWidgets('a manager message, a van note and a break reminder; Got it clears them', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle(onDuty: true)..signedIn = true;
+      f.teamMessages = [{'id': 4, 'body': 'Lot B is closed today. Use the side gate.', 'by': 'Mia Lopez', 'at': DateTime.now().toUtc().toIso8601String()}];
+      f.handoff = {'vehicle_id': 1, 'vehicle': 'Van 1', 'note': 'Low on gas.', 'by': 'Sam Ortiz', 'at': DateTime.now().toUtc().toIso8601String()};
+      f.breakDueHours = 4;
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store);
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('Lot B is closed today. Use the side gate.'), findsOneWidget);
+      expect(find.text('Low on gas.'), findsOneWidget);
+      expect(find.text('☕ Time for a break?'), findsOneWidget);
+
+      await tester.tap(find.text('👍 Got it').first);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('Lot B is closed today. Use the side gate.'), findsNothing);
+      expect(f.teamMessages, isEmpty);
+
+      await tester.scrollUntilVisible(find.text('Note for the next driver'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Note for the next driver'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Car seat in the back.');
+      await tester.tap(find.text('Save'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(f.handoffSaved, 'Car seat in the back.');
+      d.dispose();
+    });
+  });
+
   group('managers and advisors', () {
     Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, String role, {bool parts = false}) async {
       tester.view.physicalSize = const Size(1080, 2400);

@@ -725,6 +725,8 @@ function mountManager(app, ctx) {
       rating: fb ? { avg: fb.avg, count: fb.count } : null,
       cost: costs && costs.set ? { per_ride: costs.totals.per_ride, total: costs.totals.total } : null,
       drivers,
+      // Up to three kind comments (4 or 5 stars with words), not ones a manager hid.
+      kind_words: fb ? fb.recent.filter((x, i, all) => x.stars >= 4 && x.comment && x.comment.trim() && !x.hidden && all.findIndex((y) => (y.comment || '').trim().toLowerCase() === x.comment.trim().toLowerCase()) === i).slice(0, 3).map((x) => ({ comment: x.comment.trim(), customer: x.customer || '', driver: x.driver || '' })) : [],
     };
   }
   function monthReport(ym) {
@@ -794,6 +796,14 @@ function mountManager(app, ctx) {
     }
     if (!rows.length) { top += 6; p.text(L, top, 'Nobody drove this month.', { size: 10, color: muted }); top += 14; }
     if (r.drivers.length > rows.length) { top += 6; p.text(L, top, `and ${r.drivers.length - rows.length} more`, { size: 9, color: muted }); }
+    if (r.kind_words && r.kind_words.length && top < 700) {
+      top += 18; p.text(L, top, 'Kind words from customers', { size: 12, bold: true, color: ink }); top += 20;
+      for (const k of r.kind_words) {
+        if (top > 735) break;
+        p.text(L, top, p.fit(`"${k.comment}"`, full, 10), { size: 10, color: ink }); top += 13;
+        p.text(L + 10, top, p.fit(`- ${k.customer}${k.driver ? `, about ${k.driver}` : ''}`, full - 10, 8), { size: 8, color: muted }); top += 15;
+      }
+    }
     p.text(306, 760, `${r.dealer} · shuttle report for ${r.name} · Turas Lubtha`, { size: 8, color: muted, align: 'center' });
     return p.toBuffer({ title: `${r.dealer} shuttle, ${r.name}` });
   }

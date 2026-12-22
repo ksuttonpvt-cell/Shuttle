@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
   // (and not charging) it can share less often or pause; drivers can't switch it off
   // themselves unless allowed.
   gps_low_battery_pct: '20',
+  break_remind_hours: '',   // remind a driver to take a break after this many hours on shift without one; empty: off
   gps_low_battery_mode: 'slow', // slow | pause | normal
   driver_gps_toggle: '0',
   timezone: PC_ZONE,
@@ -3355,6 +3356,10 @@ function createApp(db, opts = {}) {
   const vanOut = require('./vanout').mountVanOut(app, { db, q, requireRole, bad, localDate, live, ridesChanged });
   app.locals.vanOutTick = vanOut.tick;
   if (jobsHere) { setTimeout(() => { try { vanOut.tick(); } catch (e) { console.error('Van dates failed:', e.message); } }, 5000).unref(); setInterval(() => { if (gone()) return; try { vanOut.tick(); } catch (e) { console.error('Van dates failed:', e.message); } }, 600000).unref(); }
+  // ---------- messages to drivers, notes for the next driver, break reminders (src/teamnotes.js) ----------
+  const teamNotes = require('./teamnotes').mountTeamNotes(app, { db, q, requireRole, bad, now, live, push, quietly, getSettings, featureOn, IS_DRIVER });
+  app.locals.breakTick = teamNotes.breakTick;
+  if (jobsHere) setInterval(() => { if (gone()) return; try { teamNotes.breakTick(); } catch (e) { console.error('Break reminders failed:', e.message); } }, 5 * 60000).unref();
   // ---------- driver achievements (src/achievements.js) ----------
   require('./achievements').mountAchievements(app, { db, q, requireRole, tz });
   // ---------- lost and found (src/lostfound.js) ----------
@@ -3900,6 +3905,7 @@ function createApp(db, opts = {}) {
       if (k === 'dealer_name' && !v) return bad(res, 'Give your business a name.');
       if (YES_NO_SETTINGS.includes(k)) v = req.body[k] && req.body[k] !== '0' ? '1' : '0';
       if (k === 'look' && v === 'corwin') v = 'branded'; // its old name
+      if (k === 'break_remind_hours') { v = v.trim(); if (v && !['2', '3', '4', '5', '6'].includes(v)) return bad(res, 'Pick 2 to 6 hours, or Off.'); }
       if (k === 'team_goal') { v = v.trim(); if (v && !(/^\d{1,6}$/.test(v) && Number(v) >= 1 && Number(v) <= 100000)) return bad(res, 'The team goal is a number of rides, like 300, or leave it empty.'); if (v) v = String(Number(v)); }
       if (k === 'fun_extras') v = [...new Set(v.split(',').map((x) => x.trim()).filter((x) => ['seasons', 'holidays', 'weather', 'surprises'].includes(x)))].join(',');
       if (k === 'look' && !['classic', 'branded'].includes(v)) return bad(res, 'Pick Classic or Branded.');

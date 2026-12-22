@@ -479,4 +479,13 @@ const esText = <String, String>{
   '🎉 Goal reached! Nice work, team.': '🎉 ¡Meta lograda! Buen trabajo, equipo.',
   '💬 Thank-yous': '💬 Agradecimientos',
   'When a customer leaves kind words with their rating, you’ll see them here.': 'Cuando un cliente deje palabras amables con su calificación, las verás aquí.',
+  // 1.10: notes for drivers
+  '📝 Note for the next driver': '📝 Nota para el próximo conductor',
+  'Note for the next driver': 'Nota para el próximo conductor',
+  'The next person who drives this van sees it when they start. Leave it empty to remove your note.': 'La próxima persona que maneje esta camioneta la verá al empezar. Déjala vacía para quitar tu nota.',
+  'Low on gas. Car seat in the back.': 'Poca gasolina. Silla de bebé atrás.',
+  'Note removed': 'Nota quitada',
+  'Note saved': 'Nota guardada',
+  '👍 Got it': '👍 Entendido',
+  '☕ Time for a break?': '☕ ¿Hora de un descanso?',
 };

@@ -123,6 +123,7 @@ class TodayTab extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () => d.refresh(quiet: true),
       child: ListView(padding: const EdgeInsets.all(14), children: [
+        NotesBox(key: ValueKey('notes-${me.onDuty}-${me.vehicleId}-${me.onBreak != null}'), driver: d),
         TodayNote(driver: d),
         TeamGoalCard(driver: d),
         if (me.settings.on('backup')) BackupCallCard(driver: d),
@@ -153,6 +154,7 @@ class TodayTab extends StatelessWidget {
         ],
         if (me.onDuty && me.settings.on('loops')) ...[const SizedBox(height: 12), LoopCard(driver: d)],
         const SizedBox(height: 18),
+        if (me.onDuty) ...[LeaveNoteButton(driver: d), const SizedBox(height: 8)],
         const SafetyNote(),
       ]),
     );
