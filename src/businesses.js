@@ -193,10 +193,11 @@ function usageIn(db) {
   const set = Object.fromEntries(db.prepare("SELECT key, value FROM settings WHERE key IN ('features_on','features_off')").all().map((x) => [x.key, x.value]));
   const list = (v) => String(v || '').split(',').filter(Boolean);
   return {
-    rides_week: one('SELECT COUNT(*) AS n FROM rides WHERE created_at >= ?', ago(7)).n,
-    rides_month: one('SELECT COUNT(*) AS n FROM rides WHERE created_at >= ?', ago(30)).n,
-    rides_total: one('SELECT COUNT(*) AS n FROM rides').n,
-    last_ride: one('SELECT MAX(created_at) AS t FROM rides').t || null,
+    // By when the ride was for (not booked), leaving out cancelled ones and rides still to come.
+    rides_week: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at >= ? AND scheduled_at <= ?", ago(7), ago(0)).n,
+    rides_month: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at >= ? AND scheduled_at <= ?", ago(30), ago(0)).n,
+    rides_total: one("SELECT COUNT(*) AS n FROM rides WHERE status <> 'cancelled' AND scheduled_at <= ?", ago(0)).n,
+    last_ride: one("SELECT MAX(scheduled_at) AS t FROM rides WHERE status <> 'cancelled' AND scheduled_at <= ?", ago(0)).t || null,
     last_shift: one('SELECT MAX(started_at) AS t FROM shifts').t || null,
     vans: one("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").n,
     switched_on: list(set.features_on).filter((k) => OPT_IN.includes(k)),
@@ -399,7 +400,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       setupDone = s.setup_done === '1'; displayName = s.dealer_name || b.name; setupCode = setupDone ? '' : (s.setup_code || '');
       staff = db.prepare('SELECT COUNT(*) AS n FROM users WHERE active = 1').get().n;
       people = peopleIn(db);
-      usage = usageIn(db);
+      try { usage = usageIn(db); } catch (e) { log(`Usage for ${slug} failed: ${e.message}`); }
     } catch (e) { log(`Reading ${slug} failed: ${e.message}`); }
     return { slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, usage, plan: getPlan(slug) };
   }

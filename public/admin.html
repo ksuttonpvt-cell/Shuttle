@@ -1326,7 +1326,7 @@
   const usd = (n) => `$${Math.round(n * 100) / 100}`;
   async function loadBilling() {
     // Sent here to add something (#settings/billing/vans, …/drivers, …/f-<feature>): it's added below, ready to check and save.
-    const want = decodeURIComponent(location.hash.split('/')[2] || ''); let wantNote = '';
+    let want = ''; try { want = decodeURIComponent(location.hash.split('/')[2] || ''); } catch { /* a broken link: just open Billing */ } let wantNote = '';
     if (want) history.replaceState(null, '', '#settings/billing');
     bill = await api('/api/billing'); billChoice = JSON.parse(JSON.stringify(bill.choice));
     if (want) {
