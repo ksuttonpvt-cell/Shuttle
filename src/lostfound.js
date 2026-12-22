@@ -10,11 +10,14 @@ function setupTables(db) {
     found_by    INTEGER,
     found_at    TEXT NOT NULL,
     texted      INTEGER NOT NULL DEFAULT 0,
-    status      TEXT NOT NULL DEFAULT 'waiting',  -- waiting | returned
+    status      TEXT NOT NULL DEFAULT 'waiting',  -- waiting | returned | let_go (given away or thrown out after a long wait)
     returned_at TEXT,
     returned_by INTEGER
   )`);
+  const cols = db.prepare('PRAGMA table_info(lost_items)').all().map((c) => c.name);
+  if (!cols.includes('nudged_at')) db.exec('ALTER TABLE lost_items ADD COLUMN nudged_at TEXT'); // when the desk was reminded it's still waiting
 }
+const NUDGE_DAYS = 14;
 
 const PHOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -29,6 +32,7 @@ function mountLost(app, ctx) {
   const out = (l, u) => ({
     id: l.id, what: l.what, has_photo: !!l.photo, found_at: l.found_at, found_by: l.found_name || '', texted: !!l.texted,
     status: l.status, returned_at: l.returned_at, returned_by: l.returned_name || '',
+    days: Math.floor((Date.now() - new Date(l.found_at)) / 86400000),
     ride: l.ride_id ? { id: l.ride_id, at: l.scheduled_at, type: l.type,
       customer: l.cleared_at ? '' : staff(u) ? l.customer_name : first(l.customer_name),
       phone: !l.cleared_at && staff(u) ? l.customer_phone || '' : '' } : null,
@@ -84,8 +88,8 @@ function mountLost(app, ctx) {
     const l = q('SELECT * FROM lost_items WHERE id = ?').get(Number(req.params.id));
     if (!l) return bad(res, 'Not found.', 404);
     const st = (req.body || {}).status;
-    if (!['returned', 'waiting'].includes(st)) return bad(res, 'Mark it picked up, or waiting.');
-    if (st === 'returned') q('UPDATE lost_items SET status = ?, returned_at = ?, returned_by = ? WHERE id = ?').run('returned', now(), req.user.id, l.id);
+    if (!['returned', 'waiting', 'let_go'].includes(st)) return bad(res, 'Mark it picked up, let go, or waiting.');
+    if (st !== 'waiting') q('UPDATE lost_items SET status = ?, returned_at = ?, returned_by = ? WHERE id = ?').run(st, now(), req.user.id, l.id);
     else q("UPDATE lost_items SET status = 'waiting', returned_at = NULL, returned_by = NULL WHERE id = ?").run(l.id);
     live.soon('lost', 300);
     res.json({ item: out(q(`${SELECT} WHERE l.id = ?`).get(l.id), req.user) });
@@ -97,8 +101,19 @@ function mountLost(app, ctx) {
     const m = /^data:([^;]+);base64,(.*)$/s.exec(l.photo);
     res.type(m[1]).set('Cache-Control', 'private, max-age=86400').send(Buffer.from(m[2], 'base64'));
   });
+  // Still waiting after two weeks: remind the desk once to call the customer again, or let it go.
+  const nudge = (at = new Date()) => {
+    const old = q(`${SELECT} WHERE l.status = 'waiting' AND l.nudged_at IS NULL AND l.found_at < ? ORDER BY l.id`).all(new Date(at.getTime() - NUDGE_DAYS * 86400000).toISOString());
+    if (!old.length) return 0;
+    const mark = q('UPDATE lost_items SET nudged_at = ? WHERE id = ?'); for (const l of old) mark.run(at.toISOString(), l.id);
+    const ids = q("SELECT id FROM users WHERE active = 1 AND role IN ('admin', 'advisor') AND COALESCE(support, 0) = 0").all().map((u) => u.id);
+    const title = old.length === 1 ? `🧳 Still waiting: ${old[0].what}` : `🧳 ${old.length} things in lost and found are still waiting`;
+    if (ids.length && ctx.push) Promise.resolve(ctx.push.notifyUsers(ids, { title, body: `Found over ${NUDGE_DAYS} days ago. Call the customer once more, or mark it “Let it go”.`, tag: 'lost-nudge', url: '/advisor' })).catch((e) => console.error('Notification failed:', e.message));
+    live.soon('lost', 300);
+    return old.length;
+  };
   // Photos of things picked up over 30 days ago aren't needed any more.
-  return { tidy: () => q("UPDATE lost_items SET photo = NULL WHERE status = 'returned' AND photo IS NOT NULL AND returned_at < ?").run(new Date(Date.now() - 30 * 86400000).toISOString()) };
+  return { nudge, tidy: () => { q("UPDATE lost_items SET photo = NULL WHERE status <> 'waiting' AND photo IS NOT NULL AND returned_at < ?").run(new Date(Date.now() - 30 * 86400000).toISOString()); nudge(); } };
 }
 
 module.exports = { mountLost };

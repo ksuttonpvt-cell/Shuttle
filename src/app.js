@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS = {
   auto_sign_out: '00:00',  // everyone is signed out at this local time each day ('' = off)
   ride_offers: '1',
   discord_invite: '',       // optional "Join our Discord" link shown in the Help window
+  snow_warn: '0',          // a morning heads-up to managers and the desk when snow or ice is forecast for today
   fun_extras: '',           // more easter eggs, each switched on by a manager: seasons, holidays, weather, surprises
   easter_egg: '0',          // Easter egg: tacos rain for 10 seconds every Tuesday at noon (off until turned on)
   look: 'branded',          // 'branded' (your name, logo and colors) or 'classic', for everyone
@@ -105,7 +106,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -240,6 +241,7 @@ function createApp(db, opts = {}) {
     ['flights', /^\/api\/public\/track\/[^/]+\/where$/],
     ['lostfound', /^\/api\/lost(\/|$)/],
     ['again', /^\/api\/public\/track\/[^/]+\/again$/],
+    ['achievements', /^\/api\/driver\/achievements/],
   ];
   app.use((req, res, next) => {
     // No full front desk on this plan (or it's switched off): the simple desk does the job.
@@ -3254,6 +3256,39 @@ function createApp(db, opts = {}) {
     if (!funOn('weather')) return res.json({ weather: null });
     const w = await weatherNow(); res.json({ weather: w ? { kind: w.kind, temp_f: w.temp_f } : null });
   });
+  // ---------- snow warning: early in the morning, when snow or ice is forecast for today ----------
+  const ICE_CODES = [56, 57, 66, 67]; const SNOW_CODES = [71, 73, 75, 77, 85, 86];
+  async function forecastToday() {
+    const s = getSettings(); const lat = Number(s.dealer_lat); const lng = Number(s.dealer_lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!lat && !lng)) return null;
+    const get = opts.forecastFetch || (async (la, ln) => {
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(3)}&longitude=${ln.toFixed(3)}&daily=weather_code,snowfall_sum,temperature_2m_min&forecast_days=1&timezone=auto&precipitation_unit=inch&temperature_unit=fahrenheit`, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) throw new Error(`forecast ${r.status}`); return r.json();
+    });
+    const j = await get(lat, lng); const d = (j && j.daily) || {};
+    const code = Number((d.weather_code || [])[0]); const snow = Number((d.snowfall_sum || [])[0]) || 0;
+    const kind = ICE_CODES.includes(code) ? 'ice' : (SNOW_CODES.includes(code) || snow >= 0.5) ? 'snow' : null;
+    return { kind, inches: Math.round(snow * 10) / 10, low_f: Number.isFinite(Number((d.temperature_2m_min || [])[0])) ? Math.round(Number(d.temperature_2m_min[0])) : null };
+  }
+  async function snowTick(at = new Date()) {
+    if (getSettings().snow_warn !== '1') return null;
+    const day = localDate(at.toISOString());
+    const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(at));
+    if (h < 5 || h >= 10 || getSettings().snow_warn_sent === day) return null;
+    let f; try { f = await forecastToday(); } catch (e) { console.error(new Date().toLocaleString(), `[weather] Forecast failed: ${e.message}`); return null; }
+    setSetting('snow_warn_sent', day);
+    if (!f || !f.kind) { setSetting('forecast_today', ''); return null; }
+    setSetting('forecast_today', JSON.stringify({ day, ...f }));
+    const what = f.kind === 'ice' ? 'Ice is forecast today' : `Snow is forecast today${f.inches >= 0.5 ? ` (about ${f.inches} in)` : ''}`;
+    const ids = q("SELECT id FROM users WHERE active = 1 AND role IN ('admin', 'advisor') AND COALESCE(support, 0) = 0").all().map((u) => u.id);
+    if (ids.length) quietly(push.notifyUsers(ids, { title: `❄️ ${what}`, body: 'If the roads get slow, you can text today’s riders from Overview: “Snow, breakdown or running late?”', tag: `snow-${day}`, url: '/admin' }));
+    console.log(new Date().toLocaleString(), `[weather] ${what}: told ${ids.length} people.`);
+    return f;
+  }
+  app.locals.snowTick = snowTick;
+  if (jobsHere) setInterval(() => { if (resting()) return; snowTick().catch(() => {}); }, 600000).unref();
+  // Today's forecast for the "message today's riders" bar (only when it's snow or ice, and only today).
+  const forecastNote = () => { let f = null; try { f = JSON.parse(getSettings().forecast_today || 'null'); } catch { f = null; } return f && f.day === localDate(new Date().toISOString()) ? f : null; };
   // Ride milestones: the 100th, 250th, 500th, 1,000th finished ride… one celebration on every open staff page.
   const MILESTONES = [100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
   let milestoneTimer = null;
@@ -3270,8 +3305,13 @@ function createApp(db, opts = {}) {
   }
   app.locals.checkMilestone = checkMilestone;
   function afterRidesChanged() { if (milestoneTimer || !funOn('surprises')) return; milestoneTimer = setTimeout(() => { milestoneTimer = null; try { checkMilestone(); } catch { /* never mind */ } }, 1500); milestoneTimer.unref?.(); }
+  // ---------- paper run sheet (src/runsheet.js) ----------
+  require('./runsheet').mountRunSheet(app, { q, requireRole, tz, localDate, brandName, contactPhone });
+  // ---------- driver achievements (src/achievements.js) ----------
+  require('./achievements').mountAchievements(app, { db, q, requireRole, tz });
   // ---------- lost and found (src/lostfound.js) ----------
-  const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live });
+  const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live, push });
+  app.locals.lostNudge = lostKit.nudge;
   if (jobsHere) setInterval(() => { if (gone()) return; try { lostKit.tidy(); } catch (e) { console.error('Lost and found tidy failed:', e.message); } }, 6 * 3600000).unref();
   // ---------- Settings → Billing: a hosted business pays for what it uses ----------
   const noBilling = (res) => bad(res, 'Billing is handled by Turas Lúbtha for this shuttle.', 404);
@@ -3499,7 +3539,12 @@ function createApp(db, opts = {}) {
   });
   app.get('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
     const rides = todaysOpenRides();
-    res.json({ notice: dayNotice(), rides: rides.length, with_phone: new Set(rides.map((r) => toE164(r.customer_phone || '')).filter(Boolean)).size, texting: !!sms.configured });
+    res.json({ forecast: forecastNote(), notice: dayNotice(), rides: rides.length, with_phone: new Set(rides.map((r) => toE164(r.customer_phone || '')).filter(Boolean)).size, texting: !!sms.configured });
+  });
+  // Drivers see today's message too (what customers were told), and the snow forecast.
+  app.get('/api/driver/today-note', requireRole('driver'), (req, res) => {
+    const n = dayNotice();
+    res.json({ notice: n ? { kind: n.kind, minutes: n.minutes || null, note: n.note || '', note_es: n.note_es || '' } : null, forecast: forecastNote() });
   });
   app.post('/api/day-notice', requireRole('admin', 'advisor'), (req, res) => {
     const b = req.body || {}; const clean = (v) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 160) : '');
@@ -4962,7 +5007,8 @@ function createApp(db, opts = {}) {
     return { ...(bizzes.billing.statusOf(slug) || {}), price: bizzes.billing.quote(choiceFromPlan(plan || {})).month };
   };
   const noteOf = (slug) => { const n = bizzes && bizzes.notes ? bizzes.notes.get(slug) : null; return n ? { has: !!n.notes, last_spoke: n.last_spoke, follow_up: n.follow_up } : null; };
-  const bizOut = (req, d) => ({ ...d, my_notes: noteOf(d.slug), billing: billingOf(d.slug, d.plan), url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
+  const bizOut = (req, d) => ({ ...d, my_notes: noteOf(d.slug), billing: billingOf(d.slug, d.plan),
+    check: require('./nudges').checkUp(d, { billing: billingOf(d.slug, d.plan), note: noteOf(d.slug), today: localDate(now()) }), url: bizUrl(req, d.slug), also_url: '', setup_url: d.setup_code ? `${bizUrl(req, d.slug)}/setup?code=${encodeURIComponent(d.setup_code)}` : '' });
   app.get('/api/server/businesses', requireRole('admin'), (req, res) => {
     if (!bizzes) return res.json({ available: false, businesses: [] });
     // Opened at the shuttle's own address: businesses can be tried under that address too.

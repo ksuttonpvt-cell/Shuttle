@@ -63,3 +63,22 @@ test('ride milestones: one party when the 100th ride finishes, and none for old 
   assert.equal(app.locals.checkMilestone(), null);
   assert.equal(db.prepare("SELECT value FROM settings WHERE key = 'milestone_last'").get().value, '500');
 });
+
+test('morning snow warning: off to start; once a day, early, only when snow or ice is forecast', async () => {
+  const forecast = { daily: { weather_code: [73], snowfall_sum: [3.24], temperature_2m_min: [21.6] } };
+  const app2 = createApp(db, { noTimers: true, forecastFetch: async () => forecast });
+  const morning = new Date('2027-01-12T14:00:00Z'); // 7 AM in Denver
+  db.prepare("INSERT INTO settings (key, value) VALUES ('snow_warn', '0') ON CONFLICT(key) DO UPDATE SET value = '0'").run();
+  assert.equal(await app2.locals.snowTick(morning), null, 'off');
+  db.prepare("UPDATE settings SET value = '1' WHERE key = 'snow_warn'").run();
+  assert.equal(await app2.locals.snowTick(new Date('2027-01-12T10:00:00Z')), null, '3 AM is too early');
+  assert.deepEqual(await app2.locals.snowTick(morning), { kind: 'snow', inches: 3.2, low_f: 22 });
+  assert.equal(await app2.locals.snowTick(new Date('2027-01-12T15:00:00Z')), null, 'once a day');
+  const set = (k) => db.prepare('SELECT value FROM settings WHERE key = ?').get(k).value;
+  assert.equal(JSON.parse(set('forecast_today')).day, '2027-01-12');
+  forecast.daily = { weather_code: [66], snowfall_sum: [0], temperature_2m_min: [30] };
+  assert.equal((await app2.locals.snowTick(new Date('2027-01-13T14:00:00Z'))).kind, 'ice');
+  forecast.daily = { weather_code: [3], snowfall_sum: [0.1], temperature_2m_min: [40] };
+  assert.equal(await app2.locals.snowTick(new Date('2027-01-14T14:00:00Z')), null, 'no snow: nothing sent');
+  assert.equal(set('forecast_today'), '');
+});

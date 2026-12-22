@@ -310,6 +310,7 @@
           <button type="button" class="btn-ghost btn-sm" id="closedAdd">Add day</button>
         </div>
         <button type="button" class="btn-ghost btn-sm" id="closedHolidays" style="margin-top:.5rem">📅 Add the usual holidays</button>
+        <label class="check" style="margin-top:.7rem"><input type="checkbox" name="snow_warn"> <span>❄️ Morning snow warning: when snow or ice is forecast at your address, managers and the desk get a notification early in the morning (weather from Open-Meteo)</span></label>
         <div class="small" id="closedMsg" role="status"></div>
       </div>
       <label>Shuttle service area (miles from the dealership)</label>
@@ -942,6 +943,7 @@
         </form>
         <div id="bizMsg"></div>
         <div id="bizMade"></div>
+        <div class="checkup-box" id="checkupBox" hidden></div>
         <div class="table-wrap" id="bizList"></div>
         <div class="weekly-box" id="weeklyBox" hidden>
           <h3>Monday email</h3>
@@ -2745,6 +2747,7 @@
     sf.elements.driver_gps_toggle.checked = settings.driver_gps_toggle === '1';
     sf.elements.ride_offers.checked = settings.ride_offers !== '0';
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
+    if (sf.elements.snow_warn) sf.elements.snow_warn.checked = settings.snow_warn === '1';
     sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
     const at = [Number(settings.dealer_lat), Number(settings.dealer_lng)];
     if (!setMap) {
@@ -3293,6 +3296,18 @@
       <div class="muted">${u.rides_total} ride${u.rides_total === 1 ? '' : 's'} in all${u.last_shift ? ` · last shift ${esc(days(u.last_shift) === 0 ? 'today' : `${days(u.last_shift)}d ago`)}` : ' · no shifts yet'}</div>
       ${extras.length ? `<div class="muted">Switched on: ${esc(extras.join(', '))}</div>` : ''}</div>`;
   }
+  // The check-up: who to call first, and one line on how each business is doing.
+  const CHECK = { call: ['📞', 'Call soon', 'b-urgent'], watch: ['👀', 'Keep an eye on', 'b-warn'], good: ['✅', 'Doing fine', 'b-ok'] };
+  const checkLine = (b) => (b.check ? `<div class="small checkup-line"><span class="badge ${CHECK[b.check.level][2]}">${CHECK[b.check.level][0]} <span>${CHECK[b.check.level][1]}</span></span> ${b.check.reasons.map((r) => `<span>${esc(r.text)}</span>`).join(' · ')}</div>` : '');
+  function checkupBox(list) {
+    const box = $('#checkupBox'); const call = list.filter((b) => b.check && b.check.level === 'call').sort((a, b) => b.check.score - a.check.score);
+    const watch = list.filter((b) => b.check && b.check.level === 'watch'); const good = list.filter((b) => b.check && b.check.level === 'good');
+    box.hidden = !list.length; if (!list.length) return;
+    box.innerHTML = `<h3>🩺 Check-up</h3>
+      <div class="checkup-counts small"><span class="badge b-urgent">${call.length} <span>to call soon</span></span> <span class="badge b-warn">${watch.length} <span>to keep an eye on</span></span> <span class="badge b-ok">${good.length} <span>doing fine</span></span></div>
+      ${call.length ? `<ol class="checkup-list">${call.map((b) => `<li><b>${esc(b.name)}</b>: ${b.check.reasons.map((r) => `<span>${esc(r.text)}</span>`).join(' · ')}</li>`).join('')}</ol>` : '<p class="small muted" style="margin:.4rem 0 0">Nobody needs a call right now.</p>'}
+      <p class="small muted" style="margin:.4rem 0 0">Behind on payment, trials ending, quiet businesses and your own follow-up dates come first. The list below is in the same order.</p>`;
+  }
   function bizRow(b) {
     const status = b.paused ? '<span class="badge">Paused</span>'
       : b.setup_done ? '<span class="badge b-ok">Ready</span>'
@@ -3301,7 +3316,7 @@
     const fuLine = fu ? `<div class="small"><span class="badge ${fu <= today ? 'b-warn' : ''}">${fu < today ? 'Follow-up was' : fu === today ? 'Follow up today' : 'Follow up'} ${fu === today ? '' : esc(new Date(`${fu}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span></div>` : '';
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div>${b.my_notes && b.my_notes.last_spoke ? `<div class="small muted"><span>Last spoke</span> ${esc(new Date(`${b.my_notes.last_spoke}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</div>` : ''}${fuLine}</td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
-      <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}</td>
+      <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}${checkLine(b)}</td>
       <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-notes="${esc(b.slug)}" data-name="${esc(b.name)}">${b.my_notes && (b.my_notes.has || b.my_notes.follow_up) ? '📝 Notes' : 'Notes'}</button><button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-emails="${esc(b.slug)}" data-on="${b.emails_off ? 0 : 1}" title="Welcome notes, room-for-more and trial emails to its managers">${b.emails_off ? 'Emails off' : 'Emails on'}</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
@@ -3422,8 +3437,10 @@
     $('#bizSignin').innerHTML = `Sign-in page: <a href="${esc(d.signin_url)}" target="_blank" rel="noopener">${esc(d.signin_url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`;
     loadWeekly(d.businesses.length > 0).catch(() => { $('#weeklyBox').hidden = true; });
     lastBizList = d.businesses; loadMailLog(d.businesses).catch(() => { $('#mailLogBox').hidden = true; }); loadInvites().catch(() => { $('#invitesBox').hidden = true; });
+    checkupBox(d.businesses);
+    const order = d.businesses.slice().sort((a, b) => ((b.check && b.check.score) || 0) - ((a.check && a.check.score) || 0));
     $('#bizList').innerHTML = d.businesses.length
-      ? `<table><thead><tr><th>Business</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${d.businesses.map(bizRow).join('')}</tbody></table>`
+      ? `<table><thead><tr><th>Business</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${order.map(bizRow).join('')}</tbody></table>`
       : '<p class="small muted">No other businesses yet. Add one above.</p>';
   }
   // The Monday email to the owner (only once there are businesses to tell about).
@@ -4346,6 +4363,7 @@
     body.driver_gps_toggle = sf.elements.driver_gps_toggle.checked ? '1' : '0';
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
+    if (sf.elements.snow_warn) body.snow_warn = sf.elements.snow_warn.checked ? '1' : '0';
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';
     { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));
       if (!(b1 <= b2 && b2 <= b3)) { location.hash = 'settings/rides'; return App.flash($('#setMsg'), 'Busy meter: “busy” has to come before “very busy”, and the meter fills last.'); } }

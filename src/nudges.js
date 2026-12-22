@@ -43,6 +43,35 @@ function weeklyOwner(list, { link = (s) => s, serverUrl = '', at = Date.now() } 
   return { subject, text: lines.join('\n') };
 }
 
+// ---------- the Server page check-up: one line per business, and who to call first ----------
+// level: 'call' (call them soon), 'watch' (keep an eye on it) or 'good'. reasons are short, in order of weight.
+function checkUp(b, { billing = null, note = null, at = Date.now(), today = new Date(at).toISOString().slice(0, 10) } = {}) {
+  const u = b.usage || {}; const lim = (b.plan && b.plan.limits) || {}; const r = []; let score = 0;
+  const add = (pts, text, kind) => { score += pts; r.push({ text, kind }); };
+  const st = billing && billing.status;
+  if (b.paused) add(1, 'Paused', 'paused');
+  if (st === 'past_due' || st === 'unpaid') add(60, 'Behind on payment', 'money');
+  else if (st === 'canceled' && billing.ends_at && Date.parse(billing.ends_at) > at) add(35, `Cancelled: ends in ${plural(Math.max(0, Math.ceil((Date.parse(billing.ends_at) - at) / 86400000)), 'day')}`, 'money');
+  const trial = b.plan && b.plan.trial_ends ? Math.ceil((Date.parse(b.plan.trial_ends) - at) / 86400000) : null;
+  if (trial != null && trial >= 0 && trial <= 7 && st !== 'active' && st !== 'trialing') add(40, trial === 0 ? 'Trial ends today' : `Trial ends in ${plural(trial, 'day')}`, 'trial');
+  if (note && note.follow_up && note.follow_up <= today) add(45, note.follow_up === today ? 'Follow up today (your note)' : 'Follow-up date passed (your note)', 'note');
+  if (!b.paused) {
+    if (!b.setup_done) { const d = daysAgo(b.created_at, at); if (d >= 3) add(25, `Setup not finished after ${plural(d, 'day')}`, 'setup'); else add(2, 'Setting up', 'setup'); }
+    else if (!u.rides_total) add(20, 'No rides yet', 'quiet');
+    else {
+      const quiet = daysAgo(u.last_ride, at);
+      if (quiet > 14) add(35, `No rides in ${quiet} days`, 'quiet');
+      else if (quiet > 7) add(20, `No rides in ${quiet} days`, 'quiet');
+      else if (u.rides_prev_week >= 10 && u.rides_week <= u.rides_prev_week / 2) add(15, `Rides down: ${u.rides_week} this week, ${u.rides_prev_week} the week before`, 'quiet');
+    }
+    const full = lim.max_vans && u.vans >= lim.max_vans;
+    if (full) add(10, 'Using all their vans: room to grow', 'room');
+  }
+  if (!r.length) r.push({ text: u.rides_week ? `Busy: ${plural(u.rides_week, 'ride')} this week` : 'All good', kind: 'good' });
+  const level = score >= 30 ? 'call' : score >= 10 ? 'watch' : 'good';
+  return { level, score, reasons: r };
+}
+
 // ---------- a business's managers: room for more, trial ending ----------
 function headsUp(kind, { dealer, used, max, trialName, trialEnds, link, lang = 'en' }) {
   const es = lang === 'es'; const L = (en, sp) => (es ? sp : en);
@@ -218,4 +247,4 @@ function mountNudges(app, ctx) {
   if (jobsHere) setInterval(() => { if (resting()) return; try { tick(); } catch (e) { console.error('Manager emails failed:', e.message); } }, 600000).unref();
 }
 
-module.exports = { weeklyOwner, headsUp, welcome, inviteNote, paymentNote, mountNudges };
+module.exports = { checkUp, weeklyOwner, headsUp, welcome, inviteNote, paymentNote, mountNudges };

@@ -601,6 +601,55 @@ void main() {
     });
   });
 
+  group('driver extras (1.8)', () {
+    testWidgets('today’s message, my achievements, and something left in the van', (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.6;
+      addTearDown(tester.view.reset);
+      final f = FakeShuttle()..signedIn = true;
+      f.todayNotice = {'kind': 'late', 'minutes': 20, 'note': 'Snow on the roads.', 'note_es': ''};
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      final d = Driver(api: Api(client: f.client), store: store);
+      await tester.pumpWidget(TurasDriverApp(driver: d));
+      await tester.runAsync(d.start);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('⏳ Customers were told the shuttle is running about 20 minutes late'), findsOneWidget);
+      expect(find.text('Snow on the roads.'), findsOneWidget);
+
+      await tester.tap(find.text('Me'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      final list = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('🏆 My achievements'), 300, scrollable: list);
+      await tester.pumpAndSettle();
+      expect(find.text('184'), findsOneWidget);
+      expect(find.text('1,342'), findsOneWidget);
+      expect(find.text('Next: 250 rides (184)'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Something left in the van'), 300, scrollable: list);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Something left in the van'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Say what it is.'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'What is it?'), 'A black umbrella');
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Save').last);
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+      });
+      await tester.pumpAndSettle();
+      expect(f.lostSent.single['what'], 'A black umbrella');
+      expect(f.lostSent.single['text_customer'], false, reason: 'no ride picked: nobody to text');
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+      expect(find.text('A black umbrella'), findsOneWidget);
+      d.dispose();
+    });
+  });
+
   group('managers and advisors', () {
     Future<(FakeShuttle, Driver)> signedIn(WidgetTester tester, String role, {bool parts = false}) async {
       tester.view.physicalSize = const Size(1080, 2400);
