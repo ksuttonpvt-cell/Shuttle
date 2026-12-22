@@ -200,7 +200,7 @@
   // the page updating itself).
   function drawRate(data) {
     const box = $('#rate');
-    const key = data.rating ? `done|${data.rating.stars}|${lang}` : data.can_rate ? `ask|${lang}` : '';
+    const key = data.rating ? `done|${data.rating.stars}|${lang}|${data.review ? 1 : 0}` : data.can_rate ? `ask|${lang}` : '';
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     box.classList.toggle('hidden', !key);
@@ -208,7 +208,9 @@
     const driver = data.ride.driver_name ? esc(data.ride.driver_name) : S('your driver', 'su conductor');
     if (data.rating) {
       box.innerHTML = `<h2>${S('Thanks for the feedback!', '¡Gracias por sus comentarios!')}</h2><div class="rate-stars rate-done" aria-label="${data.rating.stars} ${S('of 5 stars', 'de 5 estrellas')}">${[1, 2, 3, 4, 5].map((n) => `<span class="${n <= data.rating.stars ? 'on' : ''}">★</span>`).join('')}</div>
-        ${data.rating.stars <= 2 ? `<p class="small muted">${S(`We're sorry it wasn't better. A manager will see this${data.dealer.phone ? `, or call us at ${esc(data.dealer.phone)}` : ''}.`, `Lamentamos que no fuera mejor. Un gerente lo verá${data.dealer.phone ? `, o llámenos al ${esc(data.dealer.phone)}` : ''}.`)}</p>` : ''}`;
+        ${data.rating.stars <= 2 ? `<p class="small muted">${S(`We're sorry it wasn't better. A manager will see this${data.dealer.phone ? `, or call us at ${esc(data.dealer.phone)}` : ''}.`, `Lamentamos que no fuera mejor. Un gerente lo verá${data.dealer.phone ? `, o llámenos al ${esc(data.dealer.phone)}` : ''}.`)}</p>` : ''}
+        ${data.review ? `<p style="margin:.6rem 0 .4rem">${S('Glad you enjoyed it! Would you tell others about it?', '¡Qué bueno que le gustó! ¿Nos ayuda contándoselo a otros?')}</p>
+          <a class="cust-btn" href="${esc(App.url(`/api/public/track/${encodeURIComponent(token)}/review`))}" target="_blank" rel="noopener">${S('Leave a Google review', 'Deje una reseña en Google')}</a>` : ''}`;
       return;
     }
     let stars = 0;

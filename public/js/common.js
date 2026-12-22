@@ -433,6 +433,7 @@ const App = (() => {
         </button>
         <div class="acct-menu" id="acctMenu" role="menu" hidden>
           <button type="button" role="menuitem" id="helpBtn">Help &amp; ideas</button>
+          <a role="menuitem" class="acct-link" id="guidesLink" href="https://turaslubtha.com/${window.StaffLang && window.StaffLang.es ? 'es/' : ''}help.html" target="_blank" rel="noopener">How-to guides ↗</a>
           <button type="button" role="menuitem" id="themeBtn">Screen <span class="acct-val" id="themeVal"></span></button>
           <button type="button" role="menuitem" id="pwBtn">Change password</button>
           ${window.StaffLang ? `<button type="button" role="menuitem" id="langBtn" translate="no">Idioma · Language <span class="acct-val">${window.StaffLang.es ? 'Español' : 'English'}</span></button>` : ''}

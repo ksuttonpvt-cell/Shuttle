@@ -36,6 +36,16 @@ var TL_T = {
   'Close this note': 'Cerrar esta nota',
 };
 var tl = function (s) { return TL_ES && TL_T[s] != null ? TL_T[s] : s; };
+// Invite a business: ?invite=CODE on any page is kept for 60 days and sent with the sign-up.
+var INVITE = (function () {
+  var m = /[?&]invite=([A-Za-z0-9]{4,12})(?:&|$)/.exec(location.search); var now = Date.now();
+  try {
+    if (m) { localStorage.setItem('tl-invite', JSON.stringify({ code: m[1].toUpperCase(), at: now })); return m[1].toUpperCase(); }
+    var v = JSON.parse(localStorage.getItem('tl-invite') || 'null');
+    if (v && typeof v.code === 'string' && now - v.at < 60 * 86400000) return v.code;
+  } catch (e) {}
+  return m ? m[1].toUpperCase() : '';
+})();
 (function () {
   var root = document.documentElement;
   var KEY = 'tl-theme';
@@ -166,12 +176,13 @@ var tl = function (s) { return TL_ES && TL_T[s] != null ? TL_T[s] : s; };
     $('bpCta').addEventListener('click', function () {
       if (!show) { location.href = 'demo.html'; return; } // (relative: the Spanish demo page from a Spanish page)
       $('bpForm').hidden = false; $('bpCta').hidden = true; $('bpName').focus();
+      if (INVITE && $('bpInvite')) $('bpInvite').hidden = false;
     });
     $('bpForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var f = e.target; var go = $('bpGo'); go.disabled = true; $('bpErr').textContent = '';
       var choice = { vans: S.vans, drivers: S.drivers, kiosks: S.kiosks, parts: S.parts, features: Object.keys(S.on) };
-      fetch('/api/frontdoor/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name.value, email: f.email.value, website: f.website.value, choice: choice, interval: S.bill }) })
+      fetch('/api/frontdoor/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name.value, email: f.email.value, website: f.website.value, choice: choice, interval: S.bill, invite: INVITE || undefined }) })
         .then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
         .then(function (r) {
           if (r.j.url) { location.href = r.j.url; return; }

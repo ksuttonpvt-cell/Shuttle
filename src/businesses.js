@@ -286,6 +286,14 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       message    TEXT,
       status     TEXT NOT NULL DEFAULT 'new' -- new | contacted
     );
+    CREATE TABLE IF NOT EXISTS email_log ( -- the emails Turas Lúbtha sent on its own (Server → Businesses → Emails sent)
+      id       INTEGER PRIMARY KEY AUTOINCREMENT,
+      at       TEXT NOT NULL,
+      slug     TEXT NOT NULL,            -- '' is the owner's own (the Monday email)
+      kind     TEXT NOT NULL,            -- weekly | welcome1 | welcome3 | welcome7 | vans | drivers | trial | invite
+      to_addr  TEXT NOT NULL,
+      subject  TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS handoffs (  -- one-time sign-ins from the shared sign-in page; last 60 seconds
       token_hash TEXT PRIMARY KEY,
       slug       TEXT NOT NULL,            -- '' is the home business
@@ -403,7 +411,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       people = peopleIn(db);
       try { usage = usageIn(db); } catch (e) { log(`Usage for ${slug} failed: ${e.message}`); }
     } catch (e) { log(`Reading ${slug} failed: ${e.message}`); }
-    return { slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, usage, plan: getPlan(slug) };
+    return { slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, usage, plan: getPlan(slug), emails_off: emailsOff(slug) };
   }
 
   // ---------- one-time hand-offs from the shared sign-in page ----------
@@ -427,6 +435,18 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
 
   const getMeta = (k) => (dir.prepare('SELECT value FROM meta WHERE key = ?').get(k) || {}).value || '';
   const setMeta = (k, v) => dir.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+
+  // ---------- the emails sent on their own, and a business's switch to stop them ----------
+  function logEmail({ slug = '', kind, to, subject }) {
+    dir.prepare('INSERT INTO email_log (at, slug, kind, to_addr, subject) VALUES (?, ?, ?, ?, ?)').run(now(), String(slug || ''), String(kind).slice(0, 20), String(to).slice(0, 200), String(subject).slice(0, 300));
+    dir.prepare('DELETE FROM email_log WHERE at < ?').run(new Date(Date.now() - 365 * 86400000).toISOString()); // a year is plenty
+  }
+  function emailLog({ slug = null, limit = 100 } = {}) {
+    const n = Math.max(1, Math.min(500, Number(limit) || 100));
+    return slug == null ? dir.prepare('SELECT * FROM email_log ORDER BY id DESC LIMIT ?').all(n) : dir.prepare('SELECT * FROM email_log WHERE slug = ? ORDER BY id DESC LIMIT ?').all(String(slug), n);
+  }
+  const emailsOff = (slug) => getMeta(`emails_off:${slug}`) === '1';
+  const setEmailsOff = (slug, off) => setMeta(`emails_off:${slug}`, off ? '1' : '');
 
   // ---------- "Book a demo" requests ----------
   const demoListeners = [];
@@ -595,13 +615,14 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     dir.prepare('DELETE FROM businesses WHERE slug = ?').run(slug);
     dir.prepare('DELETE FROM plans WHERE slug = ?').run(slug);
     dir.prepare('DELETE FROM handoffs WHERE slug = ?').run(slug);
+    setMeta(`emails_off:${slug}`, '');
     setMeta('pending_deletes', JSON.stringify([...pendingDeletes().filter((p) => p.slug !== slug), { slug, to, at: now() }]));
     log(`Deleted business ${slug} (${b.name}). Its files go to data/deleted/${to} (kept 30 days).`);
     return { ok: true, name: b.name, kept_as: `data/deleted/${to}` };
   }
 
   return {
-    db: dir, dirFile, fileOf, list, getMeta, setMeta, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    db: dir, dirFile, fileOf, list, getMeta, setMeta, logEmail, emailLog, emailsOff, setEmailsOff, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each

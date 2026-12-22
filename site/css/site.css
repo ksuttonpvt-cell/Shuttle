@@ -407,6 +407,7 @@ html[data-theme="dark"] .demo-err { color: #ffb4a8; }
 .bp-hp { position: absolute; left: -9999px; width: 1px; height: 1px; }
 .bp-err { color: #b42318; font-size: 14px; margin: 4px 0 0; min-height: 0; }
 html[data-theme="dark"] .bp-err { color: #ffb4a8; }
+.bp-invite { background: var(--chip-bg); color: var(--chip-ink); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin: 6px 0 0; }
 .bp-err a { color: inherit; font-weight: 700; }
 .bp-fine { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
 @media (max-width: 920px) { .bp { grid-template-columns: 1fr; } .bp-sticker { position: static; } }
@@ -470,3 +471,20 @@ html[data-theme="dark"] .bp-err { color: #ffb4a8; }
 .early button:hover { color: #fff; background: rgba(255, 255, 255, .08); }
 .early-short { display: none; }
 @media (max-width: 640px) { .early-long { display: none; } .early-short { display: inline; } }
+
+/* How-to guides (help.html, built by scripts/site-help.js) */
+.help h1 { margin: 0 0 10px; }
+.help .lead { max-width: 720px; }
+.help-toc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 28px 0 40px; }
+.help-group { background: var(--surface-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+.help-group h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+.help-group ul { margin: 0; padding-left: 18px; }
+.help-group li { margin: 6px 0; }
+.help-group a { color: var(--ink); }
+.help-item { max-width: 760px; padding: 28px 0; border-top: 1px solid var(--line); scroll-margin-top: 90px; }
+.help-item h2 { font-size: 24px; margin: 0 0 12px; }
+.help-item ol { margin: 0; padding-left: 22px; }
+.help-item li { margin: 8px 0; line-height: 1.55; }
+.help-tip { background: var(--surface-soft); border-left: 3px solid var(--purple); border-radius: 10px; padding: 10px 14px; margin: 14px 0 0; }
+.help-top { display: inline-block; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.help-item:target h2 { color: var(--purple); }

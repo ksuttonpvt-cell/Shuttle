@@ -44,8 +44,8 @@ test('welcome notes on day 1, 3 and 7, once each, in each manager’s language, 
   assert.deepEqual(tick(at), [{ kind: 'welcome1', to: 2 }]);
   const en = sent.find((m) => m.to === 'pat@welcomeco.test'); const es = sent.find((m) => m.to === 'rosa@welcomeco.test');
   assert.match(en.subject, /Welcome to Turas Lúbtha: your next step at welcomeco Auto/);
-  assert.match(en.text, /✓ Put your place on the map/); assert.match(en.text, /→ Add your van/); assert.match(en.text, /https:\/\/turaslubtha\.com\/welcomeco\/admin/);
-  assert.match(es.subject, /Bienvenido/); assert.match(es.text, /→ Agregue su camioneta/);
+  assert.match(en.text, /✓ Put your place on the map/); assert.match(en.text, /→ Add your van/); assert.match(en.text, /https:\/\/turaslubtha\.com\/welcomeco\/admin/); assert.match(en.text, /How-to: https:\/\/turaslubtha\.com\/help\.html#van/);
+  assert.match(es.subject, /Bienvenido/); assert.match(es.text, /es\/help\.html#van/); assert.match(es.text, /→ Agregue su camioneta/);
   assert.deepEqual(tick(at), [], 'once');
   setupDaysAgo(3.5); assert.deepEqual(tick(at).map((x) => x.kind), ['welcome3']);
   // Missed day 3 and 7 (PC was off)? Only the latest goes.
@@ -126,4 +126,19 @@ test('the email text on its own', () => {
   assert.match(headsUp('drivers', { dealer: 'D', used: 4, max: 5, link: 'L' }).subject, /D has room for one more driver/);
   const w = welcome(3, { first: 'Ann', dealer: 'D', steps: [{ key: 'place', label: 'Put your place on the map', done: true }, { key: 'van', label: 'Add your van', why: 'W', done: false }], done: 1, of: 2, link: 'L' });
   assert.match(w.subject, /1 of 2 steps done at D/); assert.match(w.text, /Next: Add your van\./);
+});
+
+test('every automatic email is logged for the owner, and a business’s emails can be stopped', async () => {
+  await new Promise((r) => setImmediate(r)); // the log is written once each email has gone
+  const log = site.businesses.emailLog({ slug: 'welcomeco' });
+  assert.ok(log.some((e) => e.kind === 'welcome1' && e.to_addr === 'pat@welcomeco.test'), 'welcome notes logged');
+  assert.ok(site.businesses.emailLog().some((e) => e.slug === '' && e.kind === 'weekly'), 'the Monday email logged too');
+  // Stopped: nothing goes, even when due.
+  const e = business('quietco', 'free'); const at = today17();
+  set(e.db, 'setup_at', new Date(at - 1.5 * 86400000).toISOString());
+  site.businesses.setEmailsOff('quietco', true);
+  assert.equal(site.businesses.details('quietco').emails_off, true);
+  assert.deepEqual(e.app.locals.nudgeTick(at), []);
+  site.businesses.setEmailsOff('quietco', false);
+  assert.deepEqual(e.app.locals.nudgeTick(at).map((x) => x.kind), ['welcome1'], 'back on: the note goes');
 });

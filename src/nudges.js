@@ -83,6 +83,8 @@ const STEP_ES = {
   qr: ['Imprima su letrero QR', 'Los clientes lo escanean para pedir un viaje o ver dónde va la camioneta.'],
   desk: ['Agregue a quienes reservan viajes', 'Recepción o asesores. Sáltelo si usted los reserva.'],
 };
+// The website's how-to guides (scripts/site-help.js), by the same names as the steps.
+const HELP = 'https://turaslubtha.com/'; const HELP_IDS = ['place', 'van', 'driver', 'shift', 'ride', 'qr'];
 function welcome(day, { first, dealer, steps, done, of, link, lang = 'en' }) {
   const es = lang === 'es'; const L = (en, sp) => (es ? sp : en);
   const label = (s) => (es && STEP_ES[s.key] ? STEP_ES[s.key][0] : s.label);
@@ -99,7 +101,7 @@ function welcome(day, { first, dealer, steps, done, of, link, lang = 'en' }) {
     '',
     ...steps.map((s) => `  ${s.done ? '✓' : s === next ? '→' : '○'} ${label(s)}${s.optional && !s.done ? L(' (if you need it)', ' (si lo necesita)') : ''}`),
     '',
-    ...(next ? [L(`Next: ${label(next)}.`, `Siguiente: ${label(next)}.`), why(next), ''] : []),
+    ...(next ? [L(`Next: ${label(next)}.`, `Siguiente: ${label(next)}.`), why(next), ...(HELP_IDS.includes(next.key) ? [L(`How-to: ${HELP}help.html#${next.key}`, `Paso a paso: ${HELP}es/help.html#${next.key}`)] : []), ''] : []),
     L(`Your Getting started list is at the top of the Overview, with a button for each step:\n${link}`, `Su lista de Primeros pasos está arriba en el Resumen, con un botón para cada paso:\n${link}`), '',
     day === 7 ? L('These notes stop once you\'re set up.', 'Estas notas se detienen cuando ya esté listo.') : L('Each step ticks itself off once it\'s done.', 'Cada paso se marca solo cuando está hecho.'),
     'Turas Lúbtha',
@@ -109,16 +111,26 @@ function welcome(day, { first, dealer, steps, done, of, link, lang = 'en' }) {
 
 // ---------- the timers inside a business's app ----------
 function mountNudges(app, ctx) {
-  const { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps, siteUrl, billingInfo } = ctx;
+  const { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps, siteUrl, billingInfo, logEmail = () => {}, emailsOff = () => false } = ctx;
   const managers = () => q("SELECT name, email, lang FROM users WHERE active = 1 AND role = 'admin' AND COALESCE(support, 0) = 0 AND email LIKE '%@%'").all();
   const hour = (at) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz(), hour: '2-digit', hourCycle: 'h23' }).format(at));
-  const send = (build) => { let n = 0; for (const u of managers()) { const m = build(u.lang === 'es' ? 'es' : 'en', u); mailer.send({ to: u.email, subject: m.subject, text: m.text }).catch((e) => console.error(new Date().toLocaleString(), `[nudge] Emailing ${u.email} failed: ${e.message}`)); n++; } return n; };
+  const send = (kind, build) => {
+    let n = 0;
+    for (const u of managers()) {
+      const m = build(u.lang === 'es' ? 'es' : 'en', u);
+      mailer.send({ to: u.email, subject: m.subject, text: m.text })
+        .then(() => { try { logEmail({ kind, to: u.email, subject: m.subject }); } catch { /* the log is a nice-to-have */ } })
+        .catch((e) => console.error(new Date().toLocaleString(), `[nudge] Emailing ${u.email} failed: ${e.message}`));
+      n++;
+    }
+    return n;
+  };
   const dealer = () => getSettings().dealer_name || 'Your shuttle';
 
   // Returns what it sent (for tests): [{ kind, to }]
   function tick(at = new Date()) {
     const base = siteUrl && siteUrl(); const pl = planInfo();
-    if (!mailer.configured || !base || !pl) return [];
+    if (!mailer.configured || !base || !pl || emailsOff()) return []; // the owner can stop them for a business
     const h = hour(at); if (h < 8 || h >= 18) return []; // working hours, their time
     const s = getSettings(); const sent = [];
     const setupAge = s.setup_at ? (at - Date.parse(s.setup_at)) / DAY : null;
@@ -130,7 +142,7 @@ function mountNudges(app, ctx) {
       if (due) {
         setSetting('welcome_sent', [...new Set([...done, '1', '3', '7'].filter((d) => Number(d) <= due))].join(','));
         const fs = firstSteps();
-        if (fs.show) sent.push({ kind: `welcome${due}`, to: send((lang, u) => welcome(due, { first: String(u.name || '').split(' ')[0] || 'there', dealer: dealer(), steps: fs.steps, done: fs.done, of: fs.of, link: `${base}/admin`, lang })) });
+        if (fs.show) sent.push({ kind: `welcome${due}`, to: send(`welcome${due}`, (lang, u) => welcome(due, { first: String(u.name || '').split(' ')[0] || 'there', dealer: dealer(), steps: fs.steps, done: fs.done, of: fs.of, link: `${base}/admin`, lang })) });
       }
     }
     // Room for more: once per plan size, not in the first week (the welcome notes are enough then).
@@ -140,14 +152,14 @@ function mountNudges(app, ctx) {
         if (!max || used < 1 || used < max - (max >= 3 ? 1 : 0)) continue;
         const key = `nudge_${k}`; if (s[key] === String(max)) continue;
         setSetting(key, String(max));
-        sent.push({ kind: k, to: send((lang) => headsUp(k, { dealer: dealer(), used, max, link: `${base}/admin#settings/billing/${k}`, lang })) });
+        sent.push({ kind: k, to: send(k, (lang) => headsUp(k, { dealer: dealer(), used, max, link: `${base}/admin#settings/billing/${k}`, lang })) });
       }
     }
     // The free trial ends in 3 days or less (and they haven't picked a paid plan yet).
     if (pl.trial_ends && pl.trial_days_left > 0 && pl.trial_days_left <= 3 && s.nudge_trial !== pl.trial_ends) {
       let subscribed = false; try { subscribed = !!(billingInfo && billingInfo().subscribed); } catch { /* not set up */ }
       setSetting('nudge_trial', pl.trial_ends);
-      if (!subscribed) sent.push({ kind: 'trial', to: send((lang) => headsUp('trial', { dealer: dealer(), trialName: pl.name, trialEnds: pl.trial_ends, link: `${base}/admin#settings/billing`, lang })) });
+      if (!subscribed) sent.push({ kind: 'trial', to: send('trial', (lang) => headsUp('trial', { dealer: dealer(), trialName: pl.name, trialEnds: pl.trial_ends, link: `${base}/admin#settings/billing`, lang })) });
     }
     return sent;
   }

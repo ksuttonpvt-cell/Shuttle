@@ -436,6 +436,7 @@
       <h2>Billing</h2>
       <p class="small muted" style="margin-top:0">You pay for your vans, your drivers and the features you switch on. Change it here any time.</p>
       <div id="billBody"><p class="small muted">Loading…</p></div>
+      <div class="invite-box" id="inviteBox" hidden></div>
     </div>
     <div data-sub="plan">
       <h2>Your plan</h2>
@@ -903,6 +904,11 @@
           <div id="weeklyMsg"></div>
           <pre class="weekly-pre" id="weeklyText" hidden></pre>
         </div>
+        <div class="weekly-box" id="mailLogBox" hidden>
+          <div class="card-head"><h3>Emails sent</h3><select id="mailLogBiz" aria-label="Which business"></select></div>
+          <p class="small muted">What went out on its own: your Monday email, and welcome notes, room-for-more and trial emails to managers. <b>Emails on/off</b> beside a business stops its managers’ emails.</p>
+          <div class="table-wrap" id="mailLog"></div>
+        </div>
       </div>
       <div data-srv="glance" class="card">
         <div class="card-head"><h2>Health checks</h2><button class="btn-ghost btn-sm" id="srvRecheck">Check again</button></div>
@@ -1367,6 +1373,24 @@
       <div class="small" id="billMsg" role="status"></div>
       <p class="small muted">Adding something charges the difference for the rest of this month; removing something credits it. Fewer vans or drivers than you have now? Remove them on the Vehicles or People page first.</p>`;
     drawBillChoice();
+    loadInvite();
+  }
+  // Invite a business: a month free for both once the business it sends starts paying.
+  const INVITE_STATUS = { waiting: 'Joined · not paying yet', owed: 'Paying · your free month comes once you pay by card', credited: 'Paying · you both got a month free' };
+  async function loadInvite() {
+    const box = $('#inviteBox'); if (!box) return;
+    let r; try { r = await api('/api/billing/invite'); } catch { box.hidden = true; return; }
+    if (!r.payments_on) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = `<h3>Invite a business</h3>
+      <p class="small muted" style="margin-top:0">Know another business that runs a shuttle? Send them your link. When they start paying, you both get a month free.</p>
+      <div class="invite-row"><input type="text" id="inviteUrl" readonly value="${esc(r.url)}" aria-label="Your invite link"><button type="button" class="btn-ghost" id="inviteCopy">Copy</button></div>
+      <div class="small" id="inviteMsg" role="status"></div>
+      ${r.joined.length ? `<ul class="invite-list">${r.joined.map((j) => `<li><b>${esc(j.name)}</b> <span class="small muted"><span>${esc(INVITE_STATUS[j.status] || '')}</span> · <span>${esc(new Date(j.at).toLocaleDateString([], { month: 'short', day: 'numeric' }))}</span></span></li>`).join('')}</ul>` : '<p class="small muted" style="margin:.4rem 0 0">Nobody has joined with your link yet.</p>'}`;
+    $('#inviteCopy').onclick = async () => {
+      const f = $('#inviteUrl'); f.select();
+      try { await navigator.clipboard.writeText(f.value); App.flash($('#inviteMsg'), 'Copied.', true); } catch { App.flash($('#inviteMsg'), 'Select the link and copy it.', false); }
+    };
   }
   let quoteTimer = null;
   function drawBillChoice() {
@@ -2235,6 +2259,7 @@
     const top = Math.max(1, ...fb.stars);
     $('#fbBox').innerHTML = `<div class="rt-top"><div class="rt-avg">${fb.avg}<small> ★ from ${fb.count}</small></div>
         <div class="rt-bars">${[5, 4, 3, 2, 1].map((s) => `<div><span>${s}★</span><i style="width:${(fb.stars[s - 1] / top) * 100}%"></i><b>${fb.stars[s - 1]}</b></div>`).join('')}</div></div>
+      <p class="small muted" style="margin:.5rem 0 0">${fb.review_url ? `5-star customers are offered your review page · ${fb.review_taps} tapped it in this range.` : 'Tip: add your Google review link under Settings, and 5-star customers are offered it.'}</p>
       <div class="table-wrap" style="margin-top:.6rem"><table><tr><th>Driver</th><th>Ratings</th><th>Average</th><th>Low (${fb.alert_at}★ or less)</th></tr>
         ${fb.drivers.map((d) => `<tr><td>${esc(d.name)}</td><td>${d.count}</td><td>${d.avg} ★</td><td>${d.low ? `<span class="badge s-cancelled">${d.low}</span>` : '0'}</td></tr>`).join('')}</table></div>
       <div class="rt-list">${fb.recent.slice(0, 12).map((r) => `<div class="rt-item ${r.stars <= fb.alert_at ? 'low' : ''}">${starLine(r.stars)} <b>${esc(r.customer)}</b>
@@ -2245,9 +2270,12 @@
       <label class="check"><input type="checkbox" data-on ${!fb || fb.on ? 'checked' : ''}> Ask customers to rate their ride (on their tracking link, after the ride)</label>
       <label>Tell managers when a ride gets</label>
       <select data-at>${[1, 2, 3, 4].map((n) => `<option value="${n}" ${(fb ? fb.alert_at : 2) === n ? 'selected' : ''}>${n} star${n === 1 ? '' : 's'} or less</option>`).join('')}</select>
+      <label for="fbReview" style="margin-top:.8rem">Google review link (optional)</label>
+      <input id="fbReview" data-review type="url" inputmode="url" maxlength="490" placeholder="https://g.page/r/…/review" value="${esc((fb && fb.review_url) || '')}">
+      <p class="small muted" style="margin:.3rem 0 0">Customers who give 5 stars are asked to leave a review here. In your Google Business Profile, choose <b>Ask for reviews</b> (or <b>Get more reviews</b>) and copy the link. Leave it empty to not ask.</p>
       <div class="msg"></div><div class="actions"><button data-save>Save</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>`);
     $('[data-save]', m).onclick = async () => {
-      try { await api('/api/reports/feedback/settings', { method: 'PUT', body: { on: $('[data-on]', m).checked, alert_at: Number($('[data-at]', m).value) } }); m.close(); loadRatings(); }
+      try { await api('/api/reports/feedback/settings', { method: 'PUT', body: { on: $('[data-on]', m).checked, alert_at: Number($('[data-at]', m).value), review_url: $('[data-review]', m).value.trim() } }); m.close(); loadRatings(); }
       catch (err) { App.flash($('.msg', m), err.message); }
     };
   };
@@ -3181,7 +3209,7 @@
     return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div></td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}</td>
-      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
+      <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-emails="${esc(b.slug)}" data-on="${b.emails_off ? 0 : 1}" title="Welcome notes, room-for-more and trial emails to its managers">${b.emails_off ? 'Emails off' : 'Emails on'}</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
   }
   const bare = (u) => String(u || '').replace(/^https?:\/\//, '');
   // ---------- features & limits (the owner's plan for each business) ----------
@@ -3300,11 +3328,27 @@
     $('#bizDomain').textContent = `${bare(d.site || d.domain)}/`;
     $('#bizSignin').innerHTML = `Sign-in page: <a href="${esc(d.signin_url)}" target="_blank" rel="noopener">${esc(d.signin_url.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>`;
     loadWeekly(d.businesses.length > 0).catch(() => { $('#weeklyBox').hidden = true; });
+    lastBizList = d.businesses; loadMailLog(d.businesses).catch(() => { $('#mailLogBox').hidden = true; });
     $('#bizList').innerHTML = d.businesses.length
       ? `<table><thead><tr><th>Business</th><th>Address</th><th>Status</th><th></th></tr></thead><tbody>${d.businesses.map(bizRow).join('')}</tbody></table>`
       : '<p class="small muted">No other businesses yet. Add one above.</p>';
   }
   // The Monday email to the owner (only once there are businesses to tell about).
+  // The emails that went out on their own, newest first.
+  const MAIL_KIND = { weekly: 'Monday email', welcome1: 'Welcome · day 1', welcome3: 'Welcome · day 3', welcome7: 'Welcome · day 7', vans: 'Room for more vans', drivers: 'Room for more drivers', trial: 'Trial ending', invite: 'Invite reward' };
+  async function loadMailLog(list) {
+    $('#mailLogBox').hidden = !list.length; if (!list.length) return;
+    const sel = $('#mailLogBiz'); const keep = sel.value || 'all';
+    sel.innerHTML = `<option value="all">Every business</option><option value="">You (Monday email)</option>${list.map((b) => `<option value="${esc(b.slug)}">${esc(b.name)}${list.filter((x) => x.name === b.name).length > 1 ? ` (/${esc(b.slug)})` : ''}</option>`).join('')}`;
+    sel.value = [...sel.options].some((o) => o.value === keep) ? keep : 'all';
+    const d = await api(`/api/server/email-log?slug=${encodeURIComponent(sel.value)}&limit=100`);
+    $('#mailLog').innerHTML = d.items.length ? `<table><thead><tr><th>When</th><th>Business</th><th>What</th><th>To</th></tr></thead><tbody>${d.items.map((m) => `<tr>
+      <td class="small">${esc(new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td><td>${esc(m.business)}</td>
+      <td><b>${esc(MAIL_KIND[m.kind] || m.kind)}</b><div class="small muted">${esc(m.subject)}</div></td><td class="small">${esc(m.to_addr)}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="small muted">Nothing sent yet.</p>';
+  }
+  $('#mailLogBiz').addEventListener('change', () => loadMailLog(lastBizList).catch((err) => App.flash($('#bizMsg'), err.message)));
+  let lastBizList = [];
   async function loadWeekly(has) {
     $('#weeklyBox').hidden = !has; if (!has) return;
     const w = await api('/api/server/weekly-email'); $('#weeklyOn').checked = w.on;
@@ -3418,6 +3462,13 @@
     }
     const c = e.target.closest('[data-copy]');
     if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); const t = c.textContent; c.textContent = 'Copied ✓'; setTimeout(() => { c.textContent = t; }, 1500); } catch { prompt('Copy this link:', c.dataset.copy); } return; }
+    const em = e.target.closest('[data-biz-emails]');
+    if (em) {
+      const on = em.dataset.on !== '1'; em.disabled = true;
+      try { await api(`/api/server/businesses/${encodeURIComponent(em.dataset.bizEmails)}/emails`, { method: 'PUT', body: { on } }); await loadBiz(); }
+      catch (err) { App.flash($('#bizMsg'), err.message); em.disabled = false; }
+      return;
+    }
     const p = e.target.closest('[data-biz-pause]');
     if (!p) return;
     const pausing = p.dataset.paused !== '1';

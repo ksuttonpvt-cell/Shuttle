@@ -3181,6 +3181,11 @@ function createApp(db, opts = {}) {
       res.json(r);
     } catch (e) { bad(res, `Stripe: ${e.message}`, 502); }
   });
+  // Invite a business: this business's link, and who joined with it (a month free for both once they pay).
+  app.get('/api/billing/invite', requireRole('admin'), (req, res) => {
+    if (!opts.billing || !opts.billing.invite) return noBilling(res);
+    try { res.json(opts.billing.invite()); } catch (e) { bad(res, e.message); }
+  });
   app.post('/api/billing/portal', requireRole('admin'), async (req, res) => {
     if (!opts.billing) return noBilling(res);
     try { const r = await opts.billing.portal(`${baseUrl(req)}/admin#settings/billing`); if (r.error) return bad(res, r.error); res.json(r); }
@@ -4757,7 +4762,7 @@ function createApp(db, opts = {}) {
       const today = localDate(at.toISOString()); if (st.owner_weekly_last === today) return null;
       setSetting('owner_weekly_last', today);
       const m = weekly(); const to = owners();
-      for (const addr of to) mailer.send({ to: addr, subject: m.subject, text: m.text }).catch((e) => console.error(new Date().toLocaleString(), `[weekly] Emailing ${addr} failed: ${e.message}`));
+      for (const addr of to) mailer.send({ to: addr, subject: m.subject, text: m.text }).then(() => bizzes.logEmail({ slug: '', kind: 'weekly', to: addr, subject: m.subject })).catch((e) => console.error(new Date().toLocaleString(), `[weekly] Emailing ${addr} failed: ${e.message}`));
       return { ...m, to };
     }
     app.locals.ownerWeeklyTick = weeklyTick;
@@ -4770,6 +4775,17 @@ function createApp(db, opts = {}) {
       const m = weekly();
       try { await mailer.send({ to: req.user.email, subject: `[Test] ${m.subject}`, text: m.text }, { timeoutMs: 15000 }); } catch (e) { return bad(res, `Sending failed: ${e.message}`, 502); }
       res.json({ ok: true, to: req.user.email });
+    });
+    // What went out on its own, newest first (a business's, or all), and a business's switch to stop its managers' emails.
+    app.get('/api/server/email-log', requireRole('admin'), (req, res) => {
+      const slug = req.query.slug == null || req.query.slug === 'all' ? null : String(req.query.slug);
+      const names = Object.fromEntries(bizzes.list().map((b) => [b.slug, (bizzes.details(b.slug) || b).name]));
+      res.json({ items: bizzes.emailLog({ slug, limit: req.query.limit }).map((e) => ({ ...e, business: e.slug ? names[e.slug] || e.slug : 'You (Monday email)' })) });
+    });
+    app.put('/api/server/businesses/:slug/emails', requireRole('admin'), (req, res) => {
+      if (!bizzes.row(req.params.slug)) return bad(res, 'There is no business with that name.', 404);
+      bizzes.setEmailsOff(req.params.slug, (req.body || {}).on === false);
+      res.json({ on: !bizzes.emailsOff(req.params.slug) });
     });
     if (jobsHere) setInterval(() => { if (gone()) return; try { weeklyTick(); } catch (e) { console.error('Weekly email failed:', e.message); } }, 600000).unref();
   }
@@ -5875,7 +5891,7 @@ function createApp(db, opts = {}) {
 
   // ---------- emails to a hosted business's managers: welcome notes, room for more, trial ending (src/nudges.js) ----------
   if (hosted) require('./nudges').mountNudges(app, { q, getSettings, setSetting, mailer, tz, jobsHere, resting, planInfo, firstSteps,
-    siteUrl: opts.siteUrl || null, billingInfo: opts.billing ? opts.billing.info : null });
+    siteUrl: opts.siteUrl || null, billingInfo: opts.billing ? opts.billing.info : null, logEmail: opts.logEmail, emailsOff: opts.emailsOff });
 
   return app;
 }
