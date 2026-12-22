@@ -19,6 +19,9 @@ const shot = {
   driver: (alt) => ({ kind: 'phone', light: 'driver-light.jpg', dark: 'driver-dark.jpg', w: 780, h: 1688, alt: alt || 'The driver app: the next stop and one big button' }),
   team: (alt) => ({ kind: 'phone', light: 'team-light.jpg', dark: 'team-dark.jpg', w: 780, h: 1688, alt: alt || 'The Team tab: every van on a map, with a call button for each driver' }),
   track: (alt) => ({ kind: 'phone', light: 'track-light.jpg', dark: 'track-dark.jpg', w: 780, h: 1688, alt: alt || 'The customer tracking link: the van on a live map, minutes away' }),
+  lanes: (alt) => ({ kind: 'laptop', light: 'lanes-light.jpg', dark: 'lanes-dark.jpg', w: 2560, h: 1600, alt: alt || 'Who has what: a column for each driver, and the rides waiting for one' }),
+  simpleDesk: (alt) => ({ kind: 'laptop', light: 'simpledesk-light.jpg', dark: 'simpledesk-dark.jpg', w: 2560, h: 1600, alt: alt || 'The simple desk: Pick up, Drop off, and today’s rides in plain words' }),
+  start: (alt) => ({ kind: 'laptop', light: 'start-light.jpg', dark: 'start-dark.jpg', w: 2560, h: 1600, alt: alt || 'Getting started: the first-day steps, two of six done' }),
   kiosk: (alt) => ({ kind: 'tablet', light: 'kiosk-start.jpg', dark: 'kiosk-start.jpg', w: 1230, h: 1770, alt: alt || 'The lobby kiosk: Take me somewhere, or Pick me up later' }),
   kioskIdle: (alt) => ({ kind: 'tablet', light: 'kiosk-idle.jpg', dark: 'kiosk-idle.jpg', w: 1230, h: 1770, alt: alt || 'The kiosk while nobody is using it: the live map and a slide' }),
 };
@@ -66,7 +69,7 @@ const PAGES = [
     desc: 'Book a customer shuttle ride in four taps from the service desk or hotel front desk. The queue sorts itself, a busy meter shows the wait, and customers get a tracking link.',
     kicker: 'For the front desk and service advisors', h1: 'Book the shuttle <em>without leaving the conversation.</em>',
     lead: 'While the customer is standing at your counter: where they\'re going, when, their name and number. Four taps and they\'re in the queue, with a text to follow the van.',
-    seat: 'front', pics: [shot.desk()],
+    seat: 'front', pics: [shot.desk(), shot.lanes(), shot.simpleDesk()],
     day: [
       ['Check the wait', 'The busy meter says how long a new ride would wait right now, so you can give an honest answer.'],
       ['Book it', 'Pick up or drop off, the address, the time and the customer. Returning customers fill in from their phone number.'],
@@ -122,7 +125,7 @@ const PAGES = [
     desc: 'Shuttle dispatch software for managers: every van live on a map, a queue that sorts itself, driver schedules and timesheets, van care, customer ratings and cost per ride reports.',
     kicker: 'For managers', h1: 'The whole shuttle <em>on one screen.</em>',
     lead: 'Map mode shows every van moving live with the queue and drivers floating on top. Behind it: schedules, timesheets, van care, ratings and the reports you need to run it well.',
-    seat: 'manager', pics: [shot.map()],
+    seat: 'manager', pics: [shot.map(), shot.start()],
     day: [
       ['Morning', 'See who\'s on today, which vans are ready, and anything booked ahead.'],
       ['All day', 'Watch the queue sort itself. Step in only when something needs you: a late ride or a van out of service.'],
