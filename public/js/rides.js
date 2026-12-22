@@ -311,6 +311,7 @@ const Rides = (() => {
       const waits = f.type === 'dropoff' && f.priority !== 'urgent' && WAIT > 0 && new Date(f.scheduled_at) < earliest - 60000;
       const t = waits ? new Date(earliest).toISOString() : f.scheduled_at;
       el.innerHTML = `🕒 ${App.fmtTime(t)}${waits ? ` <span class="small">(${WAIT}-minute drop-off wait)</span>` : ''} · ${f.passengers || 1} ${Number(f.passengers) === 1 ? 'person' : 'people'}`;
+      const shut = App.closedOn(t); if (shut) el.insertAdjacentHTML('beforeend', `<div class="closed-warn">${esc(App.closedWarning(shut))}</div>`);
     }
     form.addEventListener('change', (e) => { if (e.target.name === 'priority') reviewTime(); });
     const steps = App.stepper(form, {

@@ -62,6 +62,7 @@ test('texts, customer-ready drop offs, and reports', async () => {
   assert.equal(sent.length, 1);
   assert.equal(sent[0].to, '+13035551234');
   assert.match(sent[0].body, /^Hi Pat, your .* shuttle pick up is booked for .*Track your driver here: https:\/\/shuttle\.test\/t\//);
+  assert.doesNotMatch(sent[0].body, /calendar/, 'a ride today needs no calendar link');
 
   // "On my way" texts the driver's name and vehicle.
   await driver(`/api/rides/${pickup.id}`, { method: 'PATCH', body: { driver_id: me.id } });
@@ -140,4 +141,23 @@ test('texts, customer-ready drop offs, and reports', async () => {
   assert.equal((await admin(`/api/reports?${range}&type=nonsense`)).data.type, 'all');
   assert.equal((await driver('/api/reports')).status, 403, 'reports are admin only');
   assert.equal((await admin('/api/reports?from=2026-05-02&to=2026-05-01')).status, 400);
+});
+
+test('a ride booked for another day: the text has an add-to-calendar link, in the customer’s language', async () => {
+  const admin = client(); await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  const later = new Date(Date.now() + 3 * 86400000).toISOString();
+  sent.length = 0;
+  const en = (await admin('/api/rides', { body: { type: 'pickup', customer_name: 'Lou Park', customer_phone: '303-555-2001', address: '2 Main', scheduled_at: later } })).data.ride;
+  await settle();
+  assert.match(sent[0].body, new RegExp(`Add it to your calendar: https://shuttle\\.test/t/${en.track_token}/calendar\\.ics$`));
+  sent.length = 0;
+  const es = (await admin('/api/rides', { body: { type: 'pickup', customer_name: 'Rosa Vega', customer_phone: '303-555-2002', address: '3 Main', scheduled_at: later, lang: 'es' } })).data.ride;
+  await settle();
+  assert.match(sent[0].body, /Agréguelo a su calendario: https:\/\/shuttle\.test\/t\/.+\/calendar\.ics$/);
+  const ics = await (await fetch(`${base}/t/${es.track_token}/calendar.ics`)).text();
+  assert.match(ics, /SUMMARY:Recogida en el shuttle de /); assert.match(ics, /Siga a su conductor/);
+  // A cancelled ride: the calendar shows it cancelled (and no alarm).
+  const c = await admin(`/api/rides/${en.id}`, { method: 'PATCH', body: { status: 'cancelled', cancel_reason: 'Customer called' } }); assert.equal(c.status, 200, JSON.stringify(c.data));
+  const gone = await (await fetch(`${base}/t/${en.track_token}/calendar.ics`)).text();
+  assert.match(gone, /STATUS:CANCELLED/); assert.doesNotMatch(gone, /VALARM/);
 });

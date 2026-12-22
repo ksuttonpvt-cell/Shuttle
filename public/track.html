@@ -111,7 +111,8 @@
         : `<div class="stops-line"><div class="stops-dots" aria-hidden="true">${'<i></i>'.repeat(Math.min(n, 6))}<i class="you"></i></div>
            <span>${S(`<b>${esc(ride.driver_name || 'Your driver')}</b> has ${n} stop${n === 1 ? '' : 's'} before ${ride.status === 'onboard' ? 'yours' : 'you'}`, `<b>${esc(ride.driver_name || 'Su conductor')}</b> tiene ${n} parada${n === 1 ? '' : 's'} antes de ${ride.status === 'onboard' ? 'la suya' : 'usted'}`)}</span></div>`;
       const lower = /^(We|You|Your|Heading|Ride)\b/.test(headline) ? headline.charAt(0).toLowerCase() + headline.slice(1) : headline;
-      body = `<div class="cust-hello">${S('Hi', 'Hola')} ${esc(first)}, ${lower}</div>
+      body = `${data.day_notice ? `<div class="day-notice${data.day_notice.kind === 'closed' ? ' is-closed' : ''}" role="status">${data.day_notice.kind === 'closed' ? '⛔' : data.day_notice.kind === 'late' ? '⏳' : '📣'} ${esc(data.day_notice.text)}</div>` : ''}
+        <div class="cust-hello">${S('Hi', 'Hola')} ${esc(first)}, ${lower}</div>
         ${big && !data.arrived_at ? `<div class="cust-big${['requested', 'assigned'].includes(ride.status) ? ' calm' : ''}">${esc(big)}</div>` : ''}
         ${stopsLine}
         ${driverCard}

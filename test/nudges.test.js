@@ -256,3 +256,32 @@ test('the automatic demo reply never repeats links or addresses typed on the for
   assert.match(t({ name: 'Ana', business: 'cheap-pills.com', lang: 'es' }).text, /demo para su negocio\./);
   assert.match(t({ name: 'Ana', business: 'Hotel Sol', lang: 'en' }).text, /Hi Ana,[\s\S]*demo for Hotel Sol\./, 'ordinary names are kept');
 });
+
+test('the owner’s notes on a business, and one reminder email on the follow-up date', async () => {
+  business('notesco', 'dealer'); business('otherco', 'dealer');
+  const home = site.homeApp; const srv = await new Promise((r) => { const s = home.listen(0, () => r(s)); });
+  const b = `http://127.0.0.1:${srv.address().port}`; let cookie = '';
+  const call = async (p, o = {}) => { const res = await fetch(b + p, { method: o.method || 'GET', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: o.body ? JSON.stringify(o.body) : undefined });
+    const sc = res.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0]; return { status: res.status, data: await res.json().catch(() => null) }; };
+  try {
+    assert.equal((await call('/api/server/businesses/notesco/notes')).status, 401);
+    await call('/api/login', { method: 'POST', body: { email: 'owner@home.test', password: 'home-pass-1' } });
+    assert.equal((await call('/api/server/businesses/nope/notes')).status, 404);
+    for (const bad of [{ notes: 5 }, { follow_up: '2027-02-30' }, { last_spoke: 'yesterday' }]) assert.equal((await call('/api/server/businesses/notesco/notes', { method: 'PUT', body: bad })).status, 400, JSON.stringify(bad));
+    const r = await call('/api/server/businesses/notesco/notes', { method: 'PUT', body: { notes: 'Talked to Pat.\nWants a second van in spring.', last_spoke: '2026-12-20', follow_up: '2027-01-05' } });
+    assert.equal(r.status, 200); assert.equal(r.data.notes.follow_up, '2027-01-05');
+    const row = (await call('/api/server/businesses')).data.businesses.find((x) => x.slug === 'notesco');
+    assert.deepEqual(row.my_notes, { has: true, last_spoke: '2026-12-20', follow_up: '2027-01-05' });
+    assert.equal((await call('/api/server/businesses')).data.businesses.find((x) => x.slug === 'otherco').my_notes, null);
+  } finally { srv.close(); }
+  sent.length = 0;
+  assert.deepEqual(home.locals.followTick(new Date('2027-01-04T17:00:00Z')), [], 'not yet');
+  assert.deepEqual(home.locals.followTick(new Date('2027-01-05T13:00:00Z')), [], 'before 8 in the morning');
+  assert.deepEqual(home.locals.followTick(new Date('2027-01-05T17:00:00Z')), ['notesco']);
+  await new Promise((r) => setTimeout(r, 20));
+  const m = sent.find((x) => x.to === 'owner@home.test'); assert.equal(m.subject, 'Follow up today: notesco Auto'); assert.match(m.text, /last spoke 2026-12-20/); assert.match(m.text, /second van in spring/);
+  assert.deepEqual(home.locals.followTick(new Date('2027-01-06T17:00:00Z')), [], 'once');
+  // A new follow-up date: reminded again on that day.
+  site.businesses.notes.set('notesco', { notes: 'x', follow_up: '2027-02-01' });
+  assert.deepEqual(home.locals.followTick(new Date('2027-02-01T17:00:00Z')), ['notesco']);
+});

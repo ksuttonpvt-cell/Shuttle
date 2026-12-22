@@ -448,6 +448,21 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   const emailsOff = (slug) => getMeta(`emails_off:${slug}`) === '1';
   const setEmailsOff = (slug, off) => setMeta(`emails_off:${slug}`, off ? '1' : '');
 
+  // ---------- the owner's private notes on each business (Server → Businesses → Notes) ----------
+  dir.exec(`CREATE TABLE IF NOT EXISTS biz_notes (
+    slug TEXT PRIMARY KEY, notes TEXT, last_spoke TEXT, follow_up TEXT, reminded TEXT, updated_at TEXT NOT NULL)`);
+  const notes = {
+    get: (slug) => dir.prepare('SELECT * FROM biz_notes WHERE slug = ?').get(slug) || null,
+    all: () => dir.prepare('SELECT * FROM biz_notes').all(),
+    set: (slug, n) => dir.prepare(`INSERT INTO biz_notes (slug, notes, last_spoke, follow_up, reminded, updated_at) VALUES (?, ?, ?, ?, NULL, ?)
+      ON CONFLICT(slug) DO UPDATE SET notes = excluded.notes, last_spoke = excluded.last_spoke,
+      reminded = CASE WHEN biz_notes.follow_up IS excluded.follow_up THEN biz_notes.reminded ELSE NULL END, follow_up = excluded.follow_up, updated_at = excluded.updated_at`)
+      .run(slug, n.notes || null, n.last_spoke || null, n.follow_up || null, now()),
+    // Follow-ups due on or before this day that haven't been reminded for that date.
+    due: (day) => dir.prepare('SELECT * FROM biz_notes WHERE follow_up IS NOT NULL AND follow_up <= ? AND (reminded IS NULL OR reminded <> follow_up) ORDER BY follow_up').all(day),
+    markReminded: (slug) => dir.prepare('UPDATE biz_notes SET reminded = follow_up WHERE slug = ?').run(slug),
+  };
+
   // ---------- "Book a demo" requests ----------
   // lang: the website page it came from (en | es); replied_at: the automatic reply went out; reminded_at: the owner was reminded it's waiting;
   // start_sent_at: the owner sent a ready-to-go sign-up link.
@@ -628,6 +643,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     dir.prepare('DELETE FROM businesses WHERE slug = ?').run(slug);
     dir.prepare('DELETE FROM plans WHERE slug = ?').run(slug);
     dir.prepare('DELETE FROM handoffs WHERE slug = ?').run(slug);
+    dir.prepare('DELETE FROM biz_notes WHERE slug = ?').run(slug);
     setMeta(`emails_off:${slug}`, '');
     setMeta('pending_deletes', JSON.stringify([...pendingDeletes().filter((p) => p.slug !== slug), { slug, to, at: now() }]));
     log(`Deleted business ${slug} (${b.name}). Its files go to data/deleted/${to} (kept 30 days).`);
@@ -635,7 +651,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   }
 
   return {
-    db: dir, dirFile, fileOf, list, getMeta, setMeta, logEmail, emailLog, emailsOff, setEmailsOff, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    db: dir, dirFile, fileOf, list, getMeta, setMeta, notes, logEmail, emailLog, emailsOff, setEmailsOff, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each

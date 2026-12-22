@@ -19,6 +19,7 @@
       <button id="newBtn">New ride</button>
     </div>
   </div>
+  <div id="dayNoticeBox" class="dn-box" hidden></div>
   <div id="forYou" aria-live="polite"></div>
   <div id="quickDrive" class="quick-drive" data-feature="quickdrive"></div>
 
@@ -111,6 +112,7 @@
 (async () => {
   const { $, api, esc } = App;
   await App.requireUser('advisor');
+  App.dayNotice(document.getElementById('dayNoticeBox'));
   $('#simpleView').onclick = () => { try { localStorage.setItem('shuttle.simpleDesk', '1'); } catch { /* fine */ } };
 
   // Queue / Back at the dealership / Map: the side menu on a computer, the bottom bar on a phone.

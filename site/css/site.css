@@ -491,3 +491,14 @@ html[data-theme="dark"] .bp-err { color: #ffb4a8; }
 .help-shot { margin: 16px 0 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface-soft); box-shadow: 0 8px 24px rgba(15, 23, 42, .08); }
 .help-shot img { display: block; width: 100%; height: auto; }
 .help-shot.phone-shot { max-width: 300px; border-radius: 22px; }
+
+/* Questions page (questions.html, built by scripts/site-faq.js) */
+.qa-page .faq-group { max-width: 760px; margin-top: 36px; }
+.qa-page .faq-group h2 { font-size: 22px; margin: 0 0 4px; }
+.qa-page details { border-bottom: 1px solid var(--line); padding: 18px 0; scroll-margin-top: 90px; }
+.qa-page summary { font-size: 18px; font-weight: 700; cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+.qa-page summary::-webkit-details-marker { display: none; }
+.qa-page summary::after { content: "+"; color: var(--pop); font-size: 24px; line-height: 1; flex: none; }
+.qa-page details[open] summary::after { content: "–"; }
+.qa-page details p { margin-top: 10px; color: var(--text); max-width: 680px; }
+.qa-page .faq-more { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 12px; }

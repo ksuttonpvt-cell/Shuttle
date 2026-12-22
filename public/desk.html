@@ -13,6 +13,7 @@
     <div><h1>Shuttle</h1><p>Book a ride, then watch it here.</p></div>
     <div class="actions" style="margin:0"><a class="btn btn-ghost btn-sm" id="fullDesk" href="/advisor" hidden>Full front desk</a></div>
   </div>
+  <div id="dayNoticeBox" class="dn-box" hidden></div>
 
   <form class="card sdesk-form" id="book" autocomplete="off" novalidate>
     <div class="sdesk-kind" role="radiogroup" aria-label="Pick up or drop off">
@@ -50,6 +51,7 @@
 (async () => {
   const { $, api, esc } = App;
   await App.requireUser('advisor');
+  App.dayNotice(document.getElementById('dayNoticeBox'));
   // On a plan with the full front desk, this is the "Simple view": a link back, and the choice is remembered.
   if (App.featureOn('advisor')) {
     $('#fullDesk').hidden = false;
@@ -99,6 +101,7 @@
     const later = $('[name=when]:checked').value === 'later';
     if (later && !$('#sAt').value) return App.flash($('#sMsg'), 'Pick the date and time.');
     const body = { type, customer_name: name, customer_phone: $('#sPhone').value.trim(), address, scheduled_at: later ? new Date($('#sAt').value).toISOString() : new Date().toISOString(), ...(spot || {}) };
+    { const shut = App.closedOn(body.scheduled_at); if (shut && !confirm(App.closedWarning(shut))) return; }
     $('#sGo').disabled = true;
     try {
       const r = await api('/api/rides', { body });
