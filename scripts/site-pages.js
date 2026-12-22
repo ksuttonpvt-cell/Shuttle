@@ -51,6 +51,8 @@ const PAGES = [
       ['The Team tab', 'Every van on a map and a call button for each driver, for when someone needs a hand.'],
       ['Report a problem', 'Damage, a breakdown or an accident, with photos straight from the camera.'],
       ['Tips, if the business allows', 'Drivers can add their own Venmo, Cash App or PayPal. Customers see it after the ride, and the money goes straight to the driver.'],
+      ['See who\'s free', 'A line on Today shows the other drivers on shift (free now, 2 rides, free about 10:40) and how many rides are waiting.'],
+      ['Loop routes', 'Driving a fixed loop? Pick it on Today, and riders at the stops see your van coming.'],
     ],
     faq: [
       ['Do drivers need a special phone?', 'No. Any Android phone or iPhone works. Drivers can install the app or use it in the browser.'],
@@ -78,11 +80,14 @@ const PAGES = [
       ['Drop-off wait', 'Optional: drop offs leave a few minutes after booking, so the van fills up.'],
       ['Assign or leave it', 'Pick a driver yourself, or let the closest free driver take it.'],
       ['Your name on everything', 'The texts and tracking page show your business, not ours.'],
+      ['Who has what', 'One column per driver with their rides in order, plus the rides still waiting, so three advisors and two drivers never double up.'],
+      ['A simple desk, too', 'Just Pick up or Drop off, a name and an address, and today\'s rides in plain words. No map. Anyone can switch to it.'],
     ],
     faq: [
       ['Do advisors need training?', 'Most people book their first ride in under a minute. Everything on the screen says what it does.'],
       ['Can customers book their own ride?', 'Yes: with a link or QR code, or at a lobby kiosk. Those rides land in the same queue.'],
       ['Does it work on a tablet at the counter?', 'Yes. It works on any computer, tablet or phone with a web browser.'],
+      ['Is there a simpler screen for people who only book rides?', 'Yes. The simple desk has two big buttons, a few boxes and today\'s rides. On the Free plan it\'s the front desk.'],
     ],
   },
   {
@@ -130,12 +135,17 @@ const PAGES = [
       ['Timesheets', 'Hours worked next to the schedule, breaks taken out, with a CSV for payroll.'],
       ['Van care', 'Miles per van and service reminders: oil changes, or tire rotations for electric vans.'],
       ['Customer ratings', 'Customers rate the ride; low ratings alert you. Drivers never see them.'],
+      ['Book rides yourself', 'A New ride button on your Overview, with the same steps as the front desk.'],
+      ['Papers and reminders', 'Licenses, insurance, registration and permits, with reminders before they run out and an insurance packet in one click.'],
+      ['Repairs and van costs', 'Log repairs, tires and washes. They\'re added to cost per ride.'],
+      ['Safe driving', 'Speeding flagged per driver from the van\'s location, so you can talk about it early.'],
       ['Switch off what you don\'t use', 'Every feature can be turned off for your team, any time.'],
     ],
     faq: [
       ['How many vans and drivers can we have?', 'From one van on the free plan up to large fleets. Pick a plan, or add vans and drivers one at a time.'],
       ['Can I share a live map with someone outside?', 'Yes: watch-only map links that run out after a few hours, with no customer names or addresses.'],
       ['Where is our data kept?', 'Each business has its own separate database, backed up every day.'],
+      ['How do we get started?', 'A Getting started list on your Overview walks you through it: your place on the map, a van, a driver, a first shift and a test ride. Each step ticks itself off.'],
     ],
   },
   {
@@ -238,6 +248,10 @@ const PAGES = [
       ['Your hotel\'s look', 'Your logo and colors on everything guests see.'],
       ['Busy times', 'The wait time on every screen and the kiosk goes up by itself when it\'s busy.'],
       ['Breaks and shifts', 'Driver schedules, breaks and timesheets for payroll.'],
+      ['Airport pickups', 'Add the flight to the ride. Guests tap "getting bags" or "at the curb, door 3" on their link, so the driver knows where to stop.'],
+      ['Loop routes', 'A fixed loop downtown or to the convention center, with a live map guests open from a sign at each stop.'],
+      ['Airport trip count', 'Trips to the airport each month, by van, next to any airport access fees.'],
+      ['Crew car log', 'Lend a car to a flight crew or a guest and see who has it and when it\'s due back.'],
     ],
     faq: [
       ['Can guests book without an app?', 'Yes, at the lobby kiosk or with a link or QR code. Nothing to install.'],
@@ -293,7 +307,7 @@ const PAGES = [
     ],
     faq: [
       ['How much does it cost?', 'One van is free. Paid plans add vans, drivers and features; see Pricing.'],
-      ['How long does setup take?', 'Minutes: add your van and driver, and book your first ride.'],
+      ['How long does setup take?', 'Minutes. A Getting started list walks you through it: your place, your van, a driver and a test ride.'],
     ],
   },
   {
@@ -316,6 +330,8 @@ const PAGES = [
       ['Lot kiosk', 'A tablet at the lot for self-serve booking.'],
       ['Driver breaks', 'No rides offered on a break; the others pick them up.'],
       ['Your brand', 'Your lot\'s name and colors, not ours.'],
+      ['Terminal loops', 'Run the lot-to-terminal loop with a live map riders open from a sign at each stop.'],
+      ['Airport trip count', 'Each van\'s trips to the terminals each month, next to the access fees they add up to.'],
     ],
     faq: [
       ['Can customers book without an app?', 'Yes. They use a link, a QR code or the lot kiosk.'],
@@ -342,6 +358,8 @@ const PAGES = [
       ['A driver app', 'One next stop and one big button, on any phone.'],
       ['Know your numbers', 'Rides, waits, miles, hours and cost per ride, with CSV downloads.'],
       ['Grow at your pace', 'Start free with one van. Add vans, drivers and features when you need them.'],
+      ['Repeating trips', 'The same rider every weekday at 7? Set it once, and the ride is booked each day.'],
+      ['Papers and reminders', 'Driver licenses, insurance and inspections in one place, with reminders before they run out.'],
     ],
     faq: [
       ['Does it charge riders for me?', 'Not today. Rides are booked and tracked here; if you charge fares, collect them the way you already do.'],
@@ -369,6 +387,8 @@ const PAGES = [
       ['Every device', 'Phones, tablets and computers. Nothing to install for riders.'],
       ['Your look', 'Your logo and colors everywhere riders see.'],
       ['Free to start', 'One van free, with more as you grow.'],
+      ['Accessible rides', 'Riders can ask for a wheelchair-accessible van. Only drivers with one are offered the ride, and every request is logged.'],
+      ['A simple desk', 'For whoever books rides: two big buttons, a name and an address, and today\'s rides in plain words.'],
     ],
     faq: [
       ['Is it only for car businesses?', 'No. It works for any business that gives people rides in its own vans.'],
