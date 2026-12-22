@@ -1514,6 +1514,9 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 @media (max-width: 420px) { .where-btns { grid-template-columns: 1fr; } }
 .ride-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin: .25rem 0; }
 .ride-tags .tag { font-size: .8rem; padding: .1rem .45rem; border-radius: 999px; background: var(--gray-bg); color: var(--ink); white-space: nowrap; }
+.ride-tags .tag { max-width: 100%; overflow-wrap: anywhere; }
+.ride-tags .tag:not(:has(*)) { white-space: nowrap; }
+.ride-tags .tag:has(*) { white-space: normal; }
 .ride-tags .tag.hot { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .paper-row, .exp-row, .loan-row, .rep-row, .loop-row, .place-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .8rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
 .paper-row:last-child, .exp-row:last-child, .loan-row:last-child, .rep-row:last-child, .loop-row:last-child, .place-row:last-child { border-bottom: 0; }

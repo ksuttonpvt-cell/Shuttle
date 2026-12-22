@@ -241,3 +241,14 @@ test('quick drive: a desk person who also drives starts and ends a shift with on
   assert.equal((await desk('/api/quickdrive')).data.on_duty, false);
   const pt = (await a('/api/reports/part-time')).data; assert.ok(pt.people.some((x) => x.id === u.id && x.shifts === 1));
 });
+
+test('odd input: built-in names as kinds, dates that do not exist, a month 13', async () => {
+  const a = await boss(); const { u: d } = await person('driver');
+  for (const kind of ['__proto__', 'toString', 'constructor', 'hasOwnProperty']) {
+    assert.equal((await a('/api/papers', { kind, driver_id: d.id, expires: day(10) })).status, 400, `paper kind ${kind}`);
+    assert.equal((await a('/api/expenses', { kind, cost: 5, day: day(-1) })).status, 400, `expense kind ${kind}`);
+  }
+  assert.equal((await a('/api/papers', { kind: 'license', driver_id: d.id, expires: '2027-02-30' })).status, 400, 'no Feb 30');
+  assert.equal((await a('/api/expenses', { kind: 'repair', cost: 5, day: '2026-04-31' })).status, 400, 'no Apr 31');
+  const r = await a('/api/reports/places?month=2026-13'); assert.equal(r.status, 200); assert.match(r.data.month, /^\d{4}-(0[1-9]|1[0-2])$/);
+});

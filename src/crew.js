@@ -340,7 +340,7 @@ function mountCrew(app, ctx) {
   ctx.openIncidents = (vehicleId) => q("SELECT COUNT(*) AS n FROM incidents WHERE vehicle_id = ? AND status = 'open'").get(vehicleId).n;
   app.post('/api/driver/incidents', requireRole('driver'), express.json({ limit: '12mb' }), (req, res) => {
     const b = req.body || {};
-    if (!KINDS[b.kind]) return bad(res, 'Pick what happened: damage, an accident, a breakdown or something else.');
+    if (!Object.hasOwn(KINDS, String(b.kind))) return bad(res, 'Pick what happened: damage, an accident, a breakdown or something else.');
     const vid = num(b.vehicle_id) || req.user.vehicle_id || null;
     const v = vid ? q('SELECT * FROM vehicles WHERE id = ?').get(vid) : null;
     if (vid && !v) return bad(res, 'Pick the van.');
