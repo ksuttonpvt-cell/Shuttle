@@ -29,7 +29,7 @@ Widget _card(BuildContext context, String title, List<Widget> children, {Widget?
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Expanded(child: Text(title, style: t.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
-            if (action != null) action,
+            ?action,
           ]),
           ...children,
         ]),
@@ -250,10 +250,12 @@ class _LostSheetState extends State<_LostSheet> {
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() {
-        _busy = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
-      });
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
     }
   }
 
