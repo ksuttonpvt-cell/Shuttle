@@ -2681,7 +2681,7 @@
 
   // ---------- page speed on real devices ----------
   const secs = (v) => (v == null ? '—' : v >= 10000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
-  const PAGE_NAME = { '/': 'Home', '/admin': 'Manager', '/advisor': 'Front desk', '/driver': 'Driver', '/login': 'Sign in', '/request': 'Customer request', '/t': 'Customer tracking', '/reset': 'Password reset' };
+  const PAGE_NAME = { '/': 'Home', '/admin': 'Manager', '/advisor': 'Front desk', '/desk': 'Simple desk', '/driver': 'Driver', '/login': 'Sign in', '/request': 'Customer request', '/t': 'Customer tracking', '/reset': 'Password reset' };
   async function loadPerf() {
     const d = await api(`/api/server/perf?days=${$('#perfDays').value}`);
     if (!d.count) { $('#perfOut').innerHTML = 'No page loads measured yet. They appear here as people open the site (after this update reaches the phones).'; return; }

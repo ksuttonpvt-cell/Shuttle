@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <script>/* apply the saved light/dark choice and any look preview before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;var q=new URLSearchParams(location.search).get("look");if(q==="branded"||q==="classic")localStorage.setItem("shuttle.look",q);else if(q==="off")localStorage.removeItem("shuttle.look");var l=localStorage.getItem("shuttle.look");if(l==="branded"||l==="classic")document.documentElement.dataset.look=l}catch(e){}</script><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Front desk</title>
+<script>/* people who picked the Simple view go straight to it (?full opens this page anyway) */try{if(localStorage.getItem("shuttle.simpleDesk")==="1"&&!/[?&]full\b/.test(location.search))location.replace("/desk")}catch(e){}</script>
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="/css/app.css">
 </head>
@@ -13,6 +14,7 @@
   <div class="page-head">
     <div><h1>Shuttle queue</h1><p>In the order the shuttle should handle them: overdue, urgent and soonest first.</p></div>
     <div class="actions" style="margin:0">
+      <a class="btn btn-quiet" id="simpleView" href="/desk" title="Just booking and today's rides: no map">Simple view</a>
       <button class="btn-quiet" id="shareRequest" data-feature="request">Customer request link</button>
       <button id="newBtn">New ride</button>
     </div>
@@ -109,6 +111,7 @@
 (async () => {
   const { $, api, esc } = App;
   await App.requireUser('advisor');
+  $('#simpleView').onclick = () => { try { localStorage.setItem('shuttle.simpleDesk', '1'); } catch { /* fine */ } };
 
   // Queue / Back at the dealership / Map: the side menu on a computer, the bottom bar on a phone.
   const nav = App.pageNav('Front desk', [

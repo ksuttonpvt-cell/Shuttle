@@ -1575,3 +1575,30 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .lane-give select { width: auto; min-height: 0; margin: 0; padding: .2rem 1.8rem .2rem .5rem; font-size: .82rem; }
 @media (max-width: 700px) { .lanes { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; overflow-x: visible; } }
 .team-line { padding: .55rem .8rem; border-radius: 10px; background: color-mix(in srgb, var(--line) 30%, transparent); margin: .2rem 0 .6rem; line-height: 1.5; }
+
+/* Simple desk: book a ride and watch today's rides, nothing else */
+.sdesk { max-width: 760px; display: grid; gap: 1rem; }
+.sdesk-kind { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.sdesk-choice { display: grid; gap: .15rem; justify-items: center; padding: 1.1rem .6rem; font-size: 1.25rem; font-weight: 700; border-radius: 14px; background: var(--card); color: var(--ink); border: 2px solid var(--line); min-height: 96px; white-space: normal; }
+.sdesk-choice span { font-size: 1.6rem; line-height: 1; }
+.sdesk-choice small { font-size: .85rem; font-weight: 500; color: var(--muted); }
+.sdesk-choice.on { border-color: var(--accent, #e11d48); background: color-mix(in srgb, var(--accent, #e11d48) 12%, var(--card)); }
+.sdesk-fields { margin-top: 1rem; }
+.sdesk-hits { display: grid; gap: .25rem; margin-top: .3rem; }
+.sdesk-hit { text-align: left; white-space: normal; background: var(--subtle, transparent); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .6rem; font-size: .9rem; min-height: 0; }
+.sdesk-when { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; margin-top: .8rem; }
+.sdesk-when .check { margin: 0; }
+.sdesk-when input[type=datetime-local] { margin: 0; max-width: 16rem; }
+.sdesk-ride { display: flex; gap: .7rem; align-items: flex-start; padding: .7rem .2rem; border-bottom: 1px solid var(--line); }
+.sdesk-ride:last-child { border-bottom: 0; }
+.sdesk-icon { font-size: 1.3rem; line-height: 1.2; }
+.sdesk-icon.up { color: #2563eb; }
+.sdesk-icon.down { color: #d97706; }
+.sdesk-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sdesk-where { font-weight: 600; margin-top: .1rem; }
+.sdesk-ride.st-onboard .sdesk-where { color: #16a34a; }
+.sdesk-ride.is-late .sdesk-where { color: var(--red); }
+.sdesk-ride.st-completed, .sdesk-ride.st-cancelled { opacity: .7; }
+.sdesk-acts { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; }
+.sdesk-reasons { display: grid; gap: .4rem; }
+@media (max-width: 520px) { .sdesk-ride { flex-wrap: wrap; } .sdesk-acts { width: 100%; justify-content: flex-start; padding-left: 2rem; } }
