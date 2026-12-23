@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.66.1",
+    "date": "2026-12-23",
+    "title": "Notifications open the current address",
+    "changes": [
+      "Tapping a driver notification now opens the business's current address (like turaslubtha.com/pinevalley/driver), even on a phone that turned notifications on at an old address.",
+      "A phone that turns notifications on again (for example from the new address) replaces its old sign-up, so it doesn't get every notification twice."
+    ]
+  },
+  {
     "version": "3.66.0",
     "date": "2026-12-22",
     "title": "Message all drivers, notes for the next driver, break reminder, remembered addresses, kind words in the monthly report, driver app 1.10",
