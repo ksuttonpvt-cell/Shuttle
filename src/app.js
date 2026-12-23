@@ -651,7 +651,7 @@ function createApp(db, opts = {}) {
   const emailOn = (k) => { const v = getSettings()[`email_${k}`]; return k === 'booked' ? v === '1' : v !== '0'; };
 
   // ---------- driver phone notifications ----------
-  const push = createPush(db, { sender: opts.pushSender });
+  const push = createPush(db, { sender: opts.pushSender, linkBase: () => (opts.siteUrl && opts.siteUrl()) || getSettings().link_base || getSettings().site_url || '' });
   // ---------- customer links ----------
   // Tracking links use a short code: 8 letters and digits that can't be mixed up
   // (no 0/O, 1/I/L or U), e.g. yoursite.com/t/K7M2Q9XA. Upper or lower case both work.

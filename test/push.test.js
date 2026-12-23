@@ -90,7 +90,7 @@ test('drivers get lock-screen notifications for new, assigned and cancelled ride
   assert.equal(delivered[0].endpoint, danaPhone.endpoint);
   assert.equal(delivered[0].title, '🚐 New shuttle ride');
   assert.match(delivered[0].body, /^Pat Lee — Pick up .* · 1 Main St$/);
-  assert.equal(delivered[0].url, '/driver');
+  assert.match(delivered[0].url, /^(https?:\/\/[^/]+)?\/driver$/);
 
   // Assigned by an advisor/admin -> that driver
   delivered.length = 0;
@@ -168,4 +168,23 @@ test('all driver shifts end automatically at 8 PM (dealership time)', async () =
   const s = (await admin('/api/settings', { method: 'PATCH', body: { auto_end_shift: '20:00' } })).data.settings;
   assert.equal(s.auto_end_shift, '20:00');
   assert.equal(s.auto_end_last, undefined, 'internal bookkeeping is not sent to browsers');
+});
+
+test('taps open the business’s current address; the same phone signing up again replaces its old sign-up', async () => {
+  const { openDb: open } = require('../src/db');
+  const db2 = open(':memory:');
+  db2.exec("INSERT INTO users (name, email, role, password_hash) VALUES ('D', 'd@x.test', 'driver', 'x')");
+  const got = [];
+  let site = 'https://turaslubtha.com/pinevalley';
+  const p = createPush(db2, { sender: async (sub, payload) => { got.push({ endpoint: sub.endpoint, ...JSON.parse(payload) }); }, linkBase: () => site });
+  const phoneOld = fakeSubscription(901); const phoneNew = fakeSubscription(902); const tablet = fakeSubscription(903);
+  p.subscribe(1, phoneOld, 'Android Chrome'); p.subscribe(1, tablet, 'iPad Safari');
+  p.subscribe(1, phoneNew, 'Android Chrome'); // the same phone, now from the new address
+  await p.notifyUsers([1], { title: 'Hi', url: '/driver' });
+  assert.deepEqual(got.map((x) => x.endpoint).sort(), [phoneNew.endpoint, tablet.endpoint].sort(), 'one notification per phone');
+  assert.equal(got[0].url, 'https://turaslubtha.com/pinevalley/driver');
+  got.length = 0; await p.notifyUsers([1], { url: '/pinevalley/admin#reports' });
+  assert.equal(got[0].url, 'https://turaslubtha.com/pinevalley/admin#reports', 'no doubled path');
+  site = ''; got.length = 0; await p.notifyUsers([1], { url: '/driver' });
+  assert.equal(got[0].url, '/driver', 'no address known: left as it was');
 });

@@ -173,11 +173,14 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
   const url = new URL(underBase(data.url || '/driver'), self.location.origin).href;
+  // A link to the business's newer address: open it there (this phone signed up on an older one).
+  const elsewhere = new URL(url).origin !== self.location.origin;
   event.waitUntil((async () => {
     if (data.offer_id && (event.action === 'accept' || event.action === 'decline')) {
       await fetch(underBase(`/api/offers/${data.offer_id}/${event.action}`), { method: 'POST', credentials: 'same-origin' }).catch(() => {});
       if (event.action === 'decline') return;
     }
+    if (elsewhere) { await self.clients.openWindow(url); return; }
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) {
       if (w.url.startsWith(self.location.origin + BASE + '/')) { await w.focus(); if ('navigate' in w) await w.navigate(url).catch(() => {}); return; }

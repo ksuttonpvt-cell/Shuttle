@@ -3,7 +3,7 @@
 // database, so there is nothing to sign up for or configure.
 const webpush = require('web-push');
 
-function createPush(db, { sender, subject } = {}) {
+function createPush(db, { sender, subject, linkBase } = {}) {
   const q = (sql) => db.prepare(sql);
   db.exec(`
     CREATE TABLE IF NOT EXISTS push_subscriptions (
@@ -45,6 +45,10 @@ function createPush(db, { sender, subject } = {}) {
     q(`INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, device) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device`)
       .run(userId, endpoint, p256dh, auth, String(device || '').slice(0, 200));
+    // The same phone signing up again (often from a new web address): keep only the newest, so it
+    // doesn't get every notification twice and taps open the address it signed up from last.
+    const dev = String(device || '').slice(0, 200);
+    if (dev) q('DELETE FROM push_subscriptions WHERE user_id = ? AND device = ? AND endpoint <> ?').run(userId, dev, endpoint);
   }
   function unsubscribe(endpoint) { q('DELETE FROM push_subscriptions WHERE endpoint = ?').run(String(endpoint || '')); }
   const countFor = (userId) => q('SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id = ?').get(userId).n;
@@ -55,7 +59,15 @@ function createPush(db, { sender, subject } = {}) {
     const ids = [...new Set(userIds.filter(Boolean))];
     if (!ids.length) return { sent: 0, failed: 0 };
     const subs = q(`SELECT * FROM push_subscriptions WHERE user_id IN (${ids.map(() => '?').join(',')})`).all(...ids);
-    const payload = JSON.stringify({ title: 'Shuttle', url: '/driver', ...message });
+    // Taps open the business's current address (turaslubtha.com/pinevalley/driver), not the one
+    // the phone first signed up from, which may be an old address.
+    const msg = { title: 'Shuttle', url: '/driver', ...message };
+    const base = String((linkBase && linkBase()) || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\//i.test(base) && typeof msg.url === 'string' && msg.url.startsWith('/') && !msg.url.startsWith('//')) {
+      const path = new URL(base).pathname.replace(/\/+$/, '');
+      msg.url = base + (path && (msg.url === path || msg.url.startsWith(`${path}/`)) ? msg.url.slice(path.length) : msg.url);
+    }
+    const payload = JSON.stringify(msg);
     let sent = 0; let failed = 0;
     await Promise.all(subs.map(async (s) => {
       try {
