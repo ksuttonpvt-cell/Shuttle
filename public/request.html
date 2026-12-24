@@ -36,8 +36,10 @@
       <h2 class="step-q" data-es="Su nombre y teléfono">Your name and phone</h2>
       <label data-es="Su nombre *">Your name *</label><input name="customer_name" required autocomplete="name">
       <label data-es="Celular *">Mobile phone *</label><input name="customer_phone" type="tel" required autocomplete="tel">
+      <details class="req-more" id="reachMore"><summary data-es="Más formas de contactarlo (opcional)">More ways to reach you (optional)</summary>
       <label data-es="¿Cómo prefiere que lo contactemos?">Best way to reach you</label><select name="reach_by"><option value="" data-es="Mensaje o llamada">Text or call</option><option value="text" data-es="Mándenme un mensaje">Text me</option><option value="call" data-es="Llámenme">Call me</option></select>
       <label data-es="Correo electrónico">Email</label><input name="customer_email" type="email" autocomplete="email">
+      </details>
     </section>
     <section data-step="where" data-title="Location" data-title-es="Lugar" hidden>
       <h2 class="step-q" id="addrLabel">Where should we pick you up?</h2>
@@ -56,13 +58,14 @@
         <div><label data-es="Personas">People riding</label><input name="passengers" type="number" min="1" max="7" value="1" inputmode="numeric"></div>
       </div>
       <div class="small muted" id="waitNote" hidden></div>
-      <div id="flightBox" hidden><label data-es="Vuelo (si va o viene del aeropuerto)">Flight (if you're going to or coming from the airport)</label><input name="flight" maxlength="12" placeholder="UA 1234" autocapitalize="characters"></div>
+      <div id="flightBox" hidden><label class="check"><input type="checkbox" id="wantFlight"> <span data-es="✈️ Voy al aeropuerto o vengo de él">✈️ I'm going to or coming from the airport</span></label>
+        <div id="flightIn" hidden><label data-es="Número de vuelo">Flight number</label><input name="flight" maxlength="12" placeholder="UA 1234" autocapitalize="characters"></div></div>
       <label class="check" id="accBox" hidden><input type="checkbox" name="accessible" value="1"> <span data-es="♿ Necesito una van accesible para silla de ruedas">♿ I need a wheelchair-accessible van</span></label>
       <div id="backBox" hidden>
         <label class="check"><input type="checkbox" id="wantBack"> <span data-es="También necesito el viaje de regreso otro día">I also need a ride back on another day</span></label>
         <div class="row" id="backWhen" hidden>
           <div><label data-es="Regreso: fecha y hora">Ride back: date &amp; time</label><input name="return_at" type="datetime-local"></div>
-          <div><label data-es="Vuelo de regreso">Flight back</label><input name="return_flight" maxlength="12" placeholder="UA 99" autocapitalize="characters"></div>
+          <div id="backFlight" hidden><label data-es="Vuelo de regreso">Flight back</label><input name="return_flight" maxlength="12" placeholder="UA 99" autocapitalize="characters"></div>
         </div>
       </div>
     </section>
@@ -169,6 +172,11 @@
   };
   f.hidden = false;
   $('#flightBox').hidden = !info.flights; $('#accBox').hidden = !info.accessible; $('#backBox').hidden = !info.returns;
+  // Flights only for airport rides: the boxes open when the customer says it's an airport ride.
+  $('#wantFlight').addEventListener('change', () => {
+    const on = $('#wantFlight').checked; $('#flightIn').hidden = !on; $('#backFlight').hidden = !on;
+    if (!on) { f.elements.flight.value = ''; f.elements.return_flight.value = ''; } else f.elements.flight.focus();
+  });
   $('#wantBack').addEventListener('change', () => { $('#backWhen').hidden = !$('#wantBack').checked; if ($('#wantBack').checked && !f.elements.return_at.value) f.elements.return_at.value = App.toLocalInput(new Date(Date.now() + 2 * 86400000)); });
   const steps = App.stepper(f, {
     msg: $('#msg'), noFocus: false,
@@ -178,7 +186,7 @@
         const raw = f.elements.customer_phone.value.trim(); const d = raw.replace(/\D/g, '');
         if (!(againPhone && !raw) && !(d.length === 10 || (d.length === 11 && d[0] === '1') || (raw.startsWith('+') && d.length >= 10 && d.length <= 15))) return S('Please enter your full mobile number, with area code.', 'Escriba su número de celular completo, con código de área.');
         const em = f.elements.customer_email.value.trim();
-        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return S('That email doesn’t look right. Check it, or leave it blank.', 'Ese correo no parece correcto. Revíselo o déjelo en blanco.');
+        if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { $('#reachMore').open = true; } if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return S('That email doesn’t look right. Check it, or leave it blank.', 'Ese correo no parece correcto. Revíselo o déjelo en blanco.');
         return null;
       },
       where: () => (f.elements.lat.value ? null : PIN_HINT()),
@@ -334,6 +342,7 @@
     body.scheduled_at = at.toISOString();
     if (!body.lat) { body.lat = null; body.lng = null; }
     body.accessible = !!body.accessible; body.qualifies = !!body.qualifies;
+    if (!$('#wantFlight').checked) { delete body.flight; delete body.return_flight; }
     if ($('#wantBack').checked && body.return_at) body.return_at = new Date(body.return_at).toISOString(); else { delete body.return_at; delete body.return_flight; }
     if (info.qualify_ask && !$('#qualifyBox').hidden && !body.qualifies) return App.flash($('#msg'), S('Please tick the box to say the shuttle is for you.', 'Marque la casilla para confirmar que el shuttle es para usted.'));
     try {

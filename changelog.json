@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.74.0",
+    "date": "2026-12-24",
+    "title": "Kiosk breakfast and lunch spots, and simpler screens",
+    "changes": [
+      "🍳 Kiosk breakfast and lunch spots: in Settings → Lobby kiosk, mark a popular place Breakfast or Lunch and say about how long most people stay. In those hours (breakfast until 11, lunch 11 to 2, both adjustable) they show at the top of \"Where are we going?\", with the drive time. Everyday places show below, and they're the only ones shown the rest of the day.",
+      "🚐 Pick you up after: after a breakfast or lunch drop off, the kiosk asks \"Want us to pick you up after?\" The choices are in 45 minutes, 1 hour, 1½ hours, or when their car is ready. The ride back is booked from the same spot and linked to the drop off. English and Spanish.",
+      "👥 Front desk: Queue, Today and Map all show the same \"Drivers on shift\" list, instead of three different ones.",
+      "📝 Booking form: email and best way to reach you are under \"More ways to reach you (optional)\". The flight boxes only open after \"I'm going to or coming from the airport\" is ticked.",
+      "⚙️ Settings: on Rides and on Parts, the everyday settings come first and the rest is under \"More options\". Find a setting still finds them and opens them."
+    ]
+  },
+  {
     "version": "3.73.0",
     "date": "2026-12-24",
     "title": "Live demo: calmer and every screen at once",

@@ -3986,4 +3986,20 @@ window.ES_TEXT = {
   'Taken off the bill.': 'Quitado de la factura.',
   'Added to this bill. The first invoice is prorated.': 'Agregado a esta factura. La primera factura se prorratea.',
   'Take this location off the bill? It goes to the free basics until it picks a plan of its own in Settings → Billing.': '¿Quitar este local de la factura? Pasa a lo básico gratis hasta que elija su propio plan en Ajustes → Facturación.',
+  // Kiosk: breakfast and lunch spots
+  'Mark a place': 'Marque un lugar',
+  'Breakfast': 'Desayuno',
+  'Lunch': 'Almuerzo',
+  'or': 'o',
+  'and it shows at the top in those hours. After the drop off, the kiosk offers to pick the customer up again (about how long most people stay, or when their car is ready). Everyday places always show.': 'y aparece arriba en esas horas. Después de dejar al cliente, el kiosco ofrece recogerlo otra vez (más o menos lo que la mayoría se queda, o cuando su auto esté listo). Los lugares de todos los días siempre aparecen.',
+  'Everyday': 'Todos los días',
+  '🍳 Breakfast': '🍳 Desayuno',
+  '🥪 Lunch': '🥪 Almuerzo',
+  'Stay 30 min': 'Se quedan 30 min',
+  'Stay 45 min': 'Se quedan 45 min',
+  'Stay 1 hr': 'Se quedan 1 hora',
+  'Stay 1½ hr': 'Se quedan 1½ horas',
+  // Kiosk: breakfast and lunch spots
+  'More options: busy meter, ride offers, RO numbers, closing old rides': 'Más opciones: medidor de espera, ofertas de viajes, números de RO, cerrar viajes viejos',
+  'More options: who can book, help from shuttle drivers, proof of delivery': 'Más opciones: quién puede reservar, ayuda de los conductores del shuttle, prueba de entrega',
 };

@@ -24,6 +24,13 @@
       boardT: 'Shuttle board', next: (m) => `Next shuttle in about ${m} min`, noShift: 'No shuttle on the road right now', onRoad: (n) => `${n} shuttle${n === 1 ? '' : 's'} on the road`,
       sWaiting: 'Waiting for a driver', sAssigned: (v) => (v ? `${v} is coming for you` : 'Driver assigned'), sComing: 'Driver on the way', sHere: 'Your shuttle is here!', lobby: 'In the lobby', nobody: 'Nobody waiting. Book a ride!',
       reconnecting: 'Reconnecting…', offT: 'Book from your phone', offS: 'This screen can’t reach the shuttle right now. Scan this with your phone’s camera to book your ride:',
+      backT: 'Want us to pick you up after?', backS: (b) => `We’ll come back to the same spot and bring you to ${b}.`, noBack: 'No thanks, just the drop off',
+      breakfastH: '🍳 Breakfast nearby', lunchH: '🥪 Lunch nearby', mealS: 'we’ll come back for you after', popular: '📍 Popular places',
+      dur: (m) => (m === 60 ? '1 hour' : m === 90 ? '1½ hours' : `${m} minutes`), short: (m) => (m === 60 ? '1 hr' : m === 90 ? '1½ hr' : `${m} min`),
+      stay: (d) => `Most stay about ${d}`, inT: (d) => `In ${d}`, aboutAt: (c) => `About ${c}`, mins: (m) => `${m} min`, dropNow: 'drop off now',
+      readyT: 'When my car is ready', readyS: 'We’ll text you, then come get you',
+      backAt: (c) => `pick up after about ${c}`, backReady: 'pick up when your car is ready',
+      doneBack: (c) => ` We’ll come back for you about ${c}.`, doneReady: ' When your car is ready, we’ll text you and come get you.',
       offDesk: 'This screen can’t reach the shuttle right now. Please ask the front desk for a ride.', offOr: 'Or open', offCall: (p) => `Or call the front desk: ${p}`,
     },
     es: {
@@ -45,6 +52,13 @@
       boardT: 'Transporte', next: (m) => `Próximo transporte en unos ${m} min`, noShift: 'No hay transporte en servicio ahora', onRoad: (n) => `${n} vehículo${n === 1 ? '' : 's'} en servicio`,
       sWaiting: 'Esperando conductor', sAssigned: (v) => (v ? `${v} viene por usted` : 'Conductor asignado'), sComing: 'Conductor en camino', sHere: '¡Su transporte llegó!', lobby: 'En la sala', nobody: 'Nadie esperando. ¡Reserve!',
       reconnecting: 'Reconectando…', offT: 'Reserve desde su teléfono', offS: 'Esta pantalla no puede conectarse ahora. Escanee esto con la cámara de su teléfono para reservar:',
+      backT: '¿Quiere que lo recojamos después?', backS: (b) => `Volvemos al mismo lugar y lo traemos a ${b}.`, noBack: 'No, gracias, solo dejarme',
+      breakfastH: '🍳 Desayuno cerca', lunchH: '🥪 Almuerzo cerca', mealS: 'lo recogemos después', popular: '📍 Lugares populares',
+      dur: (m) => (m === 60 ? '1 hora' : m === 90 ? '1½ horas' : `${m} minutos`), short: (m) => (m === 60 ? '1 hora' : m === 90 ? '1½ horas' : `${m} min`),
+      stay: (d) => `La mayoría se queda unos ${d}`, inT: (d) => `En ${d}`, aboutAt: (c) => `A eso de las ${c}`, mins: (m) => `${m} min`, dropNow: 'dejar ahora',
+      readyT: 'Cuando mi auto esté listo', readyS: 'Le enviamos un mensaje y vamos por usted',
+      backAt: (c) => `recoger a eso de las ${c}`, backReady: 'recoger cuando su auto esté listo',
+      doneBack: (c) => ` Volvemos por usted a eso de las ${c}.`, doneReady: ' Cuando su auto esté listo, le enviamos un mensaje y vamos por usted.',
       offDesk: 'Esta pantalla no puede conectarse ahora. Pida su transporte en recepción.', offOr: 'O abra', offCall: (p) => `O llame a recepción: ${p}`,
     },
   };
@@ -90,18 +104,20 @@
   function show(name) {
     screen = name;
     $$('[data-screen]').forEach((el) => { el.hidden = el.dataset.screen !== name; });
-    const n = { idle: 0, start: 1, where: 2, when: 2, who: 3, done: 3, checkin: 2, checked: 3, offline: 0 }[name];
+    const n = { idle: 0, start: 1, where: 2, back: 2, when: 2, who: 3, done: 3, checkin: 2, checked: 3, offline: 0 }[name];
     $$('.k-progress i').forEach((el, i) => el.classList.toggle('on', i < n));
     root.dataset.step = name;
     if (name === 'where') { $('#kWhereTitle').textContent = kind === 'dropoff' ? t('whereD') : t('whereP'); setTimeout(() => $('#kAddr').focus(), 60); }
     if (name === 'who') { setTimeout(() => $('#kNameIn').focus(), 60); paintSummary(); }
     if (name === 'checkin') setTimeout(() => $('#kCheckPhone').focus(), 60);
     if (name === 'when') paintSlots();
+    if (name === 'back') paintBack();
+    if (name === 'where') paintPlaces();
     if (name === 'offline') paintOffline();
     poke();
   }
   function home() {
-    kind = 'dropoff'; spot = null; people = 1; booked = null; pickAt = null;
+    kind = 'dropoff'; spot = null; people = 1; booked = null; pickAt = null; backIn = null;
     $('#kAddr').value = ''; $('#kSugs').innerHTML = ''; $('#kNameIn').value = ''; $('#kPhone').value = '';
     $('#kCheckPhone').value = ''; $('#kCheckList').innerHTML = '';
     $$('.k-msg').forEach((m) => { m.textContent = ''; }); paintPeople();
@@ -140,17 +156,31 @@
   }
 
   // ---------- where ----------
+  // Breakfast spots in the morning and lunch spots at midday (st.meal), above the everyday places.
+  // Outside those hours, and for "Pick me up later", only the everyday places show.
+  const driveMin = (p) => (p.lat != null && p.lng != null && Number.isFinite(st.business.lat)
+    ? Math.max(5, Math.round(App.milesFromDealer(p.lat, p.lng, { dealer_lat: st.business.lat, dealer_lng: st.business.lng }) * 2.5)) : null);
+  const placeBtn = (p, i, meal) => { const d = meal ? driveMin(p) : null;
+    return `<button type="button" class="k-place" data-place="${i}"><b>${esc(p.name)}</b><span>${esc(p.address)}${d ? ` · ${esc(t('mins')(d))}` : ''}</span>${meal ? `<span class="k-stay">${esc(t('stay')(t('short')(p.stay)))}</span>` : ''}</button>`; };
   function paintPlaces() {
-    const ps = st.config.places;
-    $('#kPlaces').innerHTML = ps.map((p, i) => `<button type="button" class="k-place" data-place="${i}"><b>${esc(p.name)}</b><span>${esc(p.address)}</span></button>`).join('');
-    $('#kPlaces').hidden = !ps.length;
+    const all = st.config.places.map((p, i) => ({ p, i }));
+    const meal = kind === 'dropoff' ? st.meal : null;
+    const food = meal ? all.filter((x) => x.p.kind === meal) : [];
+    const every = all.filter((x) => (x.p.kind || 'any') === 'any');
+    const grid = (xs, m) => `<div class="k-places">${xs.map((x) => placeBtn(x.p, x.i, m)).join('')}</div>`;
+    $('#kPlaces').innerHTML = food.length
+      ? `<div class="k-meal">${esc(t(meal === 'breakfast' ? 'breakfastH' : 'lunchH'))} <small>· ${esc(t('mealS'))}</small></div>${grid(food, true)}${every.length ? `<div class="k-meal">${esc(t('popular'))}</div>${grid(every, false)}` : ''}`
+      : every.map((x) => placeBtn(x.p, x.i, false)).join('');
+    $('#kPlaces').classList.toggle('k-places', !food.length);
+    $('#kPlaces').hidden = !food.length && !every.length;
   }
   $('#kPlaces').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-place]'); if (!b) return;
     const p = st.config.places[Number(b.dataset.place)];
-    if (p.lat != null && p.lng != null) return pickSpot({ label: p.address, lat: p.lat, lng: p.lng, name: p.name });
-    try { const r = await api(`/api/kiosk/geocode?q=${encodeURIComponent(p.address)}`, { allow401: true }); const f = (r.results || r)[0]; pickSpot(f ? { ...f, label: p.address, name: p.name } : { label: p.address, lat: null, lng: null, name: p.name }); }
-    catch { pickSpot({ label: p.address, lat: null, lng: null, name: p.name }); }
+    const meal = kind === 'dropoff' && st.meal && p.kind === st.meal ? { kind: p.kind, stay: p.stay } : null;
+    if (p.lat != null && p.lng != null) return pickSpot({ label: p.address, lat: p.lat, lng: p.lng, name: p.name, meal });
+    try { const r = await api(`/api/kiosk/geocode?q=${encodeURIComponent(p.address)}`, { allow401: true }); const f = (r.results || r)[0]; pickSpot(f ? { ...f, label: p.address, name: p.name, meal } : { label: p.address, lat: null, lng: null, meal, name: p.name }); }
+    catch { pickSpot({ label: p.address, lat: null, lng: null, name: p.name, meal }); }
   });
   let geoTimer = null;
   $('#kAddr').addEventListener('input', () => {
@@ -169,9 +199,23 @@
     const r = st.business.radius;
     if (r > 0 && s.lat != null && App.milesFromDealer(s.lat, s.lng, { dealer_lat: st.business.lat, dealer_lng: st.business.lng }) > r) { $('#kWhereMsg').textContent = t('outside'); return; }
     if (r > 0 && s.lat == null) { $('#kWhereMsg').textContent = t('needAddr'); return; }
-    spot = s; $('#kWhereMsg').textContent = '';
-    show(kind === 'pickup' && st.pick_slots ? 'when' : 'who');
+    spot = s; $('#kWhereMsg').textContent = ''; backIn = null;
+    show(kind === 'pickup' && st.pick_slots ? 'when' : s.meal ? 'back' : 'who');
   }
+
+  // ---------- back from breakfast or lunch ----------
+  // backIn: minutes after the drop off, 'ready' (when the car is ready), or null (no ride back).
+  let backIn = null;
+  const backAt = (m) => new Date(Date.now() + ((st.wait && st.wait.wait_min) || 10) * 60000 + ((spot && driveMin(spot)) || 10) * 60000 + m * 60000).toISOString();
+  function paintBack() {
+    const m = spot.meal; const times = m.stay === 30 ? [30, 45, 60] : [45, 60, 90];
+    $('#kChosen').innerHTML = `<span class="k-emoji" aria-hidden="true">${m.kind === 'breakfast' ? '🍳' : '🥪'}</span><div><b>${esc(spot.name || spot.label)}</b><span>${esc(spot.label)} · ${esc(t('dropNow'))}</span></div>`;
+    $('#kBackS').textContent = t('backS')(st.business.name);
+    $('#kLater').innerHTML = times.map((n) => `<button type="button" class="k-place" data-back="${n}"><b>${esc(t('inT')(t('dur')(n)))}</b><span>${esc(t('aboutAt')(clockOf(backAt(n))))}</span></button>`).join('')
+      + `<button type="button" class="k-place" data-back="ready"><b>${esc(t('readyT'))}</b><span>${esc(t('readyS'))}</span></button>`;
+  }
+  $('#kLater').addEventListener('click', (e) => { const b = e.target.closest('[data-back]'); if (!b) return; backIn = b.dataset.back === 'ready' ? 'ready' : Number(b.dataset.back); show('who'); });
+  $('#kNoBack').onclick = () => { backIn = null; show('who'); };
 
   // ---------- when (pick me up later) ----------
   let pickAt = null;
@@ -191,21 +235,22 @@
     $('#kSlots').innerHTML = days.map((d) => `<div class="k-slot-day"><h2>${esc(dayWord(d.day))}</h2><div class="k-slots">${d.slots.map((s) => `<button type="button" class="k-slot${s === pickAt ? ' on' : ''}" data-slot="${s}">${esc(clockOf(s))}</button>`).join('')}</div></div>`).join('');
   }
   $('#kSlots').addEventListener('click', (e) => { const b = e.target.closest('[data-slot]'); if (!b) return; pickAt = b.dataset.slot; show('who'); });
-  $('#kWhoBack').onclick = () => show(kind === 'pickup' && st.pick_slots ? 'when' : 'where');
+  $('#kWhoBack').onclick = () => show(kind === 'pickup' && st.pick_slots ? 'when' : spot && spot.meal ? 'back' : 'where');
 
   // ---------- who ----------
   function paintPeople() {
     $('#kPeople').innerHTML = [1, 2, 3, 4].map((n) => `<button type="button" data-n="${n}" aria-pressed="${n === people}">${n === 4 ? '4+' : n}</button>`).join('');
   }
   $('#kPeople').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (!b) return; people = Number(b.dataset.n); paintPeople(); });
-  function paintSummary() { $('#kSummary').innerHTML = spot ? `<b>${esc(spot.name || spot.label)}</b> · ${esc(kind === 'dropoff' ? t('drop') : pickAt ? t('pickAt')(whenWords(pickAt)) : t('pick'))}` : ''; }
+  function paintSummary() { $('#kSummary').innerHTML = spot ? `<b>${esc(spot.name || spot.label)}</b> · ${esc(kind === 'dropoff' ? t('drop') : pickAt ? t('pickAt')(whenWords(pickAt)) : t('pick'))}${kind === 'dropoff' && backIn ? ` · ${esc(backIn === 'ready' ? t('backReady') : t('backAt')(clockOf(backAt(backIn))))}` : ''}` : ''; }
   $('#kBook').onclick = async () => {
     const name = $('#kNameIn').value.trim(); const phone = $('#kPhone').value.trim();
     $('#kWhoMsg').textContent = '';
     if (st.preview) { booked = { name, phone, wait: st.wait }; return doneScreen(); }
     const btn = $('#kBook'); btn.disabled = true; btn.textContent = t('booking');
     try {
-      const r = await api('/api/kiosk/ride', { body: { type: kind, address: spot.label, lat: spot.lat, lng: spot.lng, customer_name: name, customer_phone: phone, passengers: people, lang, pickup_at: kind === 'pickup' ? pickAt : undefined } });
+      const r = await api('/api/kiosk/ride', { body: { type: kind, address: spot.label, lat: spot.lat, lng: spot.lng, customer_name: name, customer_phone: phone, passengers: people, lang, pickup_at: kind === 'pickup' ? pickAt : undefined,
+        back_in: kind === 'dropoff' && typeof backIn === 'number' ? backIn : undefined, back: kind === 'dropoff' && backIn === 'ready' ? 'ready' : undefined } });
       booked = { ...r, name, phone }; doneScreen();
     } catch (err) { if (err.offline) { lost(true); return; } $('#kWhoMsg').textContent = err.message; }
     finally { btn.disabled = false; btn.textContent = t('book'); }
@@ -216,7 +261,8 @@
     const c = st.config; const first = (booked.name || '').split(' ')[0];
     $('#kDoneTitle').textContent = t('doneT')(first);
     $('#kDoneText').textContent = kind === 'pickup' && (booked.pickup_at || pickAt) ? t('doneP')(whenWords(booked.pickup_at || pickAt), booked.phone)
-      : st.on_shift > 0 ? t('doneX')(booked.wait ? booked.wait.wait_min : st.wait.wait_min, booked.phone) : t('doneNoShift');
+      : (st.on_shift > 0 ? t('doneX')(booked.wait ? booked.wait.wait_min : st.wait.wait_min, booked.phone) : t('doneNoShift'))
+        + (kind === 'dropoff' && backIn ? (backIn === 'ready' ? t('doneReady') : t('doneBack')(clockOf((booked.back && booked.back.at) || backAt(backIn)))) : '');
     const token = booked.track_url ? booked.track_url.split('/t/')[1] : null;
     $('.k-qr').hidden = !token; if (token) $('#kQr').src = App.url(`/api/public/track/${encodeURIComponent(token)}/qr`);
     $('#kRate').hidden = c.thank_you.kind !== 'rate';

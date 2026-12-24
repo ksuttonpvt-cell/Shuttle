@@ -1137,8 +1137,11 @@ body.mapmode .mm-panel .attn { max-width: 100%; white-space: normal; text-align:
 @media (max-width: 1100px) { .kio-grid { grid-template-columns: minmax(0, 1fr); } .kio-preview { order: -1; } }
 .kio-form { display: grid; gap: .2rem; min-width: 0; }
 .kio-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: .2rem .8rem; }
-.kio-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; gap: .5rem; align-items: center; margin-bottom: .4rem; }
-@media (max-width: 600px) { .kio-row { grid-template-columns: 1fr; } }
+.kio-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) 9.5rem 8.5rem auto; gap: .5rem; align-items: center; margin-bottom: .4rem; }
+.kio-row select[hidden] { display: block; visibility: hidden; }
+.kio-meals { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+.kio-meals label { display: inline-flex; gap: .4rem; align-items: center; margin: 0; white-space: nowrap; }
+@media (max-width: 760px) { .kio-row { grid-template-columns: 1fr 1fr; } .kio-row select[hidden] { display: none; } }
 .kio-tab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding: .6rem 0; border-top: 1px solid var(--line); }
 .kio-tab:first-child { border-top: 0; }
 .kio-tab input { font-weight: 600; max-width: 260px; }
@@ -1770,3 +1773,12 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
   box-shadow: 0 10px 30px rgba(0,0,0,.25); transition: transform .35s ease; text-align: center; }
 .change-toast.show { transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { .change-toast { transition: none; } }
+
+/* Booking form: optional contact ways tucked away */
+.req-more { margin-top: .6rem; }
+.req-more > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .4rem 0; }
+.req-more[open] > summary { margin-bottom: .2rem; }
+/* Settings: the everyday ones first, the rest under More options */
+.more-set { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: .6rem; }
+.more-set > summary { cursor: pointer; font-weight: 600; color: var(--muted); padding: .3rem 0; }
+.more-set[open] > summary { color: inherit; }

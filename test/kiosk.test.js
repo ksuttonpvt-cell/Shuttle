@@ -90,6 +90,47 @@ test('customers book on the kiosk: the ride carries the kiosk name; stars are sa
   assert.deepEqual([k.rides_today, k.ratings, k.stars], [1, 1, 5]);
 });
 
+test('breakfast and lunch spots: shown in their hours, and the kiosk books the ride back', async () => {
+  const saved = await admin('/api/kiosk/admin/config', { method: 'PUT', body: {
+    breakfast_from: '00:00', breakfast_until: '23:59', lunch_from: '25:00', lunch_until: 'x',
+    places: [{ name: 'Sunrise Pancakes', address: '410 Main St, Boulder', lat: 40.02, lng: -105.27, kind: 'breakfast', stay: 60 },
+      { name: 'Deli', address: '55 Market St, Boulder', lat: 40.01, lng: -105.28, kind: 'lunch', stay: 7 },
+      { name: 'Library', address: '300 Oak St, Boulder', lat: 40.03, lng: -105.26, kind: 'nope' }] } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const c = saved.data.config;
+  assert.deepEqual(c.places.map((p) => [p.kind, p.stay]), [['breakfast', 60], ['lunch', 45], ['any', 45]], 'odd kinds and stays fall back');
+  assert.deepEqual([c.lunch_from, c.lunch_until], ['11:00', '14:00'], 'bad lunch hours fall back');
+  assert.equal((await tablet('/api/kiosk/state')).data.meal, 'breakfast');
+
+  // Breakfast, back in an hour: a pick up from the same spot, linked to the drop off.
+  const r = await tablet('/api/kiosk/ride', { body: { type: 'dropoff', address: '410 Main St, Boulder', lat: 40.02, lng: -105.27, customer_name: 'Bea Early', customer_phone: '(303) 555-0190', back_in: 60 } });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.ok(r.data.back && r.data.back.ride_id && r.data.back.at, JSON.stringify(r.data.back));
+  const mins = (Date.parse(r.data.back.at) - Date.now()) / 60000;
+  assert.ok(mins > 60 && mins < 140, `back in ${mins} min`);
+  const open = (await admin('/api/rides?scope=open')).data.rides;
+  const back = open.find((x) => x.id === r.data.back.ride_id); const drop = open.find((x) => x.id === r.data.ride_id);
+  assert.deepEqual([back.type, back.address, back.return_of, back.kiosk_name, back.customer_phone], ['pickup', '410 Main St, Boulder', drop.id, 'Service lobby', drop.customer_phone]);
+  assert.match(back.notes, /Back from breakfast at Sunrise Pancakes: about 60 min after the drop off/);
+  assert.match(drop.notes, /Back from breakfast: pick up booked for about/);
+
+  // When the car is ready: about two hours ahead, and the desk texts them first.
+  const w = await tablet('/api/kiosk/ride', { body: { type: 'dropoff', address: '410 Main St, Boulder', lat: 40.02, lng: -105.27, customer_name: 'Wes Ready', customer_phone: '(303) 555-0191', back: 'ready' } });
+  assert.equal(w.status, 201); assert.equal(w.data.back.ready, true);
+  assert.match((await admin('/api/rides?scope=open')).data.rides.find((x) => x.id === w.data.back.ride_id).notes, /when their car is ready\. Text them first/);
+
+  // Not a meal spot, or no answer: just the drop off.
+  const n = await tablet('/api/kiosk/ride', { body: { type: 'dropoff', address: '300 Oak St, Boulder', lat: 40.03, lng: -105.26, customer_name: 'Lib Rary', customer_phone: '(303) 555-0192', back_in: 60 } });
+  assert.equal(n.status, 201); assert.equal(n.data.back, null);
+
+  // Outside breakfast and lunch hours there's no meal, and nothing is marked: no meal either.
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { breakfast_from: '00:00', breakfast_until: '00:01', lunch_from: '00:01', lunch_until: '00:02' } });
+  const at = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Denver', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (at >= '00:03') assert.equal((await tablet('/api/kiosk/state')).data.meal, null);
+  await admin('/api/kiosk/admin/config', { method: 'PUT', body: { places: [] } });
+  for (const id of [r.data.ride_id, r.data.back.ride_id, w.data.ride_id, w.data.back.ride_id, n.data.ride_id]) await admin(`/api/rides/${id}`, { method: 'PATCH', body: { status: 'cancelled' } });
+});
+
 test('managers preview it; photos only for the kiosk and managers; switched off means nothing', async () => {
   const pv = await admin('/api/kiosk/state');
   assert.equal(pv.status, 200); assert.equal(pv.data.preview, true);
