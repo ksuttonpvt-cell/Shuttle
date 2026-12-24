@@ -3973,4 +3973,17 @@ window.ES_TEXT = {
   '🔎 Find a setting, e.g. texts, kiosk, logo': '🔎 Buscar un ajuste, p. ej. textos, kiosco, logo',
   'All numbers': 'Todos los números',
   'Cancelled / no-shows': 'Cancelados / no llegaron',
+  // Groups: several locations in one business
+  '🧾 One bill': '🧾 Una sola factura',
+  'Pay for every location on one card and one invoice. Each location keeps its own plan, and each shows as its own line on the bill.': 'Pague todos los locales con una tarjeta y una factura. Cada local mantiene su propio plan, y cada uno aparece como su propia línea en la factura.',
+  'Plan': 'Plan',
+  'Paid by': 'Lo paga',
+  'This bill': 'Esta factura',
+  'Its own card': 'Su propia tarjeta',
+  'Not paying yet': 'Aún no paga',
+  'Put on this bill': 'Poner en esta factura',
+  'To pay for other locations from here, give this location its own paid plan in Settings → Billing first.': 'Para pagar otros locales desde aquí, primero dele a este local su propio plan pagado en Ajustes → Facturación.',
+  'Taken off the bill.': 'Quitado de la factura.',
+  'Added to this bill. The first invoice is prorated.': 'Agregado a esta factura. La primera factura se prorratea.',
+  'Take this location off the bill? It goes to the free basics until it picks a plan of its own in Settings → Billing.': '¿Quitar este local de la factura? Pasa a lo básico gratis hasta que elija su propio plan en Ajustes → Facturación.',
 };

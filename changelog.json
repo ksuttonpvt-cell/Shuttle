@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.72.0",
+    "date": "2026-12-24",
+    "title": "Groups: one bill",
+    "changes": [
+      "🧾 One bill for a group: in Settings → Locations, a location that pays for its plan can put the group's other locations on its bill. One card and one invoice; each location keeps its own plan and shows as its own line.",
+      "Each location still changes its own plan in Settings → Billing; only its line on the bill changes. Billing there says whose bill it's on.",
+      "Stripe's news about the bill (paid, a payment that failed, cancelled) reaches every location on it. A payment counts once, for the location that pays.",
+      "Take a location off the bill: its line comes off (prorated) and it goes to the free basics until it picks a plan of its own. The paying location can't drop to free while others are on its bill.",
+      "The Server page shows which bill each location is on.",
+      "Test fix: the closed-day kiosk test no longer fails just before midnight."
+    ]
+  },
+  {
     "version": "3.71.0",
     "date": "2026-12-24",
     "title": "Simpler screens",

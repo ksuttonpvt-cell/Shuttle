@@ -1519,6 +1519,8 @@ async function drawMsgs() {
         <div class="small ${['past_due', 'unpaid'].includes(bill.status) ? 'danger-text' : 'muted'}">${esc(STATUS[bill.status] || (bill.subscribed ? '' : bill.quote.month ? 'Billed by Turas Lúbtha' : 'Free'))}${esc(trial)}${bill.interval === 'year' ? ' · billed yearly' : ''}${bill.collect === 'invoice' ? ' · paid by invoice' : ''}</div>
         ${bill.ends_at ? `<div class="small muted">Cancelled: your paid features stay until ${esc(new Date(bill.ends_at).toLocaleDateString([], { month: 'long', day: 'numeric' }))}, then you’re on this plan. Change your mind any time below.</div>` : ''}</div>
         ${bill.subscribed ? `<button type="button" class="btn-ghost" id="billPortal">${bill.collect === 'invoice' ? 'Invoices' : 'Card &amp; invoices'}</button>` : ''}</div>
+      ${bill.payer ? `<div class="alert" style="margin:1rem 0 0">🏢 This location is on <b translate="no">${esc(bill.payer.name)}</b>’s bill: one card and one invoice for the group. Changes here change its line on that bill.</div>` : ''}
+      ${bill.on_my_bill && bill.on_my_bill.length ? `<div class="alert" style="margin:1rem 0 0">🏢 Also on this bill: ${bill.on_my_bill.map((x) => `<b translate="no">${esc(x.name)}</b> (${usd(x.amount || 0)}/month)`).join(', ')}. See Settings → Locations.</div>` : ''}
       ${wantNote ? `<div class="alert alert-ok" style="margin:1rem 0 0">${esc(wantNote)} Check the new price, then <b>Save changes</b>.</div>` : ''}
       <h3 style="margin-top:1.2rem">Change your plan</h3>
       <div class="bill-grid">
@@ -3416,9 +3418,10 @@ async function drawMsgs() {
     const trial = bl.status === 'trialing' && bl.trial_end ? ` until ${new Date(bl.trial_end).toLocaleDateString()}` : '';
     const ends = bl.ends_at ? ` <span class="badge">Ends ${new Date(bl.ends_at).toLocaleDateString()}</span>` : '';
     const inv = bl.collect === 'invoice' ? ' · by invoice' : '';
+    const on = bl.payer ? ` · on ${esc(bl.payer)}’s bill` : '';
     const onStripe = ['trialing', 'active', 'past_due', 'unpaid'].includes(bl.status);
     const btn = !onStripe && bl.price && slug ? ` <button type="button" class="btn-ghost btn-sm" data-biz-invoice="${esc(slug)}" data-price="${esc(bl.price)}">Bill by invoice</button>` : '';
-    return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span>${ends} ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}${inv}` : ''}${btn}</div>`;
+    return `<div class="small" style="margin-top:.3rem;text-align:right"><span class="badge ${cls}">${label}${trial}</span>${ends} ${bl.price ? `$${bl.price}/mo${bl.interval === 'year' ? ' (billed yearly)' : ''}${inv}${on}` : ''}${btn}</div>`;
   }
   // How a business is doing: busy, quiet or stuck, and whether it's outgrowing its plan.
   const FEAT_NAME = () => Object.fromEntries((App.settings.feature_list || []).map((f) => [f.key, f.label]));
@@ -4266,7 +4269,12 @@ async function drawMsgs() {
       <h3 style="margin:1.2rem 0 .2rem">🤝 Help between locations</h3>
       <label class="check"><input type="checkbox" id="grpHelp"${App.settings.group_help === '1' ? ' checked' : ''}> Other locations can ask this one to take a ride</label>
       <p class="small muted" style="margin-top:.2rem">When a location's vans are all busy, its front desk can ask yours. Your desk sees the time, the first name and the area, and says yes or no. On yes the ride comes onto your board with the customer's details, and your driver takes it. Each location turns this on for itself.</p>
-      <div id="helpMsg"></div>`;
+      <div id="helpMsg"></div>
+      <h3 style="margin:1.2rem 0 .2rem">🧾 One bill</h3>
+      <p class="small muted" style="margin-top:.2rem">Pay for every location on one card and one invoice. Each location keeps its own plan, and each shows as its own line on the bill.</p>
+      <div id="billLocs"><div class="empty">Loading…</div></div>
+      <div id="billMsg"></div>`;
+    loadGroupBill().catch((err) => { $('#billLocs').innerHTML = `<p class="small muted">${esc(err.message)}</p>`; });
     $('#grpHelp').onchange = async (e) => {
       try { const r = await api('/api/settings', { method: 'PATCH', body: { group_help: e.target.checked ? '1' : '0' } }); App.settings = { ...App.settings, ...(r.settings || {}) }; App.flash($('#helpMsg'), e.target.checked ? 'Other locations can ask you now.' : 'Other locations won’t ask you.', true); }
       catch (err) { e.target.checked = !e.target.checked; App.flash($('#helpMsg'), err.message); }
@@ -4277,6 +4285,32 @@ async function drawMsgs() {
     $$('[data-loc-open]').forEach((b) => b.onclick = async () => {
       b.disabled = true;
       try { const r = await api('/api/group/open', { body: { slug: b.dataset.locOpen } }); location.href = r.go; } catch (err) { b.disabled = false; App.flash($('#grpMsg'), err.message); }
+    });
+  }
+  async function loadGroupBill() {
+    const { bill } = await api('/api/group/bill');
+    if (!bill) { $('#billLocs').innerHTML = ''; return; }
+    const usd = (n) => `$${Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+    const here = bill.locations.find((l) => l.slug === bill.here) || {};
+    const payer = here.own_bill ? here : null; // this location pays: the others can join its bill
+    const total = bill.locations.filter((l) => l.slug === (payer && payer.slug) || (l.payer && payer && l.payer.slug === payer.slug)).reduce((t, l) => t + l.month, 0);
+    $('#billLocs').innerHTML = `<div class="loc-wrap"><table class="loc-stats"><thead><tr><th>Location</th><th class="num">Plan</th><th>Paid by</th><th></th></tr></thead><tbody>
+      ${bill.locations.map((l) => {
+        const who = l.own_bill ? (l.slug === bill.here ? '<b>This bill</b>' : '<span>Its own card</span>') : l.payer ? `<span translate="no">${esc(l.payer.name)}</span>` : l.month > 0 ? '<span class="muted">Not paying yet</span>' : '<span class="muted">Free</span>';
+        let act = '';
+        if (payer && l.slug !== payer.slug && !l.own_bill && !l.payer) act = `<button type="button" class="btn-sm" data-bill-add="${esc(l.slug)}">Put on this bill</button>`;
+        else if (l.payer && ((payer && l.payer.slug === payer.slug) || l.slug === bill.here)) act = `<button type="button" class="btn-sm btn-ghost" data-bill-off="${esc(l.slug)}">Take off</button>`;
+        return `<tr><td><b translate="no">${esc(l.name)}</b>${l.slug === bill.here ? ' <span class="small muted">(here)</span>' : ''}</td><td class="num">${usd(l.month)}<span class="small muted">/mo</span></td><td>${who}</td><td>${act}</td></tr>`;
+      }).join('')}</tbody></table></div>
+      ${payer ? (() => { const n = bill.locations.filter((l) => l.slug === payer.slug || (l.payer && l.payer.slug === payer.slug)).length; const es = document.documentElement.lang === 'es';
+        return `<p class="small" translate="no">${es ? `Esta factura: <b>${usd(total)}/mes</b> por ${n} local${n === 1 ? '' : 'es'}.` : `This bill: <b>${usd(total)}/month</b> for ${n} location${n === 1 ? '' : 's'}.`}</p>`; })()
+        : '<p class="small muted">To pay for other locations from here, give this location its own paid plan in Settings → Billing first.</p>'}`;
+    $$('[data-bill-add], [data-bill-off]').forEach((b) => b.onclick = async () => {
+      const off = b.hasAttribute('data-bill-off'); const slug = b.dataset.billAdd || b.dataset.billOff;
+      if (off && !confirm(document.documentElement.lang === 'es' ? '¿Quitar este local de la factura? Pasa a lo básico gratis hasta que elija su propio plan en Ajustes → Facturación.' : 'Take this location off the bill? It goes to the free basics until it picks a plan of its own in Settings → Billing.')) return;
+      b.disabled = true;
+      try { await api('/api/group/bill', { body: { slug, action: off ? 'remove' : 'add' } }); App.flash($('#billMsg'), off ? 'Taken off the bill.' : 'Added to this bill. The first invoice is prorated.', true); loadGroupBill(); }
+      catch (err) { b.disabled = false; App.flash($('#billMsg'), err.message); }
     });
   }
   $('#locName').addEventListener('input', () => {

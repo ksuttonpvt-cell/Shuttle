@@ -47,6 +47,9 @@ async function fakeStripe(url, o = {}) {
   if (u.pathname === '/v1/subscriptions/sub_1') return ok(sub());
   if (/^\/v1\/customers\/cus_\w+\/balance_transactions$/.test(u.pathname) && o.method === 'POST') return ok({ id: `cbtxn_${stripeCalls.length}`, amount: Number(body.amount) });
   if (u.pathname === '/v1/billing_portal/sessions') return ok({ url: 'https://billing.stripe.test/p_1' });
+  if (u.pathname === '/v1/subscription_items' && o.method === 'POST') return ok({ id: `si_line_${stripeCalls.length}` });
+  if (u.pathname.startsWith('/v1/subscription_items/') && o.method === 'POST') return ok({ id: u.pathname.split('/').pop() });
+  if (u.pathname.startsWith('/v1/subscription_items/') && o.method === 'DELETE') return ok({ id: u.pathname.split('/').pop(), deleted: true });
   return { ok: false, status: 404, json: async () => ({ error: { message: 'No such thing' } }) };
 }
 
@@ -339,4 +342,51 @@ test('the monthly money summary: paid, new, cancelled and free months, on the Se
   assert.equal(home.locals.moneyTick(new Date('2027-01-02T16:00:00Z')), null, 'once');
   await call(HOME, '/api/server/money-email', { method: 'PUT', cookie: boss, body: { on: false } });
   assert.equal(home.locals.moneyTick(new Date('2027-02-01T16:00:00Z')), null, 'turned off');
+});
+
+test('one bill for a group: other locations go on one location’s subscription, and come off it', async () => {
+  const B = site.businesses; const { planFromPreset } = require('../src/businesses');
+  for (const [slug, name] of [['grp-main', 'Group Main'], ['grp-west', 'Group West'], ['grp-solo', 'Group Solo']]) assert.ok(B.create({ slug, name, by: 'boss@home.test', plan: 'free' }).business);
+  const g = B.makeGroup('Bill Group').group; B.setGroup('grp-main', g.id); B.setGroup('grp-west', g.id);
+  B.setPlan('grp-main', planFromPreset('dealer')); B.setPlan('grp-west', planFromPreset('dealer'));
+  B.db.prepare("INSERT INTO billing (slug, customer, subscription, item, product, status, interval, amount, email, collect, updated_at) VALUES ('grp-main', 'cus_g', 'sub_g', 'si_main', 'prod_main', 'active', 'month', 129, 'pay@group.test', 'card', ?)").run(new Date().toISOString());
+  const bill = B.billing;
+  assert.match((await bill.joinBill('grp-main', 'grp-west')).error, /own paid plan first/, 'the payer needs a subscription');
+  const before = stripeCalls.length;
+  const r = await bill.joinBill('grp-west', 'grp-main');
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const line = stripeCalls.slice(before).find((c) => c.path === '/v1/subscription_items');
+  assert.equal(line.body.subscription, 'sub_g'); assert.equal(line.body.proration_behavior, 'create_prorations');
+  assert.ok(Number(line.body['price_data[unit_amount]']) > 0, 'West’s plan is its line');
+  const west = bill.statusOf('grp-west'); assert.equal(west.payer, 'grp-main'); assert.equal(west.status, 'active');
+  assert.deepEqual(bill.info('grp-main').on_my_bill.map((x) => x.slug), ['grp-west']);
+  assert.equal(bill.info('grp-west').payer.slug, 'grp-main');
+  // Stripe's news about the one subscription reaches both.
+  let ev = signed({ type: 'invoice.payment_failed', data: { object: { subscription: 'sub_g' } } });
+  assert.equal((await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers })).status, 200);
+  assert.deepEqual([bill.statusOf('grp-main').status, bill.statusOf('grp-west').status], ['past_due', 'past_due']);
+  ev = signed({ type: 'invoice.paid', data: { object: { id: 'in_g1', subscription: 'sub_g', amount_paid: 25800 } } });
+  await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+  assert.deepEqual([bill.statusOf('grp-main').status, bill.statusOf('grp-west').status], ['active', 'active']);
+  assert.equal(B.db.prepare("SELECT COUNT(*) AS n FROM money WHERE ref = 'inv:in_g1' AND slug = 'grp-main'").get().n, 1, 'the payment counts once, for the payer');
+  // The payer can't drop to free with West on its bill; West dropping to $0 changes its line only.
+  assert.match((await bill.change('grp-main', { vans: 0, drivers: 0, features: [] })).error || '', /Other locations are on this bill/);
+  const c0 = stripeCalls.length;
+  const w0 = await bill.change('grp-west', { vans: 0, drivers: 0, features: [] });
+  assert.ok(!w0.error, JSON.stringify(w0));
+  assert.ok(!stripeCalls.slice(c0).some((c) => c.method === 'DELETE' || c.body.cancel_at_period_end === 'true'), 'the shared subscription isn’t cancelled');
+  assert.ok(stripeCalls.slice(c0).some((c) => c.path.startsWith('/v1/subscription_items/') && c.body['price_data[unit_amount]'] === '0'), 'its line goes to $0');
+  // A location paying on its own can't be put on another bill; off the bill goes back to free.
+  B.setGroup('grp-solo', g.id);
+  B.db.prepare("INSERT INTO billing (slug, customer, subscription, item, status, interval, amount, updated_at) VALUES ('grp-solo', 'cus_s', 'sub_s', 'si_s', 'active', 'month', 49, ?)").run(new Date().toISOString());
+  assert.match((await bill.joinBill('grp-solo', 'grp-main')).error, /pays on its own/);
+  const c1 = stripeCalls.length;
+  assert.equal((await bill.leaveBill('grp-west')).ok, true);
+  assert.ok(stripeCalls.slice(c1).some((c) => c.method === 'DELETE' && c.path.startsWith('/v1/subscription_items/')));
+  assert.equal(bill.statusOf('grp-west').payer, null); assert.equal(B.getPlan('grp-west').tier, 'free');
+  // Cancelling the payer's subscription ends every line on it.
+  await bill.joinBill('grp-west', 'grp-main');
+  ev = signed({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_g', status: 'canceled' } } });
+  await call(SITE, '/api/stripe/webhook', { raw: ev.raw, headers: ev.headers });
+  assert.deepEqual([bill.statusOf('grp-main').status, bill.statusOf('grp-west').status], ['canceled', 'canceled']);
 });

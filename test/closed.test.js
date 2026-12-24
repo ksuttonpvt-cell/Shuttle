@@ -69,7 +69,8 @@ test('a kiosk: no pick-up times on a closed day, and today closed shows a banner
   const ride = { type: 'dropoff', customer_name: 'Taylor Brooks', customer_phone: '3035550177', address: '1500 Pearl St, Boulder', lat: 40.019, lng: -105.274 };
   assert.equal((await tablet('/api/kiosk/ride', { body: ride })).status, 201, 'open today');
   const today = dayIn(0); const tomorrow = dayIn(1);
-  await admin('/api/closed-days', { method: 'PUT', body: { days: [{ date: today, note: 'Snowed in.' }, { date: tomorrow }] } });
+  // Both days carry the note: near midnight the kiosk's ride time can land on tomorrow.
+  await admin('/api/closed-days', { method: 'PUT', body: { days: [{ date: today, note: 'Snowed in.' }, { date: tomorrow, note: 'Snowed in.' }] } });
   const st = (await tablet('/api/kiosk/state')).data;
   assert.match(st.config.banner.text, /isn't running on .*Snowed in\./);
   const b = await tablet('/api/kiosk/ride', { body: ride }); assert.equal(b.status, 409); assert.match(b.data.error, /Snowed in/);
