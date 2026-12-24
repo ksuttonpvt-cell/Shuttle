@@ -181,6 +181,12 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 .side h3{font-size:16px;margin:0 0 6px}
 .side p,.side li{color:var(--mut);font-size:14px}
 .side ul{padding-left:18px;margin:6px 0}
+/* All screens: each seat one under the other, with its name on top */
+.all-view section[data-v]{margin-top:26px}
+.all-view section[data-v]::before{content:attr(data-label);display:block;font:800 13px Inter,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#c4b5fd;border-top:1px solid var(--line);padding-top:14px;margin-bottom:10px}
+.all-view section[data-v]:first-of-type{margin-top:0}
+.all-view [data-v=manager] .g3>div:not(.feedp),.all-view section[data-v]:not([data-v=manager]) .panel:has(>[data-mapslot]),.all-view section[data-v]:not([data-v=manager]) [data-mapslot]{display:none}
+.all-view [data-v=manager] .g3{grid-template-columns:1fr}
 @media(max-width:1060px){.g2,.g2b{grid-template-columns:1fr}.g3{grid-template-columns:1fr 1fr}.g3 .feedp{grid-column:1/-1}}
 @media(max-width:640px){.mapbox{aspect-ratio:1/1}.scr{min-height:0}.stats{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}.g3 .feedp{grid-column:auto}.legend{font-size:11px;gap:6px}.kio{min-height:520px}.kio h3{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.live i,.row.new,.ev.fresh{animation:none}}
@@ -229,6 +235,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     <button role="tab" id="tab-driver" data-view="driver" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 16V8a2 2 0 0 1 2-2h10l4 4v6"/><path d="M3 16h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/></svg>Driver</button>
     <button role="tab" id="tab-customer" data-view="customer" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Customer</button>
     <button role="tab" id="tab-kiosk" data-view="kiosk" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg>Lobby kiosk</button>
+    <button role="tab" id="tab-all" data-view="all" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>All screens</button>
   </div>
   <p class="intro" id="intro"></p>
 
@@ -454,17 +461,18 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       <text x="${b.x}" y="${b.y + 36}" text-anchor="middle" font-size="12" font-weight="700" fill="#c4b5fd" style="paint-order:stroke;stroke:#101722;stroke-width:4px">${esc(DEALER)}</text>`;
     $('#town').innerHTML = `<g stroke="rgba(167,139,250,.28)" stroke-width="${AREA > 3 ? 2 : 4}" stroke-linecap="round">${AREA <= 30 ? roads.join('') : ''}</g>${AREA === 3 ? labels.join('') : ''}${base}`;
     $('#dName').textContent = DEALER; $('#dLogo').textContent = LOGO; $('#dCity').textContent = CITY.city;
-    $('#dNote').textContent = S(`Everything here is simulated on a real map of ${CITY.city}${AREA > 3 ? ` with a ${AREA}-mile service area and ${vans.length} vans` : ''}: the business, drivers, customers and house numbers are made up. Times run faster than real life. Refresh to visit another city.`,
-      `Todo aquí es una simulación sobre un mapa real de ${CITY.city}${AREA > 3 ? ` con una zona de servicio de ${AREA} millas y ${vans.length} vans` : ''}: el negocio, los conductores, los clientes y los números de casa son inventados. El tiempo corre más rápido que en la vida real. Recarga la página para visitar otra ciudad.`);
+    $('#dNote').textContent = S(`Everything here is simulated on a real map of ${CITY.city}${AREA > 3 ? ` with a ${AREA}-mile service area and ${vans.length} vans` : ''}: the business, drivers, customers and house numbers are made up. Drive times are real; the clock runs 12 times faster so you can watch a ride from start to end. Refresh to visit another city.`,
+      `Todo aquí es una simulación sobre un mapa real de ${CITY.city}${AREA > 3 ? ` con una zona de servicio de ${AREA} millas y ${vans.length} vans` : ''}: el negocio, los conductores, los clientes y los números de casa son inventados. Los tiempos de manejo son reales; el reloj corre 12 veces más rápido para que veas un viaje de principio a fin. Recarga la página para visitar otra ciudad.`);
   }
 
   // ---------- the simulation ----------
   const MILE = (wx(1) - wx(0)) * SC / (69.17 * Math.cos(CITY.rows[0][1] * Math.PI / 180)); // map units in a mile
-  const SPEED = Math.round(MILE * 1.25); // map units per shuttle minute: the demo's usual pace (it runs quicker than real life)
+  const SPEED = MILE * 0.45; // map units per shuttle minute: about 27 mph on town streets, stoplights and all
+  const OPEN_ROAD = 2.2; // out past town on the highway: about 60 mph
   const VAN_LIST = [['Van 1', 'Sam Rivera', '#ec4899'], ['Van 2', 'Eli Brooks', '#14b8a6'], ['Van 3', 'Nia Shaw', '#f59e0b'], ['Van 4', 'Kim Ortega', '#a78bfa'], ['Van 5', 'Luis Gray', '#22d3ee'], ['Van 6', 'Mae Rossi', '#84cc16'], ['Van 7', 'Omar Diaz', '#f97316'], ['Van 8', 'Ivy Chen', '#f43f5e']];
   const VAN_COUNT = { 3: 3, 15: 4, 30: 5, 50: 6, 100: 8 }[AREA];
   const vans = VAN_LIST.slice(0, VAN_COUNT).map(([name, driver, color], i) => ({ id: i + 1, name, driver, first: driver.split(' ')[0], color, x: pt(BASE).x, y: pt(BASE).y, path: [], jobs: [], wait: 0, behind: 0, slowUntil: 0, breakDue: null, onBreak: null, breakKind: '' }));
-  let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 31; let waits = [5, 7, 4, 6, 8, 5];
+  let rides = []; let past = []; let nextId = 1; let t = 9 * 60 + 12; let doneToday = 14; let waits = [12, 9, 15, 11, 14, 10];
   let feed = []; let tracked = null; let flashIds = new Set(); let tapAt = 0; let atDealer = 3;
   const clock = (m) => { const h = Math.floor(m / 60) % 24; const mm = String(Math.floor(m % 60)).padStart(2, '0'); return `${h % 12 || 12}:${mm} ${h < 12 ? S('AM', 'a. m.') : S('PM', 'p. m.')}`; };
   // Spanish says "a las 9:30" but "a la 1:15".
@@ -539,7 +547,8 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (v.onBreak) return;
     if (v.wait > 0) { v.wait -= dt; return; }
     if (v.path.length) {
-      let move = SPEED * dt * (t < v.slowUntil ? 0.45 : 1);
+      const bp = pt(BASE); const out = Math.hypot(v.x - bp.x, v.y - bp.y) > MILE * 4;
+      let move = SPEED * dt * (t < v.slowUntil ? 0.45 : 1) * (out ? OPEN_ROAD : 1);
       while (move > 0 && v.path.length) {
         const p = v.path[0]; const dx = p.x - v.x; const dy = p.y - v.y; const d = Math.hypot(dx, dy); // straight along each piece of road
         if (d <= move) { v.x = p.x; v.y = p.y; v.path.shift(); move -= d; } else { v.x += dx / d * move; v.y += dy / d * move; move = 0; }
@@ -550,11 +559,11 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     if (!r) { if (!at(v, BASE)) v.path = pathTo(v, BASE); return; }
     if (r.type === 'pickup') {
       if (r.status === 'assigned') { r.status = 'en_route'; v.path = pathTo(v, r.node); tap(v); say(S(`<span class="who">${esc(v.first)}</span> is on the way to ${esc(r.name)}`, `<span class="who">${esc(v.first)}</span> va en camino hacia ${esc(r.name)}`)); return; }
-      if (r.status === 'en_route') { r.status = 'arrived'; v.wait = 1.2; tap(v); say(S(`<span class="who">${esc(v.first)}</span>: “I'm here” at ${esc(r.addr)} · ${esc(r.name)} got a text`, `<span class="who">${esc(v.first)}</span>: “Ya llegué” en ${esc(r.addr)} · ${esc(r.name)} recibió un mensaje`)); return; }
-      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, BASE); tap(v); waits = [...waits.slice(-11), Math.max(2, Math.round(t - r.booked))]; return; }
+      if (r.status === 'en_route') { r.status = 'arrived'; v.wait = 2.5; tap(v); say(S(`<span class="who">${esc(v.first)}</span>: “I'm here” at ${esc(r.addr)} · ${esc(r.name)} got a text`, `<span class="who">${esc(v.first)}</span>: “Ya llegué” en ${esc(r.addr)} · ${esc(r.name)} recibió un mensaje`)); return; }
+      if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, BASE); tap(v); waits = [...waits.slice(-11), Math.max(2, Math.round(t - Math.max(r.booked, r.due - 10))) /* booked ahead: counted from about when it was due */]; return; }
       if (r.status === 'onboard') { atDealer++; return finish(v, r); }
     } else {
-      if (r.status === 'assigned') { if (!at(v, BASE)) { v.path = pathTo(v, BASE); return; } r.status = 'arrived'; v.wait = .8; return; }
+      if (r.status === 'assigned') { if (!at(v, BASE)) { v.path = pathTo(v, BASE); return; } r.status = 'arrived'; v.wait = 2; return; }
       if (r.status === 'arrived') { r.status = 'onboard'; v.path = pathTo(v, r.node); tap(v); atDealer = Math.max(0, atDealer - 1); say(S(`${esc(r.name)} is riding with <span class="who">${esc(v.first)}</span> to ${esc(r.addr)}`, `${esc(r.name)} va con <span class="who">${esc(v.first)}</span> a ${esc(r.addr)}`)); return; }
       if (r.status === 'onboard') return finish(v, r);
     }
@@ -568,7 +577,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 
   // ---------- a real day: rushes, cancellations, traffic, breaks ----------
   const SHOW = t + 55; // the page opens about 55 minutes in (the warm-up at the bottom)
-  let rush = null; let nextRush = SHOW + 18; let nextCancel = SHOW + 3; let nextSlow = SHOW + 9;
+  let rush = null; let nextRush = SHOW + 30; let nextCancel = SHOW + 8; let nextSlow = SHOW + 15;
   let cancelledToday = 2; let gone = [];
   // Each driver gets a break or lunch; it comes round again two hours later.
   const breakPlan = [[2, 6, 15, 'break'], [1, 45, 30, 'lunch'], [0, 90, 15, 'break']].map(([i, after, len, kind]) => ({ v: vans[i], at: SHOW + after, len, kind }));
@@ -582,20 +591,20 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     // Busier than normal for a while: more bookings, longer waits everywhere.
     if (!rush && t >= nextRush) {
       const h = Math.floor(t / 60) % 24;
-      rush = { until: t + 16 + rnd() * 8, name: h < 11 ? S('Morning rush', 'Hora pico de la mañana') : h < 14 ? S('Lunch-hour rush', 'Hora pico del almuerzo') : S('After-work rush', 'Hora pico de la tarde') };
+      rush = { until: t + 25 + rnd() * 15, name: h < 11 ? S('Morning rush', 'Hora pico de la mañana') : h < 14 ? S('Lunch-hour rush', 'Hora pico del almuerzo') : S('After-work rush', 'Hora pico de la tarde') };
       say(S(`<b>${rush.name}:</b> busier than normal. The wait time on every screen and the kiosk goes up by itself.`, `<b>${rush.name}:</b> más movimiento de lo normal. El tiempo de espera sube solo en cada pantalla y en el quiosco.`), 'warn'); nextBooking = t;
     }
-    if (rush && t >= rush.until) { rush = null; nextRush = t + 45 + rnd() * 25; say(S('The rush is over. Wait times are back to normal.', 'Pasó la hora pico. Los tiempos de espera vuelven a la normalidad.'), 'good'); }
+    if (rush && t >= rush.until) { rush = null; nextRush = t + 100 + rnd() * 40; say(S('The rush is over. Wait times are back to normal.', 'Pasó la hora pico. Los tiempos de espera vuelven a la normalidad.'), 'good'); }
     // Customers cancel.
     if (t >= nextCancel) {
-      nextCancel = t + 14 + rnd() * 10;
+      nextCancel = t + 35 + rnd() * 25;
       const can = rides.filter((r) => !r.you && (r.status === 'requested' || r.status === 'assigned') && t - r.booked > 2);
       if (can.length) cancel(pick(can), pick([S('cancelled by texting CANCEL', 'canceló con un mensaje que dice CANCEL'), S('cancelled from their tracking link', 'canceló desde su enlace de seguimiento'),
         S('called the BDC to cancel: their car was ready early', 'llamó al BDC para cancelar: su auto estuvo listo antes'), S('cancelled on the phone: a friend is picking them up', 'canceló por teléfono: un amigo pasa por él')]));
     }
     // Traffic: a driver falls behind. The customer is told, and the next ride goes to a free driver.
     if (t >= nextSlow) {
-      nextSlow = t + 18 + rnd() * 12;
+      nextSlow = t + 40 + rnd() * 25;
       const can = vans.filter((v) => !v.onBreak && v.jobs.length && v.path.length && !v.behind);
       if (can.length) {
         const v = pick(can); const len = 6 + rnd() * 4; const road = pick([...ROW_ST, ...COL_ST]);
@@ -635,7 +644,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   function tick(dt) {
     t += dt;
     if (t >= SHOW) events();
-    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed' && !isLater(r)).length < (rush ? 14 : 9) + (vans.length - 3) * 2) { book(); nextBooking = t + (rush ? 0.5 + rnd() * 0.9 : 1.5 + rnd() * 3) * 3 / (3 + (vans.length - 3) * 0.5); }
+    if (t >= nextBooking && rides.filter((r) => r.status !== 'completed' && !isLater(r)).length < (rush ? 10 : 7) + (vans.length - 3) * 2) { book(); nextBooking = t + (rush ? 3.5 + rnd() * 3 : 7.5 + rnd() * 6) * 3 / (3 + (vans.length - 3) * 0.5) * (AREA >= 30 ? 1.7 : 1); }
     dispatch();
     for (const v of vans) stepVan(v, dt);
     rides = rides.filter((r) => r.status !== 'completed' || t - r.doneAt < (r.id === tracked ? 3 : 0.01));
@@ -666,7 +675,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       return `<g transform="translate(${px} ${py})"${v.onBreak ? ' opacity=".7"' : ''}><g transform="scale(${1.5 * flip} 1.5)">${vanSvg(v.color)}</g><text y="27" ${lbl} fill="#eef2f7">${esc(v.first + off)}</text>${v.behind ? `<text y="41" ${lbl} fill="#fcd34d">+${v.behind} min</text>` : ''}</g>`;
     }).join('');
   }
-  const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(3, Math.min(45, waiting * 7 + (out === vans.length ? 6 : 0) + 3)); };
+  const estimate = () => { const waiting = order().filter((r) => r.status === 'requested').length; const out = vans.filter((v) => v.jobs.length || v.path.length).length; return Math.max(8, Math.min(60, waiting * 9 + (out === vans.length ? 8 : 0) + 6)); };
   function meters() {
     const est = estimate(); const busy = rush ? S(`${rush.name}: busier than normal`, `${rush.name}: más movimiento de lo normal`) : est > 20 ? S('Shuttle is busy', 'El shuttle tiene mucho trabajo') : est > 10 ? S('Shuttle is steady', 'El shuttle va a ritmo normal') : S('Shuttle is quiet', 'El shuttle está tranquilo');
     const html = `<b>${busy}: ${S('about', 'unos')} ${est} min</b><div class="k">${S(`A pick up booked now would start in about ${est} minutes.`, `Una recogida reservada ahora empezaría en unos ${est} minutos.`)}</div><div class="bar"><i style="width:${Math.min(100, est / 45 * 100)}%"></i></div>`;
@@ -869,6 +878,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     driver: 'La app del conductor en el teléfono de Sam. Avanza sola mientras Sam maneja.',
     customer: 'El cliente recibe un mensaje con un enlace. Sin app que descargar.',
     kiosk: 'El quiosco del vestíbulo. Los clientes reservan su propio viaje y aparece en todas las pantallas.',
+    all: 'Todas las pantallas a la vez, en la misma mañana: reserva un viaje en cualquiera y mira cómo aparece en las demás.',
   } : {
     manager: 'The manager sees everything at once: the queue sorting itself, every van on the map, and what each driver and customer is looking at right now. Watch for rushes, cancellations, a driver stuck in traffic and lunch breaks.',
     front: 'The front desk books a ride in seconds and watches it go. Pick a ride on the left, or press New ride. Try Who has what for a column per driver, or the Simple desk.',
@@ -876,10 +886,12 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     driver: 'The driver app on Sam’s phone. It moves on its own as Sam drives.',
     customer: 'The customer gets a text with a link. No app to download.',
     kiosk: 'The lobby kiosk. Customers book their own ride, and it shows up on every screen.',
+    all: 'Every screen at once, all running on the same morning: book a ride anywhere and watch it show up everywhere else.',
   };
   let view = 'manager';
+  const on = (x) => view === x || view === 'all'; // All screens: every seat at once
   function placeMap() {
-    const slot = $(`section[data-v="${view}"] [data-mapslot]`) || (view === 'driver' && dTab === 'team' ? $('#dPhone [data-mapslot]') : null);
+    const slot = $(`section[data-v="${view === 'all' ? 'manager' : view}"] [data-mapslot]`) || (view === 'driver' && dTab === 'team' ? $('#dPhone [data-mapslot]') : null);
     const box = $('#mapbox');
     const target = view === 'driver' ? (dTab === 'team' ? $('#dPhone [data-mapslot]') : $('#mapHome')) : (slot || $('#mapHome'));
     if (box.parentElement !== target) target.appendChild(box);
@@ -887,13 +899,15 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
   function show(v) {
     view = v;
     $$('.tabs [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v)));
-    $$('section[data-v]').forEach((s) => { s.hidden = s.dataset.v !== v; });
+    $$('section[data-v]').forEach((s) => { s.hidden = v !== 'all' && s.dataset.v !== v; });
+    document.body.classList.toggle('all-view', v === 'all');
     $('#intro').textContent = INTRO[v];
-    if (v === 'kiosk') $('#kio').innerHTML = kiosk();
+    if (v === 'kiosk' || v === 'all') $('#kio').innerHTML = kiosk();
     render(true);
     if (!EMBED) try { history.replaceState(null, '', `#${v}`); } catch { /* the address can't change here */ }
     const out = document.querySelector('.embed-out'); if (out) out.href = out.href.replace(/#.*$/, `#${v}`);
   }
+  $$('section[data-v]').forEach((sec) => { const b = $(`.tabs [data-view="${sec.dataset.v}"]`); if (b) sec.dataset.label = b.textContent.trim(); });
   $$('.tabs [data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
   $('.tabs').addEventListener('keydown', (e) => {
     const tabs = $$('.tabs [data-view]'); const i = tabs.findIndex((b) => b.dataset.view === view);
@@ -908,7 +922,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     $('#clock').textContent = clock(t);
     meters();
     const list = order();
-    if (view === 'manager') {
+    if (on('manager')) {
       const out = vans.filter((v) => v.jobs.length || v.path.length).length; const avg = Math.round(waits.reduce((a, b) => a + b, 0) / waits.length);
       const onBreak = vans.filter((v) => v.onBreak).length;
       $('#stats').innerHTML = [[doneToday, S(`rides done today · ${cancelledToday} cancelled`, `viajes hechos hoy · ${cancelledToday} cancelados`)], [list.length, rush ? S('open right now · rush', 'abiertos ahora · hora pico') : S('open right now', 'abiertos ahora')],
@@ -916,19 +930,19 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       $('#mQueue').innerHTML = queueRows(list);
       $('[data-v="manager"] [data-driverscreen]').innerHTML = driverScreen(false);
     }
-    if (view === 'front') {
+    if (on('front')) {
       if (document.activeElement && document.activeElement.closest('#fDetail')) { /* keep the buttons steady while pressed */ } else $('#fDetail').innerHTML = frontDetail();
       $('#fQueue').innerHTML = fMode === 'lanes' ? lanesView(list) : fMode === 'simple' ? simpleView(list) : queueRows(list, { clickable: true, selected });
     }
-    if (view === 'bdc') {
+    if (on('bdc')) {
       if (!(document.activeElement && document.activeElement.closest('#bAnswer'))) $('#bAnswer').innerHTML = bdcAnswer();
       const attn = list.filter((r) => (r.status === 'requested' && !(r.ahead && r.due - t > 12)) || late(r)); // booked-ahead rides aren't a worry until close to their time
       $('#bAttn').innerHTML = attn.map((r) => `<span>${esc(r.name)} · ${late(r) ? S(`${Math.round(t - r.due)} min late`, `${Math.round(t - r.due)} min tarde`) : S(`no driver yet · ${clock(r.due)}`, `sin conductor · ${clock(r.due)}`)}</span>`).join('') || `<span style="background:#123622;color:#86efac">${S('Nothing right now', 'Nada por ahora')}</span>`;
       $('#bDrivers').innerHTML = vans.map((v) => `<div class="drv"><span>${vanIcon(v.color)}</span><div><b>${esc(v.driver)} · ${esc(v.name)}</b><small>${doing(v) || (v.jobs.length ? `${LABEL[v.jobs[0].status]}: ${esc(v.jobs[0].name)}${v.jobs[1] ? ` · ${S('then', 'luego')} ${esc(v.jobs[1].name)}` : ''}${v.breakDue ? S(' · break after this', ' · descanso después') : ''}${v.behind ? ` · <span style="color:#fcd34d">${S(`${v.behind} min behind`, `${v.behind} min atrasado`)}</span>` : ''}` : S(`Free at ${PLACE}`, `Libre en ${PLACE}`))}</small></div><span class="callb" aria-label="${S('Call', 'Llamar a')} ${esc(v.first)}">${phoneIco}</span></div>`).join('');
     }
-    if (view === 'driver') $('#dPhone').innerHTML = driverScreen(true);
-    if (view === 'customer') $('#cSms').innerHTML = smsScreen();
-    if (view === 'kiosk' && kStep === 'start') { const w = $('#kio .kio-wait'); if (w) w.innerHTML = kioWait(); }
+    if (on('driver')) $('#dPhone').innerHTML = driverScreen(true);
+    if (on('customer')) $('#cSms').innerHTML = smsScreen();
+    if (on('kiosk') && kStep === 'start') { const w = $('#kio .kio-wait'); if (w) w.innerHTML = kioWait(); }
     $$('[data-custscreen]').forEach((c) => { if (!c.closest('[hidden]')) c.innerHTML = customerScreen(); });
     const r = trackedRide();
     $$('[data-custtitle]').forEach((h) => { h.textContent = r && r.you ? S('Your phone (you booked this)', 'Tu teléfono (tú lo reservaste)') : h.closest('[data-v="customer"]') ? S('The tracking link', 'El enlace de seguimiento') : S('A customer’s phone', 'El teléfono de un cliente'); });
@@ -939,7 +953,7 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
 
   // ---------- running it ----------
   let speed = 1; let playing = true; let last = performance.now(); let acc = 0;
-  const RATE = 0.55; // shuttle minutes per real second at 1×
+  const RATE = 0.2; // shuttle minutes per real second at 1×: a minute goes by every 5 seconds
   function frame(now) {
     const dtReal = Math.min(0.1, (now - last) / 1000); last = now;
     if (playing) {
