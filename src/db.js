@@ -470,6 +470,7 @@ function openDb(file) {
   addColumn('users', 'break_back', 'TEXT');
   addColumn('users', 'tips_off', 'INTEGER NOT NULL DEFAULT 0'); // a manager turned tips off for this driver
   addColumn('users', 'tips', 'TEXT'); // the driver's own tip links, JSON [{service, handle}] (tips go straight to them)
+  addColumn('rides', 'reach_by', 'TEXT'); // text | call | NULL: how the customer would like to be reached
   addColumn('users', 'lang', 'TEXT'); // the staff pages' language for this person: en (default) | es
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (

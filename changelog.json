@@ -1,5 +1,30 @@
 [
   {
+    "version": "3.69.0",
+    "date": "2026-12-24",
+    "title": "Groups: one business with several locations",
+    "changes": [
+      "Settings → Locations: a manager adds a new location from inside the business. It becomes its own place in the same group, with its own staff, vans, customers and settings. It starts on the free plan, looks like the first location, opens on Setup, and the manager is its first manager.",
+      "Switch location: people with an account at more than one location in the group move between them from their name in the menu, without signing in again. Others never see it.",
+      "Today, side by side: managers see every location they manage in one table: rides today, done, open now, late, drivers on shift, vans and 30-day stars, with an Open button for each.",
+      "The group's name can be changed by its managers. The Server page shows which group each business is in.",
+      "Small shops see none of this: a business with one location works exactly as before."
+    ]
+  },
+  {
+    "version": "3.68.0",
+    "date": "2026-12-24",
+    "title": "Booked twice? warning, where to wait, Your day for drivers, text or call, ride milestones, driver app 1.12",
+    "changes": [
+      "Front desk: booking the same phone for the same kind of ride within 2 hours asks \"Already booked?\" first, with Book it anyway or Go back.",
+      "Where to wait (Settings → Branding): a short note, in English and Spanish, and a photo of the spot. Customers whose shuttle leaves from your place see it on their tracking page.",
+      "Driver page: ending a shift shows \"Your day\": rides done, people, miles, time on shift and thank-yous from customers. The driver app's summary now counts thank-yous too.",
+      "Text or call: customers pick on the booking page, and the desk on the ride form. Drivers and the desk see \"Prefers a call\" or \"Prefers texts\" on the ride, and the customer lookup remembers it.",
+      "Ride milestones (Settings → Drivers; off to start): the customer lookup says when it's a customer's 10th, 25th, 50th or 100th ride, so the desk can say thanks.",
+      "Driver app 1.12: shows how the customer prefers to be reached, and thank-yous in the end-of-shift summary."
+    ]
+  },
+  {
     "version": "3.67.0",
     "date": "2026-12-24",
     "title": "New-address note, notes from before at an address, text back after a low rating, preferred drivers, no-show warning, driver app 1.11",

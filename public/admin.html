@@ -350,6 +350,8 @@
       <p class="small muted" style="margin:.25rem 0 0">Every evening at this time, drivers still on duty are taken off shift (they stop getting new-ride alerts and their vehicle is freed). Rides they're finishing stay with them. Clear the time to turn this off.</p>
       <h3 style="margin:1rem 0 .2rem">⭐ Preferred drivers</h3>
       <label class="check"><input type="checkbox" name="preferred_drivers"> <span>Let the desk mark a customer’s preferred driver. When that driver is on shift and free, the customer’s rides are offered to them first.</span></label>
+      <h3 style="margin:1rem 0 .2rem">🎉 Ride milestones for customers</h3>
+      <label class="check"><input type="checkbox" name="customer_milestones"> <span>When the desk looks up a customer, say when it’s their 10th, 25th, 50th or 100th ride, so they can say thanks.</span></label>
       <h3 style="margin:1rem 0 .2rem">☕ Break reminder</h3>
       <p class="small muted" style="margin:0 0 .3rem">A gentle “Time for a break?” on the driver’s phone after this long on shift without a break. Once per stretch; it starts over after each break. Needs Breaks and lunch switched on.</p>
       <select name="break_remind_hours" style="max-width:200px" aria-label="Break reminder"><option value="">Off</option><option value="2">After 2 hours</option><option value="3">After 3 hours</option><option value="4">After 4 hours</option><option value="5">After 5 hours</option><option value="6">After 6 hours</option></select>
@@ -399,6 +401,22 @@
       <div id="setMsg"></div>
       <button style="margin-top:1rem">Save settings</button>
     </form>
+    <div data-sub="locations">
+    <h2>Locations</h2>
+    <p class="small muted" style="margin-top:0">One business with several locations. Each location is its own place, with its own staff, vans, customers and settings. People with an account at more than one can switch between them from their name in the menu, without signing in again.</p>
+    <div id="locBody"><div class="empty">Loading…</div></div>
+    <h3 style="margin:1.2rem 0 .2rem">➕ Add a location</h3>
+    <form id="locAdd" autocomplete="off">
+      <label for="locName">Name of the new location</label>
+      <input id="locName" name="name" maxlength="100" required placeholder="e.g. Acme Auto South">
+      <label for="locSlug">Its web address</label>
+      <div class="actions" style="margin:0;align-items:center;flex-wrap:nowrap"><span class="small muted" id="locBase" translate="no"></span><input id="locSlug" name="slug" maxlength="32" required placeholder="acme-south" style="max-width:220px"></div>
+      <div id="locGroupName"><label for="locGroup">Name of your group</label><input id="locGroup" name="group_name" maxlength="80" placeholder="e.g. Acme Auto Group"></div>
+      <p class="small muted">The new location starts on the free plan and looks like this one. You'll be its first manager, and it opens on Setup so you can add its address. Add its staff there.</p>
+      <div id="locMsg"></div>
+      <button type="submit">Add location</button>
+    </form>
+    </div>
     <div data-sub="branding">
     <h2>Branding</h2>
     <p class="small muted" style="margin-top:0">Your name, colors, logo, app icon and banner show on every page: sign-in, the staff and driver pages, the customer request and tracking pages, the browser tab, and phones' home screens.</p>
@@ -441,6 +459,17 @@
         <button type="button" class="btn-ghost btn-sm hidden" id="bannerRemove">Remove banner</button>
       </div>
       <p class="small muted">A wide photo (your building, your fleet) behind your name on the sign-in page and the customer pages. It's darkened so the words stay readable.</p>
+      <label style="margin-top:1rem" for="waitNote">🪑 Where customers wait for the shuttle (optional)</label>
+      <input id="waitNote" maxlength="240" placeholder="e.g. Wait by the blue awning at the service door.">
+      <label class="small" for="waitNoteEs" style="margin-top:.4rem">The same in Spanish (optional)</label>
+      <input id="waitNoteEs" maxlength="240" placeholder="p. ej. Espere junto al toldo azul en la puerta de servicio." data-es-ph="p. ej. Espere junto al toldo azul en la puerta de servicio.">
+      <div class="actions" style="align-items:center;margin-top:.4rem">
+        <button type="button" class="btn-sm" id="waitSave">Save</button>
+        <span class="banner-preview" id="waitPreview"></span>
+        <input type="file" id="waitFile" accept="image/png,image/jpeg,image/webp" style="max-width:260px" aria-label="Photo of the waiting spot">
+        <button type="button" class="btn-ghost btn-sm hidden" id="waitRemove">Remove photo</button>
+      </div>
+      <p class="small muted">Customers whose shuttle leaves from your place see this, and the photo, on their tracking page before it comes.</p>
       </div>
       <div id="lookMsg"></div>
       <button class="btn-block" style="margin-top:.6rem">Save branding</button>
@@ -1203,7 +1232,7 @@ async function drawMsgs() {
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ['maps', 'Map'], ...(App.settings.plan_info ? [['billing', 'Billing'], ['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ...(App.groupsOn ? [['locations', 'Locations']] : []), ['maps', 'Map'], ...(App.settings.plan_info ? [['billing', 'Billing'], ['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
@@ -1248,6 +1277,7 @@ async function drawMsgs() {
       if (sub === 'parts') loadPartsSettings().catch((err) => App.flash($('#pSetMsg'), err.message, false));
       if (sub === 'kiosk') loadKiosk().catch((err) => App.flash($('#kioMsg'), err.message, false));
       if (sub === 'plan') loadYourPlan();
+      if (sub === 'locations') loadLocations().catch((err) => { $('#locBody').innerHTML = `<p class="small muted">${esc(err.message)}</p>`; });
       if (sub === 'billing') loadBilling().catch((err) => { $('#billBody').innerHTML = `<p class="small muted">${esc(err.message)}</p>`; });
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
     }
@@ -2810,6 +2840,7 @@ async function drawMsgs() {
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
     if (sf.elements.team_goal) sf.elements.team_goal.value = settings.team_goal || '';
     if (sf.elements.preferred_drivers) sf.elements.preferred_drivers.checked = settings.preferred_drivers === '1';
+    if (sf.elements.customer_milestones) sf.elements.customer_milestones.checked = settings.customer_milestones === '1';
     if (sf.elements.break_remind_hours) sf.elements.break_remind_hours.value = settings.break_remind_hours || '';
     if (sf.elements.snow_warn) sf.elements.snow_warn.checked = settings.snow_warn === '1';
     sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
@@ -3378,7 +3409,7 @@ async function drawMsgs() {
         : '<span class="badge b-warn">Waiting for setup</span>';
     const fu = b.my_notes && b.my_notes.follow_up; const today = new Date().toLocaleDateString('en-CA');
     const fuLine = fu ? `<div class="small"><span class="badge ${fu <= today ? 'b-warn' : ''}">${fu < today ? 'Follow-up was' : fu === today ? 'Follow up today' : 'Follow up'} ${fu === today ? '' : esc(new Date(`${fu}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</span></div>` : '';
-    return `<tr><td><b>${esc(b.name)}</b><div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div>${b.my_notes && b.my_notes.last_spoke ? `<div class="small muted"><span>Last spoke</span> ${esc(new Date(`${b.my_notes.last_spoke}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</div>` : ''}${fuLine}</td>
+    return `<tr><td><b>${esc(b.name)}</b>${b.group ? `<div class="small"><span class="badge" title="One business with several locations">🏢 ${esc(b.group.name)}</span></div>` : ''}<div class="small muted">Added ${esc(new Date(b.created_at).toLocaleDateString())}</div>${b.my_notes && b.my_notes.last_spoke ? `<div class="small muted"><span>Last spoke</span> ${esc(new Date(`${b.my_notes.last_spoke}T12:00:00Z`).toLocaleDateString(document.documentElement.lang === 'es' ? 'es' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }))}</div>` : ''}${fuLine}</td>
       <td><a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.url.replace(/^https?:\/\//, ''))}</a>${b.also_url ? `<div class="small muted">Later also: ${esc(b.also_url.replace(/^https?:\/\//, ''))}</div>` : ''}</td>
       <td>${status}${b.setup_url ? `<div style="margin-top:.3rem">${copyBtn(b.setup_url, 'Copy setup link')}</div>` : ''}${b.setup_done ? `<div style="margin-top:.3rem">${peopleLine(b.people)}</div>` : ''}${useLine(b)}${checkLine(b)}</td>
       <td style="text-align:right"><div class="biz-acts">${b.setup_done && !b.paused ? `<button type="button" class="btn-blue btn-sm" data-biz-open="${esc(b.slug)}">Open</button>` : ''}<button type="button" class="btn-ghost btn-sm" data-biz-notes="${esc(b.slug)}" data-name="${esc(b.name)}">${b.my_notes && (b.my_notes.has || b.my_notes.follow_up) ? '📝 Notes' : 'Notes'}</button><button type="button" class="btn-ghost btn-sm" data-biz-plan="${esc(b.slug)}">Features &amp; limits</button><button type="button" class="btn-ghost btn-sm" data-biz-emails="${esc(b.slug)}" data-on="${b.emails_off ? 0 : 1}" title="Welcome notes, room-for-more and trial emails to its managers">${b.emails_off ? 'Emails off' : 'Emails on'}</button><button type="button" class="btn-ghost btn-sm" data-biz-pause="${esc(b.slug)}" data-paused="${b.paused ? 1 : 0}">${b.paused ? 'Turn back on' : 'Pause'}</button><button type="button" class="btn-ghost btn-sm btn-danger-text" data-biz-delete="${esc(b.slug)}" data-name="${esc(b.name)}">Delete</button></div>${planLine(b.plan)}${payLine(b.billing, b.slug)}</td></tr>`;
@@ -4136,7 +4167,81 @@ async function drawMsgs() {
     $('#bannerPreview').classList.remove('hidden');
     $('#bannerPreview').innerHTML = s.banner_v ? '' : '<span class="brand-placeholder" style="min-width:0;min-height:0;font-size:.62rem">Placeholder</span>';
     $('#bannerRemove').classList.toggle('hidden', !s.banner_v);
+    $('#waitPreview').style.backgroundImage = s.wait_photo_v ? `url(/brand/wait.jpg?v=${s.wait_photo_v})` : '';
+    $('#waitPreview').classList.toggle('hidden', !s.wait_photo_v);
+    $('#waitRemove').classList.toggle('hidden', !s.wait_photo_v);
+    if (document.activeElement !== $('#waitNote')) $('#waitNote').value = s.wait_note || '';
+    if (document.activeElement !== $('#waitNoteEs')) $('#waitNoteEs').value = s.wait_note_es || '';
   }
+  // Where customers wait for the shuttle: a short note (English and Spanish) and a photo.
+  $('#waitSave').onclick = async () => {
+    try {
+      const { settings } = await api('/api/settings', { method: 'PATCH', body: { wait_note: $('#waitNote').value.trim(), wait_note_es: $('#waitNoteEs').value.trim() } });
+      paintImages(settings); App.flash($('#lookMsg'), 'Saved. Customers see it on their tracking page.', true);
+    } catch (err) { App.flash($('#lookMsg'), err.message); }
+  };
+  $('#waitFile').onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const img = await loadImg(file);
+      const w = Math.min(1200, img.naturalWidth); const h = Math.round(img.naturalHeight * (w / img.naturalWidth));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      let q = 0.8; let data = c.toDataURL('image/jpeg', q);
+      while (data.length > 1100000 && q > 0.4) { q -= 0.12; data = c.toDataURL('image/jpeg', q); }
+      const d = await postBrand('/api/brand/wait-photo', { data });
+      paintImages(d.settings); App.flash($('#lookMsg'), 'Photo saved.', true);
+    } catch (err) { App.flash($('#lookMsg'), err.message); }
+    e.target.value = '';
+  };
+  // ---------- Locations: one business with several (src/groups.js) ----------
+  async function loadLocations() {
+    const { group } = await api('/api/group/overview');
+    $('#locBase').textContent = String(App.baseUrl || '').replace(/[^/]+$/, '');
+    $('#locGroupName').hidden = !!group;
+    if (!group) {
+      $('#locBody').innerHTML = '<p class="small">This business has one location. Add another below, and they become a group.</p>';
+      return;
+    }
+    const n = (v) => (v == null ? '–' : v);
+    $('#locBody').innerHTML = `
+      <div class="actions" style="align-items:flex-end;margin-top:0">
+        <div style="flex:1;min-width:200px"><label for="grpName">Group name</label><input id="grpName" maxlength="80" value="${esc(group.name)}"></div>
+        <button type="button" class="btn-ghost" id="grpSave">Rename</button>
+      </div>
+      <h3 style="margin:1rem 0 .3rem">Today, side by side</h3>
+      <div class="loc-wrap"><table class="loc-stats">
+        <thead><tr><th>Location</th><th class="num">Rides today</th><th class="num">Done</th><th class="num">Open now</th><th class="num">Late</th><th class="num">Drivers on shift</th><th class="num">Vans</th><th class="num">⭐ 30 days</th><th></th></tr></thead>
+        <tbody>${group.locations.map((l) => { const s = l.stats || {}; return `<tr>
+          <td><b translate="no">${esc(l.name)}</b>${l.here ? ' <span class="small muted">(here)</span>' : ''}${!l.set_up ? ' <span class="badge">Not set up yet</span>' : ''}${l.paused ? ' <span class="badge">Paused</span>' : ''}</td>
+          <td class="num">${n(s.rides)}</td><td class="num">${n(s.done)}</td><td class="num">${n(s.open)}</td><td class="num${s.late ? ' late' : ''}">${n(s.late)}</td>
+          <td class="num">${n(s.drivers_on)}</td><td class="num">${n(s.vans)}</td><td class="num">${s.stars == null ? '–' : `${s.stars} (${s.ratings})`}</td>
+          <td>${l.here ? '' : `<button type="button" class="btn-sm btn-ghost" data-loc-open="${esc(l.slug)}">Open</button>`}</td></tr>`; }).join('')}</tbody>
+      </table></div>
+      <p class="small muted">Only the locations where you're a manager are shown.</p>
+      <div id="grpMsg"></div>`;
+    $('#grpSave').onclick = async () => {
+      try { await api('/api/group', { method: 'PATCH', body: { name: $('#grpName').value } }); App.flash($('#grpMsg'), 'Group name saved.', true); } catch (err) { App.flash($('#grpMsg'), err.message); }
+    };
+    $$('[data-loc-open]').forEach((b) => b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await api('/api/group/open', { body: { slug: b.dataset.locOpen } }); location.href = r.go; } catch (err) { b.disabled = false; App.flash($('#grpMsg'), err.message); }
+    });
+  }
+  $('#locName').addEventListener('input', () => {
+    if ($('#locSlug').dataset.typed) return;
+    $('#locSlug').value = $('#locName').value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  });
+  $('#locSlug').addEventListener('input', () => { $('#locSlug').dataset.typed = '1'; });
+  $('#locAdd').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#locAdd button[type=submit]'); btn.disabled = true;
+    try {
+      const r = await api('/api/group/locations', { body: { name: $('#locName').value, slug: $('#locSlug').value, group_name: $('#locGroup').value } });
+      App.flash($('#locMsg'), `${r.location.name} is ready. Opening its setup…`, true);
+      if (r.go) setTimeout(() => { location.href = r.go; }, 900); else { btn.disabled = false; loadLocations(); }
+    } catch (err) { App.flash($('#locMsg'), err.message); btn.disabled = false; }
+  };
+  $('#waitRemove').onclick = async () => { const { settings } = await api('/api/brand/wait-photo', { method: 'DELETE' }); paintImages(settings); };
   $('#iconFile').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     try {
@@ -4431,6 +4536,7 @@ async function drawMsgs() {
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
     if (sf.elements.team_goal) body.team_goal = sf.elements.team_goal.value.trim();
     if (sf.elements.preferred_drivers) body.preferred_drivers = sf.elements.preferred_drivers.checked ? '1' : '0';
+    if (sf.elements.customer_milestones) body.customer_milestones = sf.elements.customer_milestones.checked ? '1' : '0';
     if (sf.elements.break_remind_hours) body.break_remind_hours = sf.elements.break_remind_hours.value;
     if (sf.elements.snow_warn) body.snow_warn = sf.elements.snow_warn.checked ? '1' : '0';
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';

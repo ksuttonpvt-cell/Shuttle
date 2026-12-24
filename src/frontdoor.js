@@ -314,6 +314,7 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
 // its own database and private messages) and the shared sign-in. server.js and the tests use this.
 function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}, businessOpts = () => ({}), homeUrl, homeName = process.env.HOME_NAME || 'shuttle', log = () => {}, clock, releasesRoot, stripeFetch } = {}) {
   const { createBusinesses, scopedBus, checkName } = require('./businesses');
+  let groupKit = null; // set right below; each business's app is made later, when it's first opened
   const businesses = createBusinesses({
     dataDir, openDb, log, ...(clock ? { clock } : {}),
     makeApp: (slug, bdb, file) => createApp(bdb, {
@@ -326,6 +327,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       paused: () => !!(businesses.row(slug) || {}).paused, // paused businesses rest
       gone: () => !businesses.row(slug), // deleted: its timers stop
       redeemHandoff: (t) => businesses.redeemHandoff(slug, t),
+      group: groupKit.forBusiness(slug), // its locations, when it's one of several (src/groups.js)
       // Settings → Billing: this business's own subscription (src/billing.js).
       billing: {
         info: () => businesses.billing.info(slug),
@@ -337,6 +339,7 @@ function createSite({ db, dataDir, domain, bus, openDb, createApp, homeOpts = {}
       },
     }),
   });
+  groupKit = require('./groups').createGroupKit({ businesses, log });
   const { FEATURE_KEYS } = require('./businesses');
   businesses.billing = require('./billing').createBilling({ businesses, log, allKeys: FEATURE_KEYS, ...(stripeFetch ? { fetch: stripeFetch } : {}), ...(clock ? { clock } : {}) });
   // This PC's own shuttle always has a Turas Lúbtha name (shuttle.turaslubtha.com unless one

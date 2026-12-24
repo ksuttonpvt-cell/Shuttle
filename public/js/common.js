@@ -357,9 +357,26 @@ const App = (() => {
       <a class="btn btn-sm" href="${esc(go)}">Go there</a>`;
     document.body.prepend(bar);
   }
+  // A business with several locations: open another one without signing in again (same email).
+  async function switchLocation() {
+    const m = modal('<h2>📍 <span>Switch location</span></h2><div class="loc-list"><div class="empty">Loading…</div></div><div class="msg"></div><div class="actions"><button type="button" class="btn-ghost" data-close>Close</button></div>');
+    try {
+      const { group } = await api('/api/group');
+      if (!group) { m.close(); return; }
+      m.querySelector('h2').insertAdjacentHTML('afterend', `<p class="small muted" translate="no">${esc(group.name)}</p>`);
+      m.querySelector('.loc-list').innerHTML = group.locations.map((l) => `<div class="loc-row">
+          <div><b translate="no">${esc(l.name)}</b>${l.paused ? ' <span class="badge">Paused</span>' : ''}${!l.set_up ? ' <span class="badge">Not set up yet</span>' : ''}</div>
+          ${l.here ? '<span class="small muted">You’re here</span>' : l.can_open ? `<button type="button" class="btn-sm" data-open="${esc(l.slug)}">Open</button>` : '<span class="small muted">No account here</span>'}
+        </div>`).join('') + (App.user && App.user.role === 'admin' ? `<p class="small"><a href="${url('/admin')}#settings/locations">All locations side by side →</a></p>` : '');
+      m.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => {
+        b.disabled = true;
+        try { const r = await api('/api/group/open', { body: { slug: b.dataset.open } }); location.href = r.go; } catch (err) { b.disabled = false; flash(m.querySelector('.msg'), err.message); }
+      });
+    } catch (err) { flash(m.querySelector('.msg'), err.message); m.querySelector('.loc-list').innerHTML = ''; }
+  }
   async function requireUser(...roles) {
-    const { user, settings, base_url, version, home_url } = await api('/api/me');
-    App.baseUrl = base_url; App.version = version || null;
+    const { user, settings, base_url, version, home_url, group, groups_on: groupsOn } = await api('/api/me');
+    App.baseUrl = base_url; App.version = version || null; App.group = group || null; App.groupsOn = !!groupsOn;
     if (user) movedNote(home_url, base_url);
     // Leaving the page: wait here instead of failing, so nothing half-loads or reports an error.
     if (!user) { go('/login?next=' + encodeURIComponent(location.pathname)); return new Promise(() => {}); }
@@ -449,6 +466,7 @@ const App = (() => {
           <span class="acct-who"><b>${esc(user.name)}</b><span>${esc(roleText)}${isNew ? ' <span class="ver-new">NEW</span>' : ''}</span></span>
         </button>
         <div class="acct-menu" id="acctMenu" role="menu" hidden>
+          ${App.group && App.group.can_switch > 0 ? `<button type="button" role="menuitem" id="locBtn">📍 <span>Switch location</span> <span class="acct-val">${esc(App.group.name)}</span></button>` : ''}
           <button type="button" role="menuitem" id="helpBtn">Help &amp; ideas</button>
           <a role="menuitem" class="acct-link" id="guidesLink" href="https://turaslubtha.com/${window.StaffLang && window.StaffLang.es ? 'es/' : ''}help.html" target="_blank" rel="noopener">How-to guides ↗</a>
           <button type="button" role="menuitem" id="themeBtn">Screen <span class="acct-val" id="themeVal"></span></button>
@@ -467,6 +485,7 @@ const App = (() => {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); acct.focus(); } });
     const pick = (fn) => () => { setMenu(false); fn(); };
     if ($('#verBtn')) $('#verBtn').onclick = pick(() => whatsNew());
+    if ($('#locBtn')) $('#locBtn').onclick = pick(() => switchLocation());
     $('#logoutBtn').onclick = async () => { await api('/api/logout', { body: {} }); go('/login'); };
     applyBrand(settings.dealer_name);
     $('#pwBtn').onclick = pick(changePassword);

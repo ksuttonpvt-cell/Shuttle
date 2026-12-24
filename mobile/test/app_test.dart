@@ -133,6 +133,9 @@ void main() {
     final r = Ride.fromJson({'id': 1, 'customer_name': 'Ana', 'type': 'pickup', 'status': 'assigned', 'address': '1 Main', 'place_notes': ['Gate code 4411', 'Back door']});
     expect(r.placeNotes, ['Gate code 4411', 'Back door']);
     expect(Ride.fromJson({'id': 2, 'customer_name': 'Bo', 'type': 'pickup', 'status': 'assigned', 'address': '2 Main'}).placeNotes, isEmpty);
+    expect(Ride.fromJson({'id': 3, 'customer_name': 'Cy', 'type': 'pickup', 'status': 'assigned', 'address': '3 Main', 'reach_by': 'call'}).reachBy, 'call');
+    expect(Ride.fromJson({'id': 4, 'customer_name': 'Di', 'type': 'pickup', 'status': 'assigned', 'address': '4 Main', 'reach_by': 'fax'}).reachBy, isNull);
+    expect(ShiftSummary.fromJson({'rides': {'done': 3}, 'thanks': 2}).thanks, 2);
   });
 
   test('tip links from the shuttle', () {

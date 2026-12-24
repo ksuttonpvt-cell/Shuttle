@@ -297,6 +297,11 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       to_addr  TEXT NOT NULL,
       subject  TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS groups (    -- one business with several locations; each location is still its own business
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS handoffs (  -- one-time sign-ins from the shared sign-in page; last 60 seconds
       token_hash TEXT PRIMARY KEY,
       slug       TEXT NOT NULL,            -- '' is the home business
@@ -304,6 +309,8 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       expires_at TEXT NOT NULL
     );
   `);
+  // Which group a business is in (none for most: a small shop is just itself).
+  if (!dir.prepare('PRAGMA table_info(businesses)').all().some((c) => c.name === 'group_id')) dir.exec('ALTER TABLE businesses ADD COLUMN group_id INTEGER');
   const loaded = new Map(); // slug -> { db, app, file }
   const now = () => new Date().toISOString();
   const fileOf = (slug) => path.join(dataDir, 'businesses', slug, 'shuttle.db');
@@ -368,7 +375,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   // A one-time pass for the owner into a business, as support.
   function visit(slug) { return makeHandoff(slug, supportUser(slug)); }
 
-  function create({ slug, name, by, plan, settings }) {
+  function create({ slug, name, by, plan, settings, group_id: groupId = null }) {
     const checked = checkName(slug);
     if (checked.error) return checked;
     const nm = String(name || '').trim().slice(0, 120);
@@ -376,7 +383,8 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     if (row(checked.slug) || getMeta('home_slug') === checked.slug) return { error: `${checked.slug} is already taken. Choose another.` };
     const file = fileOf(checked.slug);
     if (fs.existsSync(file)) return { error: `There is already a database for ${checked.slug} on this PC. Choose another name.` };
-    dir.prepare('INSERT INTO businesses (slug, name, created_at, created_by) VALUES (?, ?, ?, ?)').run(checked.slug, nm, now(), by || null);
+    if (groupId != null && !groupRow(groupId)) return { error: 'No such group.' };
+    dir.prepare('INSERT INTO businesses (slug, name, created_at, created_by, group_id) VALUES (?, ?, ?, ?, ?)').run(checked.slug, nm, now(), by || null, groupId ?? null);
     let entry;
     try { entry = load(checked.slug); } catch (e) {
       dir.prepare('DELETE FROM businesses WHERE slug = ?').run(checked.slug);
@@ -414,7 +422,8 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
       people = peopleIn(db);
       try { usage = usageIn(db); } catch (e) { log(`Usage for ${slug} failed: ${e.message}`); }
     } catch (e) { log(`Reading ${slug} failed: ${e.message}`); }
-    return { slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, usage, plan: getPlan(slug), emails_off: emailsOff(slug) };
+    const g = b.group_id ? groupRow(b.group_id) : null;
+    return { group: g ? { id: g.id, name: g.name } : null, slug: b.slug, name: displayName, created_at: b.created_at, paused: !!b.paused, setup_done: setupDone, setup_code: setupCode, staff, people, usage, plan: getPlan(slug), emails_off: emailsOff(slug) };
   }
 
   // ---------- one-time hand-offs from the shared sign-in page ----------
@@ -435,6 +444,39 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     if (r.slug !== slug || r.expires_at < now()) return null;
     return r.user_id;
   }
+
+  // ---------- groups: one business with several locations ----------
+  // Each location keeps its own database, staff, rides and settings. The group only says which
+  // locations belong together, so their people can move between them and see them side by side.
+  const groupRow = (id) => (id ? dir.prepare('SELECT * FROM groups WHERE id = ?').get(id) || null : null);
+  function groupOf(slug) {
+    const b = row(slug); return b && b.group_id ? groupRow(b.group_id) : null;
+  }
+  function groupMembers(id) {
+    return dir.prepare('SELECT * FROM businesses WHERE group_id = ? ORDER BY created_at, slug').all(id).map((b) => ({ ...b, paused: !!b.paused }));
+  }
+  function makeGroup(name) {
+    const nm = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!nm) return { error: 'Give the group a name.' };
+    return { group: groupRow(Number(dir.prepare('INSERT INTO groups (name, created_at) VALUES (?, ?)').run(nm, now()).lastInsertRowid)) };
+  }
+  function renameGroup(id, name) {
+    const nm = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!nm) return { error: 'Give the group a name.' };
+    if (!groupRow(id)) return { error: 'No such group.' };
+    dir.prepare('UPDATE groups SET name = ? WHERE id = ?').run(nm, id);
+    return { group: groupRow(id) };
+  }
+  // Put a business in a group (or take it out with null). A group left with no locations is removed.
+  function setGroup(slug, id) {
+    if (!row(slug)) return { error: 'No such business.' };
+    if (id != null && !groupRow(id)) return { error: 'No such group.' };
+    const was = row(slug).group_id;
+    dir.prepare('UPDATE businesses SET group_id = ? WHERE slug = ?').run(id ?? null, slug);
+    if (was && was !== id && !dir.prepare('SELECT 1 FROM businesses WHERE group_id = ?').get(was)) dir.prepare('DELETE FROM groups WHERE id = ?').run(was);
+    return { group: groupRow(id) };
+  }
+  const groups = () => dir.prepare('SELECT g.*, (SELECT COUNT(*) FROM businesses b WHERE b.group_id = g.id) AS locations FROM groups g ORDER BY g.name').all();
 
   const getMeta = (k) => (dir.prepare('SELECT value FROM meta WHERE key = ?').get(k) || {}).value || '';
   const setMeta = (k, v) => dir.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
@@ -644,6 +686,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     unload(slug);
     const to = `${slug}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`;
     dir.prepare('DELETE FROM businesses WHERE slug = ?').run(slug);
+    if (b.group_id && !dir.prepare('SELECT 1 FROM businesses WHERE group_id = ?').get(b.group_id)) dir.prepare('DELETE FROM groups WHERE id = ?').run(b.group_id); // its group's last location
     dir.prepare('DELETE FROM plans WHERE slug = ?').run(slug);
     dir.prepare('DELETE FROM handoffs WHERE slug = ?').run(slug);
     dir.prepare('DELETE FROM biz_notes WHERE slug = ?').run(slug);
@@ -655,7 +698,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
 
   return {
     db: dir, dirFile, fileOf, list, getMeta, setMeta, notes, logEmail, emailLog, emailsOff, setEmailsOff, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
-    remove, unload, syncLoaded, finishDeletes,
+    remove, unload, syncLoaded, finishDeletes, groupOf, groupMembers, makeGroup, renameGroup, setGroup, groups,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each
     // one's timers (ride offers, nightly clearing, backups, daily reports) keep running.

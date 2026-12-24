@@ -54,7 +54,10 @@ const DEFAULT_SETTINGS = {
   // themselves unless allowed.
   gps_low_battery_pct: '20',
   break_remind_hours: '',
-  preferred_drivers: '0',   // a customer's preferred driver gets their rides first when free   // remind a driver to take a break after this many hours on shift without one; empty: off
+  preferred_drivers: '0',
+  customer_milestones: '0', // the desk's lookup says "This will be their 10th ride!"
+  wait_note: '',            // where customers wait for the shuttle at the business (shown on drop offs)
+  wait_note_es: '',   // a customer's preferred driver gets their rides first when free   // remind a driver to take a break after this many hours on shift without one; empty: off
   gps_low_battery_mode: 'slow', // slow | pause | normal
   driver_gps_toggle: '0',
   timezone: PC_ZONE,
@@ -109,7 +112,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['customer_milestones', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -270,7 +273,7 @@ function createApp(db, opts = {}) {
   const keepRaw = (req, res, buf) => { req.rawBody = buf; };
   app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb', verify: keepRaw }), express.json({ limit: '50kb', verify: keepRaw }));
   // Routes that take pictures or files read their own (bigger) bodies.
-  const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver', '/api/driver/incidents'];
+  const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/brand/wait-photo', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver', '/api/driver/incidents'];
   app.use((req, res, next) => (OWN_BODY.includes(req.path) ? next()
     : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : /^\/api\/driver\/rides\/\d+\/photos$/.test(req.path) ? '3mb' : '100kb' })(req, res, next)));
   // Live numbers for Admin → Server.
@@ -419,7 +422,7 @@ function createApp(db, opts = {}) {
     for (const k of Object.keys(DEFAULT_SETTINGS)) out[k] = s[k];
     out.logo_v = s.brand_logo ? (s.brand_logo_v || '1') : ''; // the logo itself is served from /brand/logo
     out.logo_light_v = s.brand_logo_light ? (s.brand_logo_light_v || '1') : ''; // ...and the one for light backgrounds from /brand/logo-light
-    out.icon_v = s.brand_icon_512 ? (s.brand_icon_v || '1') : ''; out.banner_v = s.brand_banner ? (s.brand_banner_v || '1') : '';
+    out.icon_v = s.brand_icon_512 ? (s.brand_icon_v || '1') : ''; out.banner_v = s.brand_banner ? (s.brand_banner_v || '1') : ''; out.wait_photo_v = s.wait_photo ? (s.wait_photo_v || '1') : '';
     out.place = placeWord();
     out.closed_days = closedDays(); // the staff pages warn when a ride is booked on one
     // What's on (plan and the business's own switches), and what the plan allows (null = everything: the PC's own shuttle).
@@ -868,7 +871,7 @@ function createApp(db, opts = {}) {
   const homeUrl = () => { const u = String((opts.siteUrl && opts.siteUrl()) || getSettings().site_url || '').trim().replace(/\/+$/, ''); return /^https:\/\//i.test(u) ? u : null; };
   app.get('/api/me', (req, res) => {
     const isAdmin = req.user?.role === 'admin';
-    res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), home_url: homeUrl(), ...(isAdmin ? { version: APP_VERSION } : {}) });
+    res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), home_url: homeUrl(), group: req.user && opts.group ? opts.group.brief(req.user.support ? '' : req.user.email) : null, groups_on: !!(opts.group && opts.business), ...(isAdmin ? { version: APP_VERSION } : {}) });
   });
 
   // English or Spanish on the staff pages: saved on the person, so it follows them to any computer.
@@ -1537,6 +1540,9 @@ function createApp(db, opts = {}) {
         minutes: Math.round((Date.parse(to) - Date.parse(sh.started_at)) / 60000) } : null,
       rides: { done: done.length, pickups: done.filter((r) => r.type === 'pickup').length, dropoffs: done.filter((r) => r.type === 'dropoff').length,
         people: done.reduce((n, r) => n + (r.passengers || 1), 0), no_shows: noShows },
+      // Kind words from customers during the shift (4 or 5 stars), so the summary ends on a good note.
+      thanks: featureOn('ratings') && getSettings().thanks_to_drivers === '1'
+        ? q("SELECT COUNT(*) AS n FROM ride_ratings WHERE driver_id = ? AND stars >= 4 AND hidden = 0 AND trim(COALESCE(comment, '')) <> '' AND created_at >= ? AND created_at <= ?").get(me, from, to).n : null,
       open: open.map((r) => ({ id: r.id, customer_name: r.customer_name, type: r.type, status: r.status })),
       parts,
     });
@@ -1987,6 +1993,8 @@ function createApp(db, opts = {}) {
     if (featureOn('flights')) set('flight', (str(b.flight, 12) || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim() || null);
     if (featureOn('repeats') || featureOn('flights')) { if (b.bags !== undefined) { const n = Math.round(num(b.bags) ?? -1); r.bags = n >= 0 ? Math.min(n, 60) : null; } }
     if (b.lang !== undefined) r.lang = b.lang === 'es' ? 'es' : null;
+    // How the customer would like to be reached: by text or by a call (empty: either).
+    if (b.reach_by !== undefined) r.reach_by = ['text', 'call'].includes(b.reach_by) ? b.reach_by : null;
     // What a customer sees comes back in their language (the desks always get English).
     const T = (en, es) => (forCustomer && b.lang === 'es' ? es : en);
     const placeEs = () => (placeWord() === 'dealership' ? 'concesionario' : placeWord());
@@ -2054,7 +2062,7 @@ function createApp(db, opts = {}) {
   }
 
   const RIDE_FIELDS = ['type', 'customer_name', 'customer_phone', 'customer_email', 'address', 'lat', 'lng',
-    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang', 'ro_number', 'accessible', 'flight', 'bags'];
+    'scheduled_at', 'priority', 'urgent_reason', 'passengers', 'customer_vehicle', 'notes', 'lang', 'ro_number', 'accessible', 'flight', 'bags', 'reach_by'];
 
   // City and estimated miles for reports (kept when customer details are cleared).
   function stampPlace(id) {
@@ -2297,6 +2305,19 @@ function createApp(db, opts = {}) {
     q('INSERT INTO preferred_drivers (phone_tail, driver_id, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT(phone_tail) DO UPDATE SET driver_id = excluded.driver_id, set_by = excluded.set_by, set_at = excluded.set_at').run(t, d.id, req.user.name, now());
     res.json({ prefers: { id: d.id, name: d.name } });
   });
+  // Booked twice? Open rides of the same kind for the same phone within 2 hours of this time.
+  app.get('/api/customers/clash', requireRole('advisor'), (req, res) => {
+    const tail = String(req.query.phone || '').replace(/\D/g, '').slice(-10);
+    const at = Date.parse(String(req.query.at || ''));
+    const type = ['pickup', 'dropoff'].includes(req.query.type) ? req.query.type : null;
+    if (tail.length < 7 || !Number.isFinite(at)) return res.json({ rides: [] });
+    const rows = q(`SELECT id, type, customer_name, scheduled_at, status, customer_phone FROM rides WHERE status IN ('requested','assigned','en_route','onboard')
+                    AND scheduled_at >= ? AND scheduled_at <= ? ${type ? 'AND type = ?' : ''}`)
+      .all(new Date(at - 2 * 3600000).toISOString(), new Date(at + 2 * 3600000).toISOString(), ...(type ? [type] : []))
+      .filter((r) => String(r.customer_phone || '').replace(/\D/g, '').slice(-10) === tail && r.id !== Number(req.query.id));
+    res.json({ rides: rows.map((r) => ({ id: r.id, type: r.type, customer_name: r.customer_name, scheduled_at: r.scheduled_at, status: r.status })) });
+  });
+
   app.get('/api/customers/lookup', requireRole('advisor'), (req, res) => {
     const raw = String(req.query.q || '').trim().slice(0, 60);
     const digits = raw.replace(/\D/g, '');
@@ -2331,6 +2352,9 @@ function createApp(db, opts = {}) {
         lang: last.lang === 'es' ? 'es' : 'en', // the language of their last ride's texts: a new booking starts with it
         no_shows: list.filter((r) => r.status === 'cancelled' && /no-show/i.test(r.cancel_reason || '') && Date.parse(r.cancelled_at || r.scheduled_at) >= Date.now() - 60 * 86400000).length,
         prefers: preferredOf(last.customer_phone),
+        reach_by: list.map((r) => r.reach_by).find(Boolean) || null,
+        // "This will be their 10th ride!" (setting, off to start): the desk can say thanks.
+        milestone: (() => { if (getSettings().customer_milestones !== '1') return null; const n = list.filter((r) => r.status === 'completed').length + 1; return [10, 25, 50, 100, 250, 500].includes(n) ? n : null; })(),
         last: { type: last.type, address: last.address, lat: last.lat, lng: last.lng, passengers: last.passengers || 1, notes: last.notes && !/^\[/.test(last.notes) ? last.notes : '' },
       };
     });
@@ -2830,6 +2854,24 @@ function createApp(db, opts = {}) {
     const img = dataImage(getSettings().brand_banner, ['image/jpeg']);
     if (!img) return res.status(404).end();
     res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }).send(img.bytes);
+  });
+  // Where to wait: a photo of the spot where customers wait for the shuttle at the business.
+  app.get('/brand/wait.jpg', (req, res) => {
+    const img = dataImage(getSettings().wait_photo, ['image/jpeg']);
+    if (!img) return res.status(404).end();
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' }).send(img.bytes);
+  });
+  app.post('/api/brand/wait-photo', requireRole('admin'), express.json({ limit: '1500kb' }), (req, res) => {
+    const img = dataImage(req.body && req.body.data, ['image/jpeg']);
+    if (!img || !isJpeg(img.bytes)) return bad(res, 'Pick a photo (JPG, PNG or WebP).');
+    if (img.bytes.length > 900 * 1024) return bad(res, 'That photo is too big. Try a smaller one.');
+    setSetting('wait_photo', `data:image/jpeg;base64,${img.bytes.toString('base64')}`);
+    setSetting('wait_photo_v', Date.now().toString(36));
+    res.json({ settings: shareableSettings() });
+  });
+  app.delete('/api/brand/wait-photo', requireRole('admin'), (req, res) => {
+    q("DELETE FROM settings WHERE key IN ('wait_photo', 'wait_photo_v')").run();
+    res.json({ settings: shareableSettings() });
   });
   app.post('/api/brand/banner', requireRole('admin'), express.json({ limit: '1500kb' }), (req, res) => {
     const img = dataImage(req.body && req.body.data, ['image/jpeg']);
@@ -3413,6 +3455,11 @@ function createApp(db, opts = {}) {
   // ---------- driver achievements (src/achievements.js) ----------
   require('./achievements').mountAchievements(app, { db, q, requireRole, tz });
   // ---------- lost and found (src/lostfound.js) ----------
+  // A business with several locations (src/groups.js): only hosted businesses can be in a group.
+  if (opts.group && opts.business) {
+    require('./groups').mountGroups(app, { kit: opts.group, requireRole, bad, baseUrl, business: opts.business, siteUrl: opts.siteUrl, limits, clientIp, bus,
+      userRow: (id) => q('SELECT name, email, phone, password_hash, lang FROM users WHERE id = ?').get(id) });
+  }
   const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live, push });
   app.locals.lostNudge = lostKit.nudge;
   if (jobsHere) setInterval(() => { if (gone()) return; try { lostKit.tidy(); } catch (e) { console.error('Lost and found tidy failed:', e.message); } }, 6 * 3600000).unref();
@@ -3717,6 +3764,9 @@ function createApp(db, opts = {}) {
       eta, eta_estimated: etaEstimated,
       queue_position: position,
       driver_photo: driverPhoto, stops_before: stopsBefore,
+      // A drop off starts at the business: where to wait for the shuttle there (note and photo, if set).
+      wait_here: ride.type === 'dropoff' && ['requested', 'assigned', 'en_route'].includes(ride.status) && (s.wait_note || s.wait_photo)
+        ? { note: (ride.lang === 'es' && s.wait_note_es) || s.wait_note || '', photo: s.wait_photo ? `/brand/wait.jpg?v=${s.wait_photo_v || 1}` : null } : null,
       arrived_at: ['assigned', 'en_route'].includes(ride.status) ? ride.arrived_at : null,
       arrive_wait_min: Number(s.arrive_wait_min) || 5,
       customer_reply: ride.arrived_at ? ride.customer_reply : null,

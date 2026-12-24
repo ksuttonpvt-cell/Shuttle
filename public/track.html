@@ -126,6 +126,7 @@
           ${data.return_ride && data.return_ride.status !== 'cancelled' ? `<div>↩️ ${data.return_ride.is_first ? S('Your first ride', 'Su primer viaje') : S('Your ride back', 'Su regreso')}: <a href="/t/${encodeURIComponent(data.return_ride.track_token)}">${fmtTime(data.return_ride.scheduled_at)}</a></div>` : ''}
           ${pos && data.stops_before == null ? `<div>📋 ${S(`You're #${pos} in the shuttle line`, `Usted es el #${pos} en la fila del shuttle`)}</div>` : ''}
         </div>
+        ${data.wait_here ? `<div class="wait-here"><div>🪑 <b>${S('Where to wait', 'Dónde esperar')}</b>${data.wait_here.note ? `: ${esc(data.wait_here.note)}` : ''}</div>${data.wait_here.photo ? `<img src="${esc(data.wait_here.photo)}" alt="${S('Where to wait for the shuttle', 'Dónde esperar el shuttle')}" loading="lazy">` : ''}</div>` : ''}
         <div class="status-steps status-steps-sm">${steps}</div>`;
     }
     $('#status').innerHTML = body;
