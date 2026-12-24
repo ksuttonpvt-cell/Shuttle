@@ -15,6 +15,7 @@ const Rides = (() => {
         <div><label>Mobile phone</label><input name="customer_phone" type="tel" value="${esc(r.customer_phone)}"></div>
       </div>
       <label>Email</label><input name="customer_email" type="email" value="${esc(r.customer_email)}">
+      <label>Best way to reach them</label><select name="reach_by"><option value="">Text or call</option><option value="text"${r.reach_by === 'text' ? ' selected' : ''}>Text</option><option value="call"${r.reach_by === 'call' ? ' selected' : ''}>Call</option></select>
       ${roField(r.ro_number)}
       <label data-addr-label>Address *</label>
       <input name="address" required autocomplete="off" placeholder="Start typing, or tap the map" value="${esc(r.address)}">
@@ -122,6 +123,7 @@ const Rides = (() => {
         <h3 class="step-q">Customer name and phone</h3>
         <label>Customer name *</label><input name="customer_name" required autocomplete="off">
         <label>Mobile phone</label><input name="customer_phone" type="tel" autocomplete="off" placeholder="For the tracking link and texts">
+        <label>Best way to reach them</label><select name="reach_by"><option value="">Text or call</option><option value="text">Text</option><option value="call">Call</option></select>
         <label>Email</label><input name="customer_email" type="email" autocomplete="off">
         ${roField()}
         ${advisorPick(advisors)}
@@ -198,6 +200,7 @@ const Rides = (() => {
           ${r.ro_number && roOn() ? `<div>🔧 <span>RO</span> <span translate="no">${esc(r.ro_number)}</span></div>` : ''}
           ${r.rideshare ? `<div class="rs-note">🚗 <span>${esc(RS_NAME[r.rideshare] || 'Rideshare')}</span>${r.rideshare_cost != null ? ` · <span translate="no">$${Number(r.rideshare_cost).toFixed(2)}</span>` : ''}${mode !== 'driver' ? ` <a href="#" data-rs-fare>${r.rideshare_cost != null ? 'Change fare' : 'Add the fare'}</a>` : ''}</div>` : ''}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
+          ${r.reach_by ? `<div class="reach-by">${r.reach_by === 'call' ? '📞 <span>Prefers a call</span>' : '📱 <span>Prefers texts</span>'}</div>` : ''}
           ${r.photos ? `<div><a href="#" data-photos>📷 <span>${r.photos === 1 ? '1 photo from the driver' : `${r.photos} photos from the driver`}</span></a></div>` : ''}
           ${r.arrived_at && ['assigned', 'en_route'].includes(r.status) ? `<div class="arrived-note">📍 Driver is there since ${fmtTime(r.arrived_at)}${r.customer_reply ? ` · ${r.customer_reply === 'coming' ? '👋 customer is coming out' : '⏳ customer needs 5 more min'}` : ''}</div>` : ''}
           <div>👤 Front desk: ${esc(r.advisor_name || (r.source === 'customer' ? 'Customer request' : r.source === 'kiosk' ? `Booked at the ${r.kiosk_name || 'lobby'} kiosk` : '—'))}${r.booked_by_name && r.booked_by !== r.advisor_id ? ` <span class="muted">· 📞 booked by ${esc(r.booked_by_name.split(' ')[0])}${r.booked_by_team === 'bdc' ? ' (BDC)' : ''}</span>` : ''}
@@ -342,7 +345,7 @@ const Rides = (() => {
     // Returning customers: fill in who they are, and (one tap) the same ride as last time.
     let regulars = []; let rqTimer = null; let prefDrivers = [];
     const rq = form.querySelector('[data-regular]'); const rlist = form.querySelector('[data-regulars]');
-    const fillWho = (c) => { form.elements.customer_name.value = c.name; form.elements.customer_phone.value = c.phone; form.elements.customer_email.value = c.email; form.elements.passengers.value = c.passengers || 1; if (form.elements.lang && c.lang) form.elements.lang.value = c.lang; };
+    const fillWho = (c) => { if (form.elements.reach_by) form.elements.reach_by.value = c.reach_by || ''; form.elements.customer_name.value = c.name; form.elements.customer_phone.value = c.phone; form.elements.customer_email.value = c.email; form.elements.passengers.value = c.passengers || 1; if (form.elements.lang && c.lang) form.elements.lang.value = c.lang; };
     const chooseType = (t) => { form.querySelector(`[name=type][value=${t}]`).checked = true; form.querySelectorAll('[data-choose]').forEach((x) => x.classList.toggle('picked', x.dataset.choose === t)); };
     rq.addEventListener('input', () => {
       clearTimeout(rqTimer); const v = rq.value.trim();
@@ -354,6 +357,7 @@ const Rides = (() => {
           rlist.innerHTML = regulars.length ? regulars.map((c, i) => `<div class="regular-row" data-ri="${i}">
               <div><b>${esc(c.name)}</b>${c.lang === 'es' ? ' <span class="badge b-lang" translate="no">Español</span>' : ''} <span class="small muted">${esc(c.phone || 'no phone')} · ${c.rides} ride${c.rides === 1 ? '' : 's'} · last ${esc(App.fmtTime(c.last_at))}</span>
                 <div class="small">${c.places.map((p, j) => `<button type="button" class="btn-ghost btn-sm" data-rplace="${j}" title="${esc(p.address)}">📍 ${esc(p.address.split(',')[0])}</button>`).join(' ')}</div>
+                ${c.milestone ? `<div class="small milestone-note">🎉 <span>Ride number</span> ${c.milestone} <span>for this customer. Say thanks!</span></div>` : ''}
                 ${c.no_shows >= 2 ? `<div class="small noshow-note">⚠️ <span>${c.no_shows} no-shows lately</span>. <span>Maybe call to confirm.</span></div>` : ''}
                 ${App.settings && App.settings.preferred_drivers === '1' && c.phone ? `<div class="small">⭐ <span>Preferred driver:</span> <select data-prefer aria-label="Preferred driver"><option value="">No one</option>${prefDrivers.map((d) => `<option value="${d.id}"${c.prefers && c.prefers.id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}${c.prefers && !prefDrivers.some((d) => d.id === c.prefers.id) ? `<option value="${c.prefers.id}" selected>${esc(c.prefers.name)}</option>` : ''}</select> <span class="small muted" data-prefer-msg></span></div>` : ''}</div>
               <div class="actions" style="margin:0"><button type="button" class="btn-sm" data-again title="${esc(App.TYPE_LABEL[c.last.type])} · ${esc(c.last.address)}">Same as last time</button><button type="button" class="btn-ghost btn-sm" data-fill>Fill in</button></div></div>`).join('')
@@ -386,10 +390,28 @@ const Rides = (() => {
     form.querySelectorAll('[data-in]').forEach((b) => b.onclick = () => {
       form.elements.scheduled_at.value = App.toLocalInput(new Date(Date.now() + Number(b.dataset.in) * 60000));
     });
+    // Booked twice? Same phone, same kind of ride, within 2 hours: ask before adding another.
+    const sameRide = async (f) => {
+      if (!f.customer_phone) return [];
+      try { return (await api(`/api/customers/clash?phone=${encodeURIComponent(f.customer_phone)}&at=${encodeURIComponent(f.scheduled_at)}&type=${encodeURIComponent(f.type || '')}`)).rides || []; } catch { return []; }
+    };
+    const askTwice = (dup) => new Promise((done) => {
+      const r = dup[0];
+      const m = App.modal(`<h2>Already booked?</h2>
+        <p><b>${esc(r.customer_name)}</b> <span>already has a ride like this at</span> <b>${esc(App.fmtTime(r.scheduled_at))}</b> (${esc(App.TYPE_LABEL[r.type] || r.type)}).</p>
+        <p class="small muted">Add another one only if they need a second ride.</p>
+        <div class="actions"><button type="button" data-anyway>Book it anyway</button><button type="button" class="btn-ghost" data-close>Go back</button></div>`);
+      let picked = false;
+      $('[data-anyway]', m).onclick = () => { picked = true; m.close(); done(true); };
+      m.addEventListener('close', () => { if (!picked) done(false); });
+    });
     form.onsubmit = async (e) => {
       e.preventDefault();
       try {
-        const { ride, adjusted_to: moved, wait_min: waitMin, return_ride: back, return_error: backErr } = await api('/api/rides', { body: Rides.formData(form) });
+        const body = Rides.formData(form);
+        const dup = await sameRide(body);
+        if (dup.length && !(await askTwice(dup))) return;
+        const { ride, adjusted_to: moved, wait_min: waitMin, return_ride: back, return_error: backErr } = await api('/api/rides', { body });
         form.reset(); wired.reset(); wired.syncUrgent();
         form.elements.scheduled_at.value = App.toLocalInput(new Date(Date.now() + 30 * 60000));
         form.querySelectorAll('[data-choose]').forEach((x) => x.classList.remove('picked'));

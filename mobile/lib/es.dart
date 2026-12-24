@@ -490,4 +490,7 @@ const esText = <String, String>{
   '☕ Time for a break?': '☕ ¿Hora de un descanso?',
   // 1.11: notes from before at an address
   'Before at this address:': 'Antes en esta dirección:',
+  // 1.11: how the customer would like to be reached
+  'Prefers a call': 'Prefiere una llamada',
+  'Prefers texts': 'Prefiere mensajes',
 };

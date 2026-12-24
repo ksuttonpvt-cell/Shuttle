@@ -180,7 +180,7 @@ class Settings {
 
 class Ride {
   Ride({required this.id, required this.customerName, this.lang = 'en', required this.type, required this.status, required this.address,
-      this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes, this.placeNotes = const [],
+      this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes, this.placeNotes = const [], this.reachBy,
       this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl,
       this.accessible = false, this.flight, this.bags, this.riderStatus, this.riderDoor});
   final int id;
@@ -197,6 +197,7 @@ class Ride {
   final String? urgentReason;
   final String? notes;
   final List<String> placeNotes; // notes drivers had at this address before
+  final String? reachBy; // 'text' | 'call' | null: how the customer would like to be reached
   final int? driverId;
   final String? driverName;
   final DateTime? arrivedAt;
@@ -229,6 +230,7 @@ class Ride {
         urgentReason: _s(j['urgent_reason']),
         notes: _s(j['notes']),
         placeNotes: (j['place_notes'] as List? ?? const []).map((e) => '$e').toList(),
+        reachBy: ['text', 'call'].contains(j['reach_by']) ? j['reach_by'] as String : null,
         driverId: _i(j['driver_id']),
         driverName: _s(j['driver_name']),
         arrivedAt: _t(j['arrived_at']),
@@ -453,7 +455,7 @@ class Booked {
 /// End of shift: how long, how far, what got done, and anything still open.
 class ShiftSummary {
   ShiftSummary({this.startedAt, this.endedAt, this.vehicle, this.miles = 0, this.movingMin = 0, this.minutes = 0, this.rides = 0, this.pickups = 0,
-      this.dropoffs = 0, this.people = 0, this.noShows = 0, this.open = const [], this.partsStops, this.partsTickets = 0, this.coresBack = 0, this.partsOut = 0});
+      this.dropoffs = 0, this.people = 0, this.noShows = 0, this.thanks = 0, this.open = const [], this.partsStops, this.partsTickets = 0, this.coresBack = 0, this.partsOut = 0});
   final DateTime? startedAt;
   final DateTime? endedAt;
   final String? vehicle;
@@ -465,6 +467,7 @@ class ShiftSummary {
   final int dropoffs;
   final int people;
   final int noShows;
+  final int thanks; // kind words from customers during the shift
   final List<Ride> open; // rides still with this driver
   final int? partsStops; // null: no parts runs at this business
   final int partsTickets;
@@ -486,6 +489,7 @@ class ShiftSummary {
       dropoffs: _i(r['dropoffs']) ?? 0,
       people: _i(r['people']) ?? 0,
       noShows: _i(r['no_shows']) ?? 0,
+      thanks: _i(j['thanks']) ?? 0,
       open: ((j['open'] as List?) ?? const []).map((x) => Ride.fromJson({'address': '', ...(x as Map).cast<String, dynamic>()})).toList(),
       partsStops: p == null ? null : _i(p['stops']) ?? 0,
       partsTickets: _i(p?['tickets']) ?? 0,

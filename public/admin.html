@@ -350,6 +350,8 @@
       <p class="small muted" style="margin:.25rem 0 0">Every evening at this time, drivers still on duty are taken off shift (they stop getting new-ride alerts and their vehicle is freed). Rides they're finishing stay with them. Clear the time to turn this off.</p>
       <h3 style="margin:1rem 0 .2rem">⭐ Preferred drivers</h3>
       <label class="check"><input type="checkbox" name="preferred_drivers"> <span>Let the desk mark a customer’s preferred driver. When that driver is on shift and free, the customer’s rides are offered to them first.</span></label>
+      <h3 style="margin:1rem 0 .2rem">🎉 Ride milestones for customers</h3>
+      <label class="check"><input type="checkbox" name="customer_milestones"> <span>When the desk looks up a customer, say when it’s their 10th, 25th, 50th or 100th ride, so they can say thanks.</span></label>
       <h3 style="margin:1rem 0 .2rem">☕ Break reminder</h3>
       <p class="small muted" style="margin:0 0 .3rem">A gentle “Time for a break?” on the driver’s phone after this long on shift without a break. Once per stretch; it starts over after each break. Needs Breaks and lunch switched on.</p>
       <select name="break_remind_hours" style="max-width:200px" aria-label="Break reminder"><option value="">Off</option><option value="2">After 2 hours</option><option value="3">After 3 hours</option><option value="4">After 4 hours</option><option value="5">After 5 hours</option><option value="6">After 6 hours</option></select>
@@ -441,6 +443,17 @@
         <button type="button" class="btn-ghost btn-sm hidden" id="bannerRemove">Remove banner</button>
       </div>
       <p class="small muted">A wide photo (your building, your fleet) behind your name on the sign-in page and the customer pages. It's darkened so the words stay readable.</p>
+      <label style="margin-top:1rem" for="waitNote">🪑 Where customers wait for the shuttle (optional)</label>
+      <input id="waitNote" maxlength="240" placeholder="e.g. Wait by the blue awning at the service door.">
+      <label class="small" for="waitNoteEs" style="margin-top:.4rem">The same in Spanish (optional)</label>
+      <input id="waitNoteEs" maxlength="240" placeholder="p. ej. Espere junto al toldo azul en la puerta de servicio." data-es-ph="p. ej. Espere junto al toldo azul en la puerta de servicio.">
+      <div class="actions" style="align-items:center;margin-top:.4rem">
+        <button type="button" class="btn-sm" id="waitSave">Save</button>
+        <span class="banner-preview" id="waitPreview"></span>
+        <input type="file" id="waitFile" accept="image/png,image/jpeg,image/webp" style="max-width:260px" aria-label="Photo of the waiting spot">
+        <button type="button" class="btn-ghost btn-sm hidden" id="waitRemove">Remove photo</button>
+      </div>
+      <p class="small muted">Customers whose shuttle leaves from your place see this, and the photo, on their tracking page before it comes.</p>
       </div>
       <div id="lookMsg"></div>
       <button class="btn-block" style="margin-top:.6rem">Save branding</button>
@@ -2810,6 +2823,7 @@ async function drawMsgs() {
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
     if (sf.elements.team_goal) sf.elements.team_goal.value = settings.team_goal || '';
     if (sf.elements.preferred_drivers) sf.elements.preferred_drivers.checked = settings.preferred_drivers === '1';
+    if (sf.elements.customer_milestones) sf.elements.customer_milestones.checked = settings.customer_milestones === '1';
     if (sf.elements.break_remind_hours) sf.elements.break_remind_hours.value = settings.break_remind_hours || '';
     if (sf.elements.snow_warn) sf.elements.snow_warn.checked = settings.snow_warn === '1';
     sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
@@ -4136,7 +4150,33 @@ async function drawMsgs() {
     $('#bannerPreview').classList.remove('hidden');
     $('#bannerPreview').innerHTML = s.banner_v ? '' : '<span class="brand-placeholder" style="min-width:0;min-height:0;font-size:.62rem">Placeholder</span>';
     $('#bannerRemove').classList.toggle('hidden', !s.banner_v);
+    $('#waitPreview').style.backgroundImage = s.wait_photo_v ? `url(/brand/wait.jpg?v=${s.wait_photo_v})` : '';
+    $('#waitPreview').classList.toggle('hidden', !s.wait_photo_v);
+    $('#waitRemove').classList.toggle('hidden', !s.wait_photo_v);
+    if (document.activeElement !== $('#waitNote')) $('#waitNote').value = s.wait_note || '';
+    if (document.activeElement !== $('#waitNoteEs')) $('#waitNoteEs').value = s.wait_note_es || '';
   }
+  // Where customers wait for the shuttle: a short note (English and Spanish) and a photo.
+  $('#waitSave').onclick = async () => {
+    try {
+      const { settings } = await api('/api/settings', { method: 'PATCH', body: { wait_note: $('#waitNote').value.trim(), wait_note_es: $('#waitNoteEs').value.trim() } });
+      paintImages(settings); App.flash($('#lookMsg'), 'Saved. Customers see it on their tracking page.', true);
+    } catch (err) { App.flash($('#lookMsg'), err.message); }
+  };
+  $('#waitFile').onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      const img = await loadImg(file);
+      const w = Math.min(1200, img.naturalWidth); const h = Math.round(img.naturalHeight * (w / img.naturalWidth));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      let q = 0.8; let data = c.toDataURL('image/jpeg', q);
+      while (data.length > 1100000 && q > 0.4) { q -= 0.12; data = c.toDataURL('image/jpeg', q); }
+      const d = await postBrand('/api/brand/wait-photo', { data });
+      paintImages(d.settings); App.flash($('#lookMsg'), 'Photo saved.', true);
+    } catch (err) { App.flash($('#lookMsg'), err.message); }
+    e.target.value = '';
+  };
+  $('#waitRemove').onclick = async () => { const { settings } = await api('/api/brand/wait-photo', { method: 'DELETE' }); paintImages(settings); };
   $('#iconFile').onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     try {
@@ -4431,6 +4471,7 @@ async function drawMsgs() {
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
     if (sf.elements.team_goal) body.team_goal = sf.elements.team_goal.value.trim();
     if (sf.elements.preferred_drivers) body.preferred_drivers = sf.elements.preferred_drivers.checked ? '1' : '0';
+    if (sf.elements.customer_milestones) body.customer_milestones = sf.elements.customer_milestones.checked ? '1' : '0';
     if (sf.elements.break_remind_hours) body.break_remind_hours = sf.elements.break_remind_hours.value;
     if (sf.elements.snow_warn) body.snow_warn = sf.elements.snow_warn.checked ? '1' : '0';
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';

@@ -300,6 +300,11 @@ class _NextStopCardState extends State<NextStopCard> {
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
               child: Text(r.notes!),
             ),
+          if (r.reachBy != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(r.reachBy == 'call' ? '📞 ${tr('Prefers a call')}' : '📱 ${tr('Prefers texts')}', style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+            ),
           if (r.placeNotes.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),

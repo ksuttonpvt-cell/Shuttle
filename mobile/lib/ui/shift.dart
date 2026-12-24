@@ -78,6 +78,7 @@ Future<void> showShiftSummary(BuildContext context, String firstName, ShiftSumma
           (Icons.speed_rounded, _span(s.movingMin), 'Moving'),
           (Icons.check_circle_rounded, '${s.rides}', bi('Rides done · ${s.pickups} pick up${s.pickups == 1 ? '' : 's'}, ${s.dropoffs} drop off${s.dropoffs == 1 ? '' : 's'}', 'Viajes hechos · ${s.pickups} para recoger, ${s.dropoffs} para dejar')),
           (Icons.groups_rounded, '${s.people}', tr('People carried')),
+          if (s.thanks > 0) (Icons.favorite_rounded, '${s.thanks}', bi('Thank-you${s.thanks == 1 ? '' : 's'} from customers', 'Agradecimientos de clientes')),
           if (s.noShows > 0) (Icons.person_off_rounded, '${s.noShows}', bi('No-show${s.noShows == 1 ? '' : 's'}', 'No se presentó')),
           if (s.partsStops != null) (Icons.inventory_2_rounded, '${s.partsStops}', '${tr('Parts stops')} · ${ticketsText(s.partsTickets)}'),
           if (s.partsStops != null && s.coresBack > 0) (Icons.recycling_rounded, '${s.coresBack}', tr('Cores brought back')),

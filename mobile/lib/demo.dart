@@ -336,7 +336,7 @@ class FakeShuttle {
       return json({
         'shift': {'started_at': now.subtract(const Duration(hours: 7, minutes: 40)).toUtc().toIso8601String(), 'ended_at': onDuty ? null : DateTime.now().toUtc().toIso8601String(),
           'vehicle': 'Shuttle 1', 'miles': 64.2, 'moving_min': 212, 'minutes': 460},
-        'rides': {'done': 11 + done, 'pickups': 6, 'dropoffs': 5 + done, 'people': 14, 'no_shows': 1},
+        'rides': {'done': 11 + done, 'pickups': 6, 'dropoffs': 5 + done, 'people': 14, 'no_shows': 1}, 'thanks': 2,
         'open': [for (final r in mine) {'id': r['id'], 'customer_name': r['customer_name'], 'type': r['type'], 'status': r['status']}],
         'parts': parts ? {'stops': 4, 'tickets': 7, 'cores_back': 3, 'out': partsStops.length} : null,
       });

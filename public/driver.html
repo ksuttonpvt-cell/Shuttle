@@ -377,6 +377,24 @@
         const end = async (handBack) => {
           const r = await api('/api/driver/shift', { body: { on_duty: false, ...(handBack ? { hand_back: true } : {}) } }); me = r.user;
           wake.update(); drawShift(); route.clearLocal(); refresh();
+          showDay().catch(() => {});
+        };
+        // "Your day": what got done on the shift that just ended.
+        const showDay = async () => {
+          const d = await api('/api/driver/shift-summary');
+          if (!d.shift || !d.rides) return;
+          const hrs = d.shift.minutes >= 60 ? `${Math.floor(d.shift.minutes / 60)} h ${d.shift.minutes % 60} min` : `${d.shift.minutes} min`;
+          const line = (icon, n, one, many) => `<li>${icon} <b>${n}</b> <span>${n === 1 ? one : many}</span></li>`;
+          App.modal(`<h2>🌟 <span>Your day</span></h2>
+            <ul class="day-list">
+              ${line('🚐', d.rides.done, 'ride done', 'rides done')}
+              ${d.rides.people > d.rides.done ? line('🧑‍🤝‍🧑', d.rides.people, 'person', 'people') : ''}
+              ${d.shift.miles ? `<li>🛣️ <b>${d.shift.miles}</b> <span>miles</span></li>` : ''}
+              <li>⏱️ <b>${hrs}</b> <span>on shift</span></li>
+              ${d.thanks ? line('💬', d.thanks, 'thank-you from a customer', 'thank-yous from customers') : ''}
+            </ul>
+            <p class="small muted">${d.rides.done ? 'Thanks for driving today.' : 'Thanks for being on shift today.'}</p>
+            <div class="actions"><button type="button" data-close>Done</button></div>`);
         };
         // Rides still with me: hand them back in one tap, so none are left open overnight.
         const mine = rides.filter((x) => x.driver_id === me.id && ['assigned', 'en_route', 'onboard'].includes(x.status));
@@ -626,6 +644,7 @@
           ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why">🚨 Urgent: ${esc(r.urgent_reason)}</div>` : ''}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
           ${r.place_notes ? `<div class="place-notes small">🗒️ <span>Before at this address:</span> ${r.place_notes.map((t) => esc(t)).join(' · ')}</div>` : ''}
+      ${r.reach_by ? `<div class="small reach-by">${r.reach_by === 'call' ? '📞 <span>Prefers a call</span>' : '📱 <span>Prefers texts</span>'}</div>` : ''}
           ${r.driver_name && !mine ? `<div>🚐 ${esc(r.driver_name)}</div>` : ''}
           ${r.reasons ? `<div class="small">Why this order: ${esc(r.reasons.join(' · '))}</div>` : ''}
           ${mine && r.arrived_at && ['assigned', 'en_route'].includes(r.status) ? `<div class="arrived-line">📍 You're here · waiting <b data-waited="${esc(r.arrived_at)}">${waited(r.arrived_at)}</b>
@@ -681,6 +700,7 @@
       ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why" style="margin-top:.3rem">Urgent: ${esc(r.urgent_reason)}</div>` : ''}
       ${r.notes ? `<div class="next-note">${esc(r.notes)}</div>` : ''}
       ${r.place_notes ? `<div class="place-notes small">🗒️ <span>Before at this address:</span> ${r.place_notes.map((t) => esc(t)).join(' · ')}</div>` : ''}
+      ${r.reach_by ? `<div class="small reach-by">${r.reach_by === 'call' ? '📞 <span>Prefers a call</span>' : '📱 <span>Prefers texts</span>'}</div>` : ''}
       ${r.driver_name && !mine ? `<div class="small muted">Driver: ${esc(r.driver_name)}</div>` : ''}
       ${here ? `<div class="here-box">You're here · waiting <b data-waited="${esc(r.arrived_at)}">${waited(r.arrived_at)}</b>
         <div class="small">${r.customer_reply ? `${r.customer_reply === 'coming' ? 'Customer is coming out' : 'Customer needs 5 more minutes'} <span class="muted">(${relTime(r.customer_reply_at)})</span>` : '<span class="muted">We told the customer you\'re here.</span>'}</div></div>` : ''}
