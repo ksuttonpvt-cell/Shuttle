@@ -871,7 +871,7 @@ function createApp(db, opts = {}) {
   const homeUrl = () => { const u = String((opts.siteUrl && opts.siteUrl()) || getSettings().site_url || '').trim().replace(/\/+$/, ''); return /^https:\/\//i.test(u) ? u : null; };
   app.get('/api/me', (req, res) => {
     const isAdmin = req.user?.role === 'admin';
-    res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), home_url: homeUrl(), ...(isAdmin ? { version: APP_VERSION } : {}) });
+    res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), home_url: homeUrl(), group: req.user && opts.group ? opts.group.brief(req.user.support ? '' : req.user.email) : null, groups_on: !!(opts.group && opts.business), ...(isAdmin ? { version: APP_VERSION } : {}) });
   });
 
   // English or Spanish on the staff pages: saved on the person, so it follows them to any computer.
@@ -3455,6 +3455,11 @@ function createApp(db, opts = {}) {
   // ---------- driver achievements (src/achievements.js) ----------
   require('./achievements').mountAchievements(app, { db, q, requireRole, tz });
   // ---------- lost and found (src/lostfound.js) ----------
+  // A business with several locations (src/groups.js): only hosted businesses can be in a group.
+  if (opts.group && opts.business) {
+    require('./groups').mountGroups(app, { kit: opts.group, requireRole, bad, baseUrl, business: opts.business, siteUrl: opts.siteUrl, limits, clientIp, bus,
+      userRow: (id) => q('SELECT name, email, phone, password_hash, lang FROM users WHERE id = ?').get(id) });
+  }
   const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live, push });
   app.locals.lostNudge = lostKit.nudge;
   if (jobsHere) setInterval(() => { if (gone()) return; try { lostKit.tidy(); } catch (e) { console.error('Lost and found tidy failed:', e.message); } }, 6 * 3600000).unref();

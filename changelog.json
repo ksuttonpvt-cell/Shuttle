@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.69.0",
+    "date": "2026-12-24",
+    "title": "Groups: one business with several locations",
+    "changes": [
+      "Settings → Locations: a manager adds a new location from inside the business. It becomes its own place in the same group, with its own staff, vans, customers and settings. It starts on the free plan, looks like the first location, opens on Setup, and the manager is its first manager.",
+      "Switch location: people with an account at more than one location in the group move between them from their name in the menu, without signing in again. Others never see it.",
+      "Today, side by side: managers see every location they manage in one table: rides today, done, open now, late, drivers on shift, vans and 30-day stars, with an Open button for each.",
+      "The group's name can be changed by its managers. The Server page shows which group each business is in.",
+      "Small shops see none of this: a business with one location works exactly as before."
+    ]
+  },
+  {
     "version": "3.68.0",
     "date": "2026-12-24",
     "title": "Booked twice? warning, where to wait, Your day for drivers, text or call, ride milestones, driver app 1.12",
