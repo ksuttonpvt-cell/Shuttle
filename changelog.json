@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.75.0",
+    "date": "2026-12-24",
+    "title": "Simpler Overview, Settings and Schedule",
+    "changes": [
+      "👥 Overview: one drivers list. Drivers on shift are on top as before, and everyone else is folded under \"Off today\". The separate All drivers table is gone.",
+      "⚙️ Settings: Billing and Your plan are one page, Plan & billing. The web address is now on the Business page (owner only, as before). Old links still land in the right place.",
+      "📅 Schedule: Today sits right under the week. Backup drivers and the timesheet are folded until you open them."
+    ]
+  },
+  {
     "version": "3.74.0",
     "date": "2026-12-24",
     "title": "Kiosk breakfast and lunch spots, and simpler screens",

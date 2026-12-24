@@ -26,8 +26,8 @@
     <div class="desk3">
       <div class="card" id="dashRidesCard"><div class="card-head"><h2>Open rides — in pickup order</h2></div><div id="dashChips"></div><div id="openRides"></div></div>
       <div class="desk3-col">
-        <div class="card" id="dashBoardCard"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div></div>
-        <div class="card"><div class="card-head"><h2>All drivers</h2></div><div id="driverTable"></div></div>
+        <div class="card" id="dashBoardCard"><div class="card-head"><h2>Drivers on shift</h2><span class="small muted" data-board-count></span></div><div id="dashBoard"><div class="empty small">Loading…</div></div>
+          <details class="more-set" id="offDrivers" hidden><summary id="offDriversSum">Off today</summary><div id="driverTable"></div></details></div>
       </div>
       <div class="card desk3-map" id="dashMapCard" data-feature="livemap"><div class="card-head"><h2>Live map</h2><button type="button" class="btn-sm mm-toggle" id="dashMapMode">Map mode</button><span class="small muted">🚐 live · lines = planned routes · numbers = queue order</span></div><div id="map" class="map"></div></div>
     </div>
@@ -101,16 +101,15 @@
       <div id="schMsg"></div>
       <p class="small muted" style="margin-bottom:0">Tap a day to add or change a shift. Drivers see their shifts in the driver page and the app, and get a notification when theirs change. They can ask for time off or offer a shift to someone else from there too. Porters are your backup drivers: they don't count toward your driver limit.</p>
     </div>
-    <div class="grid cols-2">
-      <div class="card" data-feature="staffing"><h2>Is the week covered?</h2><div id="schStaff"><div class="empty">Loading…</div></div></div>
-      <div class="card" data-feature="backup"><h2>Backup drivers</h2><div id="schBackup"></div></div>
-    </div>
     <div class="card"><h2>Today</h2><div id="schToday"></div></div>
-    <div class="card" data-feature="timesheets">
-      <div class="card-head"><h2>Timesheet</h2><div class="actions" style="margin:0"><a class="btn btn-ghost btn-sm" id="tsCsv" href="#" download>Download CSV</a></div></div>
+    <div class="card" data-feature="staffing"><h2>Is the week covered?</h2><div id="schStaff"><div class="empty">Loading…</div></div></div>
+    <!-- Used now and then: folded -->
+    <details class="card fold-card" data-feature="backup"><summary><h2>Backup drivers</h2></summary><div id="schBackup"></div></details>
+    <details class="card fold-card" data-feature="timesheets"><summary><h2>Timesheet</h2></summary>
+      <div class="card-head"><span class="small muted">Hours on shift, breaks taken out</span><div class="actions" style="margin:0"><a class="btn btn-ghost btn-sm" id="tsCsv" href="#" download>Download CSV</a></div></div>
       <div id="tsBox"><div class="empty">Loading…</div></div>
       <p class="small muted" style="margin-bottom:0">Hours on shift come from drivers starting and ending their shift (app or driver page). Breaks and lunches are taken out of paid hours. A shift counts on the day it started.</p>
-    </div>
+    </details>
   </section>
 
   <!-- Vehicles -->
@@ -478,7 +477,7 @@
       <button class="btn-block" style="margin-top:.6rem">Save branding</button>
     </form>
     </div>
-    <div data-sub="address">
+    <div data-sub="business address" id="webAddrBox">
     <h2>Web address</h2>
     <p class="small muted" style="margin-top:0">The address used in customer links, texts, emails and QR codes. Use your own, like <b>shuttle.yourdealership.com</b>. <span id="urlState"></span></p>
     <form id="urlForm">
@@ -498,7 +497,7 @@
       <div id="billBody"><p class="small muted">Loading…</p></div>
       <div class="invite-box" id="inviteBox" hidden></div>
     </div>
-    <div data-sub="plan">
+    <div data-sub="billing plan">
       <h2>Your plan</h2>
       <div id="planBody"></div>
     </div>
@@ -1240,7 +1239,7 @@ async function drawMsgs() {
   // has short pages by topic (#settings/branding); Phone & email is one of them.
   const loaders = {};
   const SETTINGS = [['business', 'Business'], ['rides', 'Rides & customers'], ['drivers', 'Drivers'], ['privacy', 'Privacy & sign-in'],
-    ['branding', 'Branding'], ...(App.groupsOn ? [['locations', 'Locations']] : []), ['maps', 'Map'], ...(App.settings.plan_info ? [['billing', 'Billing'], ['plan', 'Your plan']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ...(me.owner ? [['address', 'Web address']] : []), ['help', 'Help & extras']];
+    ['branding', 'Branding'], ...(App.groupsOn ? [['locations', 'Locations']] : []), ['maps', 'Map'], ...(App.settings.plan_info ? [['billing', 'Plan & billing']] : []), ...(featureOn('kiosk') ? [['kiosk', 'Kiosk']] : []), ...(featureOn('parts') || !App.settings.plan_info ? [['parts', 'Parts runs']] : []), ['features', 'Features'], ['phone', 'Phone & email'], ['help', 'Help & extras']];
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
@@ -1279,6 +1278,7 @@ async function drawMsgs() {
     });
     document.addEventListener('click', (e) => { if (!e.target.closest('.set-find')) out.hidden = true; });
   })();
+  if (!me.owner) $('#webAddrBox').style.display = 'none'; // the web address is the owner's (it was its own page)
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
   // The Server page (owner only), in sections like Settings (#server/plans).
   const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['payments', 'Payments'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
@@ -1309,7 +1309,8 @@ async function drawMsgs() {
   function show(tab) {
     $('#paneTitle').textContent = TITLES[tab] || '';
     const want = location.hash.slice(1).split('/')[1] || '';
-    const sub = tab === 'settings' ? (SETTINGS.some(([id]) => id === want) ? want : 'business') : '';
+    const ALIAS = { plan: 'billing', address: 'business' }; // pages that were merged into another
+    const sub = tab === 'settings' ? (SETTINGS.some(([id]) => id === (ALIAS[want] || want)) ? (ALIAS[want] || want) : 'business') : '';
     $$('[data-pane]:not([data-pane="comms"])').forEach((p) => p.classList.toggle('hidden', p.dataset.pane !== tab));
     if (tab === 'settings') {
       $$('.settings-pane [data-sub]').forEach((el) => el.classList.toggle('view-off', !el.dataset.sub.split(' ').includes(sub)));
@@ -1319,10 +1320,11 @@ async function drawMsgs() {
       if (sub === 'features') loadFeatures();
       if (sub === 'parts') loadPartsSettings().catch((err) => App.flash($('#pSetMsg'), err.message, false));
       if (sub === 'kiosk') loadKiosk().catch((err) => App.flash($('#kioMsg'), err.message, false));
-      if (sub === 'plan') loadYourPlan();
+      if (sub === 'billing') loadYourPlan();
       if (sub === 'locations') loadLocations().catch((err) => { $('#locBody').innerHTML = `<p class="small muted">${esc(err.message)}</p>`; });
       if (sub === 'billing') loadBilling().catch((err) => { $('#billBody').innerHTML = `<p class="small muted">${esc(err.message)}</p>`; });
       if (sub === 'business') setTimeout(() => { if (setMap) setMap.invalidateSize(); }, 60);
+      if (want === 'address') setTimeout(() => $('#webAddrBox').scrollIntoView({ block: 'start' }), 120);
     }
     if (tab === 'server') showServerSub(want);
     loaders[tab]?.();
@@ -1757,11 +1759,11 @@ async function drawMsgs() {
     const shownOpen = dashChips.apply(openRides);
     $('#openRides').innerHTML = shownOpen.length ? shownOpen.map((x) => Rides.card(x, { drivers })).join('')
       : `<div class="empty">${openRides.length ? 'No rides of this type right now.' : 'No open rides.'}</div>`;
-    $('#driverTable').innerHTML = drivers.length ? `<div class="table-wrap"><table>
-      <tr><th>Driver</th><th>Status</th><th>Vehicle</th><th>Open rides</th><th>Last location</th></tr>
-      ${drivers.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.on_break ? `<span class="badge s-assigned">On ${x.on_break.kind}</span>` : x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
-        <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td><td class="small">${x.last_loc_at ? fmtTime(x.last_loc_at) : '—'}</td></tr>`).join('')}
-      </table></div>` : '<div class="empty">No drivers yet — add them under “Staff &amp; logins”.</div>';
+    // One drivers list: on shift above (the board), everyone else folded under "Off today".
+    const off = drivers.filter((x) => !x.on_duty);
+    $('#offDrivers').hidden = !off.length;
+    $('#offDriversSum').innerHTML = `<span>Off today</span> (${off.length})`;
+    $('#driverTable').innerHTML = off.map((x) => `<div class="off-row"><b>${esc(x.name)}</b><span class="small muted">${esc(x.vehicle_name || '')}${x.vehicle_name && x.last_loc_at ? ' · ' : ''}${x.last_loc_at ? `<span>last seen</span> ${esc(fmtTime(x.last_loc_at))}` : ''}</span></div>`).join('');
     draw(shownOpen, []); // drivers are drawn live below
   }
   $('#staleNote').addEventListener('click', (e) => {
