@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.75.1",
+    "date": "2026-12-24",
+    "title": "Who has what holds still",
+    "changes": [
+      "🛠️ Front desk, Who has what: the columns no longer flicker or jump back while you scroll. They were rebuilt every time a van moved, which in a demo business is all the time. Now they only redraw when something actually changes, keep their scroll position, and wait while you hold the scroll bar or have a Give to… list open."
+    ]
+  },
+  {
     "version": "3.75.0",
     "date": "2026-12-24",
     "title": "Simpler Overview, Settings and Schedule",
