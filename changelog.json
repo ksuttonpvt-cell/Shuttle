@@ -6,7 +6,8 @@
     "changes": [
       "👥 Overview: one drivers list. Drivers on shift are on top as before, and everyone else is folded under \"Off today\". The separate All drivers table is gone.",
       "⚙️ Settings: Billing and Your plan are one page, Plan & billing. The web address is now on the Business page (owner only, as before). Old links still land in the right place.",
-      "📅 Schedule: Today sits right under the week. Backup drivers and the timesheet are folded until you open them."
+      "📅 Schedule: Today sits right under the week. Backup drivers and the timesheet are folded until you open them.",
+      "🛠️ Live demo: on the front desk's Who has what, the columns can be scrolled sideways again. They used to flicker and jump back because the list was rebuilt about three times a second; now it only redraws when something changes, keeps its scroll position, and waits while the scroll bar is held."
     ]
   },
   {
