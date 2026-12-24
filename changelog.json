@@ -1,5 +1,30 @@
 [
   {
+    "version": "3.71.0",
+    "date": "2026-12-24",
+    "title": "Simpler screens",
+    "changes": [
+      "Customer tracking page: four plain steps instead of numbers: You're on the list, Driver's on the way, Picked up, Complete. When the ride moves on while the page is open, it says so in a big line (\"You've been picked up!\") and the phone buzzes.",
+      "Tracking page fix: once the customer is picked up, Running late, Change time and Cancel go away without a reload.",
+      "Ride cards: Assign, Send link and Edit stay out front; Rideshare instead, Ask another location and Cancel ride are under More ▾.",
+      "Settings: a Find a setting box at the top. Type a word like texts, kiosk or logo, and it jumps to the right switch.",
+      "Reports: one plain sentence and four numbers up top (rides, on time, average wait, cancelled and no-shows); the rest are under All numbers.",
+      "Drivers (web and app 1.13): a ride taken for another location shows who it's for and where to pick up or drop off, with directions on the web."
+    ]
+  },
+  {
+    "version": "3.70.0",
+    "date": "2026-12-24",
+    "title": "Groups: ask another location for help",
+    "changes": [
+      "🤝 Ask another location: when your vans are all busy, the front desk asks another location in the group to take a ride, with a short note. Only locations that turned on helping (Settings → Locations) can be asked.",
+      "The other location's desk sees a bar at the top: the time, the customer's first name, the area and the note. It takes the ride or says no thanks. The phone number and full name only go over once they say yes.",
+      "On yes, the ride goes onto their board, marked who it's for and where to pick up or drop off, and their driver takes it. Your ride closes with \"Taken by…\", and the customer's tracking link sends them to the new one.",
+      "Take back a request while it's waiting. A no shows on the ride with the reason, and the ride stays yours.",
+      "Requests nobody answers run out 30 minutes after the ride's time. Customer details are wiped from the request once it's answered."
+    ]
+  },
+  {
     "version": "3.69.0",
     "date": "2026-12-24",
     "title": "Groups: one business with several locations",

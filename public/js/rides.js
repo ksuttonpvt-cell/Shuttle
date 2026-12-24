@@ -174,6 +174,32 @@ const Rides = (() => {
     return f;
   }
 
+  // Help between locations in a group (see App.askHelp).
+  const pendingHelp = (r) => { const h = App.groupHelp && App.groupHelp.out[r.id]; return h && h.status === 'asked' ? h : null; };
+  const canAskHelp = (r) => ['requested', 'assigned'].includes(r.status) && !!(App.groupHelp && App.groupHelp.targets.length) && !pendingHelp(r);
+  function helpLines(r, mode) {
+    const out = [];
+    if (r.help_from) {
+      const where = r.help_place ? `<a href="${esc(App.directionsUrl ? App.directionsUrl({ lat: r.help_lat, lng: r.help_lng, address: r.help_place }) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.help_place)}`)}" target="_blank" rel="noopener" translate="no">${esc(r.help_place)}</a>` : '';
+      out.push(`<div class="help-note">🤝 <span>For</span> <b translate="no">${esc(r.help_from)}</b>${where ? ` · <span>${r.type === 'dropoff' ? 'Pick up at' : 'Take them to'}</span> ${where}` : ''}</div>`);
+    }
+    if (r.handed_to) out.push(`<div class="help-note">🤝 <span>Taken by</span> <b translate="no">${esc(r.handed_to)}</b></div>`);
+    const h = pendingHelp(r);
+    if (h && !['completed', 'cancelled'].includes(r.status)) out.push(`<div class="help-note">⏳ <span>Asked</span> <b translate="no">${esc(h.to.name)}</b> <span>for help, waiting for an answer</span>${mode !== 'driver' ? ` <button type="button" class="btn-ghost btn-sm" data-help-back="${h.id}">Take back</button>` : ''}</div>`);
+    const last = App.groupHelp && App.groupHelp.out[r.id];
+    if (last && last.status === 'declined' && ['requested', 'assigned'].includes(r.status)) out.push(`<div class="help-note muted">🙅 <b translate="no">${esc(last.to.name)}</b> <span>can’t help</span>${last.answer_note ? `: “<span translate="no">${esc(last.answer_note)}</span>”` : ''}</div>`);
+    return out.join('');
+  }
+  // The ride's less-used actions, folded under one "More" button so the card stays short.
+  function moreMenu(r) {
+    const items = [
+      r.status !== 'onboard' ? '<button type="button" class="btn-ghost btn-sm" data-rideshare title="The van is full or it\'s after hours: book an Uber, Lyft or taxi">🚗 Rideshare instead</button>' : '',
+      canAskHelp(r) ? '<button type="button" class="btn-ghost btn-sm" data-ask-help title="Another location in your group takes this ride">🤝 Ask another location</button>' : '',
+      '<button type="button" class="btn-ghost btn-sm btn-danger-text" data-cancel>Cancel ride</button>',
+    ].filter(Boolean).join('');
+    return `<details class="more-menu"><summary class="btn btn-ghost btn-sm">More <span aria-hidden="true">▾</span></summary><div class="more-list" role="menu">${items}</div></details>`;
+  }
+  document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('details.more-menu[open]')) if (!d.contains(e.target)) d.open = false; });
   const RS_NAME = { uber: 'Went by Uber', lyft: 'Went by Lyft', taxi: 'Went by taxi', other: 'Went by rideshare' };
   function card(r, { drivers = [], mode = 'staff' } = {}) {
     const open = !['completed', 'cancelled'].includes(r.status);
@@ -199,6 +225,7 @@ const Rides = (() => {
           ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why">🚨 Urgent: ${esc(r.urgent_reason)}</div>` : ''}
           ${r.ro_number && roOn() ? `<div>🔧 <span>RO</span> <span translate="no">${esc(r.ro_number)}</span></div>` : ''}
           ${r.rideshare ? `<div class="rs-note">🚗 <span>${esc(RS_NAME[r.rideshare] || 'Rideshare')}</span>${r.rideshare_cost != null ? ` · <span translate="no">$${Number(r.rideshare_cost).toFixed(2)}</span>` : ''}${mode !== 'driver' ? ` <a href="#" data-rs-fare>${r.rideshare_cost != null ? 'Change fare' : 'Add the fare'}</a>` : ''}</div>` : ''}
+          ${helpLines(r, mode)}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
           ${r.reach_by ? `<div class="reach-by">${r.reach_by === 'call' ? '📞 <span>Prefers a call</span>' : '📱 <span>Prefers texts</span>'}</div>` : ''}
           ${r.photos ? `<div><a href="#" data-photos>📷 <span>${r.photos === 1 ? '1 photo from the driver' : `${r.photos} photos from the driver`}</span></a></div>` : ''}
@@ -212,13 +239,12 @@ const Rides = (() => {
           <select data-assign style="width:auto;flex:1;min-width:150px"><option value="">— Assign driver —</option>${driverOpts}</select>
           <button class="btn-blue btn-sm" data-share>Send link / QR</button>
           <button class="btn-ghost btn-sm" data-edit>Edit</button>
-          ${r.status !== 'onboard' ? '<button class="btn-ghost btn-sm" data-rideshare title="The van is full or it\'s after hours: book an Uber, Lyft or taxi">🚗 Rideshare instead</button>' : ''}
-          <button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>
+          ${moreMenu(r)}
         </div>` : ''}
         ${!open && mode === 'staff' ? `<div class="actions"><button class="btn-ghost btn-sm" data-share>Link / QR</button></div>` : ''}
         ${mode === 'bdc' ? `<div class="actions">
           <button class="btn-blue btn-sm" data-share>📱 Send tracking link</button>
-          ${open ? `<button class="btn-ghost btn-sm" data-edit>Edit</button>${r.status !== 'onboard' ? '<button class="btn-ghost btn-sm" data-rideshare>🚗 Rideshare instead</button>' : ''}<button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>` : ''}
+          ${open ? `<button class="btn-ghost btn-sm" data-edit>Edit</button>${moreMenu(r)}` : ''}
         </div>` : ''}
       </div>`;
   }
@@ -254,6 +280,7 @@ const Rides = (() => {
         return;
       }
       const btn = e.target.closest('button'); if (!btn) return;
+      const menu = btn.closest('details.more-menu'); if (menu) menu.open = false;
       const host = btn.closest('[data-id]'); if (!host) return;
       const ride = getRide(Number(host.dataset.id)); if (!ride) return;
       if (btn.hasAttribute('data-share')) {
@@ -262,6 +289,12 @@ const Rides = (() => {
         if (await App.cancelRide(ride)) refresh();
       } else if (btn.hasAttribute('data-rideshare')) {
         if (await App.rideshareRide(ride)) refresh();
+      } else if (btn.hasAttribute('data-ask-help')) {
+        if (await App.askHelp(ride)) refresh();
+      } else if (btn.hasAttribute('data-help-back')) {
+        btn.disabled = true;
+        try { await App.withdrawHelp(btn.dataset.helpBack); } catch (err) { alert(err.message); }
+        refresh();
       } else if (btn.hasAttribute('data-edit')) {
         edit(ride, refresh);
       }

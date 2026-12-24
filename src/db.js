@@ -470,7 +470,15 @@ function openDb(file) {
   addColumn('users', 'break_back', 'TEXT');
   addColumn('users', 'tips_off', 'INTEGER NOT NULL DEFAULT 0'); // a manager turned tips off for this driver
   addColumn('users', 'tips', 'TEXT'); // the driver's own tip links, JSON [{service, handle}] (tips go straight to them)
-  addColumn('rides', 'reach_by', 'TEXT'); // text | call | NULL: how the customer would like to be reached
+  addColumn('rides', 'reach_by', 'TEXT');
+  // Help between locations in a group (src/groups.js): the ride this location handed to another...
+  addColumn('rides', 'handed_to', 'TEXT');   // the location that took it
+  addColumn('rides', 'handed_url', 'TEXT');  // its tracking page (this one's tracking link sends the customer on)
+  // ...and a ride this location took for another: where that location is.
+  addColumn('rides', 'help_from', 'TEXT');
+  addColumn('rides', 'help_place', 'TEXT');
+  addColumn('rides', 'help_lat', 'REAL');
+  addColumn('rides', 'help_lng', 'REAL'); // text | call | NULL: how the customer would like to be reached
   addColumn('users', 'lang', 'TEXT'); // the staff pages' language for this person: en (default) | es
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (

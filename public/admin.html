@@ -212,7 +212,7 @@
         <b>GPS miles</b> and <b>time driving</b> come from drivers' phones while on shift (location sharing on). <b>Ride miles</b> are estimated: the dealership ↔ customer round trip for each completed ride.
         <b>Time on rides</b> runs from “on my way” to “complete”.</p>
     </div>
-    <div class="stats" id="repStats"></div>
+    <div id="repStats"></div>
     <div class="grid cols-even">
       <div class="card" data-feature="ratings"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
         <div id="fbBox"><div class="empty">Loading…</div></div></div>
@@ -264,6 +264,7 @@
 
   <!-- Settings -->
   <section data-pane="settings" class="hidden settings-pane">
+    <div class="set-find"><label for="setFind" class="sr-only">Find a setting</label><input id="setFind" type="search" autocomplete="off" placeholder="🔎 Find a setting, e.g. texts, kiosk, logo" aria-controls="setFound"><div id="setFound" class="set-found" hidden role="listbox"></div></div>
     <nav class="sub-nav" id="setNav" aria-label="Settings"></nav>
     <div class="card set-body">
     <form id="setForm" data-sub="business rides drivers privacy maps">
@@ -1236,6 +1237,40 @@ async function drawMsgs() {
   const commsPane = $('[data-pane="comms"]');
   commsPane.classList.remove('hidden'); commsPane.dataset.sub = 'phone';
   $('.settings-pane').appendChild(commsPane);
+  // Find a setting: matches the words on every Settings page (in whichever language is showing).
+  (() => {
+    const box = $('#setFind'); const out = $('#setFound');
+    const pageName = (id) => (SETTINGS.find(([k]) => k === id) || [, ''])[1];
+    const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let hits = [];
+    const search = () => {
+      const want = norm(box.value.trim());
+      if (want.length < 2) { out.hidden = true; out.innerHTML = ''; return; }
+      const seen = new Set(); hits = [];
+      for (const el of $$('.settings-pane [data-sub] :is(h2, h3, label)')) {
+        const subOf = el.closest('[data-sub]:not(form)') || el.closest('[data-sub]');
+        const page = subOf.dataset.sub.split(' ').find((k) => SETTINGS.some(([id]) => id === k));
+        if (!page) continue;
+        const text = el.textContent.replace(/\s+/g, ' ').trim(); if (!text || text.length > 160) continue;
+        if (!norm(text).includes(want)) continue;
+        const key = `${page}|${text}`; if (seen.has(key)) continue; seen.add(key);
+        hits.push({ el, page, text });
+        if (hits.length >= 12) break;
+      }
+      out.hidden = false;
+      out.innerHTML = hits.length ? hits.map((h, i) => `<button type="button" role="option" data-hit="${i}"><span>${esc(h.text.length > 90 ? `${h.text.slice(0, 88)}…` : h.text)}</span><small>${esc(pageName(h.page))}</small></button>`).join('')
+        : `<p class="small muted" style="margin:.4rem .6rem">${document.documentElement.lang === 'es' ? 'Nada con esas palabras.' : 'Nothing with those words.'}</p>`;
+    };
+    box.addEventListener('input', search);
+    box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const first = out.querySelector('[data-hit]'); if (first) first.click(); } if (e.key === 'Escape') { box.value = ''; search(); } });
+    out.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-hit]'); if (!b) return;
+      const h = hits[Number(b.dataset.hit)]; out.hidden = true; box.value = '';
+      location.hash = `#settings/${h.page}`;
+      setTimeout(() => { h.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); h.el.classList.add('found-it'); setTimeout(() => h.el.classList.toggle('found-it', false), 2200); }, 120);
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.set-find')) out.hidden = true; });
+  })();
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
   // The Server page (owner only), in sections like Settings (#server/plans).
   const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['payments', 'Payments'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
@@ -2317,11 +2352,20 @@ async function drawMsgs() {
     for (const [k, n] of Object.entries(report.type_counts)) $(`#repChips [data-count="${k}"]`).textContent = `(${n})`;
     const t = report.totals;
     const ts = report.totals_shifts || { shifts: 0, on_shift_min: 0 };
-    $('#repStats').innerHTML = [[t.rides, 'Rides'], [`${t.pickups} / ${t.dropoffs}`, 'Pick ups / drop offs'], [t.completed, 'Completed'], [t.passengers, 'People carried'],
+    // The four numbers most people look for first, in one sentence and four boxes; the rest fold away.
+    const tile = ([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`;
+    const busiest = (report.hours || []).reduce((b, h) => (h.pickups + h.dropoffs > (b ? b.pickups + b.dropoffs : 0) ? h : b), null);
+    const hourName = (h) => new Date(2000, 0, 1, h).toLocaleTimeString([], { hour: 'numeric' });
+    const es = document.documentElement.lang === 'es';
+    const said = !t.rides ? (es ? 'No hubo viajes en estas fechas.' : 'No rides in these dates.')
+      : es ? `${t.rides} viajes, ${t.completed} completados${t.on_time_pct != null ? `, ${t.on_time_pct}% a tiempo` : ''}${t.avg_wait_min != null ? `, espera promedio de ${t.avg_wait_min} min` : ''}.${busiest ? ` La hora más ocupada: ${hourName(busiest.hour)}.` : ''}`
+        : `${t.rides} rides, ${t.completed} completed${t.on_time_pct != null ? `, ${t.on_time_pct}% on time` : ''}${t.avg_wait_min != null ? `, ${t.avg_wait_min} min average wait` : ''}.${busiest ? ` Busiest hour: ${hourName(busiest.hour)}.` : ''}`;
+    const wasOpen = $('#repMore') ? $('#repMore').open : false;
+    $('#repStats').innerHTML = `<p class="rep-said" translate="no">${esc(said)}</p>
+      <div class="stats">${[[t.rides, 'Rides'], [dash(t.on_time_pct, '%'), 'On time'], [dash(t.avg_wait_min, ' min'), 'Average wait'], [`${t.cancelled} / ${t.no_shows}`, 'Cancelled / no-shows']].map(tile).join('')}</div>
+      <details id="repMore"${wasOpen ? ' open' : ''}><summary class="small">All numbers</summary><div class="stats" style="margin-top:.5rem">${[[`${t.pickups} / ${t.dropoffs}`, 'Pick ups / drop offs'], [t.completed, 'Completed'], [t.passengers, 'People carried'],
       [ts.shifts, 'Shifts'], [hm(ts.on_shift_min), 'Time on shift'], [dash(t.avg_to_pickup_min, ' min'), 'Avg drive to pick up'], [dash(t.avg_at_pickup_min, ' min'), 'Avg wait at pick up'],
-      [t.cancelled, 'Cancelled'], [t.no_shows, 'No-shows'], [dash(t.avg_wait_min, ' min'), 'Average wait'], [dash(t.on_time_pct, '%'), 'On time'],
-      [mi(t.gps_miles), 'GPS miles driven'], [mi(t.est_miles), 'Ride miles (estimated)'], [hm(t.moving_min), 'Time driving'], [hm(t.ride_time_min), 'Time on rides']]
-      .map(([n, l]) => `<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+      [mi(t.gps_miles), 'GPS miles driven'], [mi(t.est_miles), 'Ride miles (estimated)'], [hm(t.moving_min), 'Time driving'], [hm(t.ride_time_min), 'Time on rides']].map(tile).join('')}</div></details>`;
     $('#repDays').innerHTML = statTable([...report.days].reverse(), (r) => dayName(r.day), 'Day', dayCols);
     $('#repDrivers').innerHTML = statTable(report.drivers, (r) => r.name, 'Driver', driverCols);
     $('#repVehicles').innerHTML = statTable(report.vehicles || [], (r) => r.name, 'Vehicle', vehicleCols);
@@ -4218,7 +4262,15 @@ async function drawMsgs() {
           <td>${l.here ? '' : `<button type="button" class="btn-sm btn-ghost" data-loc-open="${esc(l.slug)}">Open</button>`}</td></tr>`; }).join('')}</tbody>
       </table></div>
       <p class="small muted">Only the locations where you're a manager are shown.</p>
-      <div id="grpMsg"></div>`;
+      <div id="grpMsg"></div>
+      <h3 style="margin:1.2rem 0 .2rem">🤝 Help between locations</h3>
+      <label class="check"><input type="checkbox" id="grpHelp"${App.settings.group_help === '1' ? ' checked' : ''}> Other locations can ask this one to take a ride</label>
+      <p class="small muted" style="margin-top:.2rem">When a location's vans are all busy, its front desk can ask yours. Your desk sees the time, the first name and the area, and says yes or no. On yes the ride comes onto your board with the customer's details, and your driver takes it. Each location turns this on for itself.</p>
+      <div id="helpMsg"></div>`;
+    $('#grpHelp').onchange = async (e) => {
+      try { const r = await api('/api/settings', { method: 'PATCH', body: { group_help: e.target.checked ? '1' : '0' } }); App.settings = { ...App.settings, ...(r.settings || {}) }; App.flash($('#helpMsg'), e.target.checked ? 'Other locations can ask you now.' : 'Other locations won’t ask you.', true); }
+      catch (err) { e.target.checked = !e.target.checked; App.flash($('#helpMsg'), err.message); }
+    };
     $('#grpSave').onclick = async () => {
       try { await api('/api/group', { method: 'PATCH', body: { name: $('#grpName').value } }); App.flash($('#grpMsg'), 'Group name saved.', true); } catch (err) { App.flash($('#grpMsg'), err.message); }
     };

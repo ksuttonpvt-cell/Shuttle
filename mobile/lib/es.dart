@@ -492,5 +492,8 @@ const esText = <String, String>{
   'Before at this address:': 'Antes en esta dirección:',
   // 1.11: how the customer would like to be reached
   'Prefers a call': 'Prefiere una llamada',
+  'For': 'Para',
+  'Pick up at': 'Recoger en',
+  'Take them to': 'Llevarlo a',
   'Prefers texts': 'Prefiere mensajes',
 };
