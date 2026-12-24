@@ -6,6 +6,7 @@
 //   - a manager add a new location from inside the business (Settings → Locations),
 //   - people with an account at several locations move between them without signing in again,
 //   - managers see every location side by side (today's rides, late rides, drivers on shift),
+//   - one bill: other locations go on one location's subscription as lines, so the group pays once,
 //   - a location ask another for help with a ride (the van is full, nobody's free). The location
 //     that helps takes the ride onto its own board; the first one's ride closes with a note and its
 //     tracking link sends the customer on. A location only gets asked if it said yes to helping.
@@ -212,6 +213,25 @@ function createGroupKit({ businesses, log = () => {} }) {
         log(`${slug}: took ride ${h.from_ride} from ${h.from_slug} (now ride ${made.id}).`);
         return { ok: true, ride_id: made.id, from_slug: h.from_slug, from_ride: h.from_ride };
       },
+      // ---------- one bill for the group ----------
+      // The locations this person manages, with what each pays and on whose bill.
+      bill(email) {
+        const g = mine(); if (!g || !businesses.billing) return null;
+        const mineList = members().filter((b) => { const db = openDb(b.slug); const a = db && accountIn(db, email); return !!(a && a.active && a.role === 'admin'); }).map((b) => b.slug);
+        return { here: slug, locations: businesses.billing.groupBill(mineList), payments_on: !!businesses.billing.config().configured };
+      },
+      // Put a location on this one's bill, or take one off (from the paying location or the one on it).
+      async billChange(target, add, email) {
+        const g = mine(); const b = businesses.row(target);
+        if (!g || !b || b.group_id !== g.id) return { error: 'That location isn’t in your group.' };
+        if (!businesses.billing) return { error: 'Billing isn’t set up on this server.' };
+        const db = openDb(target); const a = db && accountIn(db, email);
+        if (!a || !a.active || a.role !== 'admin') return { error: 'You need to be a manager at that location too.' };
+        if (add) return businesses.billing.joinBill(target, slug);
+        const st = businesses.billing.statusOf(target) || {};
+        if (target !== slug && st.payer !== slug) return { error: 'That location isn’t on this location’s bill.' };
+        return businesses.billing.leaveBill(target);
+      },
       // Every location this person manages, side by side.
       overview(email) {
         const g = mine(); if (!g) return null;
@@ -298,6 +318,19 @@ function mountGroups(app, { kit, requireRole, bad, baseUrl, business, siteUrl, l
     const r = kit.takeHelp(req.params.id, req.user.name, (data, h) => bookHelp(req, data, h));
     if (r.error) return bad(res, r.error, 409);
     res.json(r);
+  });
+  // ---------- one bill for the group ----------
+  app.get('/api/group/bill', requireRole('admin'), (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ bill: kit.bill(email(req)) });
+  });
+  app.post('/api/group/bill', requireRole('admin'), async (req, res) => {
+    if (req.user.support) return bad(res, 'Turas Lúbtha support can’t change who pays. Sign in as the business’s manager.', 403);
+    const b = req.body || {};
+    try {
+      const r = await kit.billChange(String(b.slug || '').slice(0, 40), b.action !== 'remove', email(req));
+      if (r.error) return bad(res, r.error, 409);
+      res.json({ ...r, bill: kit.bill(email(req)) });
+    } catch (e) { bad(res, `Stripe didn’t take that: ${e.message}`, 502); }
   });
   app.get('/api/group/overview', requireRole('admin'), (req, res) => {
     const o = kit.overview(email(req));
