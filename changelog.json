@@ -6,7 +6,8 @@
     "changes": [
       "🖥️ All screens: a new tab on the live demo shows the manager, front desk, BDC, driver, customer and lobby kiosk screens one under the other, all running on the same morning.",
       "🐢 A calmer pace: the clock now runs 12 times faster than real life (it was about 33 times), so you can follow one ride from booking to drop off. 3× and 8× are still there.",
-      "🚐 Realistic times: vans drive about 27 mph in town and 60 on the highway, wait a couple of minutes at each stop, and bookings, rushes, cancellations and traffic come at a believable rate. Average waits sit around 10 to 15 minutes."
+      "🚐 Realistic times: vans drive about 27 mph in town and 60 on the highway, wait a couple of minutes at each stop, and bookings, rushes, cancellations and traffic come at a believable rate. Average waits sit around 10 to 15 minutes.",
+      "🧪 Two server tests no longer fail in the half hour after midnight, when a ride from 20 minutes ago landed on yesterday."
     ]
   },
   {

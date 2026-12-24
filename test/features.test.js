@@ -5,6 +5,13 @@ const assert = require('node:assert/strict');
 const { openDb } = require('../src/db');
 const { createApp, ensureAdmin } = require('../src/app');
 const { toE164 } = require('../src/sms');
+// A time n minutes from now (negative: ago) that stays on today in Denver, so the test passes near midnight too.
+const sameDay = (n) => {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+  const m = Number(p.find((x) => x.type === 'hour').value) * 60 + Number(p.find((x) => x.type === 'minute').value);
+  const k = n < 0 ? -Math.min(-n, Math.max(1, m - 1)) : Math.min(n, Math.max(1, 1438 - m));
+  return new Date(Date.now() + k * 60000).toISOString();
+};
 
 const sent = [];
 let failNext = false;
@@ -55,7 +62,8 @@ test('texts, customer-ready drop offs, and reports', async () => {
   await driver('/api/driver/shift', { body: { on_duty: true, vehicle_id: v.id } });
 
   // Booking texts the customer a tracking link.
-  const soon = new Date(Date.now() - 20 * 60000).toISOString(); // due 20 min ago, so the wait is measurable
+  const soon = sameDay(-20); // due 20 min ago, so the wait is measurable (less just after midnight)
+  const waitMin = Math.round((Date.now() - Date.parse(soon)) / 60000);
   let r = await admin('/api/rides', { body: { type: 'pickup', customer_name: 'Pat Lee', customer_phone: '303-555-1234', address: '1 Main', scheduled_at: soon } });
   const pickup = r.data.ride;
   await settle();
@@ -118,7 +126,7 @@ test('texts, customer-ready drop offs, and reports', async () => {
   assert.equal(t.cancelled, 1);
   assert.equal(t.no_shows, 1);
   assert.equal(t.pickups, 2);
-  assert.ok(t.avg_wait_min >= 19 && t.avg_wait_min <= 21, `wait was ${t.avg_wait_min}`);
+  assert.ok(Math.abs(t.avg_wait_min - waitMin) <= 1, `wait was ${t.avg_wait_min}, expected about ${waitMin}`);
   assert.equal(t.on_time_pct, 0);
   assert.equal(r.data.days.length, 7);
   assert.deepEqual(r.data.cancel_reasons, [{ reason: 'Customer no-show', count: 1 }]);
