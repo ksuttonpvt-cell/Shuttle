@@ -398,7 +398,7 @@ const Rides = (() => {
     const askTwice = (dup) => new Promise((done) => {
       const r = dup[0];
       const m = App.modal(`<h2>Already booked?</h2>
-        <p><b>${esc(r.customer_name)}</b> <span>already has a ride like this at</span> <b>${esc(App.fmtTime(r.scheduled_at))}</b> (${esc(App.TYPE_LABEL[r.type] || r.type)}).</p>
+        <p><b>${esc(r.customer_name)}</b> <span>already has a ride like this at</span> <b>${esc(App.fmtTime(r.scheduled_at))}</b> (<span>${esc(App.TYPE_LABEL[r.type] || r.type)}</span>).</p>
         <p class="small muted">Add another one only if they need a second ride.</p>
         <div class="actions"><button type="button" data-anyway>Book it anyway</button><button type="button" class="btn-ghost" data-close>Go back</button></div>`);
       let picked = false;
