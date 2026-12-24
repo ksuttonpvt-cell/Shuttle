@@ -1714,3 +1714,8 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .handoff-line { color: #b45309; }
 .my-places { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; margin: 0 0 .5rem; }
 .my-places .link-btn { background: none; border: 0; padding: 0 .2rem; text-decoration: underline; color: inherit; cursor: pointer; }
+.moved-note { display: flex; gap: .6rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: .6rem 1rem; background: #fef3c7; color: #78350f; border-bottom: 1px solid #f59e0b; font-size: .95rem; }
+.moved-note b { overflow-wrap: anywhere; }
+.moved-note .btn { flex: none; }
+.place-notes { margin-top: .25rem; color: #92400e; }
+.noshow-note { color: #b45309; }

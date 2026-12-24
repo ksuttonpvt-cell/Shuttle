@@ -340,7 +340,7 @@ const Rides = (() => {
       },
     });
     // Returning customers: fill in who they are, and (one tap) the same ride as last time.
-    let regulars = []; let rqTimer = null;
+    let regulars = []; let rqTimer = null; let prefDrivers = [];
     const rq = form.querySelector('[data-regular]'); const rlist = form.querySelector('[data-regulars]');
     const fillWho = (c) => { form.elements.customer_name.value = c.name; form.elements.customer_phone.value = c.phone; form.elements.customer_email.value = c.email; form.elements.passengers.value = c.passengers || 1; if (form.elements.lang && c.lang) form.elements.lang.value = c.lang; };
     const chooseType = (t) => { form.querySelector(`[name=type][value=${t}]`).checked = true; form.querySelectorAll('[data-choose]').forEach((x) => x.classList.toggle('picked', x.dataset.choose === t)); };
@@ -350,13 +350,22 @@ const Rides = (() => {
       rqTimer = setTimeout(async () => {
         try {
           regulars = (await api(`/api/customers/lookup?q=${encodeURIComponent(v)}`)).customers;
+          if (App.settings && App.settings.preferred_drivers === '1' && !prefDrivers.length) { try { prefDrivers = ((await api('/api/drivers')).drivers || []).filter((d) => d.active !== 0 && d.active !== false).map((d) => ({ id: d.id, name: d.name })); } catch { /* none */ } }
           rlist.innerHTML = regulars.length ? regulars.map((c, i) => `<div class="regular-row" data-ri="${i}">
               <div><b>${esc(c.name)}</b>${c.lang === 'es' ? ' <span class="badge b-lang" translate="no">Español</span>' : ''} <span class="small muted">${esc(c.phone || 'no phone')} · ${c.rides} ride${c.rides === 1 ? '' : 's'} · last ${esc(App.fmtTime(c.last_at))}</span>
-                <div class="small">${c.places.map((p, j) => `<button type="button" class="btn-ghost btn-sm" data-rplace="${j}" title="${esc(p.address)}">📍 ${esc(p.address.split(',')[0])}</button>`).join(' ')}</div></div>
+                <div class="small">${c.places.map((p, j) => `<button type="button" class="btn-ghost btn-sm" data-rplace="${j}" title="${esc(p.address)}">📍 ${esc(p.address.split(',')[0])}</button>`).join(' ')}</div>
+                ${c.no_shows >= 2 ? `<div class="small noshow-note">⚠️ <span>${c.no_shows} no-shows lately</span>. <span>Maybe call to confirm.</span></div>` : ''}
+                ${App.settings && App.settings.preferred_drivers === '1' && c.phone ? `<div class="small">⭐ <span>Preferred driver:</span> <select data-prefer aria-label="Preferred driver"><option value="">No one</option>${prefDrivers.map((d) => `<option value="${d.id}"${c.prefers && c.prefers.id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}${c.prefers && !prefDrivers.some((d) => d.id === c.prefers.id) ? `<option value="${c.prefers.id}" selected>${esc(c.prefers.name)}</option>` : ''}</select> <span class="small muted" data-prefer-msg></span></div>` : ''}</div>
               <div class="actions" style="margin:0"><button type="button" class="btn-sm" data-again title="${esc(App.TYPE_LABEL[c.last.type])} · ${esc(c.last.address)}">Same as last time</button><button type="button" class="btn-ghost btn-sm" data-fill>Fill in</button></div></div>`).join('')
             : '<div class="small muted">No past rides found. Fill in the form below.</div>';
         } catch { rlist.innerHTML = ''; }
       }, 250);
+    });
+    rlist.addEventListener('change', async (e) => {
+      const sel = e.target.closest('[data-prefer]'); if (!sel) return;
+      const row = sel.closest('[data-ri]'); const c = regulars[Number(row.dataset.ri)]; const msg = row.querySelector('[data-prefer-msg]');
+      try { const r = await api('/api/customers/preferred', { method: 'PUT', body: { phone: c.phone, driver_id: sel.value ? Number(sel.value) : null } }); c.prefers = r.prefers; msg.textContent = '✓'; }
+      catch (err) { msg.textContent = err.message; }
     });
     rlist.addEventListener('click', (e) => {
       const row = e.target.closest('[data-ri]'); if (!row) return; const c = regulars[Number(row.dataset.ri)];

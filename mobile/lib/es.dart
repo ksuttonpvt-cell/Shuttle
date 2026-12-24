@@ -488,4 +488,6 @@ const esText = <String, String>{
   'Note saved': 'Nota guardada',
   '👍 Got it': '👍 Entendido',
   '☕ Time for a break?': '☕ ¿Hora de un descanso?',
+  // 1.11: notes from before at an address
+  'Before at this address:': 'Antes en esta dirección:',
 };

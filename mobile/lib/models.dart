@@ -180,7 +180,7 @@ class Settings {
 
 class Ride {
   Ride({required this.id, required this.customerName, this.lang = 'en', required this.type, required this.status, required this.address,
-      this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes,
+      this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes, this.placeNotes = const [],
       this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl,
       this.accessible = false, this.flight, this.bags, this.riderStatus, this.riderDoor});
   final int id;
@@ -196,6 +196,7 @@ class Ride {
   final bool urgent;
   final String? urgentReason;
   final String? notes;
+  final List<String> placeNotes; // notes drivers had at this address before
   final int? driverId;
   final String? driverName;
   final DateTime? arrivedAt;
@@ -227,6 +228,7 @@ class Ride {
         urgent: j['priority'] == 'urgent',
         urgentReason: _s(j['urgent_reason']),
         notes: _s(j['notes']),
+        placeNotes: (j['place_notes'] as List? ?? const []).map((e) => '$e').toList(),
         driverId: _i(j['driver_id']),
         driverName: _s(j['driver_name']),
         arrivedAt: _t(j['arrived_at']),

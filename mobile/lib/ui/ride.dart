@@ -300,6 +300,11 @@ class _NextStopCardState extends State<NextStopCard> {
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
               child: Text(r.notes!),
             ),
+          if (r.placeNotes.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('🗒️ ${tr('Before at this address:')} ${r.placeNotes.join(' · ')}', style: t.bodyMedium?.copyWith(color: Colors.brown.shade700)),
+            ),
           if (here)
             Container(
               margin: const EdgeInsets.only(top: 12),

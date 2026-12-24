@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.67.0",
+    "date": "2026-12-24",
+    "title": "New-address note, notes from before at an address, text back after a low rating, preferred drivers, no-show warning, driver app 1.11",
+    "changes": [
+      "Staff pages opened at an old address (like corwinshuttleservice.com) say the shuttle has a new address, with a button to the same page there.",
+      "Drivers see notes from earlier rides at the same address (\"Before at this address: gate code 4411\"), on the driver page and in the app.",
+      "Reports → Ratings: a 1, 2 or 3 star rating has a \"Text them\" button with a kind reply ready, in the customer's language.",
+      "Preferred drivers (Settings → Drivers; off to start): the desk marks a customer's preferred driver in the customer lookup. When that driver is on shift and free, the customer's rides are offered to them first.",
+      "The desk's customer lookup warns about 2 or more no-shows in the last 60 days.",
+      "Driver app 1.11: notes from before at the same address on the ride screen."
+    ]
+  },
+  {
     "version": "3.66.1",
     "date": "2026-12-23",
     "title": "Notifications open the current address",

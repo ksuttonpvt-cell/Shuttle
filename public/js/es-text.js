@@ -3884,4 +3884,17 @@ window.ES_TEXT = {
   'After 5 hours': 'Después de 5 horas',
   'After 6 hours': 'Después de 6 horas',
   'Break reminder': 'Recordatorio de descanso',
+  // 3.67: new address note, notes from before, text back, preferred driver, no-shows
+  'Text them': 'Escribirles',
+  'This shuttle has a new address:': 'Este shuttle tiene una dirección nueva:',
+  'Please use it, and update your bookmark or home-screen icon.': 'Úsala, y actualiza tu marcador o el ícono de tu pantalla de inicio.',
+  'Go there': 'Ir allí',
+  'Before at this address:': 'Antes en esta dirección:',
+  '{0} no-shows lately': '{0} ausencias recientes',
+  'Maybe call to confirm.': 'Quizás conviene llamar para confirmar.',
+  'Preferred driver:': 'Conductor preferido:',
+  'Preferred driver': 'Conductor preferido',
+  'No one': 'Nadie',
+  '⭐ Preferred drivers': '⭐ Conductores preferidos',
+  'Let the desk mark a customer’s preferred driver. When that driver is on shift and free, the customer’s rides are offered to them first.': 'Permite que la recepción marque el conductor preferido de un cliente. Cuando ese conductor está en turno y libre, los viajes de ese cliente se le ofrecen primero.',
 };
