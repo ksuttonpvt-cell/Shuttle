@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.75.1",
+    "date": "2026-12-24",
+    "title": "Who has what holds still",
+    "changes": [
+      "🛠️ Who has what, on the front desk and in the website's live demo: the columns stay put while you scroll. When a ride changes, only what's inside the columns is updated; the scroll box itself is kept, so a drag of the scroll bar is never cut off and it stays where you scrolled to."
+    ]
+  },
+  {
     "version": "3.75.0",
     "date": "2026-12-24",
     "title": "Simpler Overview, Settings and Schedule",
