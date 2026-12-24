@@ -13,6 +13,13 @@ const { openDb } = require('../src/db');
 const { createApp, ensureAdmin } = require('../src/app');
 const { createBus } = require('../src/cluster');
 const { createSite } = require('../src/frontdoor');
+// A time n minutes from now (negative: ago) that stays on today in Denver, so the test passes near midnight too.
+const sameDay = (n) => {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Denver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+  const m = Number(p.find((x) => x.type === 'hour').value) * 60 + Number(p.find((x) => x.type === 'minute').value);
+  const k = n < 0 ? -Math.min(-n, Math.max(1, m - 1)) : Math.min(n, Math.max(1, 1438 - m));
+  return new Date(Date.now() + k * 60000).toISOString();
+};
 
 const SITE = 'turaslubtha.com';
 const HOME = 'shuttle.test';
@@ -107,9 +114,9 @@ test('one sign-in: people with an account at both move between locations; others
 });
 
 test('the group overview: every location the person manages, side by side', async () => {
-  const at = new Date(Date.now() - 30 * 60000).toISOString();
+  const at = sameDay(-30);
   await call(SITE, '/acme-north/api/rides', { cookie: north, body: { type: 'pickup', customer_name: 'Lee Late', address: '5 Elm St', scheduled_at: at } });
-  await call(SITE, '/acme-north/api/rides', { cookie: north, body: { type: 'pickup', customer_name: 'Sue Soon', address: '6 Elm St', scheduled_at: new Date(Date.now() + 20 * 60000).toISOString() } });
+  await call(SITE, '/acme-north/api/rides', { cookie: north, body: { type: 'pickup', customer_name: 'Sue Soon', address: '6 Elm St', scheduled_at: sameDay(20) } });
   const o = (await call(SITE, '/acme-north/api/group/overview', { cookie: north })).data.group;
   assert.equal(o.name, 'Acme Auto Group');
   const n = o.locations.find((l) => l.slug === 'acme-north'); const s = o.locations.find((l) => l.slug === 'acme-south');
