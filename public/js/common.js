@@ -252,7 +252,8 @@ const App = (() => {
   let quickCache = null;
   // A ride whose customer gets texts in Spanish (data-es on the link) offers the Spanish ones.
   const quickTexts = (a) => (quickCache ||= api('/api/quick-texts').catch(() => ({ texts: ['I’m on my way.', 'I’m about 5 minutes away.', 'I’m here, out front.', 'Your car is ready!'], texts_es: ['Voy en camino.', 'Llego en unos 5 minutos.', 'Ya llegué, estoy afuera.', '¡Su carro está listo!'] })))
-    .then((d) => (a && a.hasAttribute('data-es') && d.texts_es && d.texts_es.length ? d.texts_es : d.texts));
+    .then((d) => (a && a.hasAttribute('data-es') && d.texts_es && d.texts_es.length ? d.texts_es : d.texts))
+    .then((list) => (a && a.dataset.suggest ? [a.dataset.suggest, ...list.filter((t) => t !== a.dataset.suggest)] : list));
   const placeEs = (p) => ({ dealership: 'concesionario', shop: 'taller', office: 'oficina', store: 'tienda' }[String(p).toLowerCase()] || p);
   const fillQuick = (t, a) => { const es = a.hasAttribute('data-es'); const place = document.documentElement.dataset.place || 'dealership'; // the saved word, not the page's language
     return String(t).replace(/\{first\}/g, a.dataset.name || (es ? '' : 'there')).replace(/\{place\}/g, es ? placeEs(place) : place).replace(/\{business\}/g, (App.settings && App.settings.dealer_name) || ''); };
@@ -343,9 +344,23 @@ const App = (() => {
   }
 
   // Ensures the visitor is signed in with one of the given roles (admin always allowed).
+  // Opened at an old address (corwinshuttleservice.com) when the business has moved
+  // (turaslubtha.com/pinevalley): say so, with a button to the same page at the new address.
+  function movedNote(home, here) {
+    let to; try { to = new URL(home); } catch { return; }
+    if (to.origin === location.origin || document.getElementById('movedNote')) return;
+    const rest = here && location.href.startsWith(here) ? location.href.slice(here.length) : location.pathname.replace(/^.*(\/[^/]*)$/, '$1');
+    const go = to.href.replace(/\/+$/, '') + (rest.startsWith('/') ? rest : `/${rest}`);
+    const bar = document.createElement('div');
+    bar.id = 'movedNote'; bar.className = 'moved-note'; bar.setAttribute('role', 'status');
+    bar.innerHTML = `<span>📍 <span>This shuttle has a new address:</span> <b translate="no">${esc(to.host + to.pathname.replace(/\/+$/, ''))}</b>. <span>Please use it, and update your bookmark or home-screen icon.</span></span>
+      <a class="btn btn-sm" href="${esc(go)}">Go there</a>`;
+    document.body.prepend(bar);
+  }
   async function requireUser(...roles) {
-    const { user, settings, base_url, version } = await api('/api/me');
+    const { user, settings, base_url, version, home_url } = await api('/api/me');
     App.baseUrl = base_url; App.version = version || null;
+    if (user) movedNote(home_url, base_url);
     // Leaving the page: wait here instead of failing, so nothing half-loads or reports an error.
     if (!user) { go('/login?next=' + encodeURIComponent(location.pathname)); return new Promise(() => {}); }
     const can = user.can || [user.role]; // every role they have (several for some people)

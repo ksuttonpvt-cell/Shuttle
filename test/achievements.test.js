@@ -45,7 +45,7 @@ test('off to start; then a driver sees only their own, and a new badge is new on
   const d = client(); const me = (await d('/api/login', { body: { email: 'dee@ach.test', password: 'driverpass1' } })).data.user;
   assert.equal((await d('/api/driver/achievements')).status, 403, 'off');
   await a('/api/settings', { method: 'PATCH', body: { features_on: 'achievements' } });
-  const add = (n, who) => { const st = db.prepare("INSERT INTO rides (type, customer_name, address, scheduled_at, status, completed_at, driver_id, track_token) VALUES ('pickup', 'X', '1 Main', ?, 'completed', ?, ?, ?)"); for (let i = 0; i < n; i++) st.run(new Date().toISOString(), new Date().toISOString(), who, `A${Math.random().toString(36).slice(2, 12)}`); };
+  const add = (n, who) => { const st = db.prepare("INSERT INTO rides (type, customer_name, address, scheduled_at, status, completed_at, driver_id, track_token) VALUES ('pickup', 'X', '1 Main', ?, 'completed', ?, ?, ?)"); const noon = new Date(Date.now() - 86400000); noon.setUTCHours(19, 0, 0, 0); /* midday in Denver, so no early or late badges */ for (let i = 0; i < n; i++) st.run(noon.toISOString(), noon.toISOString(), who, `A${Math.random().toString(36).slice(2, 12)}`); };
   add(12, me.id);
   const al = client(); const other = (await al('/api/login', { body: { email: 'al@ach.test', password: 'driverpass1' } })).data.user; add(3, other.id);
   const r = await d('/api/driver/achievements'); assert.equal(r.status, 200);

@@ -348,6 +348,8 @@
       <label>End all driver shifts automatically at</label>
       <input name="auto_end_shift" type="time" style="max-width:200px">
       <p class="small muted" style="margin:.25rem 0 0">Every evening at this time, drivers still on duty are taken off shift (they stop getting new-ride alerts and their vehicle is freed). Rides they're finishing stay with them. Clear the time to turn this off.</p>
+      <h3 style="margin:1rem 0 .2rem">⭐ Preferred drivers</h3>
+      <label class="check"><input type="checkbox" name="preferred_drivers"> <span>Let the desk mark a customer’s preferred driver. When that driver is on shift and free, the customer’s rides are offered to them first.</span></label>
       <h3 style="margin:1rem 0 .2rem">☕ Break reminder</h3>
       <p class="small muted" style="margin:0 0 .3rem">A gentle “Time for a break?” on the driver’s phone after this long on shift without a break. Once per stretch; it starts over after each break. Needs Breaks and lunch switched on.</p>
       <select name="break_remind_hours" style="max-width:200px" aria-label="Break reminder"><option value="">Off</option><option value="2">After 2 hours</option><option value="3">After 3 hours</option><option value="4">After 4 hours</option><option value="5">After 5 hours</option><option value="6">After 6 hours</option></select>
@@ -2412,6 +2414,7 @@ async function drawMsgs() {
         ${fb.drivers.map((d) => `<tr><td>${esc(d.name)}</td><td>${d.count}</td><td>${d.avg} ★</td><td>${d.low ? `<span class="badge s-cancelled">${d.low}</span>` : '0'}</td></tr>`).join('')}</table></div>
       <div class="rt-list">${fb.recent.slice(0, 12).map((r) => `<div class="rt-item ${r.stars <= fb.alert_at ? 'low' : ''}">${starLine(r.stars)} <b>${esc(r.customer)}</b>
         <span class="small muted">· ${esc(r.driver || 'no driver')} · ${App.fmtTime(r.at)}</span>${r.comment ? `<div>“${esc(r.comment)}”</div>` : ''}
+        ${r.phone ? `<div class="small"><a class="btn btn-ghost btn-sm" href="sms:${esc(String(r.phone).replace(/[^\d+]/g, ''))}" data-text-ride="${r.ride_id}" data-name="${esc(r.first || '')}"${r.lang === 'es' ? ' data-es' : ''} data-suggest="${esc(r.lang === 'es' ? `Hola ${r.first || ''}, sentimos que su viaje no fue bueno. ¿Qué pasó? Queremos arreglarlo.` : `Hi ${r.first || ''}, sorry your ride wasn't great. What happened? We'd like to make it right.`)}">💬 <span>Text them</span></a></div>` : ''}
         ${fb.thanks && r.comment && r.stars >= 4 && r.driver ? `<div class="small rt-thanks">${r.hidden ? '<span class="muted">🙈 <span>Hidden from the driver</span></span>' : '💬 <span>The driver sees this</span>'} <button type="button" class="linkish small" data-fb-hide="${r.ride_id}" data-hidden="${r.hidden ? '1' : '0'}">${r.hidden ? 'Show it' : 'Hide it'}</button></div>` : ''}</div>`).join('')}</div>`;
     $$('[data-fb-hide]', $('#fbBox')).forEach((b) => { b.onclick = async () => { try { await api(`/api/reports/feedback/${b.dataset.fbHide}/hide`, { body: { hidden: b.dataset.hidden !== '1' } }); loadRatings(); } catch (err) { alert(err.message); } }; });
   }
@@ -2806,6 +2809,7 @@ async function drawMsgs() {
     sf.elements.ride_offers.checked = settings.ride_offers !== '0';
     sf.elements.auto_close_stale.checked = settings.auto_close_stale === '1';
     if (sf.elements.team_goal) sf.elements.team_goal.value = settings.team_goal || '';
+    if (sf.elements.preferred_drivers) sf.elements.preferred_drivers.checked = settings.preferred_drivers === '1';
     if (sf.elements.break_remind_hours) sf.elements.break_remind_hours.value = settings.break_remind_hours || '';
     if (sf.elements.snow_warn) sf.elements.snow_warn.checked = settings.snow_warn === '1';
     sf.elements.ro_numbers.checked = settings.ro_numbers === '1';
@@ -4426,6 +4430,7 @@ async function drawMsgs() {
     body.ride_offers = sf.elements.ride_offers.checked ? '1' : '0';
     body.auto_close_stale = sf.elements.auto_close_stale.checked ? '1' : '0';
     if (sf.elements.team_goal) body.team_goal = sf.elements.team_goal.value.trim();
+    if (sf.elements.preferred_drivers) body.preferred_drivers = sf.elements.preferred_drivers.checked ? '1' : '0';
     if (sf.elements.break_remind_hours) body.break_remind_hours = sf.elements.break_remind_hours.value;
     if (sf.elements.snow_warn) body.snow_warn = sf.elements.snow_warn.checked ? '1' : '0';
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';

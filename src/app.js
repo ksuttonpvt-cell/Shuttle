@@ -53,7 +53,8 @@ const DEFAULT_SETTINGS = {
   // (and not charging) it can share less often or pause; drivers can't switch it off
   // themselves unless allowed.
   gps_low_battery_pct: '20',
-  break_remind_hours: '',   // remind a driver to take a break after this many hours on shift without one; empty: off
+  break_remind_hours: '',
+  preferred_drivers: '0',   // a customer's preferred driver gets their rides first when free   // remind a driver to take a break after this many hours on shift without one; empty: off
   gps_low_battery_mode: 'slow', // slow | pause | normal
   driver_gps_toggle: '0',
   timezone: PC_ZONE,
@@ -108,7 +109,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -863,9 +864,11 @@ function createApp(db, opts = {}) {
   app.get('/api/events', requireRole(), (req, res) => live.handler(req, res, req.user, { build: buildId() }));
   app.locals.live = live;
 
+  // The business's current address (turaslubtha.com/pinevalley), when it's known for sure.
+  const homeUrl = () => { const u = String((opts.siteUrl && opts.siteUrl()) || getSettings().site_url || '').trim().replace(/\/+$/, ''); return /^https:\/\//i.test(u) ? u : null; };
   app.get('/api/me', (req, res) => {
     const isAdmin = req.user?.role === 'admin';
-    res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), ...(isAdmin ? { version: APP_VERSION } : {}) });
+    res.json({ user: publicUser(req.user) || null, settings: shareableSettings(), base_url: baseUrl(req), home_url: homeUrl(), ...(isAdmin ? { version: APP_VERSION } : {}) });
   });
 
   // English or Spanish on the staff pages: saved on the person, so it follows them to any computer.
@@ -1767,11 +1770,12 @@ function createApp(db, opts = {}) {
         .all(r.id, recent).map((x) => x.driver_id));
       // Pick ups: go to the customer. Drop offs: the customer is at the dealership.
       const target = r.type === 'pickup' && r.lat != null ? { lat: r.lat, lng: r.lng } : dealer;
+      const fav = preferredOf(r.customer_phone);
       const best = drivers.filter((d) => !passed.has(d.id)
         && (!r.accessible || d.van_accessible) // a wheelchair ride only goes to a van with a lift or ramp
         && (d.rotation ? (!d.seats || r.passengers <= d.seats) && distanceKm({ lat: d.last_lat, lng: d.last_lng }, target) <= ROTATION_KM // close by; seats free up at the dealership
           : (!d.seats || d.riding + r.passengers <= d.seats))) // room in the van
-        .map((d) => ({ d, km: distanceKm({ lat: d.last_lat, lng: d.last_lng }, target) + d.load * 2.5 })) // busy drivers count as a bit further away
+        .map((d) => ({ d, km: distanceKm({ lat: d.last_lat, lng: d.last_lng }, target) + d.load * 2.5 - (fav && fav.id === d.id && !d.load ? 1e6 : 0) })) // busy drivers count as a bit further away; a free preferred driver goes first
         .sort((a, b) => a.km - b.km)[0];
       if (!best) continue;
       const miles = Math.round(distanceKm({ lat: best.d.last_lat, lng: best.d.last_lng }, target) * KM_TO_MI * 1.35 * 10) / 10;
@@ -2089,6 +2093,28 @@ function createApp(db, opts = {}) {
     });
   }
 
+  // Notes drivers were given at the same address before ("Gate code 4411, use the back door"):
+  // up to two, newest first, on rides still to do. Notes the system wrote ([Repeat]...) are left out.
+  const placeKey = (a) => String(a || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function withPlaceNotes(rides) {
+    const todo = rides.filter((r) => OPEN_STATUSES.includes(r.status) && placeKey(r.address));
+    if (!todo.length) return rides;
+    const keys = [...new Set(todo.map((r) => placeKey(r.address)))].slice(0, 200);
+    const past = q(`SELECT id, address, notes FROM rides WHERE lower(trim(address)) IN (${keys.map(() => '?').join(',')})
+                    AND notes IS NOT NULL AND trim(notes) <> '' AND notes NOT LIKE '[%' ORDER BY scheduled_at DESC LIMIT 400`).all(...keys);
+    const byKey = new Map();
+    for (const x of past) { const k = placeKey(x.address); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(x); }
+    return rides.map((r) => {
+      if (!OPEN_STATUSES.includes(r.status)) return r;
+      const mine = String(r.notes || '').trim().toLowerCase(); const seen = new Set([mine]); const out = [];
+      for (const x of byKey.get(placeKey(r.address)) || []) {
+        const t = String(x.notes).trim(); const k = t.toLowerCase();
+        if (x.id === r.id || seen.has(k) || mine.includes(k)) continue;
+        seen.add(k); out.push(t.slice(0, 200)); if (out.length >= 2) break;
+      }
+      return out.length ? { ...r, place_notes: out } : r;
+    });
+  }
   app.get('/api/rides', requireRole(), (req, res) => {
     const where = []; const args = [];
     const scope = req.query.scope || 'open';
@@ -2124,7 +2150,7 @@ function createApp(db, opts = {}) {
     let origin = null;
     if ((req.user.role === 'driver' || (canAct(req.user, 'driver') && req.user.on_duty)) && req.user.last_lat != null) origin = { lat: req.user.last_lat, lng: req.user.last_lng };
     const build = () => {
-      const rides = sharedRows(key, () => q(sql).all(...args)).map((r) => ({ ...r, track_url: `${base}/t/${r.track_token}` }));
+      const rides = withPlaceNotes(sharedRows(key, () => q(sql).all(...args)).map((r) => ({ ...r, track_url: `${base}/t/${r.track_token}` })));
       const ranked = rankRides(rides, origin || dealerOrigin());
       const rankById = new Map(ranked.map((r) => [r.id, r]));
       return JSON.stringify({ rides: rides.map((r) => rankById.get(r.id) || r), queue: ranked.map((r) => r.id) });
@@ -2249,6 +2275,28 @@ function createApp(db, opts = {}) {
 
   // ---------- returning customers (faster booking) ----------
   // Type part of a phone number or name: past customers, their usual places and their last ride.
+  // ---------- a customer's preferred driver (Settings → Drivers; off to start) ----------
+  // Kept by the last 10 digits of their phone. When that driver is on shift and free, the
+  // customer's rides are offered to them first.
+  db.exec(`CREATE TABLE IF NOT EXISTS preferred_drivers (
+    phone_tail TEXT PRIMARY KEY, driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, set_by TEXT, set_at TEXT NOT NULL)`);
+  const prefTail = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+  const preferOn = () => getSettings().preferred_drivers === '1';
+  function preferredOf(phone) {
+    const t = prefTail(phone); if (!preferOn() || t.length < 7) return null;
+    return q(`SELECT u.id, u.name FROM preferred_drivers p JOIN users u ON u.id = p.driver_id WHERE p.phone_tail = ? AND u.active = 1`).get(t) || null;
+  }
+  app.put('/api/customers/preferred', requireRole('advisor'), (req, res) => {
+    if (!preferOn()) return bad(res, 'Preferred drivers are switched off (Settings → Drivers).');
+    const t = prefTail((req.body || {}).phone);
+    if (t.length < 7) return bad(res, 'This customer needs a phone number first.');
+    const id = Number((req.body || {}).driver_id) || null;
+    if (!id) { q('DELETE FROM preferred_drivers WHERE phone_tail = ?').run(t); return res.json({ prefers: null }); }
+    const d = q(`SELECT u.id, u.name FROM users u WHERE u.id = ? AND u.active = 1 AND (u.role = 'driver' OR instr(',' || COALESCE(u.extra_roles, '') || ',', ',driver,') > 0)`).get(id);
+    if (!d) return bad(res, 'Pick one of your drivers.');
+    q('INSERT INTO preferred_drivers (phone_tail, driver_id, set_by, set_at) VALUES (?, ?, ?, ?) ON CONFLICT(phone_tail) DO UPDATE SET driver_id = excluded.driver_id, set_by = excluded.set_by, set_at = excluded.set_at').run(t, d.id, req.user.name, now());
+    res.json({ prefers: { id: d.id, name: d.name } });
+  });
   app.get('/api/customers/lookup', requireRole('advisor'), (req, res) => {
     const raw = String(req.query.q || '').trim().slice(0, 60);
     const digits = raw.replace(/\D/g, '');
@@ -2281,6 +2329,8 @@ function createApp(db, opts = {}) {
         name: last.customer_name, phone: last.customer_phone || '', email: last.customer_email || '', rides: list.length, last_at: last.scheduled_at,
         passengers: people, places: [...places.values()].sort((a, b) => b.n - a.n).slice(0, 3),
         lang: last.lang === 'es' ? 'es' : 'en', // the language of their last ride's texts: a new booking starts with it
+        no_shows: list.filter((r) => r.status === 'cancelled' && /no-show/i.test(r.cancel_reason || '') && Date.parse(r.cancelled_at || r.scheduled_at) >= Date.now() - 60 * 86400000).length,
+        prefers: preferredOf(last.customer_phone),
         last: { type: last.type, address: last.address, lat: last.lat, lng: last.lng, passengers: last.passengers || 1, notes: last.notes && !/^\[/.test(last.notes) ? last.notes : '' },
       };
     });

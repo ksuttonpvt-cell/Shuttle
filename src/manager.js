@@ -88,7 +88,7 @@ function mountManager(app, ctx) {
 
   function feedback(from, to) {
     const [lo] = dayBounds(from); const [, hi] = dayBounds(to);
-    const rows = q(`SELECT rr.*, r.customer_name, r.type, r.scheduled_at, u.name AS driver_name FROM ride_ratings rr
+    const rows = q(`SELECT rr.*, r.customer_name, r.customer_phone, r.lang, r.type, r.scheduled_at, u.name AS driver_name FROM ride_ratings rr
                     JOIN rides r ON r.id = rr.ride_id LEFT JOIN users u ON u.id = rr.driver_id
                     WHERE rr.created_at >= ? AND rr.created_at < ? ORDER BY rr.created_at DESC`).all(lo, hi);
     const avg = (xs) => (xs.length ? r1(xs.reduce((n, r) => n + r.stars, 0) / xs.length) : null);
@@ -103,7 +103,7 @@ function mountManager(app, ctx) {
       drivers: [...drivers.values()].map((d) => ({ name: d.name, count: d.count, avg: avg(d.list), low: d.list.filter((r) => r.stars <= alertAt()).length }))
         .sort((a, b) => b.count - a.count),
       thanks: thanksOn(),
-      recent: rows.slice(0, 40).map((r) => ({ ride_id: r.ride_id, stars: r.stars, comment: r.comment, customer: first(r.customer_name), driver: r.driver_name, type: r.type, at: r.created_at, hidden: !!r.hidden, to_driver: thanksOn() && !!r.driver_id && kind(r) })),
+      recent: rows.slice(0, 40).map((r) => ({ ride_id: r.ride_id, stars: r.stars, comment: r.comment, customer: first(r.customer_name), driver: r.driver_name, type: r.type, at: r.created_at, hidden: !!r.hidden, to_driver: thanksOn() && !!r.driver_id && kind(r), phone: r.stars <= 3 && r.customer_phone ? r.customer_phone : null, first: r.stars <= 3 ? first(r.customer_name) : null, lang: r.lang === 'es' ? 'es' : 'en' })),
     };
   }
   app.get('/api/reports/feedback', requireRole('admin'), (req, res) => {

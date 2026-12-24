@@ -625,6 +625,7 @@
           <div>📍 ${dest}${r.distance_mi != null ? ` · ${r.distance_mi} mi` : ''}</div>
           ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why">🚨 Urgent: ${esc(r.urgent_reason)}</div>` : ''}
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
+          ${r.place_notes ? `<div class="place-notes small">🗒️ <span>Before at this address:</span> ${r.place_notes.map((t) => esc(t)).join(' · ')}</div>` : ''}
           ${r.driver_name && !mine ? `<div>🚐 ${esc(r.driver_name)}</div>` : ''}
           ${r.reasons ? `<div class="small">Why this order: ${esc(r.reasons.join(' · '))}</div>` : ''}
           ${mine && r.arrived_at && ['assigned', 'en_route'].includes(r.status) ? `<div class="arrived-line">📍 You're here · waiting <b data-waited="${esc(r.arrived_at)}">${waited(r.arrived_at)}</b>
@@ -679,6 +680,7 @@
       <div class="small muted">${r.passengers} passenger${r.passengers > 1 ? 's' : ''}${r.distance_mi != null ? ` · ${r.distance_mi} mi from you` : ''}${why ? ` · ${esc(why)}` : ''}</div>
       ${r.priority === 'urgent' && r.urgent_reason ? `<div class="urgent-why" style="margin-top:.3rem">Urgent: ${esc(r.urgent_reason)}</div>` : ''}
       ${r.notes ? `<div class="next-note">${esc(r.notes)}</div>` : ''}
+      ${r.place_notes ? `<div class="place-notes small">🗒️ <span>Before at this address:</span> ${r.place_notes.map((t) => esc(t)).join(' · ')}</div>` : ''}
       ${r.driver_name && !mine ? `<div class="small muted">Driver: ${esc(r.driver_name)}</div>` : ''}
       ${here ? `<div class="here-box">You're here · waiting <b data-waited="${esc(r.arrived_at)}">${waited(r.arrived_at)}</b>
         <div class="small">${r.customer_reply ? `${r.customer_reply === 'coming' ? 'Customer is coming out' : 'Customer needs 5 more minutes'} <span class="muted">(${relTime(r.customer_reply_at)})</span>` : '<span class="muted">We told the customer you\'re here.</span>'}</div></div>` : ''}

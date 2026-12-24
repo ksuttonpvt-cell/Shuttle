@@ -129,6 +129,12 @@ void main() {
     });
   });
 
+  test('notes from before at the same address come with a ride', () {
+    final r = Ride.fromJson({'id': 1, 'customer_name': 'Ana', 'type': 'pickup', 'status': 'assigned', 'address': '1 Main', 'place_notes': ['Gate code 4411', 'Back door']});
+    expect(r.placeNotes, ['Gate code 4411', 'Back door']);
+    expect(Ride.fromJson({'id': 2, 'customer_name': 'Bo', 'type': 'pickup', 'status': 'assigned', 'address': '2 Main'}).placeNotes, isEmpty);
+  });
+
   test('tip links from the shuttle', () {
     final me = Me.fromJson({
       'user': {'id': 3, 'name': 'Sam Rivera', 'role': 'driver', 'roles': ['driver'], 'on_duty': false,
