@@ -3949,4 +3949,22 @@ window.ES_TEXT = {
   'Only the locations where you\'re a manager are shown.': 'Solo se muestran los locales donde usted es gerente.',
   'Group name saved.': 'Nombre del grupo guardado.',
   // Groups: several locations in one business
+  // Groups: several locations in one business
+  'Another location is asking for help': 'Otro local pide ayuda',
+  'Turn on helping in Settings → Locations to take it.': 'Active la ayuda en Ajustes → Locales para tomarlo.',
+  'Ask another location': 'Pedir a otro local',
+  '🤝 Ask another location': '🤝 Pedir a otro local',
+  'If they say yes, the ride moves to their board and their driver takes it. Your ride closes, and the customer’s tracking link sends them to theirs. Until then nothing changes here.': 'Si dicen que sí, el viaje pasa a su tablero y lo toma su conductor. Su viaje se cierra, y el enlace de seguimiento del cliente lo manda al de ellos. Mientras tanto aquí no cambia nada.',
+  'Ask for help': 'Pedir ayuda',
+  'For': 'Para',
+  'Take them to': 'Llevarlo a',
+  'Taken by': 'Lo tomó',
+  'for help, waiting for an answer': 'ayuda, esperando respuesta',
+  'can’t help': 'no puede ayudar',
+  '🤝 Help between locations': '🤝 Ayuda entre locales',
+  'Other locations can ask this one to take a ride': 'Otros locales pueden pedirle a este que tome un viaje',
+  'When a location\'s vans are all busy, its front desk can ask yours. Your desk sees the time, the first name and the area, and says yes or no. On yes the ride comes onto your board with the customer\'s details, and your driver takes it. Each location turns this on for itself.': 'Cuando todas las vans de un local están ocupadas, su recepción puede pedirle a la suya. Su recepción ve la hora, el nombre y la zona, y dice sí o no. Si dice que sí, el viaje llega a su tablero con los datos del cliente y lo toma su conductor. Cada local lo activa por su cuenta.',
+  'Other locations can ask you now.': 'Ahora otros locales pueden pedirle ayuda.',
+  'Other locations won’t ask you.': 'Otros locales no le pedirán ayuda.',
+  'Another location in your group takes this ride': 'Otro local de su grupo toma este viaje',
 };

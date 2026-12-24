@@ -83,6 +83,16 @@
     const open = ['requested', 'assigned', 'en_route', 'onboard'].includes(ride.status);
 
     let body;
+    // Another location in the group took this ride: send them to its tracking page.
+    if (data.handed && /^https?:\/\//.test(data.handed.url || '')) {
+      $('#title').textContent = S(`Hi ${first}, ${data.handed.name} is driving you`, `Hola ${first}, ${data.handed.name} lo lleva`);
+      body = `<h2>${S('Your ride moved to another location', 'Su viaje pasó a otro local')}</h2><p>${S(`To get you there sooner, our ${esc(data.handed.name)} location is sending its shuttle. Follow it here:`, `Para atenderle más pronto, nuestro local ${esc(data.handed.name)} le manda su shuttle. Sígalo aquí:`)}</p><p><a class="btn btn-lg" href="${esc(data.handed.url)}" data-handed>${S('Follow my ride', 'Seguir mi viaje')}</a></p>`;
+      $('#status').innerHTML = body;
+      ['#here', '#where', '#rate', '#tip', '#change', '#mapCard'].forEach((sel) => { const el = $(sel); if (el) el.classList.add('hidden'); });
+      $('#actions').innerHTML = '';
+      if (!sessionStorage.getItem(`handed-${data.handed.url}`)) { sessionStorage.setItem(`handed-${data.handed.url}`, '1'); setTimeout(() => location.replace(data.handed.url), 2500); }
+      return;
+    }
     if (ride.status === 'cancelled') body = `<h2>${S('This ride was cancelled', 'Este viaje fue cancelado')}</h2><p class="muted">${dealer.phone ? S(`Questions? Call ${esc(dealer.phone)}.`, `¿Preguntas? Llame al ${esc(dealer.phone)}.`) : S('Questions? Call us.', '¿Preguntas? Llámenos.')}</p>`;
     else {
       const idx = STEPS().findIndex(([st]) => st === ride.status);

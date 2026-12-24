@@ -5,7 +5,10 @@
 // says which locations belong together. That lets:
 //   - a manager add a new location from inside the business (Settings → Locations),
 //   - people with an account at several locations move between them without signing in again,
-//   - managers see every location side by side (today's rides, late rides, drivers on shift).
+//   - managers see every location side by side (today's rides, late rides, drivers on shift),
+//   - a location ask another for help with a ride (the van is full, nobody's free). The location
+//     that helps takes the ride onto its own board; the first one's ride closes with a note and its
+//     tracking link sends the customer on. A location only gets asked if it said yes to helping.
 // A small shop is never in a group and sees none of this.
 
 // The settings a new location starts with, copied from the location it was added from: the kind of
@@ -16,7 +19,22 @@ const COPY_SETTINGS = ['business_type', 'place_word', 'timezone', 'look', 'brand
 const MAX_LOCATIONS = 30;
 const OPEN = "('requested','assigned','en_route','onboard')";
 
+const HELP_OPEN = ['requested', 'assigned']; // a ride another location can still take over
+const HELP_KEEP_MS = 24 * 3600000; // answered requests show for a day
+
 function createGroupKit({ businesses, log = () => {} }) {
+  const dir = businesses.db;
+  // Help between locations. ride holds what the helping location needs to book it, and is wiped once
+  // the request is answered (or runs out), so customer details don't stay in the directory.
+  dir.exec(`CREATE TABLE IF NOT EXISTS group_help (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, group_id INTEGER NOT NULL,
+    from_slug TEXT NOT NULL, to_slug TEXT NOT NULL, from_ride INTEGER NOT NULL,
+    ride TEXT, summary TEXT NOT NULL, note TEXT,
+    status TEXT NOT NULL DEFAULT 'asked', -- asked | taking | taken | declined | withdrawn | expired
+    asked_by TEXT, answered_by TEXT, answer_note TEXT, new_ride INTEGER, new_url TEXT,
+    created_at TEXT NOT NULL, answered_at TEXT)`);
+  dir.exec('CREATE INDEX IF NOT EXISTS group_help_to ON group_help(to_slug, status)');
+  const nowIso = () => new Date().toISOString();
   const settingOf = (db, key) => { try { return (db.prepare('SELECT value FROM settings WHERE key = ?').get(key) || {}).value || ''; } catch { return ''; } };
   const accountIn = (db, email) => {
     if (!email) return null;
@@ -43,6 +61,21 @@ function createGroupKit({ businesses, log = () => {} }) {
       vans: db.prepare("SELECT COUNT(*) AS n FROM vehicles WHERE status = 'available' AND COALESCE(use, 'shuttle') <> 'loaner'").get().n,
       stars: rating.n ? Math.round(rating.avg * 10) / 10 : null, ratings: rating.n,
     };
+  }
+
+  // Requests nobody answered by 30 minutes after the ride's time run out (and lose their details).
+  function sweep() {
+    for (const r of dir.prepare("SELECT id, summary FROM group_help WHERE status = 'asked'").all()) {
+      let at = NaN; try { at = Date.parse(JSON.parse(r.summary).scheduled_at); } catch { /* bad summary */ }
+      if (!(at > Date.now() - 30 * 60000)) dir.prepare("UPDATE group_help SET status = 'expired', ride = NULL, answered_at = ? WHERE id = ? AND status = 'asked'").run(nowIso(), r.id);
+    }
+  }
+  const nameOf = (s) => { const b = businesses.row(s); const db = b && openDb(s); return (db && settingOf(db, 'dealer_name')) || (b && b.name) || s; };
+  function helpOut(r) {
+    let summary = {}; try { summary = JSON.parse(r.summary); } catch { /* keep empty */ }
+    return { id: r.id, from: { slug: r.from_slug, name: nameOf(r.from_slug) }, to: { slug: r.to_slug, name: nameOf(r.to_slug) }, from_ride: r.from_ride,
+      status: r.status === 'taking' ? 'asked' : r.status, note: r.note, asked_by: r.asked_by, answered_by: r.answered_by, answer_note: r.answer_note,
+      new_ride: r.new_ride, created_at: r.created_at, answered_at: r.answered_at, ride: summary };
   }
 
   // What one location's copy of the app can ask about its group.
@@ -106,6 +139,79 @@ function createGroupKit({ businesses, log = () => {} }) {
         log(`${slug}: added location ${made.business.slug} (${made.business.name}) to group ${g.name}.`);
         return { location: { slug: made.business.slug, name: made.business.name }, group: { id: g.id, name: g.name }, token: businesses.makeHandoff(made.business.slug, id) };
       },
+      // ---------- help between locations ----------
+      helpOn() { const db = openDb(slug); return !!db && settingOf(db, 'group_help') === '1'; },
+      // The other locations that said yes to helping.
+      helpTargets() {
+        return members().filter((b) => b.slug !== slug && !b.paused).map((b) => {
+          const db = openDb(b.slug);
+          return db && settingOf(db, 'setup_done') === '1' && settingOf(db, 'group_help') === '1' ? { slug: b.slug, name: settingOf(db, 'dealer_name') || b.name } : null;
+        }).filter(Boolean);
+      },
+      // ride: the row from this location's own database.
+      askHelp({ ride, to, note, by }) {
+        const g = mine(); if (!g) return { error: 'This business isn’t in a group.' };
+        if (!ride || !HELP_OPEN.includes(ride.status)) return { error: 'Only a ride that hasn’t started can be handed to another location.' };
+        if (!this.helpTargets().some((t) => t.slug === to)) return { error: 'That location isn’t taking help requests right now.' };
+        sweep();
+        if (dir.prepare("SELECT 1 FROM group_help WHERE from_slug = ? AND from_ride = ? AND status IN ('asked','taking')").get(slug, ride.id)) return { error: 'Another location has already been asked about this ride.' };
+        const here = openDb(slug);
+        const place = { name: settingOf(here, 'dealer_name'), address: settingOf(here, 'dealer_address'), lat: Number(settingOf(here, 'dealer_lat')) || null, lng: Number(settingOf(here, 'dealer_lng')) || null, phone: settingOf(here, 'dealer_phone') };
+        const keep = ['type', 'customer_name', 'customer_phone', 'customer_email', 'address', 'lat', 'lng', 'scheduled_at', 'priority', 'passengers', 'customer_vehicle', 'lang', 'accessible', 'flight', 'bags', 'reach_by'];
+        const data = { ...Object.fromEntries(keep.map((k) => [k, ride[k] ?? null])), from: place };
+        // What the other location sees before it says yes: no last name, no phone.
+        const summary = { type: ride.type, first_name: String(ride.customer_name || '').split(' ')[0], area: String(ride.city || '').slice(0, 60) || null,
+          scheduled_at: ride.scheduled_at, passengers: ride.passengers || 1, accessible: !!ride.accessible, priority: ride.priority, from: place.name };
+        const id = Number(dir.prepare('INSERT INTO group_help (group_id, from_slug, to_slug, from_ride, ride, summary, note, asked_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(g.id, slug, to, ride.id, JSON.stringify(data), JSON.stringify(summary), String(note || '').trim().slice(0, 200) || null, by || null, nowIso()).lastInsertRowid);
+        log(`${slug}: asked ${to} to help with ride ${ride.id}.`);
+        return { help: helpOut(dir.prepare('SELECT * FROM group_help WHERE id = ?').get(id)) };
+      },
+      // Asked of this location (waiting) and what this location asked, with the last day's answers.
+      helpList() {
+        sweep();
+        const since = new Date(Date.now() - HELP_KEEP_MS).toISOString();
+        const rows = dir.prepare(`SELECT * FROM group_help WHERE (to_slug = ? OR from_slug = ?) AND (status IN ('asked','taking') OR created_at >= ? OR answered_at >= ?) ORDER BY id DESC LIMIT 60`).all(slug, slug, since, since);
+        return { incoming: rows.filter((r) => r.to_slug === slug).map(helpOut), outgoing: rows.filter((r) => r.from_slug === slug).map(helpOut) };
+      },
+      withdrawHelp(id, by) {
+        const r = dir.prepare("UPDATE group_help SET status = 'withdrawn', ride = NULL, answered_by = ?, answered_at = ? WHERE id = ? AND from_slug = ? AND status = 'asked'").run(by || null, nowIso(), Number(id), slug);
+        return r.changes ? { ok: true } : { error: 'That request was already answered.' };
+      },
+      declineHelp(id, by, why) {
+        const r = dir.prepare("UPDATE group_help SET status = 'declined', ride = NULL, answered_by = ?, answer_note = ?, answered_at = ? WHERE id = ? AND to_slug = ? AND status = 'asked'")
+          .run(by || null, String(why || '').trim().slice(0, 200) || null, nowIso(), Number(id), slug);
+        return r.changes ? { ok: true } : { error: 'That request was already answered, or taken back.' };
+      },
+      // Say yes: book(data) puts the ride on this location's board and gives back { id, url }. The asking
+      // location's ride then closes, pointing at the new one. Only one location can take it.
+      takeHelp(id, by, book) {
+        sweep();
+        const claim = dir.prepare("UPDATE group_help SET status = 'taking' WHERE id = ? AND to_slug = ? AND status = 'asked'").run(Number(id), slug);
+        if (!claim.changes) return { error: 'That request was already answered, or taken back.' };
+        const h = dir.prepare('SELECT * FROM group_help WHERE id = ?').get(Number(id));
+        const back = (msg) => { dir.prepare("UPDATE group_help SET status = 'asked' WHERE id = ? AND status = 'taking'").run(h.id); return { error: msg }; };
+        const fromDb = openDb(h.from_slug); if (!fromDb) return back('The other location couldn’t be reached just now. Try again in a minute.');
+        const orig = fromDb.prepare('SELECT id, status FROM rides WHERE id = ?').get(h.from_ride);
+        if (!orig || !HELP_OPEN.includes(orig.status)) {
+          dir.prepare("UPDATE group_help SET status = 'withdrawn', ride = NULL, answered_at = ? WHERE id = ?").run(nowIso(), h.id);
+          return { error: 'The other location already sent this ride, or it was cancelled.' };
+        }
+        let data; try { data = JSON.parse(h.ride); } catch { data = null; }
+        if (!data) return back('This request is missing its ride details.');
+        let made; try { made = book(data, h); } catch (e) { log(`Taking help ${h.id} failed: ${e.message}`); return back('The ride couldn’t be booked here. Try again.'); }
+        if (!made || made.error) return back((made && made.error) || 'The ride couldn’t be booked here.');
+        const here = openDb(slug); const myName = (here && settingOf(here, 'dealer_name')) || slug;
+        const at = nowIso();
+        const line = `[${new Date(at).toLocaleString('en-US', { timeZone: settingOf(fromDb, 'timezone') || 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}] Taken by ${myName}${by ? ` (${by})` : ''}`;
+        fromDb.prepare(`UPDATE rides SET status = 'completed', completed_at = ?, driver_id = NULL, handed_to = ?, handed_url = ?,
+            notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes || char(10) || ? END, updated_at = ? WHERE id = ?`)
+          .run(at, myName, made.url || null, line, line, at, h.from_ride);
+        try { fromDb.prepare("UPDATE ride_offers SET status = 'expired' WHERE ride_id = ? AND status = 'pending'").run(h.from_ride); } catch { /* no offers table yet */ }
+        dir.prepare("UPDATE group_help SET status = 'taken', ride = NULL, answered_by = ?, answered_at = ?, new_ride = ?, new_url = ? WHERE id = ?").run(by || null, at, made.id, made.url || null, h.id);
+        log(`${slug}: took ride ${h.from_ride} from ${h.from_slug} (now ride ${made.id}).`);
+        return { ok: true, ride_id: made.id, from_slug: h.from_slug, from_ride: h.from_ride };
+      },
       // Every location this person manages, side by side.
       overview(email) {
         const g = mine(); if (!g) return null;
@@ -125,7 +231,7 @@ function createGroupKit({ businesses, log = () => {} }) {
 }
 
 // The routes, in each location's copy of the app (src/app.js passes what it has).
-function mountGroups(app, { kit, requireRole, bad, baseUrl, business, siteUrl, limits, clientIp, bus, userRow }) {
+function mountGroups(app, { kit, requireRole, bad, baseUrl, business, siteUrl, limits, clientIp, bus, userRow, rideRow, addRideNote, bookHelp }) {
   // The address of another location, worked out from this one's (turaslubtha.com/north → /south).
   const urlOf = (req, target) => {
     const here = String(baseUrl(req) || '').replace(/\/+$/, '');
@@ -166,6 +272,32 @@ function mountGroups(app, { kit, requireRole, bad, baseUrl, business, siteUrl, l
     if (bus) bus.publish('businesses-changed');
     const base = urlOf(req, r.location.slug);
     res.status(201).json({ ...r, token: undefined, url: base, go: base ? `${base}/auth/handoff?t=${encodeURIComponent(r.token)}` : null });
+  });
+  // ---------- help between locations ----------
+  app.get('/api/group/help', requireRole('advisor', 'admin'), (req, res) => {
+    if (!kit.brief()) return res.json({ on: false, targets: [], incoming: [], outgoing: [] });
+    res.set('Cache-Control', 'no-store').json({ on: kit.helpOn(), targets: kit.helpTargets(), ...kit.helpList() });
+  });
+  app.post('/api/group/help', requireRole('advisor', 'admin'), (req, res) => {
+    const b = req.body || {};
+    const ride = rideRow(Number(b.ride_id)); if (!ride) return bad(res, 'Ride not found.', 404);
+    const r = kit.askHelp({ ride, to: String(b.to || ''), note: b.note, by: req.user.name });
+    if (r.error) return bad(res, r.error, 409);
+    const line = `Asked ${r.help.to.name} to help${r.help.note ? `: ${r.help.note}` : ''}`;
+    addRideNote(ride.id, line);
+    res.status(201).json(r);
+  });
+  app.post('/api/group/help/:id/withdraw', requireRole('advisor', 'admin'), (req, res) => {
+    const r = kit.withdrawHelp(req.params.id, req.user.name); if (r.error) return bad(res, r.error, 409); res.json(r);
+  });
+  app.post('/api/group/help/:id/decline', requireRole('advisor', 'admin'), (req, res) => {
+    const r = kit.declineHelp(req.params.id, req.user.name, (req.body || {}).note); if (r.error) return bad(res, r.error, 409); res.json(r);
+  });
+  app.post('/api/group/help/:id/take', requireRole('advisor', 'admin'), (req, res) => {
+    if (!kit.helpOn()) return bad(res, 'Turn on helping other locations first (Settings → Locations).', 409);
+    const r = kit.takeHelp(req.params.id, req.user.name, (data, h) => bookHelp(req, data, h));
+    if (r.error) return bad(res, r.error, 409);
+    res.json(r);
   });
   app.get('/api/group/overview', requireRole('admin'), (req, res) => {
     const o = kit.overview(email(req));

@@ -1028,6 +1028,71 @@ const App = (() => {
 
   // "Rideshare instead": the van is full or it's after hours, so the desk books an Uber, Lyft or taxi.
   // The ride is marked done (sent by rideshare) with the fare, so Reports can compare costs.
+
+  // ---------- help between locations (a group's front desks) ----------
+  // Other locations asking this one to take a ride show in a bar at the top of the desk pages; the
+  // ride cards offer "Ask another location" when one has said yes to helping. Checked every 20 s.
+  const groupHelp = { targets: [], out: {}, incoming: [], on: false, sig: '' };
+  const deskRole = () => { const u = App.user; return !!u && (u.can || [u.role]).some((r) => r === 'advisor' || r === 'admin'); };
+  async function helpSync(onChange) {
+    const d = await api('/api/group/help');
+    groupHelp.targets = d.targets || []; groupHelp.on = !!d.on;
+    groupHelp.incoming = (d.incoming || []).filter((h) => h.status === 'asked');
+    groupHelp.out = {};
+    for (const h of (d.outgoing || []).slice().reverse()) groupHelp.out[h.from_ride] = h; // newest wins
+    const sig = JSON.stringify([groupHelp.targets.map((t) => t.slug), groupHelp.incoming.map((h) => h.id), (d.outgoing || []).map((h) => `${h.id}${h.status}`)]);
+    paintHelpBar();
+    if (groupHelp.sig && sig !== groupHelp.sig && onChange) onChange();
+    groupHelp.sig = sig;
+  }
+  function paintHelpBar() {
+    let bar = document.getElementById('helpBar');
+    if (!groupHelp.incoming.length) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('section'); bar.id = 'helpBar'; bar.className = 'help-bar'; bar.setAttribute('aria-live', 'polite'); (document.querySelector('main') || document.body).prepend(bar); }
+    bar.innerHTML = `<h2>🤝 <span>Another location is asking for help</span></h2>${groupHelp.incoming.map((h) => `
+      <div class="help-ask" data-help="${h.id}">
+        <div><b translate="no">${esc(h.from.name)}</b>: ${TYPE_LABEL[h.ride.type] || ''} · ${fmtTime(h.ride.scheduled_at)} · <span translate="no">${esc(h.ride.first_name || '')}</span>${h.ride.area ? ` · <span translate="no">${esc(h.ride.area)}</span>` : ''} · ${h.ride.passengers} pax${h.ride.accessible ? ' · ♿' : ''}${h.ride.priority === 'urgent' ? ' <span class="badge b-urgent">Urgent</span>' : ''}
+          ${h.note ? `<div class="small">“<span translate="no">${esc(h.note)}</span>” <span class="muted">${h.asked_by ? `— <span translate="no">${esc(h.asked_by)}</span>` : ''}</span></div>` : ''}</div>
+        <div class="actions" style="margin:0">${groupHelp.on ? '<button type="button" class="btn-sm" data-help-take>Take this ride</button>' : '<span class="small muted">Turn on helping in Settings → Locations to take it.</span>'}<button type="button" class="btn-sm btn-ghost" data-help-no>No thanks</button></div>
+      </div>`).join('')}<div class="msg"></div>`;
+    bar.onclick = async (e) => {
+      const btn = e.target.closest('button'); if (!btn) return;
+      const id = btn.closest('[data-help]').dataset.help; btn.disabled = true;
+      try {
+        if (btn.hasAttribute('data-help-take')) await api(`/api/group/help/${id}/take`, { body: {} });
+        else {
+          const why = prompt(document.documentElement.lang === 'es' ? 'Motivo (opcional)' : 'Why not? (optional)', '');
+          if (why === null) { btn.disabled = false; return; }
+          await api(`/api/group/help/${id}/decline`, { body: { note: why } });
+        }
+        groupHelp.sig = 'x'; await helpSync(groupHelp.onChange);
+      } catch (err) { btn.disabled = false; flash($('.msg', bar), err.message); }
+    };
+  }
+  function askHelp(ride) {
+    return new Promise((resolve) => {
+      const t = groupHelp.targets;
+      const m = modal(`
+        <h2>🤝 <span>Ask another location</span></h2>
+        <p class="muted small">${TYPE_LABEL[ride.type]} · ${fmtTime(ride.scheduled_at)} · ${esc(ride.address)}</p>
+        <p class="small">If they say yes, the ride moves to their board and their driver takes it. Your ride closes, and the customer’s tracking link sends them to theirs. Until then nothing changes here.</p>
+        <form>
+          <label>Ask</label><select name="to">${t.map((x) => `<option value="${esc(x.slug)}" translate="no">${esc(x.name)}</option>`).join('')}</select>
+          <label>Note <span class="muted">(optional)</span></label><input name="note" maxlength="200" placeholder="e.g. Both our vans are out">
+          <div class="msg"></div>
+          <div class="actions"><button class="btn-dark">Ask for help</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>
+        </form>`);
+      const form = $('form', m);
+      m.addEventListener('close', () => resolve(false));
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api('/api/group/help', { body: { ride_id: ride.id, to: form.elements.to.value, note: form.elements.note.value } }); await helpSync().catch(() => {}); resolve(true); m.close(); }
+        catch (err) { flash($('.msg', m), err.message); }
+      };
+    });
+  }
+  async function withdrawHelp(id) { await api(`/api/group/help/${id}/withdraw`, { body: {} }); await helpSync().catch(() => {}); }
+
   function rideshareRide(ride) {
     return new Promise((resolve) => {
       const m = modal(`
@@ -1445,6 +1510,10 @@ const App = (() => {
   // page refreshes right away. Several messages close together cause one refresh.
   const liveState = { connected: false, last: 0 };
   function live(handlers) {
+    if (App.group && handlers.rides && deskRole() && !groupHelp.started) {
+      groupHelp.started = true; groupHelp.onChange = () => handlers.rides({});
+      poll(() => helpSync(groupHelp.onChange), 20000);
+    }
     if (!('EventSource' in window)) return liveState;
     const es = new EventSource('/api/events');
     const timers = {};
@@ -1687,7 +1756,7 @@ const App = (() => {
     featureOn, hideSwitchedOff, rideTags, vanSvg, vanColor, mapMode,
     whatsNew, esc, $, $$, url, go, api, requireUser, pageNav, icon, testMapKey, MAP_SERVICES, modal, flash, fmtTime, relTime, spanText, short, statusBadge, typeBadge, toLocalInput,
     brandMark, applyBrand, place, Place, lobbyBadge, endOfToday, stepper, pickPhoto, waitMeter, driversBoard, tacoRain, funTry, funMilestone, emojiRain, achievementsCard, thanksCard, todayNote, goalCard, live, liveState, directionsUrl, navUrl, navApp, setNavApp, NAV_APPS, telLink, cancelRide, cancelNote, rideshareRide, rideshareFare, ridePhotos, makeMap, pinIcon, carIcon, dealerMarker, ridesLayer, addressPicker, share, rideMessage, poll, liveDrivers, routeUrl, glide, vanIcon, typeChips, milesFromDealer, distanceNote,
-    STATUS_LABEL, TYPE_LABEL,
+    STATUS_LABEL, TYPE_LABEL, groupHelp, askHelp, withdrawHelp,
   };
 })();
 

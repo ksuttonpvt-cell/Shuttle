@@ -4218,7 +4218,15 @@ async function drawMsgs() {
           <td>${l.here ? '' : `<button type="button" class="btn-sm btn-ghost" data-loc-open="${esc(l.slug)}">Open</button>`}</td></tr>`; }).join('')}</tbody>
       </table></div>
       <p class="small muted">Only the locations where you're a manager are shown.</p>
-      <div id="grpMsg"></div>`;
+      <div id="grpMsg"></div>
+      <h3 style="margin:1.2rem 0 .2rem">🤝 Help between locations</h3>
+      <label class="check"><input type="checkbox" id="grpHelp"${App.settings.group_help === '1' ? ' checked' : ''}> Other locations can ask this one to take a ride</label>
+      <p class="small muted" style="margin-top:.2rem">When a location's vans are all busy, its front desk can ask yours. Your desk sees the time, the first name and the area, and says yes or no. On yes the ride comes onto your board with the customer's details, and your driver takes it. Each location turns this on for itself.</p>
+      <div id="helpMsg"></div>`;
+    $('#grpHelp').onchange = async (e) => {
+      try { const r = await api('/api/settings', { method: 'PATCH', body: { group_help: e.target.checked ? '1' : '0' } }); App.settings = { ...App.settings, ...(r.settings || {}) }; App.flash($('#helpMsg'), e.target.checked ? 'Other locations can ask you now.' : 'Other locations won’t ask you.', true); }
+      catch (err) { e.target.checked = !e.target.checked; App.flash($('#helpMsg'), err.message); }
+    };
     $('#grpSave').onclick = async () => {
       try { await api('/api/group', { method: 'PATCH', body: { name: $('#grpName').value } }); App.flash($('#grpMsg'), 'Group name saved.', true); } catch (err) { App.flash($('#grpMsg'), err.message); }
     };

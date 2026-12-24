@@ -122,3 +122,50 @@ test('the group overview: every location the person manages, side by side', asyn
   assert.equal(list.find((b) => b.slug === 'acme-south').group.name, 'Acme Motors');
   assert.equal(list.find((b) => b.slug === 'east-auto').group, null);
 });
+
+test('help between locations: North asks South to take a ride; only South can say yes, and only once', async () => {
+  const soon = new Date(Date.now() + 40 * 60000).toISOString();
+  const made = (await call(SITE, '/acme-north/api/rides', { cookie: north, body: { type: 'dropoff', customer_name: 'Hana Helped', customer_phone: '(970) 555-0177', address: '12 Oak St', scheduled_at: soon, lang: 'es' } })).data.ride;
+  // South hasn't said yes to helping: it isn't offered.
+  let h = (await call(SITE, '/acme-north/api/group/help', { cookie: north })).data;
+  assert.deepEqual(h.targets, []);
+  assert.equal((await call(SITE, '/acme-north/api/group/help', { cookie: north, body: { ride_id: made.id, to: 'acme-south' } })).status, 409);
+  await call(SITE, '/acme-south/api/settings', { cookie: south, method: 'PATCH', body: { group_help: '1' } });
+  h = (await call(SITE, '/acme-north/api/group/help', { cookie: north })).data;
+  assert.deepEqual(h.targets, [{ slug: 'acme-south', name: 'Acme South' }]);
+  const ask = await call(SITE, '/acme-north/api/group/help', { cookie: north, body: { ride_id: made.id, to: 'acme-south', note: 'Both our vans are out' } });
+  assert.equal(ask.status, 201, ask.text);
+  assert.equal((await call(SITE, '/acme-north/api/group/help', { cookie: north, body: { ride_id: made.id, to: 'acme-south' } })).status, 409, 'asked once at a time');
+  // South sees a first name and the time, not the phone.
+  const inc = (await call(SITE, '/acme-south/api/group/help', { cookie: south })).data.incoming;
+  assert.equal(inc.length, 1); assert.equal(inc[0].ride.first_name, 'Hana'); assert.equal(inc[0].from.name, 'Acme North');
+  assert.ok(!JSON.stringify(inc).includes('555-0177'), 'no phone before they say yes');
+  // Ned (a driver) and East (outside the group) can't answer.
+  const ned = (await call(SITE, '/acme-north/api/login', { body: { email: 'ned@acme.test', password: 'driver-pass-1' } })).cookie;
+  assert.equal((await call(SITE, '/acme-north/api/group/help', { cookie: ned })).status, 403);
+  assert.equal((await call(SITE, `/acme-north/api/group/help/${inc[0].id}/take`, { cookie: north, body: {} })).status, 409, 'the asker can’t take its own');
+  const took = await call(SITE, `/acme-south/api/group/help/${inc[0].id}/take`, { cookie: south, body: {} });
+  assert.equal(took.status, 200, took.text);
+  assert.equal((await call(SITE, `/acme-south/api/group/help/${inc[0].id}/take`, { cookie: south, body: {} })).status, 409, 'taken once');
+  // South's board has it, with where North is; North's ride is closed and points on.
+  const sr = (await call(SITE, `/acme-south/api/rides/${took.data.ride_id}`, { cookie: south })).data.ride;
+  assert.equal(sr.customer_phone, '(970) 555-0177'); assert.equal(sr.help_from, 'Acme North'); assert.equal(sr.help_place, '1 Main St, Loveland, CO');
+  assert.match(sr.notes, /Pick them up at Acme North/); assert.equal(sr.lang, 'es'); assert.equal(sr.status, 'requested');
+  const nr = (await call(SITE, `/acme-north/api/rides/${made.id}`, { cookie: north })).data.ride;
+  assert.equal(nr.status, 'completed'); assert.equal(nr.handed_to, 'Acme South');
+  const tr = (await call(SITE, `/acme-north/api/public/track/${made.track_token}`)).data;
+  assert.equal(tr.handed.name, 'Acme South'); assert.match(tr.handed.url, /^https:\/\/turaslubtha\.com\/acme-south\/t\//);
+  const out = (await call(SITE, '/acme-north/api/group/help', { cookie: north })).data.outgoing;
+  assert.equal(out[0].status, 'taken'); assert.equal(out[0].answered_by, 'Gia Group');
+  // The details left the directory once it was answered.
+  assert.equal(site.businesses.db.prepare('SELECT ride FROM group_help WHERE id = ?').get(inc[0].id).ride, null);
+  // Decline and take back.
+  const two = (await call(SITE, '/acme-north/api/rides', { cookie: north, body: { type: 'pickup', customer_name: 'Ivo Ito', address: '14 Oak St', scheduled_at: soon } })).data.ride;
+  const a2 = (await call(SITE, '/acme-north/api/group/help', { cookie: north, body: { ride_id: two.id, to: 'acme-south' } })).data.help;
+  assert.equal((await call(SITE, `/acme-south/api/group/help/${a2.id}/decline`, { cookie: south, body: { note: 'We’re full too' } })).status, 200);
+  assert.equal((await call(SITE, '/acme-north/api/group/help', { cookie: north })).data.outgoing[0].answer_note, 'We’re full too');
+  assert.equal((await call(SITE, `/acme-north/api/rides/${two.id}`, { cookie: north })).data.ride.status, 'requested', 'a no leaves the ride alone');
+  const a3 = (await call(SITE, '/acme-north/api/group/help', { cookie: north, body: { ride_id: two.id, to: 'acme-south' } })).data.help;
+  assert.equal((await call(SITE, `/acme-north/api/group/help/${a3.id}/withdraw`, { cookie: north, body: {} })).status, 200);
+  assert.equal((await call(SITE, `/acme-south/api/group/help/${a3.id}/take`, { cookie: south, body: {} })).status, 409, 'taken back');
+});

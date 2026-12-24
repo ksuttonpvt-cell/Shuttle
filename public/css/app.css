@@ -1731,3 +1731,11 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .loc-stats td.num, .loc-stats th.num { text-align: right; }
 .loc-stats .late { color: #b45309; font-weight: 700; }
 .loc-wrap { overflow-x: auto; }
+
+/* Help between locations in a group */
+.help-bar { border: 2px solid var(--brand, #2563eb); border-radius: 12px; padding: .7rem .9rem; margin: 0 0 1rem; background: var(--card, #fff); }
+.help-bar h2 { font-size: 1.05rem; margin: 0 0 .4rem; }
+.help-ask { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .45rem 0; border-top: 1px solid var(--line, #e5e7eb); }
+.help-ask:first-of-type { border-top: 0; }
+.help-note { margin: .15rem 0; }
+.help-note .btn-sm { margin-left: .3rem; }

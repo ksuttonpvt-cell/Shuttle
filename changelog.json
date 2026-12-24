@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.70.0",
+    "date": "2026-12-24",
+    "title": "Groups: ask another location for help",
+    "changes": [
+      "🤝 Ask another location: when your vans are all busy, the front desk asks another location in the group to take a ride, with a short note. Only locations that turned on helping (Settings → Locations) can be asked.",
+      "The other location's desk sees a bar at the top: the time, the customer's first name, the area and the note. It takes the ride or says no thanks. The phone number and full name only go over once they say yes.",
+      "On yes, the ride goes onto their board, marked who it's for and where to pick up or drop off, and their driver takes it. Your ride closes with \"Taken by…\", and the customer's tracking link sends them to the new one.",
+      "Take back a request while it's waiting. A no shows on the ride with the reason, and the ride stays yours.",
+      "Requests nobody answers run out 30 minutes after the ride's time. Customer details are wiped from the request once it's answered."
+    ]
+  },
+  {
     "version": "3.69.0",
     "date": "2026-12-24",
     "title": "Groups: one business with several locations",

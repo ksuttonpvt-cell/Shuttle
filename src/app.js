@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS = {
   break_remind_hours: '',
   preferred_drivers: '0',
   customer_milestones: '0', // the desk's lookup says "This will be their 10th ride!"
+  group_help: '0', // in a group: other locations can ask this one to take a ride (Settings → Locations)
   wait_note: '',            // where customers wait for the shuttle at the business (shown on drop offs)
   wait_note_es: '',   // a customer's preferred driver gets their rides first when free   // remind a driver to take a break after this many hours on shift without one; empty: off
   gps_low_battery_mode: 'slow', // slow | pause | normal
@@ -112,7 +113,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['customer_milestones', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 function createApp(db, opts = {}) {
   const app = express();
@@ -3458,7 +3459,22 @@ function createApp(db, opts = {}) {
   // A business with several locations (src/groups.js): only hosted businesses can be in a group.
   if (opts.group && opts.business) {
     require('./groups').mountGroups(app, { kit: opts.group, requireRole, bad, baseUrl, business: opts.business, siteUrl: opts.siteUrl, limits, clientIp, bus,
-      userRow: (id) => q('SELECT name, email, phone, password_hash, lang FROM users WHERE id = ?').get(id) });
+      userRow: (id) => q('SELECT name, email, phone, password_hash, lang FROM users WHERE id = ?').get(id),
+      rideRow: (id) => q('SELECT * FROM rides WHERE id = ?').get(id),
+      addRideNote: (id, text) => { const line = `[${fmtWhen(now())}] ${text}`; q("UPDATE rides SET notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes || char(10) || ? END, updated_at = ? WHERE id = ?").run(line, line, now(), id); },
+      // Another location's ride, now on this board: it starts (drop off) or ends (pick up) at that location.
+      bookHelp: (req, d, h) => {
+        const from = d.from || {};
+        const where = `${d.type === 'dropoff' ? 'Pick them up at' : 'Take them to'} ${from.name || 'the other location'}${from.address ? `, ${from.address}` : ''}`;
+        const notes = `🤝 For ${from.name || 'another location'}. ${where}.${h.note ? ` ${h.note}` : ''}${from.phone ? ` Their desk: ${from.phone}.` : ''}`.slice(0, 500);
+        const r = Object.fromEntries(RIDE_FIELDS.map((f) => [f, d[f] ?? null]));
+        Object.assign(r, { notes, ro_number: null, urgent_reason: null, priority: d.priority === 'urgent' ? 'urgent' : 'normal', passengers: Number(d.passengers) || 1, accessible: d.accessible ? 1 : 0 });
+        if (!r.customer_name || !r.address || !r.scheduled_at || !['pickup', 'dropoff'].includes(r.type)) return { error: 'This request is missing its ride details.' };
+        const ride = insertRide(r, { source: 'group', booked_by: req.user.id });
+        q('UPDATE rides SET help_from = ?, help_place = ?, help_lat = ?, help_lng = ? WHERE id = ?').run(from.name || null, from.address || null, from.lat ?? null, from.lng ?? null, ride.id);
+        pushNewRide(ride.id);
+        return { id: ride.id, url: `${baseUrl(req)}/t/${ride.track_token}` };
+      } });
   }
   const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live, push });
   app.locals.lostNudge = lostKit.nudge;
@@ -3764,6 +3780,8 @@ function createApp(db, opts = {}) {
       eta, eta_estimated: etaEstimated,
       queue_position: position,
       driver_photo: driverPhoto, stops_before: stopsBefore,
+      // Another location in the group took this ride: its tracking page has the van.
+      handed: ride.handed_url ? { name: ride.handed_to, url: ride.handed_url } : null,
       // A drop off starts at the business: where to wait for the shuttle there (note and photo, if set).
       wait_here: ride.type === 'dropoff' && ['requested', 'assigned', 'en_route'].includes(ride.status) && (s.wait_note || s.wait_photo)
         ? { note: (ride.lang === 'es' && s.wait_note_es) || s.wait_note || '', photo: s.wait_photo ? `/brand/wait.jpg?v=${s.wait_photo_v || 1}` : null } : null,
