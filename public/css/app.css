@@ -1782,3 +1782,11 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .more-set { margin-top: 1.2rem; border-top: 1px solid var(--line); padding-top: .6rem; }
 .more-set > summary { cursor: pointer; font-weight: 600; color: var(--muted); padding: .3rem 0; }
 .more-set[open] > summary { color: inherit; }
+.off-row { display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; padding: .4rem 0; border-top: 1px solid var(--line); }
+/* A card folded until it's needed (Schedule: backup drivers, timesheet; BDC numbers) */
+.fold-card > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .5rem; }
+.fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary h2 { margin: 0; }
+.fold-card > summary::after { content: '▸'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+.fold-card[open] > summary::after { transform: rotate(90deg); }
+.fold-card[open] > summary { margin-bottom: .6rem; }

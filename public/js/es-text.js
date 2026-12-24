@@ -4002,4 +4002,9 @@ window.ES_TEXT = {
   // Kiosk: breakfast and lunch spots
   'More options: busy meter, ride offers, RO numbers, closing old rides': 'Más opciones: medidor de espera, ofertas de viajes, números de RO, cerrar viajes viejos',
   'More options: who can book, help from shuttle drivers, proof of delivery': 'Más opciones: quién puede reservar, ayuda de los conductores del shuttle, prueba de entrega',
+  // Kiosk: breakfast and lunch spots
+  'Off today': 'Libres hoy',
+  'last seen': 'visto',
+  'Plan & billing': 'Plan y facturación',
+  'Hours on shift, breaks taken out': 'Horas en turno, sin los descansos',
 };
