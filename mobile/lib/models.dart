@@ -180,7 +180,7 @@ class Settings {
 
 class Ride {
   Ride({required this.id, required this.customerName, this.lang = 'en', required this.type, required this.status, required this.address,
-      this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes, this.placeNotes = const [], this.reachBy,
+      this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes, this.placeNotes = const [], this.reachBy, this.helpFrom, this.helpPlace,
       this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl,
       this.accessible = false, this.flight, this.bags, this.riderStatus, this.riderDoor});
   final int id;
@@ -198,6 +198,8 @@ class Ride {
   final String? notes;
   final List<String> placeNotes; // notes drivers had at this address before
   final String? reachBy; // 'text' | 'call' | null: how the customer would like to be reached
+  final String? helpFrom; // taken for another location in the group: its name
+  final String? helpPlace; // ...and its address (start of a drop off, end of a pick up)
   final int? driverId;
   final String? driverName;
   final DateTime? arrivedAt;
@@ -231,6 +233,7 @@ class Ride {
         notes: _s(j['notes']),
         placeNotes: (j['place_notes'] as List? ?? const []).map((e) => '$e').toList(),
         reachBy: ['text', 'call'].contains(j['reach_by']) ? j['reach_by'] as String : null,
+        helpFrom: j['help_from'] as String?, helpPlace: j['help_place'] as String?,
         driverId: _i(j['driver_id']),
         driverName: _s(j['driver_name']),
         arrivedAt: _t(j['arrived_at']),

@@ -38,7 +38,28 @@
     return new Date().toDateString() === d.toDateString() ? t : `${d.toLocaleDateString('es-US', { weekday: 'short', month: 'short', day: 'numeric' })} ${t}`;
   };
   const place = () => (lang === 'es' ? (App.place() === 'dealership' ? 'concesionario' : App.place()) : App.place());
-  const STEPS = () => [['requested', S('Requested', 'Solicitado')], ['assigned', S('Driver assigned', 'Conductor asignado')], ['en_route', S('On the way', 'En camino')], ['onboard', S('On board', 'A bordo')], ['completed', S('Done', 'Listo')]];
+  // Four plain steps instead of numbers: on the list, driver on the way, picked up, complete.
+  const STEPS = () => [
+    [['requested', 'assigned'], S("You're on the list", 'Está en la lista'), '📋'],
+    [['en_route'], S("Driver's on the way", 'Conductor en camino'), '🚐'],
+    [['onboard'], S('Picked up', 'Recogido'), '🙌'],
+    [['completed'], S('Complete', 'Completo'), '🏁'],
+  ];
+  // Said once, big, when the page sees it happen: "You've been picked up" and "Your ride is complete".
+  let seenStatus = null;
+  function sayChange(ride) {
+    const was = seenStatus; seenStatus = ride.status;
+    if (!was || was === ride.status) return;
+    const msg = ride.status === 'onboard' ? S("✅ You've been picked up!", '✅ ¡Ya lo recogimos!')
+      : ride.status === 'completed' ? S('🏁 Your ride is complete.', '🏁 Su viaje está completo.')
+        : ride.status === 'en_route' ? S('🚐 Your driver is on the way.', '🚐 Su conductor va en camino.') : '';
+    if (!msg) return;
+    let t = document.getElementById('changeToast');
+    if (!t) { t = document.createElement('div'); t.id = 'changeToast'; t.className = 'change-toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+    t.textContent = msg; t.classList.add('show');
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch { /* not on this phone */ }
+    clearTimeout(t.hideAt); t.hideAt = setTimeout(() => t.classList.toggle('show', false), 6000);
+  }
   const minsUntil = (iso) => Math.round((new Date(iso) - Date.now()) / 60000);
   const smsLink = (phone, text) => `sms:${phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(text)}`;
 
@@ -71,6 +92,7 @@
   }
 
   function render(data) {
+    sayChange(data.ride);
     const { ride, dealer, driver_location: loc, queue_position: pos, eta, eta_estimated: est } = data;
     $('#dealer').textContent = dealer.name;
     if (!document.querySelector('[data-brand] *')) App.applyBrand(dealer.name);
@@ -95,8 +117,8 @@
     }
     if (ride.status === 'cancelled') body = `<h2>${S('This ride was cancelled', 'Este viaje fue cancelado')}</h2><p class="muted">${dealer.phone ? S(`Questions? Call ${esc(dealer.phone)}.`, `¿Preguntas? Llame al ${esc(dealer.phone)}.`) : S('Questions? Call us.', '¿Preguntas? Llámenos.')}</p>`;
     else {
-      const idx = STEPS().findIndex(([st]) => st === ride.status);
-      const steps = STEPS().map(([, label], i) => `<div class="step ${i < idx ? 'done' : i === idx ? 'now' : ''}"><i>${i < idx ? '✓' : i + 1}</i>${label}</div>`).join('');
+      const idx = STEPS().findIndex(([sts]) => sts.includes(ride.status));
+      const steps = STEPS().map(([, label, icon], i) => `<div class="step ${i < idx || ride.status === 'completed' ? 'done' : i === idx ? 'now' : ''}"><i aria-hidden="true">${i < idx || ride.status === 'completed' ? '✓' : icon}</i>${label}</div>`).join('');
       const driver = esc(ride.driver_name || S('Your driver', 'Su conductor'));
       const headline = {
         requested: S('We got your request. A driver will be assigned shortly.', 'recibimos su solicitud. Pronto le asignaremos un conductor.'),
@@ -173,7 +195,7 @@
       if ($('#moveBtn')) $('#moveBtn').onclick = moveRide;
     } else if (!data.can_change && open) {
       ch.classList.remove('hidden');
-      if (!$('#shareBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
+      if (!$('#shareBtn', ch) || $('#lateBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
     }
 
     const mapWasHidden = $('#mapCard').classList.contains('hidden');

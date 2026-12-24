@@ -3967,4 +3967,10 @@ window.ES_TEXT = {
   'Other locations can ask you now.': 'Ahora otros locales pueden pedirle ayuda.',
   'Other locations won’t ask you.': 'Otros locales no le pedirán ayuda.',
   'Another location in your group takes this ride': 'Otro local de su grupo toma este viaje',
+  // Groups: several locations in one business
+  'More': 'Más',
+  'Find a setting': 'Buscar un ajuste',
+  '🔎 Find a setting, e.g. texts, kiosk, logo': '🔎 Buscar un ajuste, p. ej. textos, kiosco, logo',
+  'All numbers': 'Todos los números',
+  'Cancelled / no-shows': 'Cancelados / no llegaron',
 };

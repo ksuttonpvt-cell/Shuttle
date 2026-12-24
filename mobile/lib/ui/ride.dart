@@ -300,6 +300,12 @@ class _NextStopCardState extends State<NextStopCard> {
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
               child: Text(r.notes!),
             ),
+          if (r.helpFrom != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('🤝 ${tr('For')} ${r.helpFrom}${r.helpPlace != null ? ' · ${tr(r.type == 'dropoff' ? 'Pick up at' : 'Take them to')} ${r.helpPlace}' : ''}',
+                  style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+            ),
           if (r.reachBy != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),

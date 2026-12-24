@@ -1739,3 +1739,34 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .help-ask:first-of-type { border-top: 0; }
 .help-note { margin: .15rem 0; }
 .help-note .btn-sm { margin-left: .3rem; }
+
+/* "More ▾" on a ride card: the less-used actions */
+.more-menu { position: relative; display: inline-block; }
+.more-menu > summary { list-style: none; cursor: pointer; }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 210px; display: flex; flex-direction: column; gap: .25rem;
+  padding: .35rem; background: var(--card, #fff); border: 1px solid var(--line, #e5e7eb); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.more-list button { justify-content: flex-start; text-align: left; width: 100%; }
+.btn-danger-text { color: #b91c1c; }
+
+/* Settings: find a setting */
+.set-find { position: relative; margin: 0 0 .6rem; }
+.set-find input { width: 100%; }
+.set-found { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 40; max-height: 60vh; overflow: auto; background: var(--card, #fff);
+  border: 1px solid var(--line, #e5e7eb); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: .25rem; }
+.set-found button { display: flex; justify-content: space-between; gap: .8rem; width: 100%; text-align: left; background: none; border: 0; color: var(--ink); padding: .5rem .6rem; border-radius: 8px; font-weight: 500; }
+.set-found button:hover, .set-found button:focus-visible { background: var(--line, #eef2f7); }
+.set-found small { color: var(--muted, #6b7280); white-space: nowrap; }
+.found-it { outline: 3px solid var(--brand, #2563eb); outline-offset: 3px; border-radius: 6px; }
+
+/* Reports: the plain sentence on top */
+.rep-said { font-size: 1.05rem; font-weight: 600; margin: 0 0 .7rem; }
+#repMore { margin-top: .7rem; }
+#repMore > summary { cursor: pointer; color: var(--muted, #6b7280); }
+
+/* Tracking page: said once when the ride moves on */
+.change-toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translate(-50%, 140%); z-index: 90; max-width: calc(100vw - 2rem);
+  background: var(--btn-green, #15803d); color: #fff; font-weight: 700; font-size: 1.05rem; padding: .8rem 1.2rem; border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25); transition: transform .35s ease; text-align: center; }
+.change-toast.show { transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .change-toast { transition: none; } }

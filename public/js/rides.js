@@ -190,6 +190,16 @@ const Rides = (() => {
     if (last && last.status === 'declined' && ['requested', 'assigned'].includes(r.status)) out.push(`<div class="help-note muted">🙅 <b translate="no">${esc(last.to.name)}</b> <span>can’t help</span>${last.answer_note ? `: “<span translate="no">${esc(last.answer_note)}</span>”` : ''}</div>`);
     return out.join('');
   }
+  // The ride's less-used actions, folded under one "More" button so the card stays short.
+  function moreMenu(r) {
+    const items = [
+      r.status !== 'onboard' ? '<button type="button" class="btn-ghost btn-sm" data-rideshare title="The van is full or it\'s after hours: book an Uber, Lyft or taxi">🚗 Rideshare instead</button>' : '',
+      canAskHelp(r) ? '<button type="button" class="btn-ghost btn-sm" data-ask-help title="Another location in your group takes this ride">🤝 Ask another location</button>' : '',
+      '<button type="button" class="btn-ghost btn-sm btn-danger-text" data-cancel>Cancel ride</button>',
+    ].filter(Boolean).join('');
+    return `<details class="more-menu"><summary class="btn btn-ghost btn-sm">More <span aria-hidden="true">▾</span></summary><div class="more-list" role="menu">${items}</div></details>`;
+  }
+  document.addEventListener('click', (e) => { for (const d of document.querySelectorAll('details.more-menu[open]')) if (!d.contains(e.target)) d.open = false; });
   const RS_NAME = { uber: 'Went by Uber', lyft: 'Went by Lyft', taxi: 'Went by taxi', other: 'Went by rideshare' };
   function card(r, { drivers = [], mode = 'staff' } = {}) {
     const open = !['completed', 'cancelled'].includes(r.status);
@@ -229,14 +239,12 @@ const Rides = (() => {
           <select data-assign style="width:auto;flex:1;min-width:150px"><option value="">— Assign driver —</option>${driverOpts}</select>
           <button class="btn-blue btn-sm" data-share>Send link / QR</button>
           <button class="btn-ghost btn-sm" data-edit>Edit</button>
-          ${r.status !== 'onboard' ? '<button class="btn-ghost btn-sm" data-rideshare title="The van is full or it\'s after hours: book an Uber, Lyft or taxi">🚗 Rideshare instead</button>' : ''}
-          ${canAskHelp(r) ? '<button class="btn-ghost btn-sm" data-ask-help title="Another location in your group takes this ride">🤝 Ask another location</button>' : ''}
-          <button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>
+          ${moreMenu(r)}
         </div>` : ''}
         ${!open && mode === 'staff' ? `<div class="actions"><button class="btn-ghost btn-sm" data-share>Link / QR</button></div>` : ''}
         ${mode === 'bdc' ? `<div class="actions">
           <button class="btn-blue btn-sm" data-share>📱 Send tracking link</button>
-          ${open ? `<button class="btn-ghost btn-sm" data-edit>Edit</button>${r.status !== 'onboard' ? '<button class="btn-ghost btn-sm" data-rideshare>🚗 Rideshare instead</button>' : ''}${canAskHelp(r) ? '<button class="btn-ghost btn-sm" data-ask-help>🤝 Ask another location</button>' : ''}<button class="btn-ghost btn-sm" data-cancel>Cancel ride</button>` : ''}
+          ${open ? `<button class="btn-ghost btn-sm" data-edit>Edit</button>${moreMenu(r)}` : ''}
         </div>` : ''}
       </div>`;
   }
@@ -272,6 +280,7 @@ const Rides = (() => {
         return;
       }
       const btn = e.target.closest('button'); if (!btn) return;
+      const menu = btn.closest('details.more-menu'); if (menu) menu.open = false;
       const host = btn.closest('[data-id]'); if (!host) return;
       const ride = getRide(Number(host.dataset.id)); if (!ride) return;
       if (btn.hasAttribute('data-share')) {
