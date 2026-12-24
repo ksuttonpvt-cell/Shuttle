@@ -56,7 +56,7 @@
     <div class="glance-flags" id="glanceFlags"></div>
     <div class="glance-grid">
       <div><h3 class="glance-h">Hour by hour</h3><div class="timeline" id="timeline"></div></div>
-      <div><h3 class="glance-h">Drivers</h3><div id="glanceDrivers"></div></div>
+      <div><h3 class="glance-h">Drivers on shift</h3><div id="glanceDrivers"></div></div>
     </div>
     <div id="onToday" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Scheduled today</h3><div class="on-today" id="onTodayList"></div><p class="small muted" id="onNext" style="margin:.4rem 0 0"></p></div>
     <div id="bkBox" class="hidden" style="margin-top:.8rem"><h3 class="glance-h">Short a driver?</h3><div id="bkBody"></div></div>
@@ -93,7 +93,7 @@
     <div id="map" class="map map-tall"></div>
   </section>
   <section class="card" data-views="map">
-    <div class="card-head"><h2>Drivers</h2></div>
+    <div class="card-head"><h2>Drivers on shift</h2></div>
     <div id="drivers"></div>
   </section>
 </main>
@@ -169,7 +169,11 @@
     before: () => { if (location.hash && location.hash !== '#queue') nav.go('queue'); },
     panels: [{ el: $('#deskListCard'), id: 'queue', title: 'Up next', side: 'left' }, { el: $('#deskDetailPanel'), id: 'ride', title: 'Picked ride', side: 'right' },
       { el: $('#deskBoardCard'), id: 'drivers', title: 'Drivers', side: 'right', top: 440 }] });
-  const deskBoard = App.driversBoard($('#deskBoard'));
+  // One drivers list: the board beside the queue, shown the same way on Today and Map.
+  const board = App.driversBoard($('#deskBoard'));
+  const mirror = () => { for (const id of ['glanceDrivers', 'drivers']) { const el = document.getElementById(id); if (el) el.innerHTML = $('#deskBoard').innerHTML; } };
+  const deskBoard = { refresh: () => board.refresh().then((d) => { mirror(); return d; }) };
+  new MutationObserver(mirror).observe($('#deskBoard'), { childList: true, subtree: true, characterData: true });
   deskBoard.refresh().catch(() => {});
   App.dealerMarker(map, App.settings);
   const draw = App.ridesLayer(map);
@@ -232,10 +236,6 @@
     $('#rides').innerHTML = shown.length ? shown.map((x) => Rides.row(x, x.id === selected)).join('')
       : `<div class="empty">${rides.length ? 'No rides of this type right now.' : 'No open rides. Tap <b>New ride</b> to add one.'}</div>`;
     drawDetail();
-    $('#drivers').innerHTML = drivers.length ? `<div class="table-wrap"><table><tr><th>Driver</th><th>Status</th><th>Vehicle</th><th>Open rides</th></tr>
-      ${drivers.map((x) => `<tr><td>${esc(x.name)}${x.phone ? `<br><a class="small" href="${App.telLink(x.phone)}">${esc(x.phone)}</a>` : ''}</td>
-      <td>${x.on_break ? `<span class="badge s-assigned">On ${x.on_break.kind}</span>` : x.on_duty ? '<span class="badge s-completed">On duty</span>' : '<span class="badge s-requested">Off</span>'}</td>
-      <td>${esc(x.vehicle_name || '—')}</td><td>${x.open_rides}</td></tr>`).join('')}</table></div>` : '<div class="empty">No drivers yet. A manager can add them.</div>';
     draw(shown, []); // drivers are drawn live below
     miniDraw(shown, []);
     const today = await api('/api/rides?scope=today' + mine);
@@ -381,16 +381,6 @@
       }).join('') || '<span class="small muted">—</span>'}</span></div>`);
     }
     $('#timeline').innerHTML = rows.join('');
-    // Drivers: on shift first, with what they're doing and how much is lined up.
-    const on = drivers.filter((x) => x.on_duty);
-    $('#glanceDrivers').innerHTML = on.length ? on.map((dr) => {
-      const mine = open.filter((x) => x.driver_id === dr.id).sort((a, b) => t(a) - t(b));
-      const doing = mine.find((x) => x.status === 'onboard') ? 'With a customer' : mine.find((x) => x.status === 'en_route') ? 'On the way to a customer' : mine.length ? 'Has rides lined up' : 'Free';
-      const busy = Math.min(1, mine.length / 4);
-      return `<div class="glance-driver"><div><b>${esc(dr.name)}</b><span class="small muted">${esc(dr.vehicle_name || '')}${dr.vehicle_name ? ' · ' : ''}${doing}</span></div>
-        <div class="glance-load" title="${mine.length} open ride${mine.length === 1 ? '' : 's'}"><i style="width:${Math.round(busy * 100)}%"></i></div>
-        <span class="small">${mine.length} open${mine[0] ? ` · next ${esc(App.fmtTime(mine[0].scheduled_at))}` : ''}</span></div>`;
-    }).join('') : '<div class="empty small">No drivers on shift.</div>';
   }
   document.addEventListener('click', (e) => {
     const p = e.target.closest('[data-tl]'); if (p) { pick(Number(p.dataset.tl), true); return; }

@@ -2974,7 +2974,12 @@ function createApp(db, opts = {}) {
     reset_after: 60, off_shift: 'book', board: true, checkin: true,
     // "Pick me up later": the customer picks a time inside these hours.
     pick_time: true, pick_open: '08:00', pick_close: '17:30', pick_days: [1, 2, 3, 4, 5, 6], pick_step: 30, pick_lead: 30,
+    // Breakfast and lunch spots (places marked Breakfast or Lunch) show at the top in these hours,
+    // and the kiosk offers to come back for the customer after.
+    breakfast_from: '05:00', breakfast_until: '11:00', lunch_from: '11:00', lunch_until: '14:00',
   };
+  const MEAL_KINDS = ['any', 'breakfast', 'lunch'];
+  const STAYS = [30, 45, 60, 90];
   const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
   const kDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
   const kText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').slice(0, max);
@@ -2990,7 +2995,8 @@ function createApp(db, opts = {}) {
       show_here: b(c.show_here, d.show_here), show_van_names: b(c.show_van_names, d.show_van_names),
       dropoff: b(c.dropoff, d.dropoff), pickup: b(c.pickup, d.pickup), show_wait: b(c.show_wait, d.show_wait),
       ask_phone: b(c.ask_phone, d.ask_phone), ask_people: b(c.ask_people, d.ask_people), spanish: b(c.spanish, d.spanish),
-      places: (Array.isArray(c.places) ? c.places : []).slice(0, 8).map((p) => ({ name: kText(p && p.name, 40).trim(), address: kText(p && p.address, 160).trim(), lat: num(p && p.lat), lng: num(p && p.lng) })).filter((p) => p.name && p.address),
+      places: (Array.isArray(c.places) ? c.places : []).slice(0, 16).map((p) => ({ name: kText(p && p.name, 40).trim(), address: kText(p && p.address, 160).trim(), lat: num(p && p.lat), lng: num(p && p.lng),
+        kind: pickOf(p && p.kind, MEAL_KINDS, 'any'), stay: pickOf(Number(p && p.stay), STAYS, 45) })).filter((p) => p.name && p.address),
       idle_on: b(c.idle_on, d.idle_on), slide_seconds: pickOf(Number(c.slide_seconds), [3, 5, 8, 12, 20], d.slide_seconds),
       slides: (Array.isArray(c.slides) ? c.slides : []).slice(0, 12).map((x) => ({ text: kText(x && x.text, 120).trim(), photo: Number.isInteger(Number(x && x.photo)) && Number(x.photo) > 0 ? Number(x.photo) : null, from: kDate(x && x.from), until: kDate(x && x.until) })).filter((x) => x.text || x.photo),
       banner: { text: kText(c.banner && c.banner.text, 120).trim(), from: kDate(c.banner && c.banner.from), until: kDate(c.banner && c.banner.until) },
@@ -3003,6 +3009,9 @@ function createApp(db, opts = {}) {
       pick_days: (() => { const v = (Array.isArray(c.pick_days) ? c.pick_days : d.pick_days).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6); return v.length ? [...new Set(v)].sort() : d.pick_days; })(),
       pick_step: pickOf(Number(c.pick_step), [15, 30, 60], d.pick_step), pick_lead: pickOf(Number(c.pick_lead), [15, 30, 60, 120], d.pick_lead),
     };
+    for (const k of ['breakfast_from', 'breakfast_until', 'lunch_from', 'lunch_until']) out[k] = HHMM.test(String(c[k])) ? String(c[k]) : d[k];
+    if (out.breakfast_until <= out.breakfast_from) { out.breakfast_from = d.breakfast_from; out.breakfast_until = d.breakfast_until; }
+    if (out.lunch_until <= out.lunch_from) { out.lunch_from = d.lunch_from; out.lunch_until = d.lunch_until; }
     // Each day's own first and last pick up (Sunday first). A day left out uses the hours above.
     const hrs = Array.isArray(c.pick_hours) ? c.pick_hours : [];
     out.pick_hours = [0, 1, 2, 3, 4, 5, 6].map((i) => {
@@ -3025,6 +3034,13 @@ function createApp(db, opts = {}) {
   const kioskFull = () => { const n = kioskLimit(); return `Your plan has ${n} kiosk${n === 1 ? '' : 's'}, and ${n === 1 ? 'it’s' : 'they’re'} all in use. Switch one off, or ask Turas Lúbtha to add another (Settings → Your plan).`; };
   const needKiosk = (req, res) => { const k = kioskOf(req); if (!k) bad(res, 'This tablet isn’t set up as a kiosk (or it was switched off). Ask a manager.', 401); return k; };
   const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: tz() });
+  // Breakfast or lunch time right now at the business (or null), for the kiosk's meal spots.
+  function mealNow(c, at = Date.now()) {
+    const hm = new Date(at).toLocaleTimeString('en-GB', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    if (hm >= c.breakfast_from && hm < c.breakfast_until) return 'breakfast';
+    if (hm >= c.lunch_from && hm < c.lunch_until) return 'lunch';
+    return null;
+  }
   const inDates = (from, until) => { const t = todayISO(); return (!from || t >= from) && (!until || t <= until); };
 
   // Managers: the kiosk's settings, its tablets and slide photos.
@@ -3128,7 +3144,7 @@ function createApp(db, opts = {}) {
     const vans = q(`SELECT u.id, u.last_lat AS lat, u.last_lng AS lng, v.name AS van FROM users u LEFT JOIN vehicles v ON v.id = u.vehicle_id WHERE ${IS_DRIVER()} AND u.active = 1 AND u.on_duty = 1 AND u.last_lat IS NOT NULL`).all();
     res.set('Cache-Control', 'no-store').json({
       kiosk: k ? { name: k.name } : { name: 'Preview' }, preview: !!preview, board: c.board ? kioskBoard(c) : null,
-      pick_slots: c.pickup && c.pick_time ? pickSlots(c) : null,
+      pick_slots: c.pickup && c.pick_time ? pickSlots(c) : null, meal: c.dropoff && c.places.some((p) => p.kind !== 'any') ? mealNow(c) : null,
       config: { ...c, slides: c.slides.filter((x) => inDates(x.from, x.until)), banner: shuttlePaused() ? { text: pausedMessage(false).slice(0, 160) } : closedOn(new Date().toISOString()) ? { text: closedMessage(closedOn(new Date().toISOString()), false).slice(0, 160) } : c.banner.text && inDates(c.banner.from, c.banner.until) ? c.banner : null }, paused: shuttlePaused(),
       business: { name: brandName(), place: placeWord(), lat: Number(s.dealer_lat), lng: Number(s.dealer_lng), brand: s.brand_color || '#0f766e', radius: serviceRadius(), tz: tz() },
       fallback: await kioskFallback(req),
@@ -3174,9 +3190,36 @@ function createApp(db, opts = {}) {
     limits.hit(key, 3600000);
     const ride = insertRide(r, { source: 'kiosk' });
     q('UPDATE rides SET kiosk_name = ? WHERE id = ?').run(k.name, ride.id);
+    // Breakfast or lunch: "Want us to pick you up after?" The ride back is its own pick up from the
+    // same spot, linked to the drop off. A time: about that long after we drop them off. "When my
+    // car is ready": the front desk texts them first.
+    let back = null;
+    const meal = type === 'dropoff' && (b.back_in != null || b.back === 'ready') ? c.places.find((p) => p.kind !== 'any' && p.address === r.address) : null;
+    if (meal) {
+      const ready = b.back === 'ready'; const mins = ready ? null : pickOf(Number(b.back_in), STAYS, null);
+      if (ready || mins) {
+        const wait = estimateWait(null).wait_min || 10;
+        const drive = r.lat != null && r.lng != null ? Math.max(5, Math.round(milesFromDealer(r.lat, r.lng) * 2.5)) : 10; // about 25 mph
+        const at = new Date(Date.now() + (ready ? 2 * 3600000 : (wait + drive + mins) * 60000));
+        const shut = closedOn(at.toISOString());
+        if (!shut) {
+          const what = meal.kind === 'breakfast' ? '🍳 Back from breakfast' : '🥪 Back from lunch';
+          const note = ready ? `${what} at ${meal.name}: pick up when their car is ready. Text them first.` : `${what} at ${meal.name}: about ${mins} min after the drop off.`;
+          const { r: rb } = cleanRide({ type: 'pickup', customer_name: r.customer_name, customer_phone: r.customer_phone, address: r.address, lat: r.lat, lng: r.lng,
+            passengers: people, priority: 'normal', notes: note, lang: b.lang, scheduled_at: at.toISOString() }, {}, { forCustomer: true });
+          if (rb) {
+            const ret = insertRide(rb, { source: 'kiosk', return_of: ride.id });
+            q('UPDATE rides SET kiosk_name = ? WHERE id = ?').run(k.name, ret.id);
+            q("UPDATE rides SET notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes || char(10) || ? END WHERE id = ?").run(...((t) => [t, t])(`${what}: ${ready ? 'when their car is ready' : `pick up booked for about ${fmtWhen(at.toISOString())}`}.`), ride.id);
+            pushNewRide(ret.id);
+            back = { ride_id: ret.id, at: ready ? null : at.toISOString(), ready };
+          }
+        }
+      }
+    }
     if (r.customer_phone) notifyCustomer(ride.id, 'booked', baseUrl(req));
     pushNewRide(ride.id);
-    res.status(201).json({ ride_id: ride.id, track_url: `${baseUrl(req)}/t/${ride.track_token}`, wait: estimateWait(null), pickup_at: pickAt });
+    res.status(201).json({ ride_id: ride.id, track_url: `${baseUrl(req)}/t/${ride.track_token}`, wait: estimateWait(null), pickup_at: pickAt, back });
   });
   // ---------- "Pick me up later": times inside the pick-up hours ----------
   // A time of day on a date, in the business's time zone, as a moment (so a tablet in another zone,

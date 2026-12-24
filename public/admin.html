@@ -327,6 +327,7 @@
       <label>Wait at a pick up (minutes)</label>
       <input name="arrive_wait_min" type="number" min="1" max="30" step="1" style="max-width:200px">
       <p class="small muted" style="margin:.25rem 0 0">After a driver taps “I'm here”, the customer sees a timer for this long. Then the driver can cancel the ride as a no-show.</p>
+<details class="more-set"><summary>More options: busy meter, ride offers, RO numbers, closing old rides</summary>
       <h3 style="margin:1.2rem 0 .2rem">Busy meter</h3>
       <p class="small muted" style="margin:0">The meter on the desks shows how long a ride booked now would wait. Set what counts as busy where you are: a city shuttle and a rural one have very different normal waits.</p>
       <div class="busy-set">
@@ -342,6 +343,7 @@
       <h3 style="margin:1.2rem 0 .2rem">Rides left open</h3>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="ro_numbers"> Ask for RO numbers on rides (for warranty shuttle claims: Reports → Ride log → Warranty claims). They're cleared with the customer's details.</label>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="auto_close_stale"> Close rides left open more than a day past their time, each night after midnight (rides that got going are marked done, the rest are cancelled; customers aren't texted)</label>
+      </details>
       </div>
       <div data-sub="drivers">
         <h2>Drivers</h2>
@@ -542,8 +544,11 @@
             <label class="check"><input type="checkbox" id="kioCheckin"> “I already booked”: customers check in with their mobile number, and their driver hears they’re ready in the lobby</label>
           </fieldset>
           <fieldset class="opt-group"><legend>Popular places (one-tap buttons)</legend>
+            <p class="small muted" style="margin:0"><span>Mark a place</span> <b>Breakfast</b> <span>or</span> <b>Lunch</b> <span>and it shows at the top in those hours. After the drop off, the kiosk offers to pick the customer up again (about how long most people stay, or when their car is ready). Everyday places always show.</span></p>
             <div id="kioPlaces"></div>
             <button type="button" class="btn-ghost btn-sm" id="kioAddPlace" style="justify-self:start">+ Add a place</button>
+            <div class="kio-meals"><label><span>🍳 Breakfast</span> <input type="time" id="kioBFrom1" aria-label="Breakfast from"></label><label><span>to</span> <input type="time" id="kioBUntil1" aria-label="Breakfast until"></label></div>
+            <div class="kio-meals"><label><span>🥪 Lunch</span> <input type="time" id="kioLFrom" aria-label="Lunch from"></label><label><span>to</span> <input type="time" id="kioLUntil" aria-label="Lunch until"></label></div>
           </fieldset>
           <fieldset class="opt-group"><legend>Welcome screen (when nobody is using it)</legend>
             <label class="check"><input type="checkbox" id="kioIdle"> Show a welcome screen; a touch starts booking</label>
@@ -586,6 +591,7 @@
           <label class="check"><input type="radio" name="p_entry" value="scan"> <span><b>Scan the barcode</b> <span class="small muted">A USB scanner, or the camera on a phone or tablet. Needs invoices with a barcode.</span></span></label>
           <label class="check"><input type="radio" name="p_entry" value="boxes"> <span><b>Shop and box count only</b> <span class="small muted">No numbers. The shop matches boxes to their order.</span></span></label>
         </fieldset>
+<details class="more-set"><summary>More options: who can book, help from shuttle drivers, proof of delivery</summary>
         <fieldset class="opt-group"><legend>Who can book a delivery</legend>
           <label class="check"><input type="checkbox" checked disabled> <span><b>The parts counter</b> <span class="small muted">Always</span></span></label>
           <label class="check"><input type="checkbox" id="pShopReq"> <span><b>Shops, from their link</b> <span class="small muted">A shop asks for a delivery; the counter accepts it</span></span></label>
@@ -602,6 +608,7 @@
           <select id="pSig"><option value="off">Not needed</option><option value="ask">Ask for it</option><option value="require">Always needed</option></select>
           <p class="small muted" style="margin:.2rem 0 0">Each shop can be different (Parts → Shops → Edit).</p>
         </fieldset>
+      </details>
         <div class="actions"><button type="button" id="pSave">Save</button><span class="small" id="pSetMsg" role="status"></span></div>
         <h3 style="margin-top:1.4rem">Runs</h3>
         <p class="small muted" style="margin-top:0">Set the times once. The counter picks who drives each one, each day.</p>
@@ -1267,6 +1274,7 @@ async function drawMsgs() {
       const b = e.target.closest('[data-hit]'); if (!b) return;
       const h = hits[Number(b.dataset.hit)]; out.hidden = true; box.value = '';
       location.hash = `#settings/${h.page}`;
+      { const d = h.el.closest('details'); if (d) d.open = true; } // tucked under More options
       setTimeout(() => { h.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); h.el.classList.add('found-it'); setTimeout(() => h.el.classList.toggle('found-it', false), 2200); }, 120);
     });
     document.addEventListener('click', (e) => { if (!e.target.closest('.set-find')) out.hidden = true; });
@@ -1322,7 +1330,7 @@ async function drawMsgs() {
 
   // ---------- Settings → Kiosk: the lobby tablet ----------
   let kio = null; let kioPhotos = [];
-  const KIO_FIELDS = { pick_step: '#kioPickStep', pick_lead: '#kioPickLead', greeting: '#kioGreeting', tagline: '#kioTagline', theme: '#kioTheme', background: '#kioBg', map_style: '#kioMap', font: '#kioFont', corners: '#kioCorners', slide_seconds: '#kioSecs', reset_after: '#kioReset', off_shift: '#kioOff' };
+  const KIO_FIELDS = { breakfast_from: '#kioBFrom1', breakfast_until: '#kioBUntil1', lunch_from: '#kioLFrom', lunch_until: '#kioLUntil', pick_step: '#kioPickStep', pick_lead: '#kioPickLead', greeting: '#kioGreeting', tagline: '#kioTagline', theme: '#kioTheme', background: '#kioBg', map_style: '#kioMap', font: '#kioFont', corners: '#kioCorners', slide_seconds: '#kioSecs', reset_after: '#kioReset', off_shift: '#kioOff' };
   const KIO_CHECKS = { show_here: '#kioHere', show_van_names: '#kioVanNames', dropoff: '#kioDrop', pickup: '#kioPick', show_wait: '#kioWait', ask_phone: '#kioPhone', ask_people: '#kioPeople', spanish: '#kioEs', idle_on: '#kioIdle', board: '#kioBoard', checkin: '#kioCheckin', pick_time: '#kioPickTime' };
   async function loadKiosk() {
     const d = await api('/api/kiosk/admin'); kio = d.config; kioPhotos = d.photos;
@@ -1384,9 +1392,13 @@ async function drawMsgs() {
     } catch (err) { App.flash($('#kioMsg'), err.message, false); }
   };
   function drawKioPlaces() {
-    $('#kioPlaces').innerHTML = kio.places.map((p, i) => `<div class="kio-row" data-pi="${i}"><input aria-label="Button name" value="${esc(p.name)}" data-pname maxlength="40" placeholder="Downtown"><input aria-label="Address" value="${esc(p.address)}" data-paddr maxlength="160" placeholder="Street address"><button type="button" class="btn-sm btn-ghost" data-pdel>Remove</button></div>`).join('') || '<p class="small muted" style="margin:0">None yet. Customers can always type an address.</p>';
+    $('#kioPlaces').innerHTML = kio.places.map((p, i) => `<div class="kio-row" data-pi="${i}"><input aria-label="Button name" value="${esc(p.name)}" data-pname maxlength="40" placeholder="Downtown"><input aria-label="Address" value="${esc(p.address)}" data-paddr maxlength="160" placeholder="Street address">
+      <select aria-label="When it shows" data-pkind>${[['any', 'Everyday'], ['breakfast', '🍳 Breakfast'], ['lunch', '🥪 Lunch']].map(([v, l]) => `<option value="${v}"${(p.kind || 'any') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <select aria-label="Most people stay about" data-pstay${(p.kind || 'any') === 'any' ? ' hidden' : ''}>${[30, 45, 60, 90].map((m) => `<option value="${m}"${Number(p.stay || 45) === m ? ' selected' : ''}>${m === 60 ? 'Stay 1 hr' : m === 90 ? 'Stay 1½ hr' : `Stay ${m} min`}</option>`).join('')}</select>
+      <button type="button" class="btn-sm btn-ghost" data-pdel>Remove</button></div>`).join('') || '<p class="small muted" style="margin:0">None yet. Customers can always type an address.</p>';
   }
-  const readKioPlaces = () => $$('#kioPlaces [data-pi]').map((r) => ({ name: r.querySelector('[data-pname]').value, address: r.querySelector('[data-paddr]').value }));
+  const readKioPlaces = () => $$('#kioPlaces [data-pi]').map((r) => ({ name: r.querySelector('[data-pname]').value, address: r.querySelector('[data-paddr]').value, kind: r.querySelector('[data-pkind]').value, stay: Number(r.querySelector('[data-pstay]').value) }));
+  $('#kioPlaces').addEventListener('change', (e) => { const k = e.target.closest('[data-pkind]'); if (k) k.parentElement.querySelector('[data-pstay]').hidden = k.value === 'any'; });
   $('#kioAddPlace').onclick = () => { kio.places = [...readKioPlaces(), { name: '', address: '' }]; drawKioPlaces(); };
   $('#kioPlaces').addEventListener('click', (e) => { const r = e.target.closest('[data-pi]'); if (r && e.target.closest('[data-pdel]')) { const ps = readKioPlaces(); ps.splice(Number(r.dataset.pi), 1); kio.places = ps; drawKioPlaces(); } });
   function drawKioSlides() {
