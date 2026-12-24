@@ -914,9 +914,6 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
     const n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
     if (n >= 0 && n < tabs.length) { show(tabs[n].dataset.view); tabs[n].focus(); tabs[n].scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
   });
-  // Holding the scroll bar (or a finger) on the front desk list: wait until it's let go.
-  $('#fQueue').addEventListener('pointerdown', () => { $('#fQueue')._held = true; });
-  addEventListener('pointerup', () => { $('#fQueue')._held = false; }); addEventListener('pointercancel', () => { $('#fQueue')._held = false; });
   $('#dPhone').addEventListener('click', (e) => { const b = e.target.closest('[data-dtab]'); if (b) { dTab = b.dataset.dtab; render(true); } });
 
   function render() {
@@ -937,10 +934,14 @@ input,select{font:16px Inter,sans-serif;background:#0e131b;color:var(--ink);bord
       if (document.activeElement && document.activeElement.closest('#fDetail')) { /* keep the buttons steady while pressed */ } else $('#fDetail').innerHTML = frontDetail();
       // Redraw only when something changed, never mid-drag, and keep the sideways scroll of Who has what.
       const fq = $('#fQueue'); const html = fMode === 'lanes' ? lanesView(list) : fMode === 'simple' ? simpleView(list) : queueRows(list, { clickable: true, selected });
-      if (html !== fq._html && !fq._held) {
-        const ln = fq.querySelector('.lanes'); const x = ln ? ln.scrollLeft : 0;
-        fq.innerHTML = html; fq._html = html;
-        const ln2 = fq.querySelector('.lanes'); if (ln2 && x) ln2.scrollLeft = x;
+      if (html !== fq._html) {
+        // Who has what: keep the same scroll box and change only the columns inside it,
+        // so a drag of its scroll bar is never cut off and it stays where it was scrolled.
+        const ln = fq.querySelector(':scope > .lanes'); const t = document.createElement('div'); t.innerHTML = html;
+        const nl = t.querySelector(':scope > .lanes');
+        if (ln && nl && t.children.length === 1) { const x = ln.scrollLeft; ln.innerHTML = nl.innerHTML; ln.scrollLeft = x; }
+        else fq.innerHTML = html;
+        fq._html = html;
       }
     }
     if (on('bdc')) {

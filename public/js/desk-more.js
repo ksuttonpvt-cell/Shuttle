@@ -138,17 +138,16 @@
           <div class="lane-list">${data.waiting.slice(0, 30).map((r) => `<div class="lane-item">${rideRow(r, { pick: true, drivers: on })}</div>`).join('') || '<div class="empty small">✅ Every ride has a driver.</div>'}${data.waiting.length > 30 ? `<div class="small muted">+ ${data.waiting.length - 30} more in the queue</div>` : ''}</div></section>
         ${data.drivers.map(col).join('') || '<section class="lane"><div class="empty small">Nobody on shift right now.</div></section>'}
       </div><p class="small muted" style="margin:.5rem 0 0">Updated ${esc(clock(data.at))}. Each driver’s rides are in the order they’ll do them.</p>`;
-      // Vans move and rides change all the time: redraw only when something changed, never while the
-      // scroll bar (or a finger, or a Give to… list) is held, and keep the sideways scroll.
-      if (html === el._html || held || el.contains(document.activeElement) && document.activeElement.matches('select')) return;
-      const box = el.querySelector('.lanes'); const x = box ? box.scrollLeft : 0;
-      el.innerHTML = html; el._html = html;
-      const box2 = el.querySelector('.lanes'); if (box2 && x) box2.scrollLeft = x;
+      // Vans move and rides change all the time: redraw only when something changed, not while a
+      // Give to… list is open, and keep the sideways scroll.
+      if (html === el._html || el.contains(document.activeElement) && document.activeElement.matches('select')) return;
+      // Keep the same scroll box and change only what's inside, so a scroll bar drag is never cut off.
+      const box = el.querySelector(':scope > .lanes'); const t = document.createElement('div'); t.innerHTML = html;
+      const nb = t.querySelector(':scope > .lanes'); const foot = el.querySelector(':scope > p'); const nf = t.querySelector(':scope > p');
+      if (box && nb && foot && nf) { const x = box.scrollLeft; box.innerHTML = nb.innerHTML; box.scrollLeft = x; foot.innerHTML = nf.innerHTML; }
+      else el.innerHTML = html;
+      el._html = html;
     }
-    let held = false;
-    el.addEventListener('pointerdown', () => { held = true; });
-    const letGo = () => { if (held) { held = false; render(); } };
-    addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
     el.addEventListener('focusout', () => setTimeout(render, 0)); // a Give to… list closed
     el.addEventListener('click', (e) => { const b = e.target.closest('[data-ride]'); if (b && onPick) onPick(Number(b.dataset.ride)); });
     el.addEventListener('change', async (e) => {
