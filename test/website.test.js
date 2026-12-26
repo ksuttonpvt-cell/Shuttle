@@ -19,7 +19,7 @@ const http = require('node:http');
 function get(path, host, opts = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(base + path);
-    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname, method: opts.method || 'GET', headers: { Host: host, ...(opts.headers || {}) } }, (res) => {
+    const req = http.request({ hostname: u.hostname, port: u.port, path: u.pathname + u.search, method: opts.method || 'GET', headers: { Host: host, ...(opts.headers || {}) } }, (res) => {
       let body = ''; res.setEncoding('utf8'); res.on('data', (d) => { body += d; });
       res.on('end', () => resolve({ status: res.statusCode, headers: { get: (k) => res.headers[k.toLowerCase()] }, text: async () => body }));
     });
@@ -40,7 +40,7 @@ test('the Turas Lúbtha website is served by its own name, and only the website'
   assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/css/);
   assert.equal(r.headers.get('cache-control'), 'no-cache', 'styles are checked for a newer copy every visit');
   assert.equal((await get('/demo', 'turaslubtha.com')).headers.get('cache-control'), 'no-cache');
-  assert.match((await get('/img/logo.svg', 'turaslubtha.com')).headers.get('cache-control'), /max-age=600/, 'pictures can be kept a while');
+  assert.match((await get('/img/logo.svg', 'turaslubtha.com')).headers.get('cache-control'), /max-age=604800/, 'pictures are kept for a week');
   // The driver app: its install page, the app manifest, and the file Android checks.
   const dp = await get('/driver', 'turaslubtha.com');
   assert.equal(dp.status, 200); assert.match(await dp.text(), /The driver app/);
@@ -92,6 +92,33 @@ test('each page links its style and script files with a fingerprint, so a cache 
   // The preview under /website/ too.
   assert.match(await (await get('/website/', 'localhost')).text(), /css\/site\.css\?v=[a-f0-9]{8}/);
   assert.equal((await get('/..%2Fpackage.json', 'turaslubtha.com')).status, 404);
+});
+
+test('fast pages: smaller WebP pictures, a font that does not hold the page up, and long caching for fingerprinted files', async () => {
+  const fs = require('node:fs'); const path = require('node:path');
+  const home = await (await get('/', 'turaslubtha.com')).text();
+  // Every screenshot is sent as WebP, with an 800-wide copy for phones; the .jpg names stay in the page files.
+  const imgs = home.match(/<img\b[^>]*>/g).filter((t) => /img\/shots\//.test(t));
+  assert.ok(imgs.length > 5);
+  for (const t of imgs) {
+    const src = t.match(/src="([^"]+)"/)[1];
+    assert.match(src, /\.webp$/, t);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'site', src)), src);
+    if (/width="2560"/.test(t)) assert.match(t, /srcset="img\/shots\/[\w-]+-800\.webp 800w, img\/shots\/[\w-]+\.webp 1600w"/);
+  }
+  assert.ok(fs.readFileSync(path.join(__dirname, '..', 'site', 'index.html'), 'utf8').includes('img/shots/mapmode-light.jpg'));
+  // Every picture a page shows has its WebP copies.
+  for (const f of fs.readdirSync(path.join(__dirname, '..', 'site', 'img', 'shots')).filter((x) => /\.jpg$/.test(x))) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'site', 'img', 'shots', f.replace(/\.jpg$/, '.webp'))), `${f}: run node scripts/site-webp.js`);
+  }
+  // The web font loads alongside the page.
+  assert.match(home, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+" media="print" onload="this\.media='all'">/);
+  // Fingerprinted style and script: kept a year. Plain address and pages: always checked. Pictures: a week.
+  const v = home.match(/css\/site\.css\?v=([a-f0-9]{8})/)[1];
+  assert.match((await get(`/css/site.css?v=${v}`, 'turaslubtha.com')).headers.get('cache-control'), /max-age=31536000, immutable/);
+  assert.equal((await get('/css/site.css', 'turaslubtha.com')).headers.get('cache-control'), 'no-cache');
+  assert.equal((await get('/', 'turaslubtha.com')).headers.get('cache-control'), 'no-cache');
+  assert.match((await get('/img/shots/desk-light-800.webp', 'turaslubtha.com')).headers.get('cache-control'), /max-age=604800/);
 });
 
 test('search engines: the website can be listed; shuttle pages say "don\'t list"', async () => {

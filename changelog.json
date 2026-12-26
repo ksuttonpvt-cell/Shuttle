@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.77.0",
+    "date": "2026-12-26",
+    "title": "Faster, easier-to-read website",
+    "changes": [
+      "🖼️ Website pictures are sent as smaller WebP copies, 800 wide for phones and at most 1600 wide for computers: about a third of the size. The page files keep their .jpg names; new screenshots get their copies with node scripts/site-webp.js.",
+      "⚡ The web font no longer holds the page up, style and script files are kept by browsers for a year (they carry a fingerprint, so an update still shows at once), and pictures for a week.",
+      "🎨 Small gray text and footer links in light mode are a little darker, and the green \"save\" amounts a little deeper, so they're easy to read. The pulsing Live dot animates smoothly on any phone."
+    ]
+  },
+  {
     "version": "3.76.0",
     "date": "2026-12-26",
     "title": "Shorter Reports, People and Overview",
