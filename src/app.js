@@ -159,9 +159,13 @@ function createApp(db, opts = {}) {
   }
   // Pages, styles and scripts are checked for a newer copy on every visit (a quick "not changed"
   // answer when nothing did), so an update never shows a new page with an old style file.
-  // Pictures can be kept for 10 minutes.
-  const freshSite = (res, file) => { if (/\.(html|css|js)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache'); };
-  const siteFiles = express.static(siteDir, { maxAge: '10m', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
+  // Style and script links carry a fingerprint (?v=…, src/sitepages.js), so those copies are kept
+  // for a year: a changed file gets a new fingerprint. Pictures are kept for a week.
+  const freshSite = (res, file) => {
+    if (/\.(css|js)$/i.test(file) && res.req && res.req.query && res.req.query.v) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    else if (/\.(html|css|js|json|webmanifest|txt|xml)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
+  };
+  const siteFiles = express.static(siteDir, { maxAge: '7d', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
   const sitePage = require('./sitepages').siteHtml(siteDir);
   const website = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
   // Search engines: only the website itself is for listing. Every shuttle page (sign-in, staff
