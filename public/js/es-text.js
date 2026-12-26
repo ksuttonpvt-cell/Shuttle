@@ -4010,4 +4010,10 @@ window.ES_TEXT = {
   // Kiosk: breakfast and lunch spots
   'More reports': 'Más informes',
   '+ Add a person': '+ Agregar persona',
+  // Kiosk: breakfast and lunch spots
+  '✅ No open problems': '✅ No hay problemas abiertos',
+  'Money': 'Dinero',
+  'Health & logs': 'Salud y registros',
+  'Updates & backups': 'Actualizaciones y copias',
+  'More options: look, welcome screen, seasonal banner, after booking, privacy and hours': 'Más opciones: aspecto, pantalla de bienvenida, aviso de temporada, después de reservar, privacidad y horario',
 };

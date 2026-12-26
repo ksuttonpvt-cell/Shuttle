@@ -1792,3 +1792,6 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .fold-card[open] > summary { margin-bottom: .6rem; }
 .msg-compact { display: flex; justify-content: flex-end; }
 .more-reports-h { margin: .6rem 0 -.2rem; font-size: 1rem; color: var(--muted); }
+.prob-quiet #probList, .prob-quiet > p { display: none; }
+.prob-quiet .card-head { margin-bottom: 0; }
+.prob-quiet #probTitle { font-size: 1rem; }
