@@ -1790,3 +1790,5 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .fold-card > summary::after { content: '▸'; margin-left: auto; color: var(--muted); transition: transform .15s; }
 .fold-card[open] > summary::after { transform: rotate(90deg); }
 .fold-card[open] > summary { margin-bottom: .6rem; }
+.msg-compact { display: flex; justify-content: flex-end; }
+.more-reports-h { margin: .6rem 0 -.2rem; font-size: 1rem; color: var(--muted); }

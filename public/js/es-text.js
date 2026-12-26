@@ -4007,4 +4007,7 @@ window.ES_TEXT = {
   'last seen': 'visto',
   'Plan & billing': 'Plan y facturación',
   'Hours on shift, breaks taken out': 'Horas en turno, sin los descansos',
+  // Kiosk: breakfast and lunch spots
+  'More reports': 'Más informes',
+  '+ Add a person': '+ Agregar persona',
 };
