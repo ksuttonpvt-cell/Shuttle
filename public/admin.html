@@ -120,8 +120,8 @@
       <div id="careChecks"></div>
       <p class="small muted" style="margin-bottom:0">Miles are the mileage typed in (Edit, or the driver's checklist) plus GPS miles from shifts since. Tap <b>Serviced</b> after an oil change or service (a tire rotation for electric vans) to start the count again.</p>
     </div>
-    <div class="card" style="grid-column:1/-1" data-feature="incidents">
-      <div class="card-head"><h2>Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label><button type="button" class="btn-ghost btn-sm" id="probCsv" title="Every report this year, with accident details and links to the photos: for your insurer">Register (CSV)</button></div></div>
+    <div class="card" style="grid-column:1/-1" data-feature="incidents" id="probCard">
+      <div class="card-head"><h2 id="probTitle">Problems reported</h2><div class="actions" style="margin:0"><label class="check small" style="margin:0"><input type="checkbox" id="probAll"> Show fixed</label><button type="button" class="btn-ghost btn-sm" id="probCsv" title="Every report this year, with accident details and links to the photos: for your insurer">Register (CSV)</button></div></div>
       <div class="prob-list" id="probList"><div class="empty">Loading…</div></div>
       <p class="small muted" style="margin-bottom:0">Drivers report damage, accidents and breakdowns from the driver page or the app, with photos. If they say it can't be driven, the van comes off the road until you mark it fixed.</p>
     </div>
@@ -494,20 +494,6 @@
             <div class="actions" style="margin-top:.4rem"><button type="button" class="btn-sm" id="kioAdd">Set up a tablet</button><span class="small muted" id="kioCount"></span></div>
             <div id="kioSetup"></div>
           </fieldset>
-          <fieldset class="opt-group"><legend>Look</legend>
-            <label for="kioGreeting">Welcome message (two lines)</label><textarea id="kioGreeting" rows="2" maxlength="80"></textarea>
-            <label for="kioTagline">Line under your name</label><input id="kioTagline" maxlength="80">
-            <div class="kio-2">
-              <div><label for="kioTheme">Screen</label><select id="kioTheme"><option value="light">Light</option><option value="dark">Dark</option></select></div>
-              <div><label for="kioBg">Background</label><select id="kioBg"><option value="map">Live map of your vans</option><option value="plain">Plain</option></select></div>
-              <div><label for="kioMap">Map colors</label><select id="kioMap"><option value="brand">Tinted with your color</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
-              <div><label for="kioFont">Lettering</label><select id="kioFont"><option value="clean">Clean (like the rest of the site)</option><option value="friendly">Friendly</option><option value="modern">Modern</option><option value="rounded">Rounded</option></select></div>
-              <div><label for="kioCorners">Button corners</label><select id="kioCorners"><option value="round">Round</option><option value="soft">Soft</option><option value="square">Square</option></select></div>
-            </div>
-            <label class="check"><input type="checkbox" id="kioHere"> Show “You are here” on the map</label>
-            <label class="check"><input type="checkbox" id="kioVanNames"> Label each van (Van 1, Van 2…)</label>
-            <p class="small muted" style="margin:.2rem 0 0">Colors and logo come from Settings → Branding. The map only ever shows your vans and your place.</p>
-          </fieldset>
           <fieldset class="opt-group"><legend>What customers can do</legend>
             <label class="check"><input type="checkbox" id="kioDrop"> Drop off: “Take me somewhere”</label>
             <label class="check"><input type="checkbox" id="kioPick"> Pick up later: “Pick me up when my car is ready”</label>
@@ -532,6 +518,21 @@
             <div class="kio-meals"><label><span>🍳 Breakfast</span> <input type="time" id="kioBFrom1" aria-label="Breakfast from"></label><label><span>to</span> <input type="time" id="kioBUntil1" aria-label="Breakfast until"></label></div>
             <div class="kio-meals"><label><span>🥪 Lunch</span> <input type="time" id="kioLFrom" aria-label="Lunch from"></label><label><span>to</span> <input type="time" id="kioLUntil" aria-label="Lunch until"></label></div>
           </fieldset>
+          <details class="more-set"><summary>More options: look, welcome screen, seasonal banner, after booking, privacy and hours</summary>
+          <fieldset class="opt-group"><legend>Look</legend>
+            <label for="kioGreeting">Welcome message (two lines)</label><textarea id="kioGreeting" rows="2" maxlength="80"></textarea>
+            <label for="kioTagline">Line under your name</label><input id="kioTagline" maxlength="80">
+            <div class="kio-2">
+              <div><label for="kioTheme">Screen</label><select id="kioTheme"><option value="light">Light</option><option value="dark">Dark</option></select></div>
+              <div><label for="kioBg">Background</label><select id="kioBg"><option value="map">Live map of your vans</option><option value="plain">Plain</option></select></div>
+              <div><label for="kioMap">Map colors</label><select id="kioMap"><option value="brand">Tinted with your color</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+              <div><label for="kioFont">Lettering</label><select id="kioFont"><option value="clean">Clean (like the rest of the site)</option><option value="friendly">Friendly</option><option value="modern">Modern</option><option value="rounded">Rounded</option></select></div>
+              <div><label for="kioCorners">Button corners</label><select id="kioCorners"><option value="round">Round</option><option value="soft">Soft</option><option value="square">Square</option></select></div>
+            </div>
+            <label class="check"><input type="checkbox" id="kioHere"> Show “You are here” on the map</label>
+            <label class="check"><input type="checkbox" id="kioVanNames"> Label each van (Van 1, Van 2…)</label>
+            <p class="small muted" style="margin:.2rem 0 0">Colors and logo come from Settings → Branding. The map only ever shows your vans and your place.</p>
+          </fieldset>
           <fieldset class="opt-group"><legend>Welcome screen (when nobody is using it)</legend>
             <label class="check"><input type="checkbox" id="kioIdle"> Show a welcome screen; a touch starts booking</label>
             <label class="check"><input type="checkbox" id="kioBoard"> Show the shuttle board: the next shuttle and who’s waiting in the lobby (first name and initial only)</label>
@@ -554,6 +555,7 @@
               <div><label for="kioOff">When no shuttle is on shift</label><select id="kioOff"><option value="book">Book for the next shift</option><option value="desk">Show “Please ask the front desk”</option></select></div>
             </div>
           </fieldset>
+          </details>
           <div class="actions"><button type="button" id="kioSave">Save kiosk</button><span class="small" id="kioMsg" role="status"></span></div>
         </div>
         <aside class="kio-preview" aria-label="Preview">
@@ -1285,15 +1287,18 @@ async function drawMsgs() {
   if (!me.owner) $('#webAddrBox').style.display = 'none'; // the web address is the owner's (it was its own page)
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
   // The Server page (owner only), in sections like Settings (#server/plans).
-  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['plans', 'Plans & prices'], ['payments', 'Payments'], ['inbox', 'Messages & demos'], ['licenses', 'Own-server licenses'],
-    ['updates', 'Updates'], ['backups', 'Backups'], ['speed', 'Speed & traffic'], ['logs', 'Reports & log'], ['danger', 'Danger zone']];
+  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['money', 'Money'], ['inbox', 'Messages & demos'], ['health', 'Health & logs'], ['care', 'Updates & backups']];
+  // Which tab each part of the page sits under (old links like #server/payments still land right).
+  const SRV_GROUP = { glance: 'glance', businesses: 'businesses', licenses: 'businesses', plans: 'money', payments: 'money', inbox: 'inbox',
+    speed: 'health', logs: 'health', updates: 'care', backups: 'care', danger: 'care' };
+  const srvGroup = (el) => SRV_GROUP[el.dataset.srv] || el.dataset.srv;
   $('#srvNav').innerHTML = SERVER.map(([id, label]) => `<a href="#server/${id}" data-srv-sub="${id}">${esc(label)}<span class="badge b-warn nav-count" hidden></span></a>`).join('');
   let srvSub = 'glance';
   // A section shows in the menu only when something in it is there (no businesses: no Businesses);
   // Messages & demos shows how many are new.
   function srvNavSync() {
     for (const [id] of SERVER) {
-      const a = $(`[data-srv-sub="${id}"]`); const cards = $$(`#srvBody [data-srv="${id}"]`);
+      const a = $(`[data-srv-sub="${id}"]`); const cards = $$('#srvBody [data-srv]').filter((c) => srvGroup(c) === id);
       a.hidden = !cards.some((c) => !c.hidden);
     }
     const n = ['#supNew', '#demoNew'].reduce((t, sel) => { const b = $(sel); return t + (b && !b.hidden ? (parseInt(b.textContent, 10) || 0) : 0); }, 0);
@@ -1304,8 +1309,9 @@ async function drawMsgs() {
   new MutationObserver(() => { cancelAnimationFrame(srvSyncing); srvSyncing = requestAnimationFrame(srvNavSync); })
     .observe($('#srvBody'), { subtree: true, attributes: true, attributeFilter: ['hidden'], childList: true, characterData: true });
   function showServerSub(want) {
+    want = SRV_GROUP[want] || want;
     srvSub = SERVER.some(([id]) => id === want) ? want : 'glance';
-    $$('#srvBody [data-srv]').forEach((el) => el.classList.toggle('view-off', el.dataset.srv !== srvSub));
+    $$('#srvBody [data-srv]').forEach((el) => el.classList.toggle('view-off', srvGroup(el) !== srvSub));
     $$('[data-srv-sub]').forEach((a) => { const on = a.dataset.srvSub === srvSub; a.classList.toggle('active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     srvNavSync();
   }
@@ -2777,6 +2783,10 @@ async function drawMsgs() {
   async function loadProblems() {
     let r; try { r = await api(`/api/incidents${$('#probAll').checked ? '?status=all' : ''}`); } catch (err) { $('#probList').innerHTML = `<div class="alert alert-err">${esc(err.message)}</div>`; return; }
     const ICON = { damage: '💥', accident: '🚨', breakdown: '🔧', other: '⚠️' };
+    // Nothing open: one quiet line instead of a whole card.
+    const quiet = !r.incidents.length && !$('#probAll').checked;
+    $('#probCard').classList.toggle('prob-quiet', quiet);
+    $('#probTitle').textContent = quiet ? '✅ No open problems' : 'Problems reported';
     $('#probList').innerHTML = r.incidents.length ? r.incidents.map((i) => `<div class="prob-item ${i.status === 'fixed' ? 'fixed' : i.cant_drive ? 'cant' : ''}">
       <h3>${ICON[i.kind] || '⚠️'} ${esc(i.kind_name)} · ${esc(i.vehicle_name || 'No van picked')}${i.cant_drive && i.status === 'open' ? ' <span class="badge" style="background:var(--red-bg);color:var(--red-fg)">Off the road</span>' : ''}</h3>
       <div class="small muted">${esc(i.driver || '—')} · ${App.fmtTime(i.at)}${i.lat != null ? ` · <a href="https://maps.google.com/?q=${i.lat},${i.lng}" target="_blank" rel="noopener">Where</a>` : ''}</div>

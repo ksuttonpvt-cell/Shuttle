@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.78.0",
+    "date": "2026-12-26",
+    "title": "Simpler Server page, Kiosk settings and Vehicles",
+    "changes": [
+      "🖥️ Server page: 11 tabs became 6: At a glance, Businesses, Money, Messages & demos, Health & logs, Updates & backups. Old links still land on the right tab.",
+      "📱 Settings → Kiosk: tablets, what customers can do and popular places stay up top; the look, welcome screen, seasonal banner, after booking, and privacy and hours fold under More options. Find a setting opens it.",
+      "🚐 Vehicles: with no open problems, Problems reported is one quiet line, ✅ No open problems, with Show fixed next to it."
+    ]
+  },
+  {
     "version": "3.77.0",
     "date": "2026-12-26",
     "title": "Faster, easier-to-read website",
