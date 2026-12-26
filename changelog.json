@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.76.0",
+    "date": "2026-12-26",
+    "title": "Shorter Reports, People and Overview",
+    "changes": [
+      "📊 Reports: the everyday reports stay on top (summary, ratings, by day, drivers, busiest hours). The rest are folded under More reports, one tap each.",
+      "✉️ The daily email summary setting moved from Reports to Settings → Phone & email. Find a setting still finds it.",
+      "👤 People: Add a person opens in a pop-up from a button, so the list of everyone gets the whole page.",
+      "📣 Overview: with no messages sent, Message all drivers is a small button instead of a whole card."
+    ]
+  },
+  {
     "version": "3.75.1",
     "date": "2026-12-24",
     "title": "Who has what holds still",

@@ -46,8 +46,8 @@
   </section>
 
   <!-- Users -->
-  <section data-pane="users" class="grid cols-2 hidden">
-    <div class="card">
+  <section data-pane="users" class="grid hidden">
+    <div hidden id="userFormHome"><div id="userFormBox">
       <h2>Add a person</h2>
       <p class="small muted">Each person signs in with their own email and password.</p>
       <form id="userForm">
@@ -79,8 +79,8 @@
           <button type="submit" class="btn-lg" data-submit>Create account</button>
         </div>
       </form>
-    </div>
-    <div class="card"><div class="card-head"><h2>Everyone</h2><span class="small muted" id="userCount"></span></div>
+    </div></div>
+    <div class="card"><div class="card-head"><h2>Everyone</h2><span class="small muted" id="userCount"></span><button type="button" class="btn-sm" id="userAdd" style="margin-left:auto">+ Add a person</button></div>
       <input type="search" id="userSearch" placeholder="Find a person…" aria-label="Find a person" style="margin-bottom:.6rem">
       <div class="table-wrap" id="users"></div>
       <p class="small muted" style="margin-bottom:0">Email, phone, password and access are under <b>Edit</b>.</p></div>
@@ -212,53 +212,36 @@
         <b>Time on rides</b> runs from “on my way” to “complete”.</p>
     </div>
     <div id="repStats"></div>
-    <div class="grid cols-even">
-      <div class="card" data-feature="ratings"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
+    <div class="card" data-feature="ratings"><div class="card-head"><h2>Customer ratings</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="fbSet">Settings</button></div></div>
         <div id="fbBox"><div class="empty">Loading…</div></div></div>
-      <div class="card" data-feature="summary"><h2>Daily email summary</h2>
-        <div class="seg seg-3" role="radiogroup" aria-label="Daily email summary" id="sumMode">
-          <input type="radio" name="sum_mode" value="off" id="sumOff"><label for="sumOff">Off</label>
-          <input type="radio" name="sum_mode" value="evening" id="sumEve"><label for="sumEve">Evening</label>
-          <input type="radio" name="sum_mode" value="morning" id="sumMorn"><label for="sumMorn">Morning</label>
-        </div>
-        <p class="small muted" style="margin:.4rem 0 0"><b>Evening</b>: at 7pm, about today. <b>Morning</b>: at 7am, about yesterday. Rides, late and no-shows, the busiest hour, driver hours, ratings, and anything that needs a look.</p>
-        <p class="small muted" style="margin:.3rem 0 0">Anyone who picked Español for the staff pages gets it in Spanish.</p>
-        <label for="sumTo">Send to</label><input id="sumTo" placeholder="Every manager" autocomplete="off">
-        <p class="small muted" id="sumWho" style="margin:.3rem 0 .6rem"></p>
-        <div class="actions" style="margin-top:0"><button type="button" class="btn-ghost btn-sm" id="sumSave">Save</button><button type="button" class="btn-ghost btn-sm" id="sumTest">Send me a test</button></div>
-        <div id="sumMsg"></div>
-        <details><summary class="small">Preview</summary><div class="summary-preview" id="sumPreview" translate="no"></div></details>
-      </div>
-    </div>
     <div class="card"><h2>By day</h2><div class="table-wrap" id="repDays"></div></div>
     <div class="card"><h2>Drivers: rides, miles and time</h2><div class="table-wrap" id="repDrivers"></div>
       <p class="small muted" style="margin-bottom:0"><b>Drive to pick up</b> runs from “on my way” to “I'm here” (or the customer getting in). <b>Wait at pick up</b> runs from “I'm here” to the customer getting in. <b>GPS gaps</b> count times the driver's phone stopped sharing its location for 2+ minutes during a shift.</p></div>
-    <div class="card"><h2>Vehicles</h2><div class="table-wrap" id="repVehicles"></div></div>
     <div class="card"><h2>Busiest hours</h2><div id="repHours"></div></div>
-    <div class="card"><h2>Customers in Spanish</h2><div id="repSpanish"></div></div>
-    <div class="card" data-feature="monthly">
-      <div class="card-head"><h2>Monthly one-pager</h2></div>
+    <h3 class="more-reports-h">More reports</h3>
+    <details class="card fold-card"><summary><h2>Vehicles</h2></summary><div class="table-wrap" id="repVehicles"></div></details>
+    <details class="card fold-card"><summary><h2>Customers in Spanish</h2></summary><div id="repSpanish"></div></details>
+    <details class="card fold-card" data-feature="monthly">
+      <summary><h2>Monthly one-pager</h2></summary>
       <p class="small muted" style="margin-top:0">The month on one page: rides, on time, ratings, drivers and cost per ride. Good for the GM or the owner.</p>
       <div class="row" style="align-items:end"><div><label>Month</label><select id="monthPick"></select></div>
         <div class="actions" style="margin:0"><a class="btn" id="monthPdf" href="#" download>Download PDF</a><a class="btn-ghost btn" id="monthView" href="#" target="_blank" rel="noopener">Open</a></div></div>
       <label class="check"><input type="checkbox" id="monthEmail"> Email it on the 1st of each month <span class="muted small" id="monthTo"></span></label>
       <div id="monthMsg"></div>
-    </div>
-    <div class="card" data-feature="costs">
-      <div class="card-head"><h2>Cost per ride</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="costRates">Rates</button></div></div>
+    </details>
+    <details class="card fold-card" data-feature="costs"><summary><h2>Cost per ride</h2></summary>
+      <div class="card-head"><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="costRates">Rates</button></div></div>
       <div id="repCosts"><div class="empty">Loading…</div></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>Ride log</h2><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="logCsv">Download ride log (CSV)</button><button type="button" class="btn-ghost btn-sm" id="warrantyCsv" hidden title="Finished rides with an RO number, for warranty shuttle claims">Warranty claims (CSV)</button></div></div>
+    </details>
+    <details class="card fold-card"><summary><h2>Ride log</h2></summary>
+      <div class="card-head"><div class="actions" style="margin:0"><button type="button" class="btn-ghost btn-sm" id="logCsv">Download ride log (CSV)</button><button type="button" class="btn-ghost btn-sm" id="warrantyCsv" hidden title="Finished rides with an RO number, for warranty shuttle claims">Warranty claims (CSV)</button></div></div>
       <p class="small muted" style="margin-top:-.4rem">Every ride in the range with its times. Customer names are cleared once a ride is older than the Privacy setting.</p>
       <div class="table-wrap" id="repLog"></div>
-    </div>
-    <div class="grid cols-even">
-      <div class="card"><h2>Cities: pick ups and drop offs</h2><div class="table-wrap" id="repCities"></div></div>
-      <div class="card"><h2>Advisor scheduling</h2><div class="table-wrap" id="repAdvisors"></div>
-        <p class="small muted" style="margin-bottom:0"><b>Notice</b> is the time from booking to the scheduled pick up or drop off. <b>Customer ready</b> counts drop offs booked from a finished pick up.</p></div>
-    </div>
-    <div class="card"><h2>Why rides were cancelled</h2><div id="repReasons"></div></div>
+    </details>
+    <details class="card fold-card"><summary><h2>Cities: pick ups and drop offs</h2></summary><div class="table-wrap" id="repCities"></div></details>
+    <details class="card fold-card"><summary><h2>Advisor scheduling</h2></summary><div class="table-wrap" id="repAdvisors"></div>
+        <p class="small muted" style="margin-bottom:0"><b>Notice</b> is the time from booking to the scheduled pick up or drop off. <b>Customer ready</b> counts drop offs booked from a finished pick up.</p></details>
+    <details class="card fold-card"><summary><h2>Why rides were cancelled</h2></summary><div id="repReasons"></div></details>
   </section>
 
   <!-- Settings -->
@@ -837,6 +820,20 @@
       </form>
     </div>
 
+    <div class="card" data-feature="summary"><h2>Daily email summary</h2>
+      <div class="seg seg-3" role="radiogroup" aria-label="Daily email summary" id="sumMode">
+        <input type="radio" name="sum_mode" value="off" id="sumOff"><label for="sumOff">Off</label>
+        <input type="radio" name="sum_mode" value="evening" id="sumEve"><label for="sumEve">Evening</label>
+        <input type="radio" name="sum_mode" value="morning" id="sumMorn"><label for="sumMorn">Morning</label>
+      </div>
+      <p class="small muted" style="margin:.4rem 0 0"><b>Evening</b>: at 7pm, about today. <b>Morning</b>: at 7am, about yesterday. Rides, late and no-shows, the busiest hour, driver hours, ratings, and anything that needs a look.</p>
+      <p class="small muted" style="margin:.3rem 0 0">Anyone who picked Español for the staff pages gets it in Spanish.</p>
+      <label for="sumTo">Send to</label><input id="sumTo" placeholder="Every manager" autocomplete="off">
+      <p class="small muted" id="sumWho" style="margin:.3rem 0 .6rem"></p>
+      <div class="actions" style="margin-top:0"><button type="button" class="btn-ghost btn-sm" id="sumSave">Save</button><button type="button" class="btn-ghost btn-sm" id="sumTest">Send me a test</button></div>
+      <div id="sumMsg"></div>
+      <details><summary class="small">Preview</summary><div class="summary-preview" id="sumPreview" translate="no"></div></details>
+    </div>
     <div class="card" data-feature="texting"><h2>Recent texts &amp; calls</h2><div id="smsLog"><p class="small muted">Nothing yet.</p></div>
       <p class="small muted" style="margin-bottom:0">Cleared every night with the other customer details.</p></div>
   </section>
@@ -1183,6 +1180,13 @@ async function drawMsgs() {
   const { api, esc, fmtTime } = App;
   let list = []; try { list = (await api('/api/team-messages')).messages; } catch { /* drawn empty */ }
   const open = box.dataset.open === '1';
+  // Nothing sent and nothing being written: just a small button, not a whole card.
+  box.classList.toggle('card', open || !!list.length); box.classList.toggle('msg-compact', !open && !list.length);
+  if (!open && !list.length) {
+    box.innerHTML = '<button type="button" class="btn-ghost btn-sm" id="msgNew" title="One note to every driver. Drivers on shift get it right away; the rest see it when they start.">📣 Message all drivers</button>';
+    box.querySelector('#msgNew').onclick = () => { box.dataset.open = '1'; drawMsgs().then(() => box.querySelector('textarea')?.focus()); };
+    return;
+  }
   box.innerHTML = `<div class="card-head"><h2>📣 Message all drivers</h2>${open ? '' : '<button type="button" class="btn-sm" id="msgNew">Write one</button>'}</div>
     ${open ? `<form id="msgForm"><textarea name="body" rows="2" maxlength="500" required placeholder="Lot B is closed today. Use the side gate." aria-label="Message"></textarea>
       <div class="actions"><button type="submit">Send to drivers</button><button type="button" class="btn-ghost" id="msgCancel">Cancel</button></div><div id="msgMsg"></div></form>` : ''}
@@ -2041,6 +2045,14 @@ async function drawMsgs() {
     } catch (err) { App.flash($('#userMsg'), err.message); }
   };
   $('#newRoles').innerHTML = rolePicker(); wireRolePicker($('#newRoles'));
+  // Add a person opens in a pop-up, so the list of everyone gets the page. The form goes back home when it closes.
+  let userWin = null; const userBox = $('#userFormBox');
+  $('#userAdd').onclick = () => {
+    if (userWin) return;
+    userWin = App.modal(''); $('.modal', userWin).appendChild(userBox); $('.modal', userWin).style.maxWidth = '620px';
+    userWin.addEventListener('close', () => { $('#userFormHome').appendChild(userBox); uf0.reset(); $('#newRoles').innerHTML = rolePicker(); wireRolePicker($('#newRoles')); userSteps.reset(); $('#userMsg').innerHTML = ''; userWin = null; });
+    setTimeout(() => uf0.elements.first_name.focus({ preventScroll: true }), 40);
+  };
   $('#users').addEventListener('click', (e) => {
     const tr = e.target.closest('[data-id]'); if (!tr || !e.target.closest('[data-edit]')) return;
     editUser(users.find((x) => x.id === Number(tr.dataset.id)));
@@ -2418,7 +2430,7 @@ async function drawMsgs() {
         <span>${esc(r.reason)}</span><div style="height:12px;border-radius:6px;background:var(--red);width:${(r.count / max) * 100}%"></div><b>${r.count}</b></div>`).join('')
       : '<div class="empty">No cancelled rides in this range. 🎉</div>';
   }
-  loaders.reports = () => { loadReport(); loadSummary(); };
+  loaders.reports = () => { loadReport(); };
 
   // ---------- Reports: customer ratings (from the tracking link after a ride) ----------
   const starLine = (n) => `<span class="st" aria-label="${n} of 5 stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
@@ -4621,7 +4633,7 @@ async function drawMsgs() {
   };
   $('#eggTry').onclick = () => App.tacoRain(10);
   loaders.settings = () => { loadLook(); loadEgg(); if (App.featureOn('help')) loadFeedback().catch(() => {}); return loadSettings(); };
-  loaders.comms = () => { if (featureOn('texting')) { loadSms(); loadPhone().catch(() => {}); } return loadEmail().catch(() => {}); };
+  loaders.comms = () => { if (featureOn('texting')) { loadSms(); loadPhone().catch(() => {}); } if (featureOn('summary')) loadSummary().catch(() => {}); return loadEmail().catch(() => {}); };
   sf.onsubmit = async (e) => {
     e.preventDefault();
     { const m = mapOf(); if (m.setting && !sf.elements[m.setting].value.trim()) { location.hash = 'settings/maps'; return App.flash($('#setMsg'), `To use ${m.name}, paste its key on the Map page first.`); } }
