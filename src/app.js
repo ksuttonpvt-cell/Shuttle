@@ -598,7 +598,9 @@ function createApp(db, opts = {}) {
            (SELECT x.id FROM rides x WHERE x.return_of = r.id AND x.status <> 'cancelled' LIMIT 1) AS return_ride_id,
            (SELECT ou.name FROM ride_offers o JOIN users ou ON ou.id = o.driver_id WHERE o.ride_id = r.id AND o.status = 'pending' LIMIT 1) AS offered_to,
            (SELECT COUNT(*) FROM ride_photos rp WHERE rp.ride_id = r.id) AS photos,
-           (SELECT COUNT(*) FROM sms_log s WHERE s.ride_id = r.id AND s.status = 'sent' AND s.event NOT IN ('call', 'incoming-call', 'test', 'test-call')) AS texts
+           (SELECT COUNT(*) FROM sms_log s WHERE s.ride_id = r.id AND s.status = 'sent' AND s.event NOT IN ('call', 'incoming-call', 'test', 'test-call')) AS texts,
+           (SELECT s.status || '|' || s.event || '|' || s.created_at FROM sms_log s WHERE s.ride_id = r.id
+              AND s.event IN ('booked', 'en_route', 'arrived', 'ready_booked', 'car_ready', 'reminder') ORDER BY s.id DESC LIMIT 1) AS last_text_row
     FROM rides r
     LEFT JOIN users c ON c.id = r.cancelled_by
     LEFT JOIN users a ON a.id = r.advisor_id
@@ -606,8 +608,18 @@ function createApp(db, opts = {}) {
     LEFT JOIN users d ON d.id = r.driver_id
     LEFT JOIN vehicles v ON v.id = r.vehicle_id`;
 
+  // Does the customer know the shuttle is coming? For the driver: the last automatic text (sent or
+  // not) and when the customer last had their tracking link open. "Sent" means the phone company took
+  // it; a customer watching their link is the surest sign they know.
+  const sqlTime = (t) => (t && !String(t).includes('T') ? `${String(t).replace(' ', 'T')}Z` : t || null);
+  function customerReach(r) {
+    const [status, event, at] = String(r.last_text_row || '').split('|');
+    const text = !r.last_text_row ? 'none' : status === 'sent' ? 'sent' : 'failed';
+    return { text, text_event: event || null, text_at: sqlTime(at), link_seen_at: r.link_last_seen_at || null, automatic: !!sms.configured };
+  }
+  const withReach = (r) => { const { last_text_row, ...rest } = r; return { ...rest, reach: customerReach(r) }; };
   function withLinks(req, ride) {
-    return ride && { ...ride, track_url: `${baseUrl(req)}/t/${ride.track_token}` };
+    return ride && withReach({ ...ride, track_url: `${baseUrl(req)}/t/${ride.track_token}` });
   }
 
   // ---------- times in the dealership's time zone ----------
@@ -2169,7 +2181,7 @@ function createApp(db, opts = {}) {
     let origin = null;
     if ((req.user.role === 'driver' || (canAct(req.user, 'driver') && req.user.on_duty)) && req.user.last_lat != null) origin = { lat: req.user.last_lat, lng: req.user.last_lng };
     const build = () => {
-      const rides = withPlaceNotes(sharedRows(key, () => q(sql).all(...args)).map((r) => ({ ...r, track_url: `${base}/t/${r.track_token}` })));
+      const rides = withPlaceNotes(sharedRows(key, () => q(sql).all(...args)).map((r) => withReach({ ...r, track_url: `${base}/t/${r.track_token}` })));
       const ranked = rankRides(rides, origin || dealerOrigin());
       const rankById = new Map(ranked.map((r) => [r.id, r]));
       return JSON.stringify({ rides: rides.map((r) => rankById.get(r.id) || r), queue: ranked.map((r) => r.id) });
@@ -3663,7 +3675,10 @@ function createApp(db, opts = {}) {
   // For drivers: the rest of the team in one line each ("Maria: 3 rides, free about 2:40").
   app.get('/api/driver/team-line', requireRole('driver'), (req, res) => {
     const l = lanes();
-    res.json({ team: l.drivers.filter((d) => d.id !== req.user.id && d.on_duty).map((d) => ({ name: d.name.split(' ')[0], rides: d.rides.length, on_break: !!d.on_break, free_at: d.free_at, van: d.van })),
+    // Who has who: each teammate's customers (first name and last initial), so a driver can tell at a glance.
+    const short = (n) => { const w = String(n || '').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || ''; };
+    res.json({ team: l.drivers.filter((d) => d.id !== req.user.id && d.on_duty).map((d) => ({ name: d.name.split(' ')[0], rides: d.rides.length, on_break: !!d.on_break, free_at: d.free_at, van: d.van,
+      who: d.rides.map((c) => ({ customer: short(c.customer), type: c.type, status: c.status, at: c.scheduled_at, arrived: !!c.arrived })) })),
       waiting: l.waiting.length });
   });
   app.get('/api/desk/board', requireRole('advisor'), (req, res) => {
@@ -3817,6 +3832,14 @@ function createApp(db, opts = {}) {
     const ride = trackedRide(req, res);
     if (!ride) return;
     stats.sawTracker(ride.track_token);
+    // The customer has their link open (staff signed in on this browser don't count): the driver sees it.
+    if (!req.user && ['requested', 'assigned', 'en_route', 'onboard'].includes(ride.status)) {
+      const at = now(); const last = ride.link_last_seen_at ? new Date(ride.link_last_seen_at).getTime() : 0;
+      if (Date.now() - last > 60000) {
+        q('UPDATE rides SET link_seen_at = COALESCE(link_seen_at, ?), link_last_seen_at = ? WHERE id = ?').run(at, at, ride.id);
+        if (!ride.link_seen_at || ride.arrived_at) ridesChanged(); // first look, or the driver is waiting: show it now
+      }
+    }
     const { driverLoc, eta, etaEstimated, position, driverPhoto, stopsBefore } = rideProgress(ride);
     const s = getSettings();
     res.json({

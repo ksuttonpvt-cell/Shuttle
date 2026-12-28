@@ -223,6 +223,35 @@ class NextStopCard extends StatefulWidget {
   State<NextStopCard> createState() => _NextStopCardState();
 }
 
+/// Does the customer know you're coming (or that you're here)? null: nothing to show.
+/// ok true: a green line. ok false: call or text them yourself.
+({bool ok, String text})? customerReach(Ride r, int myId, DateTime now) {
+  if (r.driverId != myId || !['assigned', 'en_route'].contains(r.status)) return null;
+  final here = r.arrivedAt != null;
+  if (here && r.customerReply != null) return null; // they answered: that line says it
+  final sawLink = r.linkSeenAt != null && (!here || !r.linkSeenAt!.isBefore(r.arrivedAt!.subtract(const Duration(minutes: 1))));
+  final told = r.reachText == 'sent' && (!here || r.reachTextEvent == 'arrived');
+  String when(DateTime t) {
+    final m = now.difference(t).inMinutes;
+    return m < 1 ? bi('just now', 'justo ahora') : m < 60 ? bi('$m min ago', 'hace $m min') : bi('at ${clock(t)}', 'a las ${clock(t)}');
+  }
+  if (here) {
+    if (told) return (ok: true, text: bi("We texted them that you're here", 'Le avisamos por texto que ya llegaste') + (sawLink ? bi(" · they've looked at their link", ' · ya vio su enlace') : ''));
+    if (sawLink) return (ok: true, text: bi("They've looked at their link since you got here, so they know.", 'Vio su enlace después de que llegaste, así que ya sabe.'));
+    if (r.reachText == 'failed') return (ok: false, text: bi("The text didn't go through. Give them a call.", 'El texto no se envió. Llámale.'));
+    return (ok: false, text: bi("They haven't been told you're here. Give them a call or a text.", 'No le han avisado que ya llegaste. Llámale o mándale un texto.'));
+  }
+  if (sawLink) return (ok: true, text: '${bi('They opened their tracking link', 'Abrió su enlace para seguir el viaje')} · ${when(r.linkSeenAt!)}');
+  if (r.reachText == 'sent') {
+    const en = {'en_route': "you're on the way", 'booked': 'their booking', 'reminder': 'a reminder', 'ready_booked': 'their pick-up time', 'car_ready': 'their car is ready', 'arrived': "you're here"};
+    const es = {'en_route': 'vas en camino', 'booked': 'su reserva', 'reminder': 'un recordatorio', 'ready_booked': 'su hora de recogida', 'car_ready': 'su carro está listo', 'arrived': 'ya llegaste'};
+    final what = bi(en[r.reachTextEvent] ?? 'a text', es[r.reachTextEvent] ?? 'un texto');
+    return (ok: true, text: '${bi('Text sent:', 'Texto enviado:')} $what${r.reachTextAt != null ? ' · ${when(r.reachTextAt!)}' : ''}');
+  }
+  if (r.reachText == 'failed') return (ok: false, text: bi("The text to them didn't go through. Give them a call before you get there.", 'El texto no se envió. Llámale antes de llegar.'));
+  return (ok: false, text: bi("No text has gone out and they haven't opened their link. Give them a call or a text so they know you're coming.", 'No se ha enviado ningún texto y no ha abierto su enlace. Llámale o mándale un texto para que sepa que vas.'));
+}
+
 class _NextStopCardState extends State<NextStopCard> {
   Timer? _tick;
   @override
@@ -316,6 +345,17 @@ class _NextStopCardState extends State<NextStopCard> {
               padding: const EdgeInsets.only(top: 8),
               child: Text('🗒️ ${tr('Before at this address:')} ${r.placeNotes.join(' · ')}', style: t.bodyMedium?.copyWith(color: Colors.brown.shade700)),
             ),
+          if (customerReach(r, me.id, now) case final reach?)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: (reach.ok ? Colors.green : Colors.amber).withValues(alpha: .14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border(left: BorderSide(color: reach.ok ? Colors.green.shade600 : Colors.amber.shade700, width: 4)),
+              ),
+              child: Text('${reach.ok ? '✅' : '⚠️'} ${reach.text}', style: t.bodyMedium?.copyWith(fontWeight: reach.ok ? FontWeight.w500 : FontWeight.w700)),
+            ),
           if (here)
             Container(
               margin: const EdgeInsets.only(top: 12),
@@ -324,7 +364,7 @@ class _NextStopCardState extends State<NextStopCard> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(bi("You're here · waiting ${waited(r.arrivedAt!, now)}", 'Ya llegaste · esperando ${waited(r.arrivedAt!, now)}'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
-                Text(r.customerReply == null ? tr("We told the customer you're here.") : (r.customerReply == 'coming' ? tr('Customer is coming out') : tr('Customer needs 5 more minutes'))),
+                if (r.customerReply != null) Text(r.customerReply == 'coming' ? tr('Customer is coming out') : tr('Customer needs 5 more minutes')),
               ]),
             ),
           if (d.atStopId == r.id && step.kind == StepKind.imHere)

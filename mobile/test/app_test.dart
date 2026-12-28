@@ -17,6 +17,7 @@ import 'package:turas_driver/tracker.dart';
 import 'package:turas_driver/ui/book.dart';
 import 'package:turas_driver/ui/crew.dart';
 import 'package:turas_driver/ui/parts.dart';
+import 'package:turas_driver/ui/ride.dart';
 import 'package:turas_driver/ui/team.dart';
 
 import 'fake_server.dart';
@@ -1311,8 +1312,10 @@ void main() {
       final (f, d) = await signedIn(tester, parts: false);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Lee: free now'), findsOneWidget);
-      expect(find.textContaining('Sam: 2 rides, free about'), findsOneWidget);
+      expect(find.text('Who has who'), findsOneWidget);
+      expect(find.text('free now'), findsOneWidget); // Lee
+      expect(find.textContaining('Dana R. (on board), Jo K. (pick up'), findsOneWidget); // Sam's customers
+      expect(find.textContaining('· free about'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Not on a loop'), 200);
       await tester.pumpAndSettle();
       expect(find.text('Loop route'), findsWidgets);
@@ -1327,5 +1330,27 @@ void main() {
       expect(find.text('You’re on the loop.'), findsOneWidget);
       d.dispose();
     });
+  });
+
+  group('Does the customer know you are coming', () {
+    final now = DateTime.now();
+    Ride ride(Map<String, dynamic> extra) => Ride.fromJson({'id': 9, 'customer_name': 'Riley Rider', 'type': 'pickup', 'status': 'en_route', 'address': '1 Main', 'driver_id': 5, ...extra});
+    test('nothing sent and link never opened: call or text them', () {
+      final r = customerReach(ride({}), 5, now)!;
+      expect(r.ok, isFalse);
+      expect(r.text, contains('Give them a call or a text'));
+    });
+    test('on-the-way text sent, or link opened: all good', () {
+      expect(customerReach(ride({'reach': {'text': 'sent', 'text_event': 'en_route', 'text_at': now.toUtc().toIso8601String()}}), 5, now)!.text, contains("you're on the way"));
+      expect(customerReach(ride({'reach': {'link_seen_at': now.subtract(const Duration(minutes: 3)).toUtc().toIso8601String()}}), 5, now)!.text, contains('3 min ago'));
+    });
+    test('here: only an arrived text or a look at the link since counts', () {
+      final at = now.subtract(const Duration(minutes: 4)).toUtc().toIso8601String();
+      final old = now.subtract(const Duration(minutes: 20)).toUtc().toIso8601String();
+      expect(customerReach(ride({'arrived_at': at, 'reach': {'text': 'sent', 'text_event': 'en_route', 'link_seen_at': old}}), 5, now)!.ok, isFalse);
+      expect(customerReach(ride({'arrived_at': at, 'reach': {'text': 'sent', 'text_event': 'arrived'}}), 5, now)!.ok, isTrue);
+      expect(customerReach(ride({'arrived_at': at, 'customer_reply': 'coming'}), 5, now), isNull);
+    });
+    test('someone else\'s ride shows nothing', () => expect(customerReach(ride({}), 6, now), isNull));
   });
 }

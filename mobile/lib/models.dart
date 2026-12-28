@@ -182,7 +182,8 @@ class Ride {
   Ride({required this.id, required this.customerName, this.lang = 'en', required this.type, required this.status, required this.address,
       this.lat, this.lng, this.scheduledAt, this.passengers = 1, this.urgent = false, this.urgentReason, this.notes, this.placeNotes = const [], this.reachBy, this.helpFrom, this.helpPlace,
       this.driverId, this.driverName, this.arrivedAt, this.customerReply, this.customerPhone, this.distanceMi, this.rank, this.trackUrl,
-      this.accessible = false, this.flight, this.bags, this.riderStatus, this.riderDoor});
+      this.accessible = false, this.flight, this.bags, this.riderStatus, this.riderDoor,
+      this.reachText = 'none', this.reachTextEvent, this.reachTextAt, this.linkSeenAt});
   final int id;
   final String customerName;
   final String lang; // the customer's language for texts: en | es
@@ -213,6 +214,11 @@ class Ride {
   final int? bags;
   final String? riderStatus; // what the rider said on the tracking page: landed | bags | curb
   final String? riderDoor; // the door or curb they're at
+  // Does the customer know you're coming? The last automatic text and when they last had their link open.
+  final String reachText; // sent | failed | none
+  final String? reachTextEvent; // booked | en_route | arrived | reminder | ready_booked | car_ready
+  final DateTime? reachTextAt;
+  final DateTime? linkSeenAt;
 
   bool get isPickup => type == 'pickup';
   String get firstName => customerName.split(' ').first;
@@ -247,6 +253,10 @@ class Ride {
         bags: _i(j['bags']),
         riderStatus: _s(j['rider_status']),
         riderDoor: _s(j['rider_door']),
+        reachText: ['sent', 'failed'].contains((j['reach'] as Map?)?['text']) ? (j['reach'] as Map)['text'] as String : 'none',
+        reachTextEvent: _s((j['reach'] as Map?)?['text_event']),
+        reachTextAt: _t((j['reach'] as Map?)?['text_at']),
+        linkSeenAt: _t((j['reach'] as Map?)?['link_seen_at']),
       );
 }
 
@@ -706,17 +716,31 @@ class Incident {
 }
 
 /// Another driver on shift, for the line on Today: how busy they are.
+/// One of a teammate's customers on the "Who has who" box.
+class TeammateRide {
+  TeammateRide({required this.customer, required this.type, required this.status, this.at, this.arrived = false});
+  final String customer; // first name and last initial
+  final String type; // pickup | dropoff
+  final String status;
+  final DateTime? at;
+  final bool arrived;
+  factory TeammateRide.fromJson(Map<String, dynamic> j) => TeammateRide(
+      customer: _s(j['customer']) ?? '', type: _s(j['type']) ?? 'pickup', status: _s(j['status']) ?? 'assigned', at: _t(j['at']), arrived: j['arrived'] == true);
+}
+
 class Teammate {
-  Teammate({required this.name, required this.rides, required this.onBreak, this.freeAt});
+  Teammate({required this.name, required this.rides, required this.onBreak, this.freeAt, this.who = const []});
   final String name;
   final int rides;
   final bool onBreak;
   final DateTime? freeAt;
+  final List<TeammateRide> who; // whose rides they have (newer shuttles only)
   factory Teammate.fromJson(Map<String, dynamic> j) => Teammate(
         name: _s(j['name']) ?? '',
         rides: _i(j['rides']) ?? 0,
         onBreak: j['on_break'] == true,
         freeAt: _s(j['free_at']) == null ? null : DateTime.tryParse(_s(j['free_at'])!)?.toLocal(),
+        who: ((j['who'] as List?) ?? const []).whereType<Map>().map((m) => TeammateRide.fromJson(m.cast<String, dynamic>())).toList(),
       );
 }
 

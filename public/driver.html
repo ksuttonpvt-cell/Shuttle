@@ -150,6 +150,33 @@
 
   // A photo on a ride: damage a rider caused, something left behind, the customer's car if you drive it.
   // A ride taken for another location in the group: where that location is, with directions.
+  // Does the customer know you're coming (or here)? From the last automatic text and their tracking link.
+  // ok: a green line. warn: call or text them yourself.
+  function reachLine(r) {
+    const mine = r.driver_id === me.id;
+    if (!mine || !['assigned', 'en_route'].includes(r.status)) return '';
+    const rr = r.reach || {}; const here = !!r.arrived_at;
+    const t = (iso) => new Date(iso).getTime();
+    const sawLink = rr.link_seen_at && (!here || t(rr.link_seen_at) >= t(r.arrived_at) - 60000);
+    const told = rr.text === 'sent' && (!here || (rr.text_event === 'arrived'));
+    const when = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? '<span>just now</span>' : m < 60 ? `${m} <span>min ago</span>` : `<span>at</span> ${fmtTime(iso)}`; };
+    const ok = (html) => `<div class="reach-line ok">✅ ${html}</div>`;
+    const warn = (html) => `<div class="reach-line warn">⚠️ ${html}</div>`;
+    if (here && r.customer_reply) return '';
+    if (here) {
+      if (told) return ok(`<span>We texted them that you're here</span>${sawLink ? ' · <span>they\'ve looked at their link</span>' : ''}`);
+      if (sawLink) return ok('<span>They\'ve looked at their link since you got here, so they know.</span>');
+      if (rr.text === 'failed') return warn('<span>The text didn\'t go through. Give them a call.</span>');
+      return warn('<span>They haven\'t been told you\'re here. Give them a call or a text.</span>');
+    }
+    if (sawLink) return ok(`<span>They opened their tracking link</span> · ${when(rr.link_seen_at)}`);
+    if (rr.text === 'sent') {
+      const what = { en_route: 'you\'re on the way', booked: 'their booking', reminder: 'a reminder', ready_booked: 'their pick-up time', car_ready: 'their car is ready', arrived: 'you\'re here' }[rr.text_event] || 'a text';
+      return ok(`<span>Text sent:</span> <span>${what}</span>${rr.text_at ? ` · ${when(rr.text_at)}` : ''}`);
+    }
+    if (rr.text === 'failed') return warn('<span>The text to them didn\'t go through. Give them a call before you get there.</span>');
+    return warn('<span>No text has gone out and they haven\'t opened their link. Give them a call or a text so they know you\'re coming.</span>');
+  }
   function helpLine(r) {
     if (!r.help_from) return '';
     const where = r.help_place ? ` · <span>${r.type === 'dropoff' ? 'Pick up at' : 'Take them to'}</span> <a href="${esc(App.navUrl({ lat: r.help_lat, lng: r.help_lng, address: r.help_place }))}" target="_blank" rel="noopener" translate="no">${esc(r.help_place)}</a>` : '';
@@ -652,10 +679,11 @@
           ${r.notes ? `<div>📝 ${esc(r.notes)}</div>` : ''}
           ${r.place_notes ? `<div class="place-notes small">🗒️ <span>Before at this address:</span> ${r.place_notes.map((t) => esc(t)).join(' · ')}</div>` : ''}
       ${r.reach_by ? `<div class="small reach-by">${r.reach_by === 'call' ? '📞 <span>Prefers a call</span>' : '📱 <span>Prefers texts</span>'}</div>` : ''}
+          ${reachLine(r)}
           ${r.driver_name && !mine ? `<div>🚐 ${esc(r.driver_name)}</div>` : ''}
           ${r.reasons ? `<div class="small">Why this order: ${esc(r.reasons.join(' · '))}</div>` : ''}
           ${mine && r.arrived_at && ['assigned', 'en_route'].includes(r.status) ? `<div class="arrived-line">📍 You're here · waiting <b data-waited="${esc(r.arrived_at)}">${waited(r.arrived_at)}</b>
-            ${r.customer_reply ? `<div class="cust-reply">${r.customer_reply === 'coming' ? '👋 Customer is coming out' : '⏳ Customer needs 5 more minutes'} <span class="small muted">(${relTime(r.customer_reply_at)})</span></div>` : '<div class="small muted">We told the customer you\'re here.</div>'}</div>` : ''}
+            ${r.customer_reply ? `<div class="cust-reply">${r.customer_reply === 'coming' ? '👋 Customer is coming out' : '⏳ Customer needs 5 more minutes'} <span class="small muted">(${relTime(r.customer_reply_at)})</span></div>` : ''}</div>` : ''}
         </div>
         <div class="actions">
           ${!r.driver_id ? `<button class="btn-dark" data-claim>Take this ride</button>` : ''}
@@ -709,9 +737,10 @@
       ${r.notes ? `<div class="next-note">${esc(r.notes)}</div>` : ''}
       ${r.place_notes ? `<div class="place-notes small">🗒️ <span>Before at this address:</span> ${r.place_notes.map((t) => esc(t)).join(' · ')}</div>` : ''}
       ${r.reach_by ? `<div class="small reach-by">${r.reach_by === 'call' ? '📞 <span>Prefers a call</span>' : '📱 <span>Prefers texts</span>'}</div>` : ''}
+      ${reachLine(r)}
       ${r.driver_name && !mine ? `<div class="small muted">Driver: ${esc(r.driver_name)}</div>` : ''}
       ${here ? `<div class="here-box">You're here · waiting <b data-waited="${esc(r.arrived_at)}">${waited(r.arrived_at)}</b>
-        <div class="small">${r.customer_reply ? `${r.customer_reply === 'coming' ? 'Customer is coming out' : 'Customer needs 5 more minutes'} <span class="muted">(${relTime(r.customer_reply_at)})</span>` : '<span class="muted">We told the customer you\'re here.</span>'}</div></div>` : ''}
+        <div class="small">${r.customer_reply ? `${r.customer_reply === 'coming' ? 'Customer is coming out' : 'Customer needs 5 more minutes'} <span class="muted">(${relTime(r.customer_reply_at)})</span>` : ''}</div></div>` : ''}
       <div class="next-tools">
         <a class="btn btn-ghost" target="_blank" rel="noopener" href="${App.navUrl(goTo)}">${goTo.dealer ? `To the ${App.place()}` : 'Navigate'}</a>
         ${r.customer_phone ? `<a class="btn btn-ghost" href="${App.telLink(r.customer_phone)}" data-call-ride="${r.id}">Call</a>
@@ -1094,9 +1123,19 @@
     const el = $('#teamLine'); if (!el) return;
     let t; try { t = await api('/api/driver/team-line'); } catch { el.hidden = true; return; }
     const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const who = t.team.map((d) => `<b>${esc(d.name)}</b>: ${d.on_break ? 'on break' : !d.rides ? 'free now' : `${d.rides} ride${d.rides === 1 ? '' : 's'}${d.free_at ? `, free about ${clock(d.free_at)}` : ''}`}`);
-    if (t.waiting) who.push(`⏳ <b>${t.waiting}</b> waiting for a driver`);
-    el.hidden = !who.length; el.innerHTML = `👥 ${who.join(' · ')}`;
+    // Who has who: one row per driver with their customers, so nobody has to go look.
+    const where = (c) => (c.status === 'onboard' ? '<span>on board</span>' : c.arrived ? '<span>waiting there</span>'
+      : c.status === 'en_route' ? '<span>on the way</span>' : `${c.type === 'pickup' ? '<span>pick up</span>' : '<span>drop off</span>'} ${clock(c.at)}`);
+    const rows = t.team.map((d) => {
+      const state = d.on_break ? '<span class="muted">☕ <span>on break</span></span>' : !d.rides ? '<span class="muted"><span>free now</span></span>'
+        : (d.who || []).map((c) => `${esc(c.customer)} <span class="muted">(${where(c)})</span>`).join(', ') || `${d.rides} <span>rides</span>`;
+      const free = d.rides && d.free_at ? ` <span class="muted small">· <span>free about</span> ${clock(d.free_at)}</span>` : '';
+      return `<div class="who-row"><b>${esc(d.name)}</b><span>${state}${free}</span></div>`;
+    });
+    if (t.waiting) rows.push(`<div class="who-row who-wait">⏳ <span><b>${t.waiting}</b> <span>waiting for a driver</span></span></div>`);
+    el.hidden = !rows.length;
+    const html = rows.length ? `<div class="who-head">👥 <span>Who has who</span></div>${rows.join('')}` : '';
+    if (el.innerHTML !== html) el.innerHTML = html;
   }
   teamLine(); setInterval(() => { if (!document.hidden) teamLine(); }, 60000);
   App.live({ notes: () => drawNotes(), rides: () => { refresh(); teamLine(); }, offer: () => offers.check(true), drivers: () => { vans.refresh(); teamLine(); }, moved: () => vans.refresh(), parts: () => partsBanner() });
