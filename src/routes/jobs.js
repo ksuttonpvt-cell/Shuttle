@@ -1,11 +1,17 @@
 // nightly and timed jobs: end of shift, sign-out, customer-info wipe, backups, server numbers, daily report, year in rides
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { ADDR_RE } = require('../mailer');
+const { BUCKETS, percentile } = require('../serverstats');
+const { createLogbook } = require('../logbook');
+const fs = require('node:fs');
+const { randomToken } = require('../auth');
+const { realDay } = require('../days');
+
 function mountJobs(app, kit) {
   const {
-    ADDR_RE, APP_VERSION, BUCKETS, OPEN_STATUSES, RIDE_SELECT, anyPlaceOn, bad, closeShifts,
-    createLogbook, db, fs, geoCache, getSettings, gone, jobsHere, live, localDate, mailer, now, offsite,
-    opts, percentile, publicBase, push, q, quietly, randomToken, realDay, requireRole, resting,
-    rideReminders, ridesChanged, setSetting, staleNightly, stats, tz
+    APP_VERSION, OPEN_STATUSES, RIDE_SELECT, anyPlaceOn, bad, closeShifts, db, geoCache, getSettings,
+    gone, jobsHere, live, localDate, mailer, now, offsite, opts, publicBase, push, q, quietly,
+    requireRole, resting, rideReminders, ridesChanged, setSetting, staleNightly, stats, tz
   } = kit; // geoCache, offsite, publicBase: read through a function (they are set later or can change)
 
   // ---------- automatic end of shift ----------
@@ -393,7 +399,6 @@ function mountJobs(app, kit) {
       if (backedUp && offsite() && anyPlaceOn()) offsite().run().catch((e) => console.error('Backup copies failed:', e.message));
     }, 60000).unref();
   }
-
 
   return { CHECK_EVERY_DAYS, buildDailyReport, customerWipe, keepDays, lastCheck, nightlyBackup, resetSignOutSchedule, runBackupCheck };
 }

@@ -1,12 +1,15 @@
 // the customer's side: today's message to riders, spectator links, actions from the tracking page
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { randomToken } = require('../auth');
+const { toE164 } = require('../sms');
+
 function mountTracking(app, kit) {
   const {
     IS_DRIVER, atomic, bad, baseUrl, cleanRide, clientIp, closedDays, contactPhone, featureOn, fmtWhen,
     fmtWhenEs, forecastNote, getSettings, hashToken, kioskConfig, limits, live, liveRoute, localDate,
-    managerKit, now, phonePolicy, pickSlots, push, q, quietly, randomToken, requireRole, rideCalendar,
-    rideLine, rideProgress, ridesChanged, scheduleOfferSweep, sendPhoto, setSetting, sms, smsLog, stats,
-    str, tipList, toE164, trackedRide
+    managerKit, now, phonePolicy, pickSlots, push, q, quietly, requireRole, rideCalendar, rideLine,
+    rideProgress, ridesChanged, scheduleOfferSweep, sendPhoto, setSetting, sms, smsLog, stats, str,
+    tipList, trackedRide
   } = kit;
 
   // ---------- today's message to riders (snow, a breakdown, running late) ----------
@@ -346,7 +349,6 @@ function mountTracking(app, kit) {
   // "Add to calendar": a one-event calendar file for the ride.
   // (The tracking page's Add to calendar button; texts and emails use the shorter /t/<code>/calendar.ics.)
   app.get('/api/public/track/:token/calendar', (req, res) => rideCalendar(req, res));
-
 
   return { tellStaff };
 }

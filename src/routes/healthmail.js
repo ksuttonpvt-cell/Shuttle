@@ -1,10 +1,12 @@
 // health emails to the owner
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { createLogbook } = require('../logbook');
+const tunnelKit = require('../tunnel');
+
 function mountHealth(app, kit) {
   const {
-    allStats, bad, bizzes, createLogbook, dealerOrigin, diskFree, fromPrimary, getSettings, gone, hosted,
-    jobsHere, lastCheck, logbook, mailer, now, opts, placesList, publicBase, q, requireRole, setSetting,
-    tunnelKit, tz
+    allStats, bad, bizzes, dealerOrigin, diskFree, fromPrimary, getSettings, gone, hosted, jobsHere,
+    lastCheck, logbook, mailer, now, opts, placesList, publicBase, q, requireRole, setSetting, tz
   } = kit; // publicBase: a function, since the address can be learned while running
 
   // ---------- health emails: the owner hears when something on this PC needs a look (src/health.js) ----------

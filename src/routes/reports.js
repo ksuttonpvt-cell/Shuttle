@@ -1,9 +1,10 @@
 // reports
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { MAX_REPORT_DAYS, daysBetween, realDay } = require('../days');
+
 function mountReports(app, kit) {
   const {
-    MAX_REPORT_DAYS, OPEN_STATUSES, RIDE_SELECT, bad, daysBetween, localDate, now, q, realDay,
-    requireRole, tz
+    OPEN_STATUSES, RIDE_SELECT, bad, localDate, now, q, requireRole, tz
   } = kit;
 
   // ---------- reports ----------

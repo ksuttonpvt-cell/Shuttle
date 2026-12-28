@@ -2,11 +2,13 @@
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
 const crypto = require('node:crypto');
 
+const { PROVIDERS: PHONE_PROVIDERS, toE164, xml } = require('../sms');
+
 function mountPhone(app, kit) {
   const {
-    IS_DRIVER, PHONE_PROVIDERS, RIDE_SELECT, bad, baseUrl, bookFromReady, contactPhone, fmtWhen,
-    fmtWhenEs, getSettings, limits, live, now, phonePolicy, prettyPhone, push, q, quietly, requireRole,
-    ridesChanged, sms, smsLog, str, tellStaff, toE164, waitingForReady, xml
+    IS_DRIVER, RIDE_SELECT, bad, baseUrl, bookFromReady, contactPhone, fmtWhen, fmtWhenEs, getSettings,
+    limits, live, now, phonePolicy, prettyPhone, push, q, quietly, requireRole, ridesChanged, sms,
+    smsLog, str, tellStaff, waitingForReady
   } = kit;
 
   // ---------- the dealership phone number ----------
@@ -278,7 +280,6 @@ function mountPhone(app, kit) {
     return es ? `${dealer}: para pedir el shuttle, use este enlace: ${link}${call ? ` ¿Preguntas? Llame al ${call}.` : ''}`
       : `${dealer}: book your shuttle pick up here: ${link}${call ? ` Questions? Call ${call}.` : ''}`;
   }
-
 
   return { digits10 };
 }

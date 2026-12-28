@@ -2,11 +2,15 @@
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
 const crypto = require('node:crypto');
 
+const { OAUTH, S3_PRESETS, cleanPlace, createOffsite, publicPlace } = require('../offsite');
+const { coresAvailable, coresWanted } = require('../cluster');
+const fs = require('node:fs');
+const path = require('node:path');
+
 function mountServer(app, kit) {
   const {
-    APP_VERSION, CHANGELOG, OAUTH, S3_PRESETS, bad, baseUrl, bus, cleanPlace, coresAvailable,
-    coresWanted, createOffsite, fs, homeInfo, localDate, now, opts, path, publicPlace, q, rawLive,
-    requireRole, stats, str
+    APP_VERSION, CHANGELOG, bad, baseUrl, bus, homeInfo, localDate, now, opts, q, rawLive, requireRole,
+    stats, str
   } = kit;
 
   // ---------- version + updates ----------

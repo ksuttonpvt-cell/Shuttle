@@ -1,9 +1,11 @@
 // warranty claims, the ride log, and customer texting (admin)
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { MAX_REPORT_DAYS, daysBetween, realDay } = require('../days');
+const { toE164 } = require('../sms');
+
 function mountExports(app, kit) {
   const {
-    MAX_REPORT_DAYS, RIDE_SELECT, bad, daysBetween, getSettings, localDate, now, placeWord, q, realDay,
-    requireRole, sms, smsLog, toE164, tz
+    RIDE_SELECT, bad, getSettings, localDate, now, placeWord, q, requireRole, sms, smsLog, tz
   } = kit;
 
   // ---------- warranty shuttle claims: finished rides with an RO number, one line each way ----------

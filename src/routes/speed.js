@@ -1,9 +1,12 @@
 // page speed on real devices
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { coresAvailable } = require('../cluster');
+const tunnelKit = require('../tunnel');
+
 function mountSpeed(app, kit) {
   const {
-    CHECK_EVERY_DAYS, allStats, bad, clientIp, coresAvailable, coresInfo, getSettings, lastCheck, limits,
-    now, opts, q, requireRole, runBackupCheck, serverSetting, tunnelKit
+    CHECK_EVERY_DAYS, allStats, bad, clientIp, coresInfo, getSettings, lastCheck, limits, now, opts, q,
+    requireRole, runBackupCheck, serverSetting
   } = kit;
 
   // ---------- page speed on real devices ----------

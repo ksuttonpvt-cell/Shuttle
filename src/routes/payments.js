@@ -1,10 +1,11 @@
 // payments (Stripe) and build-your-plan prices: the owner
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { TRAFFIC_TYPES, mergeSnapshots } = require('../serverstats');
+
 function mountPayments(app, kit) {
   const {
-    APP_VERSION, TRAFFIC_TYPES, allStats, bad, bizOut, bizzes, bus, coresInfo, diskFree, fileSize,
-    fromPrimary, getSettings, logbook, mergeSnapshots, now, opts, publicBase, q, requireRole, siteBase,
-    updaterState
+    APP_VERSION, allStats, bad, bizOut, bizzes, bus, coresInfo, diskFree, fileSize, fromPrimary,
+    getSettings, logbook, now, opts, publicBase, q, requireRole, siteBase, updaterState
   } = kit; // publicBase: a function, since it can change while the server runs
 
   // ---------- payments (Stripe) and build-your-plan prices: the owner ----------

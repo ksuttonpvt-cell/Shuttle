@@ -2,12 +2,17 @@
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
 const crypto = require('node:crypto');
 
+const { ADDR_RE } = require('../mailer');
+const express = require('express');
+const fs = require('node:fs');
+const { hashPasswordAsync, randomToken, validatePassword } = require('../auth');
+const path = require('node:path');
+
 function mountSetup(app, kit) {
   const {
-    ADDR_RE, DEFAULT_SETTINGS, SESSION_DAYS, bad, baseUrl, brandName, clientIp, contactPhone, db,
-    express, fs, fullName, getSettings, gone, hashPasswordAsync, homeOf, hosted, jobsHere, limits, now,
-    num, page, path, pub, q, randomToken, setSessionCookie, setSetting, str, trackedRide,
-    validatePassword
+    DEFAULT_SETTINGS, SESSION_DAYS, bad, baseUrl, brandName, clientIp, contactPhone, db, fullName,
+    getSettings, gone, homeOf, hosted, jobsHere, limits, now, num, page, pub, q, setSessionCookie,
+    setSetting, str, trackedRide
   } = kit;
 
   // ---------- first-run setup ----------
@@ -178,7 +183,6 @@ function mountSetup(app, kit) {
       try { q('DELETE FROM perf WHERE at < ?').run(new Date(Date.now() - 14 * 86400000).toISOString()); } catch (e) { console.error('Clearing old page speeds failed:', e.message); }
     }, 10 * 60000).unref();
   }
-
 
   return { rideCalendar };
 }

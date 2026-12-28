@@ -1,9 +1,12 @@
 // settings and phone notification sign-up
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const fs = require('node:fs');
+const path = require('node:path');
+
 function mountSettings(app, kit) {
   const {
-    DEFAULT_SETTINGS, MAP_KEYS, RESERVED_PATHS, YES_NO_SETTINGS, bad, customerWipe, db, fs, getSettings,
-    nightlyBackup, path, push, q, requireRole, resetSignOutSchedule, shareableSettings
+    DEFAULT_SETTINGS, MAP_KEYS, RESERVED_PATHS, YES_NO_SETTINGS, bad, customerWipe, db, getSettings,
+    nightlyBackup, push, q, requireRole, resetSignOutSchedule, shareableSettings
   } = kit; // customerWipe, nightlyBackup: read through a function (they are set later or can change)
 
   // ---------- settings ----------
@@ -32,7 +35,7 @@ function mountSettings(app, kit) {
       if (k === 'place_word') { v = v.trim().toLowerCase(); if (v && !/^[a-z][a-z '&-]{1,29}$/.test(v)) return bad(res, 'Use a short word for your base, like hotel, office or terminal.'); }
       if (k === 'request_path') {
         v = v.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
-        const taken = v !== getSettings().request_path && (RESERVED_PATHS.has(v) || fs.existsSync(path.join(__dirname, '..', 'public', v)) || fs.existsSync(path.join(__dirname, '..', 'public', `${v}.html`)));
+        const taken = v !== getSettings().request_path && (RESERVED_PATHS.has(v) || fs.existsSync(path.join(__dirname, '..', '..', 'public', v)) || fs.existsSync(path.join(__dirname, '..', '..', 'public', `${v}.html`)));
         if (v && (!/^[a-z0-9][a-z0-9-]{1,29}$/.test(v) || taken)) return bad(res, 'Use 2–30 letters, numbers or dashes for the short link, and not a word the site already uses (like admin or driver).');
       }
       if (k === 'discord_invite' && v && !/^https:\/\/(discord\.gg|(www\.)?discord\.com\/invite)\/[\w-]+$/.test(v.trim())) return bad(res, 'Use a Discord invite link like https://discord.gg/abc123.');

@@ -1,8 +1,10 @@
 // QR codes and share links
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const QRCode = require('qrcode');
+
 function mountShare(app, kit) {
   const {
-    QRCode, bad, baseUrl, featureOn, getSettings, num, q, qrText, requireRole, setSetting, trackedRide
+    bad, baseUrl, featureOn, getSettings, num, q, qrText, requireRole, setSetting, trackedRide
   } = kit;
 
   // ---------- QR codes + share links ----------
@@ -68,7 +70,6 @@ function mountShare(app, kit) {
     const png = await QRCode.toBuffer(qrText(`${baseUrl(req)}/request`), { width: Math.min(num(req.query.size) || 320, 1024), margin: 2 });
     res.type('png').set('Cache-Control', 'public, max-age=3600').send(png);
   });
-
 
   return { firstSteps };
 }

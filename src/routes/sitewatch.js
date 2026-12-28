@@ -1,10 +1,11 @@
 // site-down watch: own-server businesses that stop checking in
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
+const { toE164 } = require('../sms');
+
 function mountSiteWatch(app, kit) {
   const {
     SUPPORT_HOOK_RE, bad, bizDomain, bizOut, bizUrl, bizzes, db, getSettings, hosted, jobsHere, mailer,
-    opts, push, q, quietly, relAvailable, requireRole, setSetting, sms, str, supportToDiscord, toE164,
-    tz
+    opts, push, q, quietly, relAvailable, requireRole, setSetting, sms, str, supportToDiscord, tz
   } = kit;
 
   // ---------- Site-down watch: own-server businesses that stop checking in ----------
@@ -187,7 +188,6 @@ function mountSiteWatch(app, kit) {
     if (!bizzes) return bad(res, 'Hosting other businesses isn’t turned on for this site.');
     res.json({ pricing: bizzes.setPricing(req.body || {}) });
   });
-
 
   return { homeInfo };
 }

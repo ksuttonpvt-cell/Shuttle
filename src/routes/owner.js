@@ -4,10 +4,14 @@ const { KINDS } = require('./messages');
 
 const crypto = require('node:crypto');
 
+const fs = require('node:fs');
+const path = require('node:path');
+const takeover = require('../takeover');
+
 function mountOwner(app, kit) {
   const {
-    bad, bizDomain, bizzes, dataDir, fs, getSettings, gone, hosted, jobsHere, mailer, opts, path,
-    publicBase, push, q, quietly, requireRole, setSetting, siteBase, str, takeover, tz
+    bad, bizDomain, bizzes, dataDir, getSettings, gone, hosted, jobsHere, mailer, opts, publicBase, push,
+    q, quietly, requireRole, setSetting, siteBase, str, tz
   } = kit; // publicBase: a function, since it can change while the server runs
 
   // ---------- "Book a demo" requests from the website (Server → Demo requests) ----------
