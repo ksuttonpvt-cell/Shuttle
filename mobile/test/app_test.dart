@@ -581,6 +581,8 @@ void main() {
 
       for (final label in ["Start · I'm on my way", "I'm here", 'Customer is on board', 'Ride complete']) {
         expect(find.widgetWithText(FilledButton, label), findsOneWidget, reason: label);
+        await tester.ensureVisible(find.widgetWithText(FilledButton, label)); // the card can be taller than the test screen
+        await tester.pumpAndSettle();
         await tester.runAsync(() async {
           await tester.tap(find.widgetWithText(FilledButton, label));
           await Future<void>.delayed(const Duration(milliseconds: 50));
