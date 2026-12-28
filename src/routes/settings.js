@@ -25,6 +25,11 @@ function mountSettings(app, kit) {
       }
       if (k === 'dealer_name' || k === 'brand_name') v = v.replace(/\s+/g, ' ').trim().slice(0, 80);
       if (k === 'dealer_name' && !v) return bad(res, 'Give your business a name.');
+      if (k === 'dealer_website') { // kept short for printing: no https://, no www., no trailing slash
+        v = v.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
+        if (v && !/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[\w\-./~%]*)?$/i.test(v)) return bad(res, 'Type your website like rentalsaroundtown.com, or leave it empty.');
+        v = v.slice(0, 100);
+      }
       if (YES_NO_SETTINGS.includes(k)) v = req.body[k] && req.body[k] !== '0' ? '1' : '0';
       if (k === 'look' && v === 'corwin') v = 'branded'; // its old name
       if (k === 'break_remind_hours') { v = v.trim(); if (v && !['2', '3', '4', '5', '6'].includes(v)) return bad(res, 'Pick 2 to 6 hours, or Off.'); }

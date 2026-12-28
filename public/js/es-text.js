@@ -4064,4 +4064,8 @@ window.ES_TEXT = {
   'Map lookups: {0} today · {1} in 30 days · free servers': 'Consultas de mapa: {0} hoy · {1} en 30 días · servidores gratis',
   'Map lookups: {0} today · {1} in 30 days · own key ({2})': 'Consultas de mapa: {0} hoy · {1} en 30 días · clave propia ({2})',
   'Map lookups: {0} today · {1} in 30 days · own key ({2}), {3} on the free servers': 'Consultas de mapa: {0} hoy · {1} en 30 días · clave propia ({2}), {3} en los servidores gratis',
+  // The business's own website, on the QR sign
+  'Your website': 'Tu sitio web',
+  'Printed on the QR sign, so customers know where to find you.': 'Se imprime en el letrero con QR, para que los clientes sepan dónde encontrarte.',
+  'Type your website like rentalsaroundtown.com, or leave it empty.': 'Escribe tu sitio web así: rentalsaroundtown.com, o déjalo vacío.',
 };

@@ -261,6 +261,8 @@
       <label>Business name</label><input name="dealer_name">
       <label>Address</label><input name="dealer_address">
       <label>Phone shown to customers</label><input name="dealer_phone" type="tel">
+      <label>Your website <span class="small muted">(optional)</span></label><input name="dealer_website" maxlength="100" placeholder="yourbusiness.com" autocomplete="off" spellcheck="false" style="max-width:420px">
+      <p class="small muted" style="margin:.25rem 0 0">Printed on the QR sign, so customers know where to find you.</p>
       <label>What riders call your home base</label><input name="place_word" maxlength="30" placeholder="dealership" style="max-width:280px">
       <p class="small muted" style="margin:.25rem 0 0">Used in “bring you to the ___”, “Back at the ___”, “waiting at the ___”. For example: hotel, office, terminal, lot.</p>
       <label>Short link for customers to request a ride <span class="small muted">(optional)</span></label>
@@ -2316,6 +2318,7 @@ async function drawMsgs() {
     if (App.markFirstStep) App.markFirstStep('qr'); // the getting-started step
     const dealer = App.settings.dealer_name || 'Dealership';
     const phone = App.settings.dealer_phone || '';
+    const web = App.settings.dealer_website || '';
     const SIGN = {
       en: { kind: 'Service shuttle', q: 'Need a ride?', sub: "We'll pick you up or take you home while we take care of your vehicle.", scan: '📱 Scan with your phone camera', call: 'Questions? Call' },
       es: { kind: 'Servicio de transporte', q: '¿Necesita transporte?', sub: 'Lo recogemos o lo llevamos a casa mientras atendemos su vehículo.', scan: '📱 Escanee con la cámara de su teléfono', call: '¿Preguntas? Llame al' },
@@ -2337,7 +2340,7 @@ async function drawMsgs() {
       .band b { display: block; font-size: 30px; letter-spacing: 6px; text-transform: uppercase; } .band span { letter-spacing: 3px; text-transform: uppercase; font-size: 15px; opacity: .85; }
       h1 { font-size: 54px; margin: 34px 0 6px; } p.sub { font-size: 22px; margin: 0 0 24px; color: #333; }
       img { width: 4.2in; height: 4.2in; } .scan { font-size: 24px; font-weight: bold; margin: 14px 0 6px; } .url { font-size: 18px; color: #333; }
-      .foot { margin-top: 26px; font-size: 18px; color: #333; }
+      .foot { margin-top: 26px; font-size: 18px; color: #333; } .web { margin-top: 18px; font-size: 22px; font-weight: bold; } .both .web { margin-top: 12px; font-size: 20px; }
       .both h1 { font-size: 46px; margin: 26px 0 4px; } .both h1 .es { display: block; font-size: 40px; margin-top: 4px; }
       .both p.sub { font-size: 19px; margin-bottom: 16px; } .both p.sub .es, .both .scan .es, .both .foot .es { display: block; margin-top: 4px; }
       .both img { width: 3.6in; height: 3.6in; } .both .scan { font-size: 21px; margin-top: 10px; } .both .foot { margin-top: 16px; }
@@ -2349,6 +2352,7 @@ async function drawMsgs() {
       <h1>${two('q', ' ')}</h1><p class="sub">${two('sub', ' ')}</p>${noteHtml}
       <img src="${location.origin}${App.url(qrImg(link, 1024))}" alt="QR code"><div class="scan">${two('scan', ' ')}</div>
       <div class="url">${esc(shortUrl(link))}</div>
+      ${web ? `<div class="web">🌐 ${esc(web)}</div>` : ''}
       ${phone ? `<div class="foot">${both ? `${esc(SIGN.en.call)} ${esc(phone)}<span class="es">${esc(SIGN.es.call)} ${esc(phone)}</span>` : `${esc(L.call)} ${esc(phone)}`}</div>` : ''}
       <script>document.querySelector('img').onload = () => setTimeout(() => print(), 150);<\/script></body></html>`);
     w.document.close();
@@ -2931,7 +2935,7 @@ async function drawMsgs() {
     sf.elements.place_word.value = settings.place_word || ''; sf.elements.place_word.placeholder = settings.business_type === 'shuttle' ? 'office' : 'dealership';
     sf.elements.request_path.value = settings.request_path || ''; $('#reqBase').textContent = `${location.host}/`;
     sf.querySelectorAll('[name=business_type]').forEach((r) => { r.onchange = () => { sf.elements.place_word.placeholder = r.value === 'shuttle' ? 'office' : 'dealership'; }; });
-    for (const k of ['dealer_name', 'dealer_address', 'dealer_phone', 'dealer_lat', 'dealer_lng', 'timezone', 'service_radius_mi', 'dropoff_wait_min', 'arrive_wait_min', 'busy_at_min', 'very_busy_at_min', 'busy_full_min', 'auto_end_shift', 'auto_sign_out', 'clear_customer_info', 'keep_customer_days', ...MAPS.filter((m) => m.setting).map((m) => m.setting)]) sf.elements[k].value = settings[k] ?? '';
+    for (const k of ['dealer_name', 'dealer_address', 'dealer_phone', 'dealer_website', 'dealer_lat', 'dealer_lng', 'timezone', 'service_radius_mi', 'dropoff_wait_min', 'arrive_wait_min', 'busy_at_min', 'very_busy_at_min', 'busy_full_min', 'auto_end_shift', 'auto_sign_out', 'clear_customer_info', 'keep_customer_days', ...MAPS.filter((m) => m.setting).map((m) => m.setting)]) sf.elements[k].value = settings[k] ?? '';
     sf.elements.map_provider.value = settings.map_provider || 'osm'; syncMap();
     if (sf.elements.service_radius_mi.value === '') sf.elements.service_radius_mi.value = '0';
     if (!sf.elements.timezone.value) sf.elements.timezone.value = 'America/Denver';
@@ -4700,7 +4704,7 @@ async function drawMsgs() {
       try { showRoads(await api('/api/settings/roads', { method: 'PUT', body: { provider: roadPick(), key: $('#roadKey').value.trim() } })); }
       catch (err) { location.hash = 'settings/maps'; return App.flash($('#setMsg'), err.message); }
     }
-    try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; App.flash($('#setMsg'), 'Saved.', true); }
+    try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; sf.elements.dealer_website.value = settings.dealer_website || ''; App.flash($('#setMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#setMsg'), err.message); }
   };
 
