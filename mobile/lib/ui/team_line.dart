@@ -51,28 +51,56 @@ class _TeamLineState extends State<TeamLine> {
     } catch (_) {/* an older shuttle, or no signal: keep what we have */}
   }
 
-  String _one(Teammate t) {
-    if (t.onBreak) return bi('${t.name}: on break', '${t.name}: en descanso');
-    if (t.rides == 0) return bi('${t.name}: free now', '${t.name}: libre ahora');
-    final free = t.freeAt == null ? '' : bi(', free about ${clock(t.freeAt)}', ', libre como a las ${clock(t.freeAt)}');
-    return bi('${t.name}: ${t.rides} ride${t.rides == 1 ? '' : 's'}$free', '${t.name}: ${t.rides} viaje${t.rides == 1 ? '' : 's'}$free');
+  // What the teammate is doing, after their name: their customers and where each ride is at.
+  String _state(Teammate t) {
+    if (t.onBreak) return bi('on break', 'en descanso');
+    if (t.rides == 0) return bi('free now', 'libre ahora');
+    String where(TeammateRide c) => c.status == 'onboard'
+        ? bi('on board', 'a bordo')
+        : c.arrived
+            ? bi('waiting there', 'esperando ahí')
+            : c.status == 'en_route'
+                ? bi('on the way', 'en camino')
+                : '${c.type == 'pickup' ? bi('pick up', 'recoger') : bi('drop off', 'dejar')} ${clock(c.at)}';
+    final who = t.who.isEmpty ? bi('${t.rides} ride${t.rides == 1 ? '' : 's'}', '${t.rides} viaje${t.rides == 1 ? '' : 's'}') : t.who.map((c) => '${c.customer} (${where(c)})').join(', ');
+    final free = t.freeAt == null ? '' : bi(' · free about ${clock(t.freeAt)}', ' · libre como a las ${clock(t.freeAt)}');
+    return '$who$free';
   }
 
   @override
   Widget build(BuildContext context) {
     // A fresh refresh (live update or pull-down) brings a fresh line, at most every 15 seconds.
     if (widget.driver.lastUpdate != _seen && DateTime.now().difference(_at).inSeconds >= 15) Future.microtask(_load);
-    final parts = [for (final t in _team) _one(t), if (_waiting > 0) bi('$_waiting waiting for a driver', '$_waiting esperando conductor')];
-    if (parts.isEmpty) return const SizedBox.shrink();
+    if (_team.isEmpty && _waiting == 0) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    final line = Theme.of(context).dividerColor.withValues(alpha: .4);
+    // Who has who: one row per driver with their customers, so nobody has to go look.
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.groups_rounded, size: 20, color: _waiting > 0 ? Colors.amber.shade700 : teal),
-          const SizedBox(width: 10),
-          Expanded(child: Text(parts.join(' · '), style: Theme.of(context).textTheme.bodyMedium)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Icon(Icons.groups_rounded, size: 20, color: _waiting > 0 ? Colors.amber.shade700 : teal),
+            const SizedBox(width: 8),
+            Text(bi('Who has who', 'Quién lleva a quién'), style: t.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          ]),
+          for (final m in _team)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: line))),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 64, child: Text(m.name, style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
+                Expanded(child: Text(_state(m), style: t.bodyMedium)),
+              ]),
+            ),
+          if (_waiting > 0)
+            Container(
+              padding: const EdgeInsets.only(top: 5),
+              decoration: BoxDecoration(border: Border(top: BorderSide(color: line))),
+              child: Text('⏳ ${bi('$_waiting waiting for a driver', '$_waiting esperando conductor')}', style: t.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+            ),
         ]),
       ),
     );

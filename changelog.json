@@ -1,5 +1,25 @@
 [
   {
+    "version": "3.80.0",
+    "date": "2026-12-28",
+    "title": "Drivers: does the customer know? and Who has who",
+    "changes": [
+      "✅ On the driver's ride (web and app 1.14): a line that says whether the customer knows you're coming. It shows the text that went out (\"Text sent: you're on the way\"), or that they opened their tracking link. If nothing reached them, an amber line says to give them a call or a text.",
+      "📍 After \"I'm here\", it only counts an \"I'm here\" text, or a look at their link since you got there. If neither happened, it tells you to call before you give up and drive away.",
+      "👥 Who has who: the team box on the driver's Today screen now lists each driver's customers and where each ride is at (on the way, on board, pick up 2:30), plus rides waiting for a driver."
+    ]
+  },
+  {
+    "version": "3.79.0",
+    "date": "2026-12-28",
+    "title": "Ready for Node 24, on Express 5",
+    "changes": [
+      "🔧 The server now runs on Express 5 (the current version of the web-server piece) and web-push 4 for notifications. Nothing changes on any screen.",
+      "🟢 Ready for Node 24: everything is tested on both Node 22 and Node 24. Server → At a glance now says how long this PC's Node gets security updates (Node 22: until April 30, 2027) and when to install Node 24.",
+      "🪶 Lighter: two font packages nothing used anymore were removed."
+    ]
+  },
+  {
     "version": "3.78.0",
     "date": "2026-12-26",
     "title": "Simpler Server page, Kiosk settings and Vehicles",

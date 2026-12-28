@@ -334,7 +334,7 @@ function mountParts(app, ctx) {
     changed();
     res.json({ ok: true, drivers: who.length });
   });
-  app.post('/api/parts/help/:id/:answer(take|pass)', requireRole('driver'), atomic((req, res) => {
+  app.post('/api/parts/help/:id/:answer', (req, res, next) => (['take', 'pass'].includes(req.params.answer) ? next() : next('route')), requireRole('driver'), atomic((req, res) => {
     expireHelp();
     const t = q('SELECT * FROM parts_tickets WHERE id = ?').get(Number(req.params.id)); if (!t) return bad(res, 'Not found.', 404);
     if (t.help !== 'asking') return bad(res, t.help === 'taken' ? 'Someone else took it.' : 'That one went back to the parts counter.', 409);

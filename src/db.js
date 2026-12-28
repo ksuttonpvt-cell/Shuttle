@@ -478,7 +478,9 @@ function openDb(file) {
   addColumn('rides', 'help_from', 'TEXT');
   addColumn('rides', 'help_place', 'TEXT');
   addColumn('rides', 'help_lat', 'REAL');
-  addColumn('rides', 'help_lng', 'REAL'); // text | call | NULL: how the customer would like to be reached
+  addColumn('rides', 'help_lng', 'REAL');
+  addColumn('rides', 'link_seen_at', 'TEXT');      // first time the customer opened their tracking link
+  addColumn('rides', 'link_last_seen_at', 'TEXT'); // the latest (updated at most once a minute) // text | call | NULL: how the customer would like to be reached
   addColumn('users', 'lang', 'TEXT'); // the staff pages' language for this person: en (default) | es
   // Each shift: who, which van, when, and what their phone's GPS saw (for reports).
   db.exec(`CREATE TABLE IF NOT EXISTS shifts (

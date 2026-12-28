@@ -150,7 +150,7 @@ function createStats({ sampleMs = 5000, timers = true } = {}) {
       online: { ...online, customers },
       cpu: { ...cpu, cores: os.cpus().length },
       memory: { site_mb: Math.round(mem.rss / 1048576), heap_mb: Math.round(mem.heapUsed / 1048576), pc_total_mb: Math.round(os.totalmem() / 1048576), pc_free_mb: Math.round(os.freemem() / 1048576) },
-      machine: { name: os.hostname(), platform: `${os.type()} ${os.release()}`, node: process.version, pc_uptime_s: Math.round(os.uptime()) },
+      machine: { name: os.hostname(), platform: `${os.type()} ${os.release()}`, node: process.version, node_support: require('./nodesupport').nodeSupport(), pc_uptime_s: Math.round(os.uptime()) },
     };
   }
   // Who was active in the last 5 minutes (so copies on other cores aren't counted twice).

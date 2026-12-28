@@ -343,7 +343,10 @@ class FakeShuttle {
     }
     if (api == '/api/driver/team-line') {
       final soon = DateTime.now().add(const Duration(minutes: 25)).toUtc().toIso8601String();
-      return json({'team': [{'name': 'Sam', 'rides': 2, 'on_break': false, 'free_at': soon, 'van': 'Shuttle 2'}, {'name': 'Lee', 'rides': 0, 'on_break': false, 'free_at': null, 'van': 'Shuttle Van'}],
+      return json({'team': [{'name': 'Sam', 'rides': 2, 'on_break': false, 'free_at': soon, 'van': 'Shuttle 2', 'who': [
+          {'customer': 'Dana R.', 'type': 'dropoff', 'status': 'onboard', 'at': soon, 'arrived': false},
+          {'customer': 'Jo K.', 'type': 'pickup', 'status': 'assigned', 'at': soon, 'arrived': false}]},
+        {'name': 'Lee', 'rides': 0, 'on_break': false, 'free_at': null, 'van': 'Shuttle Van', 'who': []}],
         'waiting': rides.where((r) => r['status'] == 'requested').length});
     }
     if (api == '/api/loops') {
