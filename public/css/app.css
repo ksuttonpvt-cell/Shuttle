@@ -361,8 +361,8 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hover) 60%, transparent
 .taco-toast.bye { opacity: 0; }
 .b-super { background: #fff4cc; color: #6b4e00; }
 /* QR codes & links page */
-.qr-hero { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; gap: 1.5rem; align-items: center; margin-bottom: 1.2rem; }
-@media (max-width: 760px) { .qr-hero { grid-template-columns: 1fr; } }
+.qr-hero { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 1.5rem; align-items: center; margin-bottom: 1.2rem; }
+@media (max-width: 760px) { .qr-hero { grid-template-columns: minmax(0, 1fr); } }
 .qr-sign { background: #fff; color: #111; border-radius: 16px; overflow: hidden; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.18); border: 1px solid #e5e7eb; }
 .qr-sign-top { background: var(--brand-dark, #111); color: #fff; padding: .7rem .6rem; border-bottom: 5px solid var(--accent); }
 .qr-sign-top b { display: block; letter-spacing: .14em; text-transform: uppercase; font-size: .9rem; }
