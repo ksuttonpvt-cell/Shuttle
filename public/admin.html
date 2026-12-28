@@ -3134,7 +3134,7 @@ async function drawMsgs() {
     $('#checkUpdates').classList.toggle('hidden', !v.auto_update);
     $('#verNews').onclick = () => App.whatsNew();
   }
-  async function loadHistory() {
+  async function loadUpdateHistory() {
     const { history } = await api('/api/server/updates');
     $('#srvHistory').innerHTML = history.length ? history.map((h) => `<li><b>${esc(h.subject)}</b> <span class="muted">· ${fmtTime(h.date)} · ${esc(h.hash)}</span></li>`).join('') : '<li class="muted">Not available</li>';
   }
@@ -4186,7 +4186,7 @@ async function drawMsgs() {
   $('#healthOn').addEventListener('change', async (e) => {
     try { await api('/api/server/health-email', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#healthMsg'), e.target.checked ? 'On.' : 'Off.', true); } catch (err) { App.flash($('#healthMsg'), err.message, false); }
   });
-  loaders.server = () => { loadPayments().catch(() => {}); loadHealth().catch(() => {}); loadLeaving().catch(() => {}); loadMoney().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  loaders.server = () => { loadPayments().catch(() => {}); loadHealth().catch(() => {}); loadLeaving().catch(() => {}); loadMoney().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadUpdateHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 
