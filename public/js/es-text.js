@@ -4068,4 +4068,11 @@ window.ES_TEXT = {
   'Your website': 'Tu sitio web',
   'Printed on the QR sign, so customers know where to find you.': 'Se imprime en el letrero con QR, para que los clientes sepan dónde encontrarte.',
   'Type your website like rentalsaroundtown.com, or leave it empty.': 'Escribe tu sitio web así: rentalsaroundtown.com, o déjalo vacío.',
+  // The business's own link on the QR code
+  'Use your own web address on the QR code': 'Usa tu propia dirección web en el código QR',
+  'Leave it empty and save to go back to the shuttle\'s own link.': 'Déjalo vacío y guarda para volver al enlace propio del transporte.',
+  'Saved. The QR code and the sign now use your link.': 'Guardado. El código QR y el letrero ahora usan tu enlace.',
+  'Saved. Back to the shuttle’s own link.': 'Guardado. De vuelta al enlace propio del transporte.',
+  'Type your link first.': 'Primero escribe tu enlace.',
+  'Your website sends it to {0}.': 'Tu sitio web lo envía a {0}.',
 };

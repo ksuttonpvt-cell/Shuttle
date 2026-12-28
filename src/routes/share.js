@@ -2,6 +2,18 @@
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
 const QRCode = require('qrcode');
 
+// The business's own link for the QR code and the printed sign, like rentalsaroundtown.com/ride.
+// Their website forwards it to the ride request page. Saved as https://host/path, or null if
+// it isn't a web address.
+function cleanQrLink(v) {
+  let u = String(v || '').trim(); if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
+  let url; try { url = new URL(u); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(url.hostname)) return null;
+  const out = `https://${url.host.toLowerCase()}${url.pathname === '/' ? '' : url.pathname.replace(/\/+$/, '')}${url.search}`;
+  return out.length > 200 ? null : out;
+}
+
 function mountShare(app, kit) {
   const {
     bad, baseUrl, featureOn, getSettings, num, q, qrText, requireRole, setSetting, trackedRide
@@ -43,7 +55,7 @@ function mountShare(app, kit) {
   app.get('/api/links', requireRole(), (req, res) => {
     const base = baseUrl(req);
     res.json({ links: [
-      { key: 'request', label: 'Customer: request a shuttle ride', url: `${base}/${getSettings().request_path || 'request'}` },
+      { key: 'request', label: 'Customer: request a shuttle ride', url: `${base}/${getSettings().request_path || 'request'}`, own: getSettings().qr_link || '' },
       { key: 'login', label: 'Staff sign-in', url: `${base}/login` },
       { key: 'driver', label: 'Driver app', url: `${base}/driver` },
       { key: 'advisor', label: 'Front desk', url: `${base}/advisor` },
@@ -53,10 +65,26 @@ function mountShare(app, kit) {
   app.get('/api/qr', requireRole(), async (req, res) => {
     const text = String(req.query.text || '');
     // Only make QR codes for links to this site, so it can't be used as an open QR generator.
-    if (!text.startsWith(baseUrl(req) + '/')) return bad(res, 'QR codes can only point to this site.');
+    const own = getSettings().qr_link; // ...or the business's own link to it (checked below)
+    if (!text.startsWith(baseUrl(req) + '/') && !(own && text === own)) return bad(res, 'QR codes can only point to this site.');
     if (text.length > 500) return bad(res, 'That link is too long for a QR code.');
     const png = await QRCode.toBuffer(qrText(text), { width: Math.min(num(req.query.size) || 320, 1024), margin: 2, errorCorrectionLevel: 'M' });
     res.type('png').set('Cache-Control', 'private, max-age=3600').send(png);
+  });
+
+  // "Check": does the business's own link really land on this shuttle's request page?
+  app.post('/api/qr-link/check', requireRole('admin'), async (req, res) => {
+    const link = cleanQrLink(req.body && req.body.url);
+    if (!link) return bad(res, 'Type your link like rentalsaroundtown.com/ride.');
+    const base = baseUrl(req); const path = getSettings().request_path || 'request';
+    const ours = (u) => [`${base}/${path}`, `${base}/request`].some((p) => u === p || u.startsWith(`${p}?`) || u.startsWith(`${p}/`));
+    try {
+      const r = await fetch(link, { signal: AbortSignal.timeout(8000), redirect: 'follow' });
+      if (ours(r.url)) return res.json({ ok: true, message: `✅ ${link} opens your ride request page.` });
+      res.json({ ok: false, message: `${link} opens ${r.url}, not your ride request page. On your website, forward it to ${base}/${path}.` });
+    } catch (e) {
+      res.json({ ok: false, message: `${link} didn't answer (${e.name === 'TimeoutError' ? 'timed out' : e.message}). Check the address, and that your website forwards it to ${base}/${path}.` });
+    }
   });
 
   // Track pages show their own QR so a customer can hand the link to someone else.
@@ -74,4 +102,4 @@ function mountShare(app, kit) {
   return { firstSteps };
 }
 
-module.exports = { mountShare };
+module.exports = { mountShare, cleanQrLink };

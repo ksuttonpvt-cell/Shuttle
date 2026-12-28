@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.82.0",
+    "date": "2026-12-28",
+    "title": "Your own web address on the QR code",
+    "changes": [
+      "🔗 QR codes & links → “Use your own web address on the QR code”: type a link on your own website, like rentalsaroundtown.com/ride. The QR code, the printed sign, Download QR and Send / share all use it.",
+      "✅ Check tells you whether your link really opens your ride request page. Your website has to forward it there first; the box shows the address to forward to.",
+      "↩️ Empty the box and save to go back to the shuttle's own link."
+    ]
+  },
+  {
     "version": "3.81.1",
     "date": "2026-12-28",
     "title": "Your note and website on the printed sign",
