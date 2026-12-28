@@ -3,6 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { cleanQrLink } = require('./share');
+
 function mountSettings(app, kit) {
   const {
     DEFAULT_SETTINGS, MAP_KEYS, RESERVED_PATHS, YES_NO_SETTINGS, bad, customerWipe, db, getSettings,
@@ -25,6 +27,10 @@ function mountSettings(app, kit) {
       }
       if (k === 'dealer_name' || k === 'brand_name') v = v.replace(/\s+/g, ' ').trim().slice(0, 80);
       if (k === 'dealer_name' && !v) return bad(res, 'Give your business a name.');
+      if (k === 'qr_link') {
+        v = cleanQrLink(v);
+        if (v === null) return bad(res, 'Type your link like rentalsaroundtown.com/ride, or leave it empty.');
+      }
       if (k === 'dealer_website') { // kept short for printing: no https://, no www., no trailing slash
         v = v.trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '');
         if (v && !/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[\w\-./~%]*)?$/i.test(v)) return bad(res, 'Type your website like rentalsaroundtown.com, or leave it empty.');

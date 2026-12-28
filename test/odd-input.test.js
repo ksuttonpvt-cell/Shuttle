@@ -216,3 +216,17 @@ test('the business website for the QR sign is saved short, and nonsense is refus
   for (const bad of ['not a site', 'javascript:alert(1)', 'nodot', '<b>x</b>.com']) assert.equal((await save(bad)).status, 400, bad);
   assert.equal((await save('')).data.settings.dealer_website, '');
 });
+
+test('own link for the QR code: saved tidy, shown with the request link, and the only outside link the QR maker draws', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  const save = (v) => admin('/api/settings', { method: 'PATCH', body: { qr_link: v } });
+  assert.equal((await save('RentalsAroundTown.com/ride/')).data.settings.qr_link, 'https://rentalsaroundtown.com/ride');
+  for (const bad of ['http://rentalsaroundtown.com/ride', 'not a link', 'javascript:alert(1)', 'https://user:pw@x.com/ride']) assert.equal((await save(bad)).status, 400, bad);
+  const req = (await admin('/api/links')).data.links.find((l) => l.key === 'request');
+  assert.equal(req.own, 'https://rentalsaroundtown.com/ride');
+  assert.equal((await admin(`/api/qr?text=${encodeURIComponent('https://rentalsaroundtown.com/ride')}`)).status, 200);
+  assert.equal((await admin(`/api/qr?text=${encodeURIComponent('https://rentalsaroundtown.com/other')}`)).status, 400);
+  assert.equal((await save('')).data.settings.qr_link, '');
+  assert.equal((await admin(`/api/qr?text=${encodeURIComponent('https://rentalsaroundtown.com/ride')}`)).status, 400);
+});
