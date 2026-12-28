@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.80.1",
+    "date": "2026-12-28",
+    "title": "License files",
+    "changes": [
+      "📄 Added a LICENSE file: Turas Lúbtha keeps all rights to its code, app, website and designs.",
+      "📄 Added THIRD-PARTY-NOTICES.md: every free, open-source piece the shuttle is built with, and its license. It's rebuilt with node scripts/notices.js."
+    ]
+  },
+  {
     "version": "3.80.0",
     "date": "2026-12-28",
     "title": "Drivers: does the customer know? and Who has who",
