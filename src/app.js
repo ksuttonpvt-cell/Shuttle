@@ -276,11 +276,17 @@ function createApp(db, opts = {}) {
   // Calls and texts to the business number: forms (Twilio, SignalWire, Telnyx calls) or JSON (Telnyx
   // texts). The raw body is kept: Telnyx signs it.
   const keepRaw = (req, res, buf) => { req.rawBody = buf; };
+  // A path part that must be one of a few words (Express 5 routes no longer take patterns like :slot(a|b)).
+  const onlyIf = (name, allowed) => (req, res, next) => (allowed.includes(req.params[name]) ? next() : next('route'));
   app.use('/api/phone/incoming', express.urlencoded({ extended: false, limit: '20kb', verify: keepRaw }), express.json({ limit: '50kb', verify: keepRaw }));
   // Routes that take pictures or files read their own (bigger) bodies.
   const OWN_BODY = ['/api/brand/logo', '/api/brand/logo-light', '/api/brand/icon', '/api/brand/banner', '/api/brand/wait-photo', '/api/vehicles/import', '/api/kiosk/admin/photos', '/api/kiosk/admin/config', '/api/parts/driver/deliver', '/api/driver/incidents'];
   app.use((req, res, next) => (OWN_BODY.includes(req.path) ? next()
     : express.json({ limit: /^\/api\/(me|users\/\d+)\/photo$/.test(req.path) ? '300kb' : /^\/api\/driver\/rides\/\d+\/photos$/.test(req.path) ? '3mb' : '100kb' })(req, res, next)));
+  // A request with no JSON body still gets an empty one (as before Express 5), so a missing body
+  // is a plain "please fill this in" answer, never a crash. Routes that read their own body
+  // (above) overwrite it.
+  app.use((req, res, next) => { if (req.body === undefined) req.body = {}; next(); });
   // Live numbers for Admin → Server.
   const stats = opts.stats || createStats({ timers: !opts.noTimers });
   const logbook = opts.logbook || createLogbook();
@@ -2810,7 +2816,7 @@ function createApp(db, opts = {}) {
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'X-Content-Type-Options': 'nosniff' });
     res.send(Buffer.from(m[2], 'base64'));
   });
-  app.post('/api/brand/:slot(logo|logo-light)', requireRole('admin'), express.json({ limit: '900kb' }), (req, res) => {
+  app.post('/api/brand/:slot', onlyIf('slot', ['logo', 'logo-light']), requireRole('admin'), express.json({ limit: '900kb' }), (req, res) => {
     const key = LOGO_SLOTS[req.params.slot];
     const m = /^data:([a-z/+]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body.data || ''));
     if (!m || !LOGO_TYPES[m[1]]) return bad(res, 'Upload a PNG, JPG, WebP or SVG image.');
@@ -2821,7 +2827,7 @@ function createApp(db, opts = {}) {
     setSetting(`${key}_v`, Date.now().toString(36));
     res.json({ settings: shareableSettings() });
   });
-  app.delete('/api/brand/:slot(logo|logo-light)', requireRole('admin'), (req, res) => {
+  app.delete('/api/brand/:slot', onlyIf('slot', ['logo', 'logo-light']), requireRole('admin'), (req, res) => {
     const key = LOGO_SLOTS[req.params.slot];
     q('DELETE FROM settings WHERE key IN (?, ?)').run(key, `${key}_v`);
     res.json({ settings: shareableSettings() });
@@ -6609,9 +6615,6 @@ function createApp(db, opts = {}) {
     index: false, maxAge: '30d',
     setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-store'); },
   }));
-  // Brand fonts for the Branded look (bundled, so pages don't depend on an outside font site).
-  app.use('/vendor/fonts/barlow', express.static(path.join(path.dirname(require.resolve('@fontsource/barlow/package.json')), 'files'), { maxAge: '30d' }));
-  app.use('/vendor/fonts/barlow-sc', express.static(path.join(path.dirname(require.resolve('@fontsource/barlow-semi-condensed/package.json')), 'files'), { maxAge: '30d' }));
   app.use('/vendor/leaflet', express.static(path.join(path.dirname(require.resolve('leaflet/package.json')), 'dist'), { maxAge: '30d' }));
 
   app.use('/api', (req, res) => bad(res, 'Not found.', 404));

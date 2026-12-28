@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.79.0",
+    "date": "2026-12-28",
+    "title": "Ready for Node 24, on Express 5",
+    "changes": [
+      "🔧 The server now runs on Express 5 (the current version of the web-server piece) and web-push 4 for notifications. Nothing changes on any screen.",
+      "🟢 Ready for Node 24: everything is tested on both Node 22 and Node 24. Server → At a glance now says how long this PC's Node gets security updates (Node 22: until April 30, 2027) and when to install Node 24.",
+      "🪶 Lighter: two font packages nothing used anymore were removed."
+    ]
+  },
+  {
     "version": "3.78.0",
     "date": "2026-12-26",
     "title": "Simpler Server page, Kiosk settings and Vehicles",

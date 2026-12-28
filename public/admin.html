@@ -3117,6 +3117,7 @@ async function drawMsgs() {
       [c?.tunnel?.ok ?? null, 'Cloudflare connection (server PC)', c ? esc(c.tunnel.note || '') : 'Checking…'],
       [s.version.last_error ? false : s.version.auto_update ? true : null, 'Automatic updates', s.version.last_error ? esc(s.version.last_error) : s.version.auto_update ? `On${s.version.last_check ? `, last checked ${fmtTime(s.version.last_check)}` : ''}` : esc(s.version.reason || 'Off')],
       [backupOk, 'Nightly backup', !s.backups ? 'Not set up' : !s.backups.time ? 'Turned off' : lastDaily ? `Last one ${fmtTime(lastDaily)} · ${s.backups.count} kept (${s.backups.total_mb} MB)` : `First one tonight at ${s.backups.time}`],
+      ...(s.machine.node_support ? [[s.machine.node_support.ok, 'Node.js (what the shuttle runs on)', esc(s.machine.node_support.note)]] : []),
       [diskOk, 'Disk space', s.disk ? `${mb(s.disk.free_mb)} free of ${mb(s.disk.total_mb)}` : 'Unknown'],
       [s.log_counts.error ? false : true, 'Errors in the last hour', s.log_counts.error ? `${s.log_counts.error} — see the log below` : 'None'],
     ];
