@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.81.1",
+    "date": "2026-12-28",
+    "title": "Your note and website on the printed sign",
+    "changes": [
+      "🖨 The printed QR sign now shows your “Who the shuttle is for” note (Settings → Rides → Shuttle hours), in a box under the headline, like “Free within 15 miles; pickup can take up to 1 hour.” The two-language sign shows it in English and Spanish.",
+      "🌐 New in Settings → Business: Your website (optional). It's printed on the QR sign under the link, like “🌐 rentalsaroundtown.com”. Paste it any way; it's saved short (no https://, no www.).",
+      "👀 The sign preview on the QR codes & links page shows it too.",
+      "🔧 Fixed: for businesses at an address like turaslubtha.com/yourname, the QR code was missing from the printed sign."
+    ]
+  },
+  {
     "version": "3.81.0",
     "date": "2026-12-28",
     "title": "Your own key for drive times and address search",

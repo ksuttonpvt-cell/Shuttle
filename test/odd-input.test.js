@@ -206,3 +206,13 @@ test('the booking page in Spanish gets its refusals in Spanish (the desks stay E
   const r = await admin('/api/rides', { body: { ...ride({ customer_name: '' }) } });
   assert.match(r.data.error, /Customer name is required/);
 });
+
+test('the business website for the QR sign is saved short, and nonsense is refused', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  const save = (v) => admin('/api/settings', { method: 'PATCH', body: { dealer_website: v } });
+  assert.equal((await save('https://www.RentalsAroundTown.com/')).data.settings.dealer_website, 'RentalsAroundTown.com');
+  assert.equal((await save('example.com/shuttle')).data.settings.dealer_website, 'example.com/shuttle');
+  for (const bad of ['not a site', 'javascript:alert(1)', 'nodot', '<b>x</b>.com']) assert.equal((await save(bad)).status, 400, bad);
+  assert.equal((await save('')).data.settings.dealer_website, '');
+});

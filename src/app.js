@@ -36,6 +36,7 @@ const DEFAULT_SETTINGS = {
   dealer_name: '',
   dealer_address: '',
   dealer_phone: '',
+  dealer_website: '',      // the business's own website, printed on the QR sign ("rentalsaroundtown.com")
   dealer_lat: '39.8283',   // the middle of the US until Setup puts the real spot here
   dealer_lng: '-98.5795',
   public_requests: '1',

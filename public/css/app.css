@@ -369,6 +369,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hover) 60%, transparent
 .qr-sign-top span { font-size: .68rem; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
 .qr-sign-q { font-size: 1.5rem; font-weight: 800; margin: .7rem 0 .2rem; }
 .qr-sign img { width: 72%; max-width: 230px; display: block; margin: 0 auto; image-rendering: pixelated; }
+.qr-sign-note { margin: 0 .7rem .5rem; padding: .35rem .5rem; border: 2px solid var(--brand, #475569); border-radius: 8px; font-size: .78rem; font-weight: 700; line-height: 1.3; color: #111; }
 .qr-sign-hint { font-size: .85rem; font-weight: 700; padding: .3rem 0 .9rem; color: #333; }
 .qr-section { margin: 1.4rem 0 .7rem; font-size: 1.1rem; }
 .qr-staff { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
