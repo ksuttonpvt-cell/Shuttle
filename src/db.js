@@ -498,6 +498,15 @@ function openDb(file) {
       longest_gap_s INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS shifts_started ON shifts(started_at);
+    -- Drive-time lookups and address searches per day, and which service answered
+    -- (stadia, ors, free, or estimate when no server did): for Settings → Map and the Server page.
+    CREATE TABLE IF NOT EXISTS map_calls (
+      day    TEXT NOT NULL,                -- 2026-12-28 (UTC)
+      kind   TEXT NOT NULL,                -- drive or search
+      source TEXT NOT NULL,
+      n      INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (day, kind, source)
+    );
     -- Server numbers per hour (every copy of the site adds its own): for the daily report.
     CREATE TABLE IF NOT EXISTS server_hours (
       hour     TEXT PRIMARY KEY,          -- 2026-11-17T21 (UTC)

@@ -193,7 +193,19 @@ function checkName(slug) {
 function usageIn(db) {
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
-  const set = Object.fromEntries(db.prepare("SELECT key, value FROM settings WHERE key IN ('features_on','features_off')").all().map((x) => [x.key, x.value]));
+  const set = Object.fromEntries(db.prepare("SELECT key, value FROM settings WHERE key IN ('features_on','features_off','road_provider')").all().map((x) => [x.key, x.value]));
+  // Drive-time lookups and address searches (the free servers have limits; see src/roads.js).
+  let maps = null;
+  try {
+    const day = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10);
+    const rows = db.prepare('SELECT day, source, SUM(n) AS n FROM map_calls WHERE day >= ? GROUP BY day, source').all(day(29));
+    const add = (pick) => rows.filter(pick).reduce((t, r) => t + r.n, 0);
+    maps = {
+      today: add((r) => r.day === day(0)), month: add(() => true),
+      free_month: add((r) => r.source === 'free' || r.source === 'estimate'),
+      own: ['stadia', 'ors'].includes(set.road_provider) ? set.road_provider : null,
+    };
+  } catch { /* an older copy without the table */ }
   const list = (v) => String(v || '').split(',').filter(Boolean);
   return {
     // By when the ride was for (not booked), leaving out cancelled ones and rides still to come.
@@ -206,6 +218,7 @@ function usageIn(db) {
     vans: one("SELECT COUNT(*) AS n FROM vehicles WHERE status <> 'retired' AND COALESCE(use, 'shuttle') <> 'loaner'").n,
     switched_on: list(set.features_on).filter((k) => OPT_IN.includes(k)),
     switched_off: list(set.features_off).length,
+    maps,
   };
 }
 function peopleIn(db) {
@@ -723,4 +736,4 @@ function scopedBus(bus, slug) {
   };
 }
 
-module.exports = { CATEGORIES, DEPENDS, createBusinesses, scopedBus, checkName, suggestName, peopleIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, OPT_IN, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };
+module.exports = { CATEGORIES, DEPENDS, createBusinesses, scopedBus, checkName, suggestName, peopleIn, usageIn, cleanPlan, planFromPreset, presetOf, freshPlans, TRIAL_TIERS, DEFAULT_PLANS, ADDONS, MAX_KIOSKS, PARTS_MODES, FEATURES, FEATURE_KEYS, OPT_IN, LIMITS, PLAN_PRESETS, NAME_RE, RESERVED, HANDOFF_SECONDS };

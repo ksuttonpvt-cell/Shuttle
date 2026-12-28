@@ -1,5 +1,36 @@
 [
   {
+    "version": "3.81.0",
+    "date": "2026-12-28",
+    "title": "Your own key for drive times and address search",
+    "changes": [
+      "🗺 Settings → Map has a new part: Drive times and address search. Pick Stadia Maps or openrouteservice, paste a key, tap Test, then Save. One key covers both route planning and address search.",
+      "🔒 The key stays on the server. It's never sent to any page; Settings shows only its last 4 characters.",
+      "🛟 If that service stops answering, the free servers take over, then the straight-line estimate, so Plan route and address search keep working.",
+      "📊 Settings shows how many route plans and address searches you've had in the last 30 days, and the Server page shows each business's map lookups today and this month.",
+      "Nothing changes until a manager adds a key: the free servers stay the default."
+    ]
+  },
+  {
+    "version": "3.80.2",
+    "date": "2026-12-28",
+    "title": "Tidier server code",
+    "changes": [
+      "🧹 The server's main file was 6,700 lines; it's now about 1,240, with the rest in 34 smaller files in src/routes/, one per area (accounts, rides, offers, shifts, kiosk, tracking, reports, phone, Server page, owner tools, nightly jobs…).",
+      "✅ Nothing you use changes: every page, button, text and setting works the same. All 332 tests pass on Node 22 and Node 24.",
+      "🔧 Each part now loads only the tools it uses, which makes fixes faster and safer from here on."
+    ]
+  },
+  {
+    "version": "3.80.1",
+    "date": "2026-12-28",
+    "title": "License files",
+    "changes": [
+      "📄 Added a LICENSE file: Turas Lúbtha keeps all rights to its code, app, website and designs.",
+      "📄 Added THIRD-PARTY-NOTICES.md: every free, open-source piece the shuttle is built with, and its license. It's rebuilt with node scripts/notices.js."
+    ]
+  },
+  {
     "version": "3.80.0",
     "date": "2026-12-28",
     "title": "Drivers: does the customer know? and Who has who",
