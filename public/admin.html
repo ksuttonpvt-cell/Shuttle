@@ -2238,6 +2238,7 @@ async function drawMsgs() {
         <div class="qr-sign" aria-label="Preview of the printable sign">
           <div class="qr-sign-top"><b>${esc(dealer)}</b><span>Service shuttle</span></div>
           <div class="qr-sign-q">Need a ride?</div>
+          ${signNote().en ? `<div class="qr-sign-note">ℹ️ ${esc(signNote().en)}</div>` : ''}
           <img src="${qrImg(req.url)}" alt="QR code to request a shuttle ride">
           <div class="qr-sign-hint">Scan with your phone camera</div>
         </div>
@@ -2306,6 +2307,11 @@ async function drawMsgs() {
   loaders.links = () => { loadLinks(); if (featureOn('spectate')) loadSpectate().catch((err) => { $('#specList').textContent = err.message; }); };
   // A one-page sign for the counter or waiting room: English, Spanish, or both on one page.
   // The sign is its own window (no staff translator there), so each language is written out here.
+  function signNote() {
+    const st = App.settings; const on = !!(st.features && st.features.hours);
+    const en = on ? String(st.who_rides || '').trim() : '';
+    return { en, es: (on && String(st.who_rides_es || '').trim()) || en };
+  }
   function printSign(url, lang = 'en') {
     if (App.markFirstStep) App.markFirstStep('qr'); // the getting-started step
     const dealer = App.settings.dealer_name || 'Dealership';
@@ -2318,6 +2324,11 @@ async function drawMsgs() {
     const L = both ? null : SIGN[lang] || SIGN.en;
     const two = (k, sep) => (both ? `${esc(SIGN.en[k])}${sep}<span class="es">${esc(SIGN.es[k])}</span>` : esc(L[k]));
     const link = lang === 'es' ? `${url}${url.includes('?') ? '&' : '?'}lang=es` : url; // a Spanish sign opens the booking page in Spanish; a two-language one follows the phone
+    // "Who the shuttle is for" (Settings → Rides → Shuttle hours), like "Free within 15 miles; pickup can take up to 1 hour":
+    // on the sign as on the booking page, in the sign's language (Spanish falls back to the English one).
+    const note = signNote();
+    const noteHtml = !note.en ? '' : both ? `<div class="note">ℹ️ ${esc(note.en)}${note.es !== note.en ? `<span class="es">${esc(note.es)}</span>` : ''}</div>`
+      : `<div class="note">ℹ️ ${esc(lang === 'es' ? note.es : note.en)}</div>`;
     const w = window.open('', '_blank', 'width=820,height=1060');
     if (!w) return alert('Allow pop-ups for this site to print the sign.');
     w.document.write(`<!doctype html><html lang="${lang === 'es' ? 'es' : 'en'}"><head><meta charset="utf-8"><title>${lang === 'es' ? 'Letrero del transporte' : 'Shuttle sign'}</title><style>
@@ -2330,10 +2341,13 @@ async function drawMsgs() {
       .both h1 { font-size: 46px; margin: 26px 0 4px; } .both h1 .es { display: block; font-size: 40px; margin-top: 4px; }
       .both p.sub { font-size: 19px; margin-bottom: 16px; } .both p.sub .es, .both .scan .es, .both .foot .es { display: block; margin-top: 4px; }
       .both img { width: 3.6in; height: 3.6in; } .both .scan { font-size: 21px; margin-top: 10px; } .both .foot { margin-top: 16px; }
-      .es { font-style: italic; }</style></head><body class="${both ? 'both' : ''}">
+      .note { max-width: 6.6in; margin: 0 auto 18px; padding: 12px 18px; border: 3px solid ${App.settings.brand_color || '#475569'}; border-radius: 12px; font-size: 21px; font-weight: bold; line-height: 1.3; }
+      .note .es { display: block; margin-top: 6px; font-weight: normal; }
+      .has-note img { width: 3.7in; height: 3.7in; } .both.has-note img { width: 3in; height: 3in; } .both .note { font-size: 18px; padding: 10px 16px; margin-bottom: 12px; }
+      .es { font-style: italic; }</style></head><body class="${[both ? 'both' : '', noteHtml ? 'has-note' : ''].filter(Boolean).join(' ')}">
       <div class="band"><b>${esc(dealer)}</b><span>${two('kind', ' · ')}</span></div>
-      <h1>${two('q', ' ')}</h1><p class="sub">${two('sub', ' ')}</p>
-      <img src="${location.origin}${qrImg(link, 1024)}" alt="QR code"><div class="scan">${two('scan', ' ')}</div>
+      <h1>${two('q', ' ')}</h1><p class="sub">${two('sub', ' ')}</p>${noteHtml}
+      <img src="${location.origin}${App.url(qrImg(link, 1024))}" alt="QR code"><div class="scan">${two('scan', ' ')}</div>
       <div class="url">${esc(shortUrl(link))}</div>
       ${phone ? `<div class="foot">${both ? `${esc(SIGN.en.call)} ${esc(phone)}<span class="es">${esc(SIGN.es.call)} ${esc(phone)}</span>` : `${esc(L.call)} ${esc(phone)}`}</div>` : ''}
       <script>document.querySelector('img').onload = () => setTimeout(() => print(), 150);<\/script></body></html>`);
