@@ -382,6 +382,16 @@
         </div>
         <input type="hidden" name="mapbox_token"><input type="hidden" name="maptiler_key"><input type="hidden" name="stadia_key"><input type="hidden" name="thunderforest_key"><input type="hidden" name="google_maps_key">
         <p class="small muted" style="margin:.6rem 0 0">Prices and free amounts change; check each service's own pricing page. Pages pick up a change the next time they open.</p>
+        <h3 style="margin:1.4rem 0 .2rem">Drive times and address search</h3>
+        <p class="small muted" style="margin-top:0">Drive times put a driver's stops in the quickest order when they tap Plan route. Address search finds an address as staff and customers type it. Both use free public servers unless you add a key. Those are run by volunteers and can turn busy sites away. One key covers both, and it stays on the server: it's never shown on any page. If the service stops answering, the free servers take over.</p>
+        <fieldset class="opt-group map-choices" style="margin-top:0" id="roadChoices"></fieldset>
+        <div id="roadKeyBox" hidden>
+          <label for="roadKey" id="roadKeyLabel">Key</label>
+          <div class="linkbox"><input id="roadKey" type="password" autocomplete="off" spellcheck="false"><button type="button" class="btn-ghost btn-sm" id="roadKeyTest">Test</button></div>
+          <details style="margin-top:.5rem"><summary class="small">How to get a key</summary><ol class="small steps-list" id="roadKeySteps"></ol></details>
+        </div>
+        <div id="roadMsg"></div>
+        <p class="small muted" id="roadCounts" style="margin:.5rem 0 0"></p>
       </div>
       <div id="setMsg"></div>
       <button style="margin-top:1rem">Save settings</button>
@@ -3473,7 +3483,14 @@ async function drawMsgs() {
     const extras = u.switched_on.map((k) => names[k] || k);
     return `<div class="biz-use small"><span class="badge ${state[1]}">${esc(state[0])}</span>${full.length ? ` <span class="badge b-warn" title="Ready for a bigger plan">Using ${esc(full.join(' and '))}</span>` : ''}
       <div class="muted">${u.rides_total} ride${u.rides_total === 1 ? '' : 's'} in all${u.last_shift ? ` · last shift ${esc(days(u.last_shift) === 0 ? 'today' : `${days(u.last_shift)}d ago`)}` : ' · no shifts yet'}</div>
-      ${extras.length ? `<div class="muted">Switched on: ${esc(extras.join(', '))}</div>` : ''}</div>`;
+      ${extras.length ? `<div class="muted">Switched on: ${esc(extras.join(', '))}</div>` : ''}${mapsLine(u.maps)}</div>`;
+  }
+  // Drive-time lookups and address searches: on the business's own key, or on the free servers.
+  const ROAD_NAMES = { stadia: 'Stadia Maps', ors: 'openrouteservice' };
+  function mapsLine(m) {
+    if (!m || !m.month) return '';
+    const how = m.own ? (m.free_month ? `own key (${ROAD_NAMES[m.own]}), ${m.free_month} on the free servers` : `own key (${ROAD_NAMES[m.own]})`) : 'free servers';
+    return `<div class="muted">Map lookups: ${m.today} today · ${m.month} in 30 days · ${esc(how)}</div>`;
   }
   // The check-up: who to call first, and one line on how each business is doing.
   const CHECK = { call: ['📞', 'Call soon', 'b-urgent'], watch: ['👀', 'Keep an eye on', 'b-warn'], good: ['✅', 'Doing fine', 'b-ok'] };
@@ -4665,9 +4682,58 @@ async function drawMsgs() {
     body.ro_numbers = sf.elements.ro_numbers.checked ? '1' : '0';
     { const [b1, b2, b3] = ['busy_at_min', 'very_busy_at_min', 'busy_full_min'].map((k) => Number(sf.elements[k].value));
       if (!(b1 <= b2 && b2 <= b3)) { location.hash = 'settings/rides'; return App.flash($('#setMsg'), 'Busy meter: “busy” has to come before “very busy”, and the meter fills last.'); } }
+    if (roadDirty()) {
+      try { showRoads(await api('/api/settings/roads', { method: 'PUT', body: { provider: roadPick(), key: $('#roadKey').value.trim() } })); }
+      catch (err) { location.hash = 'settings/maps'; return App.flash($('#setMsg'), err.message); }
+    }
     try { const { settings } = await api('/api/settings', { method: 'PATCH', body }); App.settings = settings; App.flash($('#setMsg'), 'Saved.', true); }
     catch (err) { App.flash($('#setMsg'), err.message); }
   };
+
+  // ---------- Drive times and address search (the business's own key, kept on the server) ----------
+  const ROADS = {
+    free: { name: 'Free public servers', note: 'No account. Fine to start with; they can turn busy sites away.' },
+    stadia: { name: 'Stadia Maps', note: 'One key for drive times and address search. A business needs a paid plan.',
+      steps: () => [`Make an account at <a href="https://client.stadiamaps.com/" target="_blank" rel="noopener">client.stadiamaps.com</a> and pick a plan that allows business use.`,
+        'Create an <b>API key</b> (not a domain), copy it and paste it here.'] },
+    ors: { name: 'openrouteservice', note: 'Free key with a daily limit (a few hundred route plans a day).',
+      steps: () => [`Make an account at <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">openrouteservice.org</a>.`,
+        'Open the <b>Dashboard</b> and request a <b>Standard</b> token.', 'Copy the key and paste it here.'] },
+  };
+  let roadSaved = { provider: 'free', key_end: '' };
+  $('#roadChoices').innerHTML = Object.entries(ROADS).map(([id, m]) => `<label class="check"><input type="radio" name="road_choice" value="${id}"> <span><b>${m.name}</b> <span class="muted">${m.note}</span></span></label>`).join('');
+  const roadPick = () => (sf.querySelector('[name=road_choice]:checked') || { value: 'free' }).value;
+  const roadDirty = () => roadPick() !== roadSaved.provider || !!$('#roadKey').value.trim();
+  function syncRoad() {
+    const id = roadPick(); const m = ROADS[id];
+    $('#roadKeyBox').hidden = !m.steps;
+    App.flash($('#roadMsg'), '');
+    if (!m.steps) return;
+    $('#roadKeyLabel').textContent = `${m.name} API key`;
+    $('#roadKey').placeholder = id === roadSaved.provider && roadSaved.key_end ? `Saved: ends in ${roadSaved.key_end}. Paste a new one to change it.` : 'Paste the key';
+    $('#roadKeySteps').innerHTML = m.steps().map((x) => `<li>${x}</li>`).join('') + '<li>Tap <b>Test</b>, then <b>Save settings</b>.</li>';
+  }
+  function showRoads(r) {
+    roadSaved = r; $('#roadKey').value = '';
+    const pick = sf.querySelector(`[name=road_choice][value="${r.provider}"]`); if (pick) pick.checked = true;
+    syncRoad();
+    const c = r.counts;
+    $('#roadCounts').innerHTML = c.drive_30d || c.search_30d
+      ? [`<span>Route plans, last 30 days: ${c.drive_30d}</span>`, `<span>Address searches: ${c.search_30d}</span>`, `<span>Today: ${c.drive_today + c.search_today}</span>`,
+        r.provider !== 'free' && c.backup_30d ? `<span>Answered by the free servers instead: ${c.backup_30d}</span>` : ''].filter(Boolean).join(' · ')
+      : '<span>No route plans or address searches in the last 30 days.</span>';
+  }
+  sf.addEventListener('change', (e) => { if (e.target.name === 'road_choice') syncRoad(); });
+  $('#roadKeyTest').onclick = async () => {
+    const id = roadPick(); const m = ROADS[id];
+    App.flash($('#roadMsg'), 'Testing…', true);
+    try {
+      const r = await api('/api/settings/roads/test', { method: 'POST', body: { provider: id, key: $('#roadKey').value.trim() } });
+      App.flash($('#roadMsg'), r.ok ? `It works: ${m.name} gave a drive time (${r.drive.minutes} min) and found “${r.search.found}”. Tap Save settings to use it.`
+        : `${m.name} didn't answer with this key. ${[!r.drive.ok && `Drive times: ${r.drive.error}.`, !r.search.ok && `Address search: ${r.search.error}.`].filter(Boolean).join(' ')}`, r.ok);
+    } catch (err) { App.flash($('#roadMsg'), err.message); }
+  };
+  api('/api/settings/roads').then(showRoads).catch(() => {});
 
   // ---------- Map ----------
   // One key box; it shows the key for the service picked and saves into that service's setting.

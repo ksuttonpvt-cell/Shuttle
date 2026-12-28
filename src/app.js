@@ -14,6 +14,7 @@ const { createLogbook } = require('./logbook');
 const { createLimits } = require('./limits');
 const { createBus } = require('./cluster');
 const { createThrottle } = require('./throttle');
+const roads = require('./roads');
 
 // The site's version (package.json) and the "What's new" list (changelog.json).
 // Both change only with an update, which restarts the site, so they're read once.
@@ -427,6 +428,21 @@ function createApp(db, opts = {}) {
     const m = MAP_KEYS[s.map_provider];
     const key = m && String(s[m.setting] || '');
     return m && m.re.test(key) ? { provider: s.map_provider, key, host: m.host } : { provider: 'osm', key: '', host: 'tile.openstreetmap.org' };
+  }
+  // Drive times and address search: the business's own key if it set one (src/roads.js), then the
+  // free servers. Every lookup is counted per day, by which service answered.
+  const countMap = (kind, source) => {
+    try {
+      q('INSERT INTO map_calls (day, kind, source, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, kind, source) DO UPDATE SET n = n + 1')
+        .run(new Date(now()).toISOString().slice(0, 10), kind, source);
+    } catch { /* a count is never worth failing a ride over */ }
+  };
+  function roadRouter() {
+    const own = roads.roadService(getSettings());
+    return roads.routerChain([
+      own && { name: own.id, router: roads.createKeyedRouter(own, { fetchImpl: opts.roadFetch || fetch }) }, // roadFetch: tests only
+      opts.router && { name: 'free', router: opts.router },
+    ], { used: (src) => countMap('drive', src), log: (m) => console.log(new Date().toLocaleString(), '[routes]', m) });
   }
   // Where "Message Turas Lúbtha" goes: the owner's box (hosted businesses get it from the front door).
   const ownerSupport = () => opts.ownerSupport || (opts.businesses && opts.businesses.support) || null;
@@ -868,7 +884,7 @@ function createApp(db, opts = {}) {
   const { scheduleOfferSweep } = require('./routes/offers').mountOffers(app, {
     FRESH_MS, IS_DRIVER, OPEN_STATUSES, RIDE_SELECT, bad, brief, bus, cap, dealerOrigin, featureOn, freshSpot,
     getSettings, jobsHere, live, liveRoute, now, num, opts, placeWord, preferredOf: (...a) => preferredOf(...a),
-    publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion: () => ridesVersion, withLinks
+    publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion: () => ridesVersion, roadRouter, withLinks
   });
   // ---------- rides: the list, booking, changes, and the shared ride lists (src/routes/rides.js) ----------
   const { RIDE_FIELDS, bookFromReady, cleanRide, insertRide, queuePositions, serviceAdvisor, stampPlace, tellAdvisor, waitingForReady } = require('./routes/rides').mountRides(app, {
@@ -1131,7 +1147,7 @@ function createApp(db, opts = {}) {
   });
   // ---------- geocoding (address search) (src/routes/geocode.js) ----------
   const { geoCache, geocode, lookupAddress } = require('./routes/geocode').mountGeocode(app, {
-    bad, clientIp, dealerOrigin, getSettings, limits, opts, requireRole, str
+    bad, clientIp, countMap, dealerOrigin, getSettings, limits, opts, q, requireRole, setSetting, str
   });
   // ---------- pages ----------
   // Pages are never cached. Every script/stylesheet link in them carries a stamp made

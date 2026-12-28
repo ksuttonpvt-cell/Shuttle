@@ -7,7 +7,7 @@ function mountOffers(app, kit) {
   const {
     FRESH_MS, IS_DRIVER, OPEN_STATUSES, RIDE_SELECT, bad, brief, bus, cap, dealerOrigin, featureOn,
     freshSpot, getSettings, jobsHere, live, liveRoute, now, num, opts, placeWord, preferredOf,
-    publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion, withLinks
+    publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion, roadRouter, withLinks
   } = kit; // ridesVersion: read through a function (it is set later or can change)
 
   // ---------- nearby ride offers ----------
@@ -177,7 +177,7 @@ function mountOffers(app, kit) {
         if (i >= 0 && distanceKm(start, dealer) >= 0.25) sequence.splice(i, 0, 0);
       }
     }
-    const plan = await planTrip({ start, dealer: { ...dealer }, rides: tripRides, router: opts.router, capacity, sequence,
+    const plan = await planTrip({ start, dealer: { ...dealer }, rides: tripRides, router: roadRouter(), capacity, sequence,
       log: (m) => console.log(new Date().toLocaleString(), '[routes]', m) });
     if (capacity && plan.peak > capacity) {
       const e = new Error(keepOrder
