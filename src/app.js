@@ -41,6 +41,11 @@ const DEFAULT_SETTINGS = {
   dealer_lat: '39.8283',   // the middle of the US until Setup puts the real spot here
   dealer_lng: '-98.5795',
   public_requests: '1',
+  ask_airport: '1',        // the customer request page asks: airport ride? (needs the flights tool)
+  ask_accessible: '1',     // ...wheelchair-accessible van? (needs the accessible tool)
+  ask_return: '1',
+  text_button: '1',
+  driver_alerts_off: '0',  // drivers may turn off their own new-ride alerts (beep, buzz, banner); otherwise the manager keeps them on        // a "Text us" button on the customer's tracking page (only when the number customers see takes texts)         // ...a ride back on another day? (needs the return-trip tool)
   customer_actions: '1', // customers can say they're running late or cancel from their tracking page
   staff_signup: '1', // new staff can ask for an account from the sign-in page (an admin approves it)
   // Driver location: always on while the driver page is open. On a low phone battery
@@ -107,7 +112,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['driver_alerts_off', 'text_button', 'ask_airport', 'ask_accessible', 'ask_return', 'customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 // How the server is laid out:
 //   this file      the core every part shares: the plan's limits, settings, ride helpers, customer

@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.83.0",
+    "date": "2026-12-29",
+    "title": "You choose what customers and drivers can switch",
+    "changes": [
+      "☑️ Settings → Rides & customers → More options → Customers: turn each question on the customer request page on or off: ✈️ going to or coming from the airport, ♿ wheelchair-accessible van, ↩️ a ride back on another day.",
+      "💬 New switch in the same place: show a “Text us” button on the customer's tracking page. Turn it off if your number can't get texts. “Call us” always shows when you have a phone number.",
+      "📱 Applies to everyone who requests a ride from your link, QR code or a texted link. Your staff can still mark rides as airport, accessible or with a ride back.",
+      "🔔 New-ride alerts on the driver phone are now the manager's call: Settings → Drivers → “Let drivers turn off their new-ride alerts”. It's off, so alerts are always on and drivers see “On” with no button.",
+      "🔧 Fixed: an empty box could show under New-ride alerts on the driver's Me page (the place for picking a loop route, when there's none to pick)."
+    ]
+  },
+  {
     "version": "3.82.0",
     "date": "2026-12-28",
     "title": "Your own web address on the QR code",

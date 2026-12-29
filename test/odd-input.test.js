@@ -230,3 +230,16 @@ test('own link for the QR code: saved tidy, shown with the request link, and the
   assert.equal((await save('')).data.settings.qr_link, '');
   assert.equal((await admin(`/api/qr?text=${encodeURIComponent('https://rentalsaroundtown.com/ride')}`)).status, 400);
 });
+
+test('the request page questions (airport, wheelchair van, ride back) can each be turned off', async () => {
+  const admin = client();
+  await admin('/api/login', { body: { email: 'admin@test.local', password: 'adminpass1' } });
+  await admin('/api/settings', { method: 'PATCH', body: { public_requests: '1', features_on: 'flights,accessible,returns' } });
+  const page = async () => (await admin('/api/public/info')).data;
+  const before = await page();
+  assert.deepEqual([before.flights, before.accessible, before.returns], [true, true, true]);
+  await admin('/api/settings', { method: 'PATCH', body: { ask_airport: '0', ask_return: '0' } });
+  const after = await page();
+  assert.deepEqual([after.flights, after.accessible, after.returns], [false, true, false]);
+  await admin('/api/settings', { method: 'PATCH', body: { ask_airport: '1', ask_return: '1' } });
+});

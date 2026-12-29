@@ -320,6 +320,7 @@
     let loops; try { ({ loops } = await api('/api/loops')); } catch { return; }
     loops = loops.filter((l) => l.active);
     if (!loops.length) { box.remove(); return; }
+    box.hidden = false; // shown only once there's a loop to pick
     box.innerHTML = `<div class="set-row"><div><b>Loop route</b><div class="small muted">Riders at the stops see your van and when it gets to them.</div></div>
       <select id="loopSel" aria-label="Loop route" style="max-width:12rem"><option value="">Not on a loop</option>${loops.map((l) => `<option value="${l.id}" ${l.id === me.loop_id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div><div id="loopMsg"></div>`;
     $('#loopSel').onchange = async (e) => {
@@ -353,11 +354,11 @@
         ${App.featureOn('fuel') ? `<div class="set-row"><div><b>Fuel or charge</b><div class="small muted">Log a fill-up or a charge for ${veh ? esc(veh.name) : 'your van'}.</div></div>
           <button class="btn-ghost btn-sm" id="fuelBtn">Log it</button></div>` : ''}
         <div class="set-row"><div><b>New-ride alerts</b><div class="small muted">A beep, a buzz and a banner when a ride comes in.</div></div>
-          <button class="btn-ghost btn-sm" id="alertBtn">${alerts.on ? 'Turn off' : 'Turn on'}</button></div>
+          ${alerts.mayMute ? `<button class="btn-ghost btn-sm" id="alertBtn">${alerts.on ? 'Turn off' : 'Turn on'}</button>` : '<span class="small muted">On</span>'}</div>
         ${mayToggle() ? `<div class="set-row"><div><b>Keep screen on</b><div class="small muted">So your location keeps sharing during the shift.</div></div>
           <button class="btn-ghost btn-sm" id="wakeBtn">${wake.wanted ? 'Let it sleep' : 'Keep it on'}</button></div>` : ''}
       </div>
-      ${App.featureOn('loops') ? '<div id="loopPick" class="set-list"></div>' : ''}
+      ${App.featureOn('loops') ? '<div id="loopPick" class="set-list" hidden></div>' : ''}
       <button class="btn-ghost btn-block" id="endShift" style="margin-top:.8rem">End shift</button>` : `
       <div class="shift-head"><span class="pill">Off shift</span></div>
       <p class="small muted" style="margin:.5rem 0 0">Start your shift on <a href="#today">Today</a>.</p>`;
@@ -441,7 +442,7 @@
       };
       if ($('#fuelBtn')) $('#fuelBtn').onclick = logFuel;
       if ($('#wakeBtn')) $('#wakeBtn').onclick = () => { wake.set(!wake.wanted); drawShift(); };
-      $('#alertBtn').onclick = () => { alerts.set(!alerts.on); drawShift(); };
+      if ($('#alertBtn')) $('#alertBtn').onclick = () => { alerts.set(!alerts.on); drawShift(); };
     } else {
       $('#startShift').onclick = async () => {
         alerts.unlock(); // a tap lets the phone play the alert sound later
@@ -760,8 +761,11 @@
   // Beep + vibrate + banner when a new ride comes in or one is assigned to you.
   // When the app is in the background, a phone notification is shown instead (if allowed).
   const alerts = (() => {
-    let on = true; let audio = null; let seen = null; const self = new Set(); // rides this driver took themselves
-    try { on = localStorage.getItem('shuttle.alerts') !== 'off'; } catch { /* storage blocked */ }
+    let mine = true; let audio = null; let seen = null; const self = new Set(); // rides this driver took themselves
+    try { mine = localStorage.getItem('shuttle.alerts') !== 'off'; } catch { /* storage blocked */ }
+    // The manager decides whether drivers may turn alerts off (Settings → Drivers); if not, they're always on.
+    const mayMute = () => App.settings.driver_alerts_off === '1';
+    const isOn = () => mine || !mayMute();
     function unlock() {
       try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no audio */ }
     }
@@ -783,17 +787,18 @@
       clearTimeout(el._t); el._t = setTimeout(() => el.remove(), 20000);
     }
     return {
-      get on() { return on; },
-      set(v) { on = v; if (on) unlock(); try { localStorage.setItem('shuttle.alerts', on ? 'on' : 'off'); } catch { /* storage blocked */ } },
+      get on() { return isOn(); },
+      get mayMute() { return mayMute(); },
+      set(v) { mine = v; if (isOn()) unlock(); try { localStorage.setItem('shuttle.alerts', mine ? 'on' : 'off'); } catch { /* storage blocked */ } },
       unlock,
       tookMyself(ids) { ids.forEach((id) => self.add(id)); },
-      ding() { if (!on) return; beep(); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); },
+      ding() { if (!isOn()) return; beep(); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); },
       // Compare this refresh's rides with the last one and alert on anything new for this driver.
       check(list) {
         const mineOrOpen = list.filter((r) => !r.driver_id || r.driver_id === me.id);
         const key = (r) => `${r.id}:${r.driver_id === me.id ? 'me' : 'open'}`;
         const now = new Set(mineOrOpen.map(key));
-        if (seen && on && me.on_duty) {
+        if (seen && isOn() && me.on_duty) {
           const fresh = mineOrOpen.filter((r) => !seen.has(key(r)) && !(r.driver_id === me.id && self.has(r.id)));
           if (fresh.length) {
             const r = fresh[0];
