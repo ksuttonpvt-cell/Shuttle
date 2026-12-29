@@ -45,6 +45,11 @@ const DEFAULT_SETTINGS = {
   ask_accessible: '1',     // ...wheelchair-accessible van? (needs the accessible tool)
   ask_return: '1',
   text_button: '1',
+  track_calendar: '1',     // tracking page buttons, each one on or off: Add to calendar,
+  track_share: '1',        // ...Share,
+  track_late: '1',         // ...I'm running late, (these three also need customer_actions on)
+  track_move: '1',         // ...Change time (needs the move tool),
+  track_cancel: '1',       // ...Cancel ride
   driver_alerts_off: '0',  // drivers may turn off their own new-ride alerts (beep, buzz, banner); otherwise the manager keeps them on        // a "Text us" button on the customer's tracking page (only when the number customers see takes texts)         // ...a ride back on another day? (needs the return-trip tool)
   customer_actions: '1', // customers can say they're running late or cancel from their tracking page
   staff_signup: '1', // new staff can ask for an account from the sign-in page (an admin approves it)
@@ -112,7 +117,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['driver_alerts_off', 'text_button', 'ask_airport', 'ask_accessible', 'ask_return', 'customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['track_calendar', 'track_share', 'track_late', 'track_move', 'track_cancel', 'driver_alerts_off', 'text_button', 'ask_airport', 'ask_accessible', 'ask_return', 'customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 // How the server is laid out:
 //   this file      the core every part shares: the plan's limits, settings, ride helpers, customer

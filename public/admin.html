@@ -327,8 +327,18 @@
         <label class="check" data-ask="accessible"><input type="checkbox" name="ask_accessible"> ♿ “I need a wheelchair-accessible van”</label>
         <label class="check" data-ask="returns"><input type="checkbox" name="ask_return"> ↩️ “I also need a ride back on another day”</label>
       </div>
-      <label class="check"><input type="checkbox" name="text_button"> Show a “Text us” button on the customer's tracking page (turn off if your number can't get texts; “Call us” always shows)</label>
-      <label class="check"><input type="checkbox" name="customer_actions"> Let customers say they're running late or cancel from their tracking page (the driver gets a notification)</label>
+      <p class="small muted" style="margin:.6rem 0 .2rem">Buttons on the customer's tracking page (“Call us” always shows when you have a phone number):</p>
+      <div style="margin:0 0 .4rem 1.6rem">
+        <label class="check"><input type="checkbox" name="text_button"> Text us <span class="small muted">(turn off if your number can't get texts)</span></label>
+        <label class="check"><input type="checkbox" name="track_calendar"> Add to calendar</label>
+        <label class="check"><input type="checkbox" name="track_share"> Share</label>
+        <label class="check"><input type="checkbox" name="customer_actions"> Let customers change their ride from the tracking page (the driver gets a notification):</label>
+        <div id="trackChange" style="margin:0 0 .2rem 1.6rem">
+          <label class="check"><input type="checkbox" name="track_late"> I'm running late</label>
+          <label class="check" id="trackMoveBox"><input type="checkbox" name="track_move"> Change time</label>
+          <label class="check"><input type="checkbox" name="track_cancel"> Cancel ride</label>
+        </div>
+      </div>
       <h3 style="margin:1.2rem 0 .2rem">Ride offers</h3>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="ride_offers"> Offer waiting rides to the closest free driver (they get a ding and can take it or pass; if they pass, it goes to the next closest)</label>
       <h3 style="margin:1.2rem 0 .2rem">Rides left open</h3>
@@ -2971,10 +2981,13 @@ async function drawMsgs() {
     if (sf.elements.service_radius_mi.value === '') sf.elements.service_radius_mi.value = '0';
     if (!sf.elements.timezone.value) sf.elements.timezone.value = 'America/Denver';
     sf.elements.public_requests.checked = settings.public_requests === '1';
-    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button']) sf.elements[k].checked = settings[k] !== '0';
+    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button', 'track_calendar', 'track_share', 'track_late', 'track_move', 'track_cancel']) sf.elements[k].checked = settings[k] !== '0';
     { const ft = settings.features || App.settings.features || {}; let any = false; // only the questions whose tool is on
       document.querySelectorAll('#askBoxes [data-ask]').forEach((l) => { l.hidden = !ft[l.dataset.ask]; any = any || !l.hidden; }); $('#askBoxes').hidden = !any; }
     sf.elements.customer_actions.checked = settings.customer_actions !== '0';
+    { const ft = settings.features || App.settings.features || {}; $('#trackMoveBox').hidden = !ft.move; // Change time needs the move tool
+      const sync = () => { $('#trackChange').querySelectorAll('input').forEach((i) => { i.disabled = !sf.elements.customer_actions.checked; }); };
+      sf.elements.customer_actions.onchange = sync; sync(); }
     sf.elements.staff_signup.checked = settings.staff_signup !== '0';
     sf.elements.gps_low_battery_pct.innerHTML = [10, 15, 20, 25, 30, 40, 50].map((n) => `<option value="${n}">${n}%</option>`).join('');
     sf.elements.gps_low_battery_pct.value = settings.gps_low_battery_pct || '20';
@@ -4720,7 +4733,7 @@ async function drawMsgs() {
     { const m = mapOf(); if (m.setting && !sf.elements[m.setting].value.trim()) { location.hash = 'settings/maps'; return App.flash($('#setMsg'), `To use ${m.name}, paste its key on the Map page first.`); } }
     const body = Object.fromEntries(new FormData(sf));
     body.public_requests = sf.elements.public_requests.checked ? '1' : '0';
-    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button']) body[k] = sf.elements[k].checked ? '1' : '0';
+    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button', 'track_calendar', 'track_share', 'track_late', 'track_move', 'track_cancel']) body[k] = sf.elements[k].checked ? '1' : '0';
     body.customer_actions = sf.elements.customer_actions.checked ? '1' : '0';
     body.staff_signup = sf.elements.staff_signup.checked ? '1' : '0';
     body.gps_low_battery_pct = sf.elements.gps_low_battery_pct.value;

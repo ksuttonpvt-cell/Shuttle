@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.84.0",
+    "date": "2026-12-29",
+    "title": "Every tracking page button can be switched off",
+    "changes": [
+      "🔘 Settings → Rides & customers → More options → Customers: a switch for each button on the customer's tracking page: Text us, Add to calendar, Share, I'm running late, Change time and Cancel ride. “Call us” always shows when you have a phone number.",
+      "🔒 A button that's off is refused by the server too, not just hidden."
+    ]
+  },
+  {
     "version": "3.83.0",
     "date": "2026-12-29",
     "title": "You choose what customers and drivers can switch",

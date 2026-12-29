@@ -173,7 +173,7 @@
       buttons.push(`<a class="cust-btn" href="${App.telLink(dealer.phone)}">${S('Call us', 'Llámenos')}</a>`);
       if (dealer.can_text) buttons.push(`<a class="cust-btn" href="${smsLink(dealer.phone, S(`Hi, this is ${ride.customer_first_name} about my shuttle ride (${link}). `, `Hola, soy ${ride.customer_first_name}, sobre mi viaje en el shuttle (${link}). `))}">${S('Text us', 'Envíenos un texto')}</a>`);
     }
-    if (open && minsUntil(ride.scheduled_at) > 20 && ['requested', 'assigned'].includes(ride.status)) {
+    if (data.can_calendar !== false && open && minsUntil(ride.scheduled_at) > 20 && ['requested', 'assigned'].includes(ride.status)) {
       buttons.push(`<a class="cust-btn" href="/api/public/track/${encodeURIComponent(token)}/calendar">${S('Add to calendar', 'Agregar al calendario')}</a>`);
     }
 
@@ -183,20 +183,20 @@
 
     // Running late / cancel.
     const ch = $('#change');
-    ch.classList.toggle('hidden', !data.can_change && !open);
+    ch.classList.toggle('hidden', !data.can_change && !(open && data.can_share !== false));
     if (data.can_change && !changeOpen) {
       ch.innerHTML = `<div class="cust-links">
-          <button type="button" class="btn-ghost" id="lateBtn">${S("I'm running late", 'Voy tarde')}</button>
+          ${data.can_late !== false ? `<button type="button" class="btn-ghost" id="lateBtn">${S("I'm running late", 'Voy tarde')}</button>` : ''}
           ${data.can_move ? `<button type="button" class="btn-ghost" id="moveBtn">${S('Change time', 'Cambiar hora')}</button>` : ''}
-          <button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button>
+          ${data.can_share !== false ? `<button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button>` : ''}
         </div>
-        <div class="cust-cancel"><button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">${S('Cancel ride', 'Cancelar viaje')}</button></div><div id="changeMsg"></div>`;
-      $('#lateBtn').onclick = late; $('#cancelBtn').onclick = cancel; $('#shareBtn').onclick = shareRide;
+        ${data.can_cancel !== false ? `<div class="cust-cancel"><button type="button" class="btn-quiet btn-danger-text" id="cancelBtn">${S('Cancel ride', 'Cancelar viaje')}</button></div>` : ''}<div id="changeMsg"></div>`;
+      if ($('#lateBtn')) $('#lateBtn').onclick = late; if ($('#cancelBtn')) $('#cancelBtn').onclick = cancel; if ($('#shareBtn')) $('#shareBtn').onclick = shareRide;
       if ($('#moveBtn')) $('#moveBtn').onclick = moveRide;
-    } else if (!data.can_change && open) {
+    } else if (!data.can_change && open && data.can_share !== false) {
       ch.classList.remove('hidden');
       if (!$('#shareBtn', ch) || $('#lateBtn', ch)) { ch.innerHTML = `<div class="cust-links"><button type="button" class="btn-ghost" id="shareBtn">${S('Share', 'Compartir')}</button></div><div id="changeMsg"></div>`; $('#shareBtn').onclick = shareRide; }
-    }
+    } else if (!data.can_change) ch.innerHTML = ''; // nothing to show: every button here is switched off
 
     const mapWasHidden = $('#mapCard').classList.contains('hidden');
     $('#mapCard').classList.toggle('hidden', !open);
