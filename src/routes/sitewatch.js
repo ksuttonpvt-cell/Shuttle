@@ -5,7 +5,7 @@ const { toE164 } = require('../sms');
 function mountSiteWatch(app, kit) {
   const {
     SUPPORT_HOOK_RE, bad, bizDomain, bizOut, bizUrl, bizzes, db, getSettings, hosted, jobsHere, mailer,
-    opts, push, q, quietly, relAvailable, requireRole, setSetting, sms, str, supportToDiscord, tz
+    opts, push, q, quietly, relAvailable, requireRole, setSetting, siteVisits, sms, str, supportToDiscord, tz
   } = kit;
 
   // ---------- Site-down watch: own-server businesses that stop checking in ----------
@@ -104,10 +104,36 @@ function mountSiteWatch(app, kit) {
     if (!bizzes.support.remove(Number(req.params.id))) return bad(res, 'Not found.', 404);
     res.json({ ok: true });
   });
+  // Website visitors (src/sitevisits.js): counts only, for Server → At a glance.
+  app.get('/api/server/site-visits', requireRole('admin'), (req, res) => {
+    if (!siteVisits) return res.json({ available: false });
+    res.json({ available: true, ...siteVisits.summary() });
+  });
+  if (siteVisits) { siteVisits.trim(); setInterval(() => siteVisits.trim(), 86400000).unref(); }
   const needDemos = (res) => { if (!bizzes || !bizzes.demos) { bad(res, 'Demo requests aren’t available on this site.'); return false; } return true; };
+  // Who hears about a new request: the owner accounts, by email (when email is set up) and on
+  // the phones where they turned on notifications.
+  const demoAlerts = () => {
+    const owners = q("SELECT id, name, email FROM users WHERE owner = 1 AND role = 'admin' AND active = 1").all();
+    return { email_ready: !!mailer.configured, owners: owners.map((u) => ({ name: u.name, email: u.email, phones: push.countFor(u.id) })) };
+  };
+  app.post('/api/server/demos/test-alert', requireRole('admin'), async (req, res) => {
+    if (!needDemos(res)) return;
+    const a = demoAlerts(); const ids = q("SELECT id FROM users WHERE owner = 1 AND role = 'admin' AND active = 1").all().map((u) => u.id);
+    if (!ids.length) return bad(res, 'No owner account to alert. Tick “Owner” on your account in People.');
+    quietly(push.notifyUsers(ids, { title: '📅 Test: demo request alert', body: 'This is how a new demo request reaches you.', tag: 'demo-test', url: '/admin#server' }));
+    let emailed = []; const failed = [];
+    if (mailer.configured) {
+      for (const o of a.owners) {
+        try { await mailer.send({ to: o.email, subject: 'Test: demo request alert', text: 'This is how a new demo request from the website reaches you.\n\nThe requests themselves are on Server → Messages & demos.\n\nTuras Lúbtha' }); emailed.push(o.email); }
+        catch (e) { failed.push(`${o.email}: ${e.message}`); }
+      }
+    }
+    res.json({ ok: true, phones: a.owners.reduce((n, o) => n + o.phones, 0), emailed, failed, email_ready: a.email_ready });
+  });
   app.get('/api/server/demos', requireRole('admin'), (req, res) => {
     if (!bizzes || !bizzes.demos) return res.json({ available: false, demos: [], new: 0 });
-    res.json({ available: true, demos: bizzes.demos.list(), new: bizzes.demos.countNew(), autoreply: getSettings().demo_autoreply !== '0', email_ready: !!mailer.configured, reply_preview: app.locals.demoReplyText ? app.locals.demoReplyText({ name: 'Sam Lee', business: 'Your business', best_time: '' }) : null });
+    res.json({ available: true, alerts: demoAlerts(), demos: bizzes.demos.list(), new: bizzes.demos.countNew(), autoreply: getSettings().demo_autoreply !== '0', email_ready: !!mailer.configured, reply_preview: app.locals.demoReplyText ? app.locals.demoReplyText({ name: 'Sam Lee', business: 'Your business', best_time: '' }) : null });
   });
   app.post('/api/server/demos/:id', requireRole('admin'), (req, res) => {
     if (!needDemos(res)) return;

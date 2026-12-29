@@ -179,6 +179,8 @@ function createApp(db, opts = {}) {
     else if (/\.(html|css|js|json|webmanifest|txt|xml)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
   };
   const siteFiles = express.static(siteDir, { maxAge: '7d', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
+  // Website visitors, counted here with no Google and no cookies (Server → At a glance; src/sitevisits.js).
+  const siteVisits = opts.business ? null : require('./sitevisits').createSiteVisits(db, { siteDir, today: () => localDate(new Date().toISOString()), ownHosts: websiteHosts });
   const sitePage = require('./sitepages').siteHtml(siteDir);
   const website = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
   // Search engines: only the website itself is for listing. Every shuttle page (sign-in, staff
@@ -194,6 +196,7 @@ function createApp(db, opts = {}) {
   app.use((req, res, next) => {
     const host = String(req.get('host') || '').toLowerCase().replace(/:\d+$/, '');
     if (!websiteHosts.has(host) || req.tlBase) return next(); // a business under turaslubtha.com/<name> is not the website
+    if (siteVisits) siteVisits.hit(req);
     if (req.path === '/healthz') return next(); // the outside site watch checks the shuttle at the website's address too
     // Android checks this to let the Turas Lúbtha Driver app open turaslubtha.com full screen.
     // site/app-links.json lists the app's signing key (from the Android build's summary).
@@ -1128,7 +1131,7 @@ function createApp(db, opts = {}) {
   // ---------- site-down watch: own-server businesses that stop checking in (src/routes/sitewatch.js) ----------
   const { homeInfo } = require('./routes/sitewatch').mountSiteWatch(app, {
     SUPPORT_HOOK_RE, bad, bizDomain, bizOut, bizUrl, bizzes, db, getSettings, hosted, jobsHere, mailer, opts, push,
-    q, quietly, relAvailable, requireRole, setSetting, sms, str, supportToDiscord, tz
+    q, quietly, relAvailable, requireRole, setSetting, siteVisits, sms, str, supportToDiscord, tz
   });
   // ---------- payments (Stripe) and build-your-plan prices: the owner (src/routes/payments.js) ----------
   require('./routes/payments').mountPayments(app, {

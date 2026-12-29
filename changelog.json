@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.85.0",
+    "date": "2026-12-29",
+    "title": "Website visitors, and demo alerts you can check",
+    "changes": [
+      "👀 Server → At a glance → Website visitors: how many people opened the website today, this week and this month, a 30-day line, the most viewed pages and where people came from (Google, Facebook, a flyer link with ?src=flyer, or typed in). Counted on your own PC: no Google account, no cookies, nothing kept about a visitor. Robots aren't counted.",
+      "📅 Server → Messages & demos → Demo requests says who gets told about a new request, and warns you when something's missing: email not set up, no account marked Owner, or no phone with notifications on.",
+      "🔔 New: Send me a test alert, to check the email and phone notification reach you."
+    ]
+  },
+  {
     "version": "3.84.0",
     "date": "2026-12-29",
     "title": "Every tracking page button can be switched off",
