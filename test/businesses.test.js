@@ -256,6 +256,53 @@ test('“Book a demo” on the website: saved for super admins, safe from robots
   assert.equal((await call(SITE, '/api/frontdoor/demo', { body: good })).status, 429);
 });
 
+test('Prospects: demo requests land there, calls and notes go in the history, owners only', async () => {
+  const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
+  const P = '/api/server/prospects';
+  let d = (await call(HOME, P, { cookie: boss })).data;
+  const fromDemo = d.prospects.find((p) => p.email === 'riley@lakeview.test');
+  assert.ok(fromDemo, 'the demo request from the website is a prospect');
+  assert.deepEqual([fromDemo.business, fromDemo.contact, fromDemo.stage, fromDemo.source], ['Lakeview Motors', 'Riley Buyer', 'new', 'Demo request']);
+  // The same email asking again joins the same prospect.
+  await call(SITE, '/api/frontdoor/demo', { body: { name: 'Riley Buyer', business: 'Lakeview Motors', email: 'RILEY@lakeview.test', message: 'Still interested.' } });
+  d = (await call(HOME, P, { cookie: boss })).data;
+  assert.equal(d.prospects.filter((p) => /riley@lakeview/i.test(p.email || '')).length, 1);
+  // Add one by hand; bad input is refused.
+  assert.equal((await call(HOME, P, { cookie: boss, body: { business: '' } })).status, 400);
+  assert.equal((await call(HOME, P, { cookie: boss, body: { business: 'X', email: 'nope' } })).status, 400);
+  assert.equal((await call(HOME, P, { cookie: boss, body: { business: 'X', follow_up: '2026-02-31' } })).status, 400);
+  const add = await call(HOME, P, { cookie: boss, body: { business: 'Ridge Body Shop', contact: 'Sam', phone: '555-0101', kind: 'body_shop', source: 'Walk-in' } });
+  assert.equal(add.status, 200);
+  const id = add.data.prospect.id;
+  // A call moves a new prospect to Contacted and sets the next follow-up.
+  const logged = await call(HOME, `${P}/${id}/log`, { cookie: boss, body: { kind: 'call', text: 'Wants pricing for 2 vans.', follow_up: '2026-01-05' } });
+  assert.equal(logged.status, 200);
+  assert.deepEqual([logged.data.prospect.stage, logged.data.prospect.follow_up], ['contacted', '2026-01-05']);
+  assert.ok(logged.data.prospect.last_touch);
+  assert.ok(logged.data.log.some((l) => l.kind === 'call' && /pricing/.test(l.text)));
+  assert.ok(logged.data.log.some((l) => l.kind === 'stage' && /New → Contacted/.test(l.text)));
+  assert.equal((await call(HOME, `${P}/${id}/log`, { cookie: boss, body: { kind: 'note', text: '' } })).status, 400);
+  assert.equal((await call(HOME, `${P}/${id}/log`, { cookie: boss, body: { kind: 'fax', text: 'x' } })).status, 400);
+  // Edit: stage and details; an unknown shuttle is refused.
+  assert.equal((await call(HOME, `${P}/${id}`, { cookie: boss, method: 'PUT', body: { stage: 'maybe' } })).status, 400);
+  assert.equal((await call(HOME, `${P}/${id}`, { cookie: boss, method: 'PUT', body: { slug: 'nobody-here' } })).status, 400);
+  const ed = await call(HOME, `${P}/${id}`, { cookie: boss, method: 'PUT', body: { stage: 'demo', city: 'Boulder', about: 'Owner is Pat.' } });
+  assert.deepEqual([ed.data.prospect.stage, ed.data.prospect.city, ed.data.prospect.about], ['demo', 'Boulder', 'Owner is Pat.']);
+  // Spreadsheet download, with formula-looking cells made safe.
+  await call(HOME, `${P}/${id}`, { cookie: boss, method: 'PUT', body: { about: '=HYPERLINK("x")' } });
+  const csv = await call(HOME, `${P}.csv`, { cookie: boss });
+  assert.equal(csv.status, 200);
+  assert.match(csv.text, /^business,contact/);
+  assert.match(csv.text, /Ridge Body Shop,Sam/);
+  assert.match(csv.text, /'=HYPERLINK/);
+  // Business owners can't see or change them.
+  const pat = await signIn(SITE, '/pinevalley', 'pat@pinevalley.test', 'pine-pass-1');
+  assert.ok([403, 404].includes((await call(SITE, `/pinevalley${P}`, { cookie: pat })).status));
+  // Delete.
+  assert.equal((await call(HOME, `${P}/${id}`, { cookie: boss, method: 'DELETE' })).status, 200);
+  assert.equal((await call(HOME, `${P}/${id}`, { cookie: boss })).status, 404);
+});
+
 test('the owner sets each business up: starting settings, features and limits', async () => {
   const boss = await signIn(HOME, '', 'boss@home.test', 'home-pass-1');
   // Starting settings and a plan, chosen when the business is added.

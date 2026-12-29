@@ -1811,3 +1811,32 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .visit-bars span { flex: 1; min-height: 2px; background: var(--brand, #475569); border-radius: 2px 2px 0 0; opacity: .85; }
 .visit-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .8rem; }
 .visit-lists ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+
+/* Server → Prospects (the owner's small CRM) */
+.pros-tools { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-start; justify-content: space-between; }
+.pros-tools .chips { margin-bottom: .5rem; }
+.pros-tools input[type=search] { max-width: 260px; }
+.pros-rows { display: grid; gap: .4rem; }
+.pros-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; width: 100%; text-align: left; background: var(--subtle); color: var(--ink); border: 1px solid transparent; border-radius: 10px; padding: .65rem .8rem; font-weight: 400; min-height: 0; }
+.pros-row:hover { border-color: var(--line); background: var(--hover); }
+.pros-main { display: flex; flex-wrap: wrap; gap: .2rem .5rem; align-items: center; }
+.pros-main .small { flex-basis: 100%; }
+.pros-side { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; }
+.pros-late { color: var(--amber); font-weight: 700; }
+.pros-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .6rem; margin-bottom: .8rem; }
+.pros-form label { display: grid; gap: .2rem; font-size: .85rem; }
+.pros-form-end, .pros-wide { grid-column: 1 / -1; }
+.pros-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0 .8rem; }
+.pros-head h3 { margin: 0; }
+.pros-head .row-actions { margin-left: auto; }
+.pros-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1.2rem; }
+@media (max-width: 800px) { .pros-split { grid-template-columns: 1fr; } }
+.pros-edit { align-content: start; grid-template-columns: 1fr 1fr; background: var(--subtle); border-radius: 10px; padding: .8rem; }
+.pros-log-form { display: grid; gap: .5rem; }
+.pros-log-form .chips { margin: 0; }
+.pros-next { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.pros-next input { width: auto; }
+.pros-h { margin: 1rem 0 .4rem; }
+.pros-history { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.pros-history li { border-left: 3px solid var(--line); padding: .1rem 0 .1rem .6rem; }
+.pros-history li.pros-stage { opacity: .75; }

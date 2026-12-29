@@ -876,6 +876,27 @@
     <div class="grid srv-body" id="srvBody">
     <div data-srv="glance" class="stats" id="srvStats"></div>
     <div class="grid cols-2">
+      <div data-srv="prospects" class="card" style="grid-column:1/-1" id="prosCard" hidden>
+        <div class="card-head"><h2>Prospects</h2>
+          <span class="row-actions"><button type="button" class="btn-sm" id="prosAddBtn">+ Add a prospect</button> <a class="btn-ghost btn-sm" id="prosCsv" href="/api/server/prospects.csv" download>Download (CSV)</a></span></div>
+        <p class="small muted" style="margin:-.4rem 0 .7rem">Businesses you’re talking to about using Turas Lúbtha. Demo requests from the website show up here by themselves.</p>
+        <form id="prosAdd" class="pros-form" hidden>
+          <label>Business <input name="business" required maxlength="120" placeholder="Maple Motors"></label>
+          <label>Person to talk to <input name="contact" maxlength="100"></label>
+          <label>Phone <input name="phone" type="tel" maxlength="40"></label>
+          <label>Email <input name="email" type="email" maxlength="200"></label>
+          <label>Kind <select name="kind"></select></label>
+          <label>Where they heard of us <input name="source" maxlength="60" placeholder="Walk-in, referral, call…"></label>
+          <div class="pros-form-end"><button class="btn-sm">Add</button> <button type="button" class="btn-ghost btn-sm" id="prosAddCancel">Cancel</button></div>
+        </form>
+        <div id="prosMsg"></div>
+        <div id="prosListView">
+          <div class="pros-tools"><div class="chips" role="group" aria-label="Show prospects" id="prosStages"></div>
+            <input type="search" id="prosFind" placeholder="Find a business or person" aria-label="Find a prospect"></div>
+          <div id="prosList"></div>
+        </div>
+        <div id="prosOne" hidden></div>
+      </div>
       <div data-srv="inbox" class="card" style="grid-column:1/-1" id="demoCard" hidden>
         <div class="card-head"><h2>Demo requests <span class="badge b-warn" id="demoNew" hidden></span></h2><span class="small muted">From “Book a demo” on the website</span></div>
         <div class="demo-auto"><label class="check"><input type="checkbox" id="demoAuto"> <span>Send an automatic reply to each request <span class="small muted">(in English or Spanish, with the live demo and guides)</span></span></label>
@@ -1322,13 +1343,14 @@ async function drawMsgs() {
   if (!me.owner) $('#webAddrBox').style.display = 'none'; // the web address is the owner's (it was its own page)
   $('#setNav').innerHTML = SETTINGS.map(([id, label]) => `<a href="#settings/${id}" data-set-sub="${id}">${esc(label)}</a>`).join('');
   // The Server page (owner only), in sections like Settings (#server/plans).
-  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['money', 'Money'], ['inbox', 'Messages & demos'], ['health', 'Health & logs'], ['care', 'Updates & backups']];
+  const SERVER = [['glance', 'At a glance'], ['businesses', 'Businesses'], ['prospects', 'Prospects'], ['money', 'Money'], ['inbox', 'Messages & demos'], ['health', 'Health & logs'], ['care', 'Updates & backups']];
   // Which tab each part of the page sits under (old links like #server/payments still land right).
-  const SRV_GROUP = { glance: 'glance', businesses: 'businesses', licenses: 'businesses', plans: 'money', payments: 'money', inbox: 'inbox',
+  const SRV_GROUP = { glance: 'glance', businesses: 'businesses', licenses: 'businesses', prospects: 'prospects', plans: 'money', payments: 'money', inbox: 'inbox',
     speed: 'health', logs: 'health', updates: 'care', backups: 'care', danger: 'care' };
   const srvGroup = (el) => SRV_GROUP[el.dataset.srv] || el.dataset.srv;
   $('#srvNav').innerHTML = SERVER.map(([id, label]) => `<a href="#server/${id}" data-srv-sub="${id}">${esc(label)}<span class="badge b-warn nav-count" hidden></span></a>`).join('');
   let srvSub = 'glance';
+  let prosData = null; // Server → Prospects (loaded with the Server page)
   // A section shows in the menu only when something in it is there (no businesses: no Businesses);
   // Messages & demos shows how many are new.
   function srvNavSync() {
@@ -1338,6 +1360,7 @@ async function drawMsgs() {
     }
     const n = ['#supNew', '#demoNew'].reduce((t, sel) => { const b = $(sel); return t + (b && !b.hidden ? (parseInt(b.textContent, 10) || 0) : 0); }, 0);
     const c = $('[data-srv-sub="inbox"] .nav-count'); c.hidden = !n; c.textContent = n || '';
+    const pd = $('[data-srv-sub="prospects"] .nav-count'); const due = prosData ? prosData.due : 0; pd.hidden = !due; pd.textContent = due || '';
     // (No jumping away from an empty section: its cards fill in once the Server page has loaded.)
   }
   let srvSyncing = 0;
@@ -4191,6 +4214,122 @@ async function drawMsgs() {
     try { await api('/api/server/demos/autoreply', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#demoMsg'), e.target.checked ? 'Automatic replies on.' : 'Automatic replies off.', true); } catch (err) { App.flash($('#demoMsg'), err.message, false); }
   });
   $('#demoAutoShow').addEventListener('click', () => { $('#demoAutoText').hidden = !$('#demoAutoText').hidden; });
+  // ---------- Prospects: the owner's small CRM (src/routes/prospects.js) ----------
+  let prosStage = 'open'; let prosOpen = null;
+  const KIND_NAME = { dealership: 'Car dealership', body_shop: 'Body shop', hotel: 'Hotel', parking: 'Airport parking', airport: 'Airport', other: 'Other' };
+  const TOUCH_NAME = { call: '📞 Call', email: '✉️ Email', text: '💬 Text', visit: '🚶 Visit', meeting: '🤝 Meeting', note: '📝 Note', stage: '➜' };
+  const STAGE_BADGE = { new: 'b-warn', contacted: 'b-pickup', demo: 'b-shuttle', trial: 'b-shuttle', customer: 'b-ok', lost: '' };
+  const prosDay = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }) : '');
+  const prosWhen = (iso) => (iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const plusDays = (n) => { const d = new Date(`${prosData.today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const stageName = (s) => (prosData && prosData.stage_names[s]) || s;
+  async function loadProspects() {
+    let d; try { d = await api('/api/server/prospects'); } catch { $('#prosCard').hidden = true; return; }
+    prosData = d; $('#prosCard').hidden = false;
+    $('#prosAdd').elements.kind.innerHTML = d.kinds.map((k) => `<option value="${k}">${esc(KIND_NAME[k])}</option>`).join('');
+    drawProspects(); srvNavSync();
+    if (prosOpen) openProspect(prosOpen).catch(() => {});
+  }
+  function drawProspects() {
+    const d = prosData; const all = d.prospects;
+    const count = (s) => all.filter((p) => (s === 'open' ? !['customer', 'lost'].includes(p.stage) : s === 'due' ? p.follow_up && p.follow_up <= d.today && !['customer', 'lost'].includes(p.stage) : p.stage === s)).length;
+    const chips = [['open', 'Working on'], ['due', 'Follow up now'], ...d.stages.map((s) => [s, stageName(s)]), ['all', 'All']];
+    $('#prosStages').innerHTML = chips.map(([s, l]) => `<button type="button" data-st="${s}" class="${s === prosStage ? 'active' : ''}">${esc(l)} <span class="muted">${s === 'all' ? all.length : count(s)}</span></button>`).join('');
+    const find = $('#prosFind').value.trim().toLowerCase();
+    const rows = all.filter((p) => (prosStage === 'all' ? true : prosStage === 'open' ? !['customer', 'lost'].includes(p.stage) : prosStage === 'due' ? p.follow_up && p.follow_up <= d.today && !['customer', 'lost'].includes(p.stage) : p.stage === prosStage))
+      .filter((p) => !find || [p.business, p.contact, p.email, p.phone, p.city].some((v) => String(v || '').toLowerCase().includes(find)));
+    $('#prosList').innerHTML = !all.length ? '<p class="small muted">No prospects yet. Add one, or they’ll appear here when someone asks for a demo on the website.</p>'
+      : !rows.length ? '<p class="small muted">Nothing here.</p>'
+      : `<div class="pros-rows">${rows.map((p) => {
+        const late = p.follow_up && p.follow_up <= d.today && !['customer', 'lost'].includes(p.stage);
+        return `<button type="button" class="pros-row" data-pid="${p.id}">
+          <span class="pros-main"><b>${esc(p.business)}</b>${p.contact ? ` · ${esc(p.contact)}` : ''} <span class="badge ${STAGE_BADGE[p.stage] || ''}">${esc(stageName(p.stage))}</span>
+            <span class="small muted">${esc([KIND_NAME[p.kind], p.city, p.vans ? `${p.vans} vans` : ''].filter(Boolean).join(' · '))}</span></span>
+          <span class="pros-side small">${p.follow_up ? `<span class="${late ? 'pros-late' : 'muted'}">${late ? '⏰ ' : ''}Follow up ${esc(p.follow_up === d.today ? 'today' : prosDay(p.follow_up))}</span>` : ''}
+            <span class="muted">${p.last_touch ? `Last contact ${esc(prosWhen(p.last_touch))}` : 'Not contacted yet'}</span></span>
+        </button>`;
+      }).join('')}</div>`;
+  }
+  $('#prosStages').onclick = (e) => { const b = e.target.closest('[data-st]'); if (!b) return; prosStage = b.dataset.st; drawProspects(); };
+  $('#prosFind').oninput = () => drawProspects();
+  $('#prosList').onclick = (e) => { const b = e.target.closest('[data-pid]'); if (b) openProspect(Number(b.dataset.pid)).catch((err) => App.flash($('#prosMsg'), err.message)); };
+  $('#prosAddBtn').onclick = () => { $('#prosAdd').hidden = false; $('#prosAdd').elements.business.focus(); };
+  $('#prosAddCancel').onclick = () => { $('#prosAdd').hidden = true; $('#prosAdd').reset(); };
+  $('#prosAdd').onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target;
+    try {
+      const r = await api('/api/server/prospects', { body: Object.fromEntries(new FormData(f)) });
+      f.reset(); f.hidden = true; await loadProspects(); openProspect(r.prospect.id);
+    } catch (err) { App.flash($('#prosMsg'), err.message); }
+  };
+  function closeProspect() { prosOpen = null; $('#prosOne').hidden = true; $('#prosListView').hidden = false; drawProspects(); }
+  async function openProspect(id) {
+    const { prospect: p, log, demo } = await api(`/api/server/prospects/${id}`);
+    prosOpen = id; const d = prosData;
+    $('#prosListView').hidden = true; $('#prosAdd').hidden = true; $('#prosOne').hidden = false;
+    const opt = (list, cur, name) => list.map((v) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(name(v))}</option>`).join('');
+    const inp = (n, l, extra = '') => `<label>${l} <input name="${n}" value="${esc(p[n] || '')}" ${extra}></label>`;
+    $('#prosOne').innerHTML = `
+      <button type="button" class="linkish small" id="prosBack">← All prospects</button>
+      <div class="pros-head"><h3>${esc(p.business)}</h3> <span class="badge ${STAGE_BADGE[p.stage] || ''}">${esc(stageName(p.stage))}</span>
+        <span class="row-actions">${p.phone ? `<a class="btn-ghost btn-sm" href="tel:${esc(p.phone)}">Call ${esc(p.phone)}</a>` : ''}${p.email ? ` <a class="btn-ghost btn-sm" href="mailto:${esc(p.email)}">Email</a>` : ''}${p.slug ? ` <a class="btn-ghost btn-sm" href="#server/businesses">Their shuttle: /${esc(p.slug)}</a>` : ''}</span></div>
+      <div class="pros-split">
+        <div>
+          <form id="prosLog" class="pros-log-form">
+            <b class="small">What happened?</b>
+            <div class="chips" role="group" aria-label="What happened" id="prosKinds">${d.touches.map((k, i) => `<button type="button" data-k="${k}" class="${i === 0 ? 'active' : ''}">${esc(TOUCH_NAME[k])}</button>`).join('')}</div>
+            <textarea name="text" rows="3" maxlength="3000" placeholder="What did you talk about? What’s next?"></textarea>
+            <div class="pros-next"><span class="small">Next follow-up:</span>
+              <button type="button" class="btn-ghost btn-sm" data-in="1">Tomorrow</button><button type="button" class="btn-ghost btn-sm" data-in="7">In a week</button><button type="button" class="btn-ghost btn-sm" data-in="14">In 2 weeks</button>
+              <input type="date" name="follow_up" value="${esc(p.follow_up || '')}" aria-label="Next follow-up date"></div>
+            <button class="btn-sm">Save to history</button>
+          </form>
+          <h4 class="pros-h">History</h4>
+          <ul class="pros-history">${log.map((l) => `<li class="pros-${esc(l.kind)}"><span class="small muted">${esc(prosWhen(l.at))}${l.by ? ` · ${esc(l.by)}` : ''}</span>
+            <div><b>${esc(TOUCH_NAME[l.kind] || l.kind)}</b> ${l.text ? esc(l.text).replace(/\n/g, '<br>') : ''}${l.kind !== 'stage' ? ` <button type="button" class="linkish small" data-dl="${l.id}" aria-label="Delete this entry">Delete</button>` : ''}</div></li>`).join('')}</ul>
+          ${demo ? `<p class="small muted">From a demo request on ${esc(prosWhen(demo.created_at))}${demo.message ? `: “${esc(demo.message)}”` : ''}</p>` : ''}
+        </div>
+        <form id="prosEdit" class="pros-form pros-edit">
+          <label>Stage <select name="stage">${opt(d.stages, p.stage, stageName)}</select></label>
+          ${inp('business', 'Business', 'required maxlength="120"')}
+          ${inp('contact', 'Person to talk to', 'maxlength="100"')}
+          ${inp('role', 'Their job', 'maxlength="80" placeholder="Service manager"')}
+          ${inp('phone', 'Phone', 'type="tel" maxlength="40"')}
+          ${inp('email', 'Email', 'type="email" maxlength="200"')}
+          <label>Kind <select name="kind">${opt(d.kinds, p.kind || 'other', (k) => KIND_NAME[k])}</select></label>
+          ${inp('city', 'City', 'maxlength="80"')}
+          ${inp('vans', 'How many vans', 'maxlength="20"')}
+          ${inp('source', 'Where they heard of us', 'maxlength="60"')}
+          ${d.shuttles.length ? `<label>Their shuttle, once signed up <select name="slug"><option value="">Not signed up yet</option>${d.shuttles.map((s) => `<option value="${esc(s.slug)}"${s.slug === p.slug ? ' selected' : ''}>${esc(s.name)} (/${esc(s.slug)})</option>`).join('')}</select></label>` : ''}
+          <label class="pros-wide">Things to remember <textarea name="about" rows="3" maxlength="5000">${esc(p.about || '')}</textarea></label>
+          <div class="pros-form-end"><button class="btn-sm">Save</button> <button type="button" class="btn-ghost btn-sm danger" id="prosDel">Delete prospect</button></div>
+        </form>
+      </div>`;
+    $('#prosBack').onclick = closeProspect;
+    let kind = d.touches[0];
+    $('#prosKinds').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; kind = b.dataset.k; $$('#prosKinds [data-k]').forEach((x) => x.classList.toggle('active', x === b)); };
+    $$('#prosLog [data-in]').forEach((b) => { b.onclick = () => { $('#prosLog').elements.follow_up.value = plusDays(Number(b.dataset.in)); }; });
+    const after = async (r, msg) => { const i = prosData.prospects.findIndex((x) => x.id === r.prospect.id); if (i >= 0) prosData.prospects[i] = r.prospect; await loadProspects(); App.flash($('#prosMsg'), msg, true); };
+    $('#prosLog').onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      try { const r = await api(`/api/server/prospects/${id}/log`, { body: { kind, text: f.elements.text.value, follow_up: f.elements.follow_up.value } }); await after(r, 'Saved to history.'); }
+      catch (err) { App.flash($('#prosMsg'), err.message); }
+    };
+    $('#prosEdit').onsubmit = async (e) => {
+      e.preventDefault();
+      try { const r = await api(`/api/server/prospects/${id}`, { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) }); await after(r, 'Saved.'); }
+      catch (err) { App.flash($('#prosMsg'), err.message); }
+    };
+    $('#prosOne .pros-history').onclick = async (e) => {
+      const b = e.target.closest('[data-dl]'); if (!b || !confirm('Delete this entry from the history?')) return;
+      try { await api(`/api/server/prospects/${id}/log/${b.dataset.dl}`, { method: 'DELETE' }); openProspect(id); } catch (err) { App.flash($('#prosMsg'), err.message); }
+    };
+    $('#prosDel').onclick = async () => {
+      if (!confirm(`Delete ${p.business} and its whole history?`)) return;
+      try { await api(`/api/server/prospects/${id}`, { method: 'DELETE' }); prosOpen = null; await loadProspects(); closeProspect(); App.flash($('#prosMsg'), 'Deleted.', true); }
+      catch (err) { App.flash($('#prosMsg'), err.message); }
+    };
+  }
   async function loadDemos() {
     const d = await api('/api/server/demos');
     $('#demoCard').hidden = !d.available;
@@ -4305,7 +4444,7 @@ async function drawMsgs() {
   $('#healthOn').addEventListener('change', async (e) => {
     try { await api('/api/server/health-email', { method: 'PUT', body: { on: e.target.checked } }); App.flash($('#healthMsg'), e.target.checked ? 'On.' : 'Off.', true); } catch (err) { App.flash($('#healthMsg'), err.message, false); }
   });
-  loaders.server = () => { loadPayments().catch(() => {}); loadHealth().catch(() => {}); loadLeaving().catch(() => {}); loadMoney().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadUpdateHistory().catch(() => {}); loadLog(true).catch(() => {}); };
+  loaders.server = () => { loadPayments().catch(() => {}); loadHealth().catch(() => {}); loadLeaving().catch(() => {}); loadMoney().catch(() => {}); loadSupport().catch(() => {}); loadLicenses().catch(() => {}); loadDemos().catch((err) => App.flash($('#demoMsg'), err.message)); loadProspects(); loadBiz().catch((err) => App.flash($('#bizMsg'), err.message)); loadDaily().catch(() => {}); loadPerf().catch((err) => { $('#perfOut').textContent = err.message; }); loadServer().catch((err) => App.flash($('#verMsg'), err.message)); loadChecks(); loadBackups(); loadOffsite(); loadTakeover(); loadAppUpdates(); loadUpdateHistory().catch(() => {}); loadLog(true).catch(() => {}); };
   setInterval(() => { if (serverVisible()) { loadServer().catch(() => {}); if ($('#srvLive').checked) loadLog().catch(() => {}); } }, 5000);
   setInterval(() => { if (serverVisible()) loadChecks(); }, 60000);
 

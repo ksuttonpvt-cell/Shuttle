@@ -1,5 +1,18 @@
 [
   {
+    "version": "3.86.0",
+    "date": "2026-12-29",
+    "title": "Prospects: a small list of businesses you're signing up",
+    "changes": [
+      "🤝 New Server → Prospects: every business you're talking to, with the person to call, phone, email, kind of business, city and how many vans.",
+      "📋 Stages from New to Contacted, Demo, Trying it, Customer or Not now, with counts you can tap to filter, and a search box.",
+      "📞 Log each call, email, text, visit or meeting in one tap, with the next follow-up date (Tomorrow, In a week, In 2 weeks or any day). A first call moves a new prospect to Contacted.",
+      "⏰ On the follow-up day you get one morning email listing who to get back to, and the Prospects tab shows how many are due.",
+      "🌐 Demo requests from the website become prospects by themselves (ones you already had too). The same email asking again joins the same prospect.",
+      "🔗 Link a prospect to their shuttle once they sign up. Download everything as a spreadsheet (CSV)."
+    ]
+  },
+  {
     "version": "3.85.0",
     "date": "2026-12-29",
     "title": "Website visitors, and demo alerts you can check",

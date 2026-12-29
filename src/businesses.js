@@ -553,6 +553,11 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
     markReminded: (ids) => { const st = dir.prepare('UPDATE demo_requests SET reminded_at = ? WHERE id = ?'); for (const i of ids) st.run(now(), i); },
   };
 
+  // ---------- Prospects: the owner's small CRM (src/prospects.js); demo requests land there too ----------
+  const prospects = require('./prospects').createProspects(dir, now);
+  try { prospects.backfill(); } catch (e) { log(`Prospects from demo requests failed: ${e.message}`); }
+  demoListeners.push((d) => prospects.fromDemo(d));
+
   // ---------- Licenses: businesses on their own server get updates with a key ----------
   // Site-down watch: when a server stops checking in, down_at is set to its last check-in (cleared when it's back);
   // alert_email / alert_phone: who at that business hears about it, as well as the owner.
@@ -710,7 +715,7 @@ function createBusinesses({ dataDir, openDb, makeApp, log = () => {}, clock = ()
   }
 
   return {
-    db: dir, dirFile, fileOf, list, getMeta, setMeta, notes, logEmail, emailLog, emailsOff, setEmailsOff, demos, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
+    db: dir, dirFile, fileOf, list, getMeta, setMeta, notes, logEmail, emailLog, emailsOff, setEmailsOff, demos, prospects, support, licenses, getPlan, setPlan, pricing, setPricing, visit, row, load, create, setPaused, details, makeHandoff, redeemHandoff,
     remove, unload, syncLoaded, finishDeletes, groupOf, groupMembers, makeGroup, renameGroup, setGroup, groups,
     loaded: () => [...loaded.values()],
     // The copy of the site that runs background jobs keeps every business loaded, so each
