@@ -4140,4 +4140,6 @@ window.ES_TEXT = {
   'Not signed up yet': 'Aún no se registró',
   'Their shuttle, once signed up': 'Su servicio, cuando se registre',
   'Body shop': 'Taller de carrocería',
+  // Both sites
+  'Request a shuttle': 'Pedir un shuttle',
 };

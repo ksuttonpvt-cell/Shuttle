@@ -891,11 +891,6 @@ body.drawer-open { overflow: hidden; }
 .topbar:has(.acct-menu:not([hidden])) { z-index: 3100; }
 
 /* Sign-in page: the new name is on its way */
-.rename-note { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap; justify-content: center; margin-top: .8rem; padding: .4rem .5rem .4rem .45rem; border-radius: 99px; background: color-mix(in srgb, #6d28d9 9%, var(--card)); font-size: .85rem; color: var(--ink); }
-.rename-note b { color: #6d28d9; }
-.rename-pill { background: #6d28d9; color: #fff; font-size: .7rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: .15rem .55rem; border-radius: 99px; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rename-note b { color: #b79bff; } }
-:root[data-theme="dark"] .rename-note b { color: #b79bff; }
 
 /* "Runs on Turas Lúbtha" at the bottom of the side menu */
 .runs-on { display: flex; align-items: center; gap: .45rem; margin-top: auto; padding: .4rem .75rem; font-size: .75rem; color: var(--muted); text-decoration: none; border-radius: 8px; }
@@ -1840,3 +1835,7 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .pros-history { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .pros-history li { border-left: 3px solid var(--line); padding: .1rem 0 .1rem .6rem; }
 .pros-history li.pros-stage { opacity: .75; }
+
+/* Sign-in page: the small links under the form */
+.auth-links { text-align: center; margin: 1rem 0 0; }
+.auth-customer { margin-top: .35rem; padding-top: .75rem; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
