@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>/* apply the saved light/dark choice before the page draws */try{var t=localStorage.getItem("shuttle.theme");if(t===null)t="dark";document.documentElement.dataset.staff="1";if(t==="dark"||t==="light")document.documentElement.dataset.theme=t}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics</title>
+<link rel="stylesheet" href="/css/app.css">
+<style>
+  :root { --s-rentals: #2a78d6; --s-shuttle: #eb6834; }
+  :root[data-theme="dark"] { --s-rentals: #3987e5; --s-shuttle: #d95926; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --s-rentals: #3987e5; --s-shuttle: #d95926; } }
+  .an-bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: 0 0 1rem; }
+  .an-bar .chips { margin: 0; }
+  .an-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: .45rem; background: var(--c); vertical-align: -1px; }
+  .an-rentals { --c: var(--s-rentals); } .an-shuttle { --c: var(--s-shuttle); }
+  .an-big { display: flex; flex-wrap: wrap; gap: .8rem 3rem; margin: 0 0 1rem; }
+  .an-big b { display: block; font-size: 2.1rem; line-height: 1.15; letter-spacing: -.02em; }
+  .an-chart { position: relative; touch-action: pan-y; }
+  .an-chart svg { display: block; width: 100%; height: 220px; overflow: visible; }
+  .an-chart text { fill: var(--muted); font-size: 12px; }
+  .an-chart .grid { stroke: var(--line); stroke-width: 1; }
+  .an-chart .ln { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .an-chart .dot { fill: var(--c); stroke: var(--card); stroke-width: 2; }
+  .an-chart .hair { stroke: var(--muted); stroke-width: 1; }
+  .an-tip { position: absolute; top: 0; z-index: 5; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; font-size: .84rem; box-shadow: var(--shadow-lg); white-space: nowrap; }
+  .an-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+  .an-site h3 { margin: 1.4rem 0 .5rem; font-size: 1rem; }
+  .an-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .8rem; padding: .3rem 0; font-size: .93rem; }
+  .an-row span { overflow-wrap: anywhere; } .an-row small { color: var(--muted); }
+  .an-row b { font-variant-numeric: tabular-nums; }
+  .an-row i { grid-column: 1 / -1; height: 6px; border-radius: 0 4px 4px 0; background: linear-gradient(var(--c), var(--c)) no-repeat 0 / var(--w) 100%; }
+  .an-row i::after { content: none; }
+  .an-site details { margin-top: .2rem; } .an-site summary { cursor: pointer; font-size: .88rem; color: var(--muted); padding: .4rem 0; }
+  .an-tbl { max-height: 320px; overflow: auto; } .an-tbl .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .an-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .8rem; }
+  .an-stages b { display: block; font-size: 1.5rem; }
+</style>
+</head>
+<body>
+<header id="topbar"></header>
+<main class="wrap">
+  <div class="page-head">
+    <div><h1>Analytics</h1><p>Who’s looking at your websites, where they came from and what they press.</p></div>
+    <div class="actions" style="margin:0"><a class="btn btn-ghost" href="/admin#server">← Server</a></div>
+  </div>
+  <div class="an-bar">
+    <div class="chips" id="range"><button type="button" data-d="7">Last 7 days</button><button type="button" data-d="30" class="active">Last 30 days</button><button type="button" data-d="90">Last 90 days</button></div>
+    <span class="small muted" id="when" role="status"></span>
+  </div>
+  <section class="card">
+    <div class="card-head"><h2>Pages viewed</h2></div>
+    <div class="an-big" id="big"></div>
+    <div class="an-chart" id="chart"></div>
+    <details><summary class="small muted" style="cursor:pointer;padding-top:.8rem">Show as a table</summary><div class="an-tbl" id="dayTbl"></div></details>
+  </section>
+  <div class="an-cols" id="sites"></div>
+  <section class="card" id="crm" style="margin-top:1rem" hidden></section>
+  <p class="small muted" style="margin-top:1rem">Counts only: no cookies, and nothing is kept about a visitor. Robots aren’t counted. This page updates itself every 5 minutes.</p>
+</main>
+<script src="/js/es.js"></script>
+<script src="/js/common.js"></script>
+<script>
+(async () => {
+  const { $, api, esc } = App;
+  await App.requireUser('admin');
+  const num = (n) => Number(n || 0).toLocaleString();
+  const day = (d, o = { month: 'short', day: 'numeric' }) => new Date(`${d}T12:00:00`).toLocaleDateString([], o);
+  const KEYS = ['rentals', 'shuttle'];
+  let days = 30; let D = null; let asked = 0;
+
+  async function load() {
+    const mine = ++asked; $('#when').textContent = D ? 'Updating…' : 'Loading…';
+    try { const d = await api(`/api/server/analytics?days=${days}`); if (mine !== asked) return; D = d; draw(); }
+    catch (e) { if (mine === asked) $('#when').textContent = e.message; }
+  }
+  const change = (s) => {
+    if (s.before == null || !s.before) return s.since ? `Counting since ${day(s.since)}` : 'Nothing counted yet';
+    const p = Math.round(((s.views - s.before) / s.before) * 100);
+    return p ? `${p > 0 ? '▲' : '▼'} ${Math.abs(p)}% from the ${D.days} days before` : `Same as the ${D.days} days before`;
+  };
+
+  function draw() {
+    const on = KEYS.filter((k) => D.sites[k].ok);
+    $('#when').textContent = `Updated ${new Date(D.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    $('#big').innerHTML = on.map((k) => { const s = D.sites[k]; return `<div class="an-${k}"><span class="small"><span class="an-key"></span>${esc(s.name)}</span><b>${num(s.views)}</b><span class="small muted">${esc(change(s))}</span></div>`; }).join('');
+    for (const k of on) { const by = Object.fromEntries(D.sites[k].byDay.map((d) => [d.day, d.views])); D.sites[k].line = D.list.map((d) => by[d] || 0); D.sites[k].first = Math.max(0, D.list.findIndex((d) => d >= (D.sites[k].since || ''))); }
+    chart(on);
+    $('#dayTbl').innerHTML = `<table><thead><tr><th>Day</th>${on.map((k) => `<th class="n">${esc(D.sites[k].name)}</th>`).join('')}</tr></thead><tbody>${D.list.map((d, i) => `<tr><td>${day(d)}</td>${on.map((k) => `<td class="n">${num(D.sites[k].line[i])}</td>`).join('')}</tr>`).reverse().join('')}</tbody></table>`;
+    // Don't wipe a key that's being typed when the page refreshes itself.
+    const f = $('#connect'); if (!(f && f.elements.key.value)) $('#sites').innerHTML = KEYS.map((k) => site(k, D.sites[k])).join('');
+    const c = D.crm; $('#crm').hidden = !c;
+    if (c) $('#crm').innerHTML = `<div class="card-head"><h2>CRM: businesses you’re signing up</h2><div class="actions" style="margin:0"><a class="btn btn-sm btn-ghost" href="/admin#server">Open the CRM</a></div></div>
+      <p class="small muted" style="margin-top:0">${num(c.total)} in all · ${num(c.added)} added in these ${D.days} days · ${num(c.due)} to follow up now</p>
+      <div class="an-stages">${c.stages.map((s) => `<div><b>${num(s.n)}</b><span class="small muted">${esc(s.name)}</span></div>`).join('')}</div>
+      ${c.sources.length ? `<h3 style="margin:1.2rem 0 .4rem;font-size:1rem">Where they came from</h3><p class="small">${c.sources.map((s) => `${esc(s.name)} <b>${num(s.n)}</b>`).join(' · ')}</p>` : ''}`;
+  }
+
+  function chart(on) {
+    const el = $('#chart'); const W = Math.max(280, el.clientWidth); const H = 220; const L = 34; const R = 8; const T = 10; const B = 26;
+    const max = Math.max(4, ...on.flatMap((k) => D.sites[k].line)); const raw = max / 4; const p10 = 10 ** Math.floor(Math.log10(raw));
+    const step = Math.max(1, [1, 2, 5, 10].map((m) => m * p10).find((x) => x >= raw)); const top = Math.ceil(max / step) * step;
+    const n = D.list.length; const x = (i) => L + (i * (W - L - R)) / (n - 1); const y = (v) => T + (1 - v / top) * (H - T - B);
+    const every = Math.ceil(n / Math.max(3, Math.floor(W / 95)));
+    let g = ''; for (let v = 0; v <= top; v += step) g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`;
+    D.list.forEach((d, i) => { if ((n - 1 - i) % every === 0 && x(i) > L + 14) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === n - 1 ? 'end' : 'middle'}">${day(d)}</text>`; });
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Pages viewed each day. The same numbers are in the table below.">${g}${on.map((k) => `<path class="ln an-${k}" d="M${D.sites[k].line.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).slice(D.sites[k].first).join('L')}"/>`).join('')}<g id="hov"></g></svg><div class="an-tip" id="tip" hidden></div>`;
+    const show = (e) => {
+      const b = el.getBoundingClientRect(); const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - b.left - L) / (W - L - R)) * (n - 1))));
+      $('#hov').innerHTML = `<line class="hair" x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${H - B}"/>${on.map((k) => `<circle class="dot an-${k}" r="5" cx="${x(i)}" cy="${y(D.sites[k].line[i])}"/>`).join('')}`;
+      const t = $('#tip'); t.hidden = false;
+      t.innerHTML = `<b>${day(D.list[i], { weekday: 'short', month: 'short', day: 'numeric' })}</b>${on.map((k) => `<div class="an-${k}"><span class="an-key"></span>${esc(D.sites[k].name)} <b>${num(D.sites[k].line[i])}</b></div>`).join('')}`;
+      t.style.left = `${x(i) > W / 2 ? Math.max(0, x(i) - t.offsetWidth - 12) : x(i) + 12}px`;
+    };
+    el.onpointermove = show; el.onpointerdown = show; el.onpointerleave = () => { $('#hov').innerHTML = ''; $('#tip').hidden = true; };
+  }
+
+  // A list with a bar per row: the first six, the rest folded away.
+  function bars(list, empty, of) {
+    if (!list.some((r) => r.n)) return `<p class="small muted">${empty}</p>`;
+    const most = of || Math.max(...list.map((r) => r.n));
+    const row = (r) => `<div class="an-row"><span>${esc(r.name)}${r.on ? ` <small>on ${esc(r.on)}</small>` : ''}</span><b>${num(r.n)}${of ? ` <small>${Math.round((r.n / of) * 100)}%</small>` : ''}</b><i style="--w:${r.n ? Math.max(1, Math.min(100, (r.n / most) * 100)) : 0}%"></i></div>`;
+    return list.slice(0, 6).map(row).join('') + (list.length > 6 ? `<details><summary>Show ${list.length - 6} more</summary>${list.slice(6).map(row).join('')}</details>` : '');
+  }
+  function site(k, s) {
+    const head = `<div class="card-head"><h2><span class="an-key"></span>${esc(s.name)}</h2><div class="actions" style="margin:0"><a class="btn btn-sm btn-ghost" href="${esc(s.url)}" target="_blank" rel="noopener">Open the site</a></div></div>`;
+    const form = `<form id="connect"><label>Report key<input name="key" type="password" autocomplete="off" required></label><label>Address<input name="url" type="url" value="${esc(s.url)}" required></label><p><button class="btn">Connect</button></p><div id="connectMsg" role="status"></div></form>`;
+    if (!s.ok) return `<section class="card an-site an-${k}">${head}${s.needs_key ? '<p>Connect this site to see its numbers here. Open its <b>Staff → Server</b> page, copy the report key and paste it below.</p>' : `<div class="alert alert-error">${esc(s.error)}</div>`}${form}</section>`;
+    return `<section class="card an-site an-${k}">${head}
+      ${s.error ? `<div class="alert alert-warn">${esc(s.error)} These numbers are from ${esc(new Date(s.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}.</div>` : ''}
+      <p style="margin:0"><b style="font-size:1.5rem">${num(s.leads)}</b> <span class="muted">${esc(s.leads_name.toLowerCase())}</span></p>
+      <h3>Where people came from</h3>${bars(s.sources, 'No visits counted yet.')}
+      <h3>What they pressed</h3>${bars(s.taps, 'No button presses counted yet.')}
+      <h3>How far visits get</h3>${s.steps_since ? `<p class="small muted" style="margin:0 0 .3rem">Counted since ${day(s.steps_since)}</p>` : ''}${bars(s.steps, 'No visits counted yet.', s.steps[0].n || undefined)}
+      <h3>${esc(s.interest.title)}</h3>${bars(s.interest.list, esc(s.interest.empty))}
+      <h3>Most viewed pages</h3>${bars(s.pages, 'No pages viewed yet.')}
+      <h3>Phone or computer</h3>${bars(s.devices.map((d) => ({ ...d, name: d.name[0].toUpperCase() + d.name.slice(1) })), 'Nothing counted yet.')}
+    </section>`;
+  }
+  $('#sites').addEventListener('submit', async (e) => {
+    if (e.target.id !== 'connect') return; e.preventDefault();
+    const f = e.target; const b = f.querySelector('button'); b.disabled = true;
+    try { await api('/api/server/analytics/rentals', { method: 'PUT', body: { key: f.elements.key.value.trim(), url: f.elements.url.value.trim() } }); f.reset(); load(); }
+    catch (err) { App.flash($('#connectMsg'), err.message); } finally { b.disabled = false; }
+  });
+  $('#range').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-d]'); if (!b) return;
+    document.querySelectorAll('#range button').forEach((x) => x.classList.toggle('active', x === b)); days = Number(b.dataset.d); load();
+  });
+  let wide = innerWidth; addEventListener('resize', () => { if (D && innerWidth !== wide) { wide = innerWidth; draw(); } });
+  setInterval(() => { if (!document.hidden) load(); }, 5 * 60000);
+  load();
+})();
+</script>
+</body>
+</html>

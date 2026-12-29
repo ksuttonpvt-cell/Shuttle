@@ -13,6 +13,7 @@ Every install is its own business: its own name, logo, colors, app icon, web add
 | **BDC desk** `/bdc` | Phone team | Find a customer's ride by name or phone number while on the phone, book rides for an advisor, tell callers the current wait. |
 | **Driver app** `/driver` | Drivers (phone) | Start a shift in a van, share GPS, “Do this next”, ride offers, route planner, **I'm here**, Navigate / Call / Text. |
 | **Request a ride** `/request` | Customers | Request a pick up or drop off (can be turned off), with the current wait shown. |
+| **Analytics** `/analytics` | The owner | Both websites on one page: visits, sources, button presses, how far people get, and the CRM’s stages. |
 | **Tracking** `/t/<code>` | The customer | Driver photo, van and plate, stops before them, live map and countdown, “Your shuttle is here”, running late / cancel. |
 
 Highlights:

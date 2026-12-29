@@ -8,6 +8,9 @@ const path = require('node:path');
 
 const BOTS = /bot|crawl|spider|slurp|preview|monitor|uptime|curl|wget|python|headless|lighthouse|facebookexternalhit|embedly|whatsapp|discord|telegram|skype/i;
 
+const STEPS = ['visit', 'live', 'pricing', 'demo', 'form', 'sent'];
+const TAPS = ['demo', 'live', 'pricing', 'signup', 'signin', 'email', 'call', 'driver-app', 'help', 'language', 'who-for'];
+
 function createSiteVisits(db, { siteDir, today, ownHosts }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS site_views (
@@ -15,10 +18,19 @@ function createSiteVisits(db, { siteDir, today, ownHosts }) {
     CREATE TABLE IF NOT EXISTS site_people (day TEXT PRIMARY KEY, people INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS site_from (
       day TEXT NOT NULL, source TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, source));
+    CREATE TABLE IF NOT EXISTS site_devices (
+      day TEXT NOT NULL, device TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, device));
+    CREATE TABLE IF NOT EXISTS site_taps ( -- what people pressed, per page
+      day TEXT NOT NULL, page TEXT NOT NULL, tap TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, page, tap));
+    CREATE TABLE IF NOT EXISTS site_steps ( -- how far visits got; each visit counts a step once
+      day TEXT NOT NULL, step TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, step));
   `);
   const addView = db.prepare('INSERT INTO site_views (day, page, views) VALUES (?, ?, 1) ON CONFLICT(day, page) DO UPDATE SET views = views + 1');
   const addPerson = db.prepare('INSERT INTO site_people (day, people) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET people = people + 1');
   const addFrom = db.prepare('INSERT INTO site_from (day, source, n) VALUES (?, ?, 1) ON CONFLICT(day, source) DO UPDATE SET n = n + 1');
+  const addDevice = db.prepare('INSERT INTO site_devices (day, device, n) VALUES (?, ?, 1) ON CONFLICT(day, device) DO UPDATE SET n = n + 1');
+  const addTap = db.prepare('INSERT INTO site_taps (day, page, tap, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, page, tap) DO UPDATE SET n = n + 1');
+  const addStep = db.prepare('INSERT INTO site_steps (day, step, n) VALUES (?, ?, 1) ON CONFLICT(day, step) DO UPDATE SET n = n + 1');
   const salt = crypto.randomBytes(16).toString('hex'); // new each start: the stand-ins can't be matched later
   let seenDay = ''; let seen = new Set();
   const pages = new Map(); // "/pricing" → is it a real page? (so typos and robots' guesses aren't counted)
@@ -58,12 +70,38 @@ function createSiteVisits(db, { siteDir, today, ownHosts }) {
       const day = today();
       if (day !== seenDay) { seenDay = day; seen = new Set(); }
       addView.run(day, page);
+      addDevice.run(day, /iPad|Tablet/i.test(ua) ? 'tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'phone' : 'computer');
       const who = crypto.createHash('sha256').update(`${salt}|${req.ip}|${ua}|${day}`).digest('hex').slice(0, 16);
       if (!seen.has(who)) {
         seen.add(who); addPerson.run(day);
         const from = sourceOf(req); if (from) addFrom.run(day, from);
       }
     } catch { /* counting never gets in the way of the page */ }
+  }
+  // A press or a step, sent by the website's own script (site/js/site.js). Only names on these lists count.
+  function note(req, b) {
+    try {
+      const ua = String(req.get('user-agent') || '');
+      if (!ua || BOTS.test(ua) || !b) return false;
+      if (STEPS.includes(b.step)) { addStep.run(today(), b.step); return true; }
+      if (!TAPS.includes(b.tap) || typeof b.page !== 'string') return false;
+      const page = pageOf(b.page); if (!page) return false;
+      addTap.run(today(), page, b.tap); return true;
+    } catch { return false; }
+  }
+  // Everything between two days (YYYY-MM-DD, both included), for the Analytics page.
+  function between(from, to) {
+    const list = (sql) => db.prepare(sql).all(from, to);
+    return {
+      byDay: list('SELECT day, SUM(views) AS views FROM site_views WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day'),
+      pages: list('SELECT page, SUM(views) AS n FROM site_views WHERE day BETWEEN ? AND ? GROUP BY page ORDER BY n DESC LIMIT 50'),
+      sources: list('SELECT source, SUM(n) AS n FROM site_from WHERE day BETWEEN ? AND ? GROUP BY source ORDER BY n DESC LIMIT 50'),
+      devices: list('SELECT device, SUM(n) AS n FROM site_devices WHERE day BETWEEN ? AND ? GROUP BY device ORDER BY n DESC'),
+      taps: list('SELECT page, tap, SUM(n) AS n FROM site_taps WHERE day BETWEEN ? AND ? GROUP BY page, tap ORDER BY n DESC LIMIT 50'),
+      steps: Object.fromEntries(STEPS.map((s) => [s, db.prepare('SELECT COALESCE(SUM(n), 0) AS n FROM site_steps WHERE step = ? AND day BETWEEN ? AND ?').get(s, from, to).n])),
+      stepsSince: (db.prepare('SELECT MIN(day) AS d FROM site_steps').get() || {}).d || null,
+      since: (db.prepare('SELECT MIN(day) AS d FROM site_views').get() || {}).d || null,
+    };
   }
   // Numbers for the Server page: today, the last 7 and 30 days, a day-by-day line, top pages and sources.
   function summary() {
@@ -83,8 +121,8 @@ function createSiteVisits(db, { siteDir, today, ownHosts }) {
     };
   }
   // Older than a year is dropped (called by the nightly clean-up).
-  function trim() { const cut = new Date(Date.now() - 366 * 86400000).toISOString().slice(0, 10); for (const t of ['site_views', 'site_people', 'site_from']) db.prepare(`DELETE FROM ${t} WHERE day < ?`).run(cut); }
-  return { hit, summary, trim };
+  function trim() { const cut = new Date(Date.now() - 366 * 86400000).toISOString().slice(0, 10); for (const t of ['site_views', 'site_people', 'site_from', 'site_devices', 'site_taps', 'site_steps']) db.prepare(`DELETE FROM ${t} WHERE day < ?`).run(cut); }
+  return { hit, note, between, summary, trim };
 }
 
-module.exports = { createSiteVisits };
+module.exports = { createSiteVisits, STEPS, TAPS };

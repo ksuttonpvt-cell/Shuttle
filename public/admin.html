@@ -3186,7 +3186,7 @@ async function drawMsgs() {
     $('#visitCard').hidden = !v.available; if (!v.available) return;
     const max = Math.max(1, ...v.days.map((d) => d.people));
     const PAGE = (p) => (p === '/' ? 'Home page' : p.replace(/^\//, ''));
-    $('#visitBody').innerHTML = `<div class="stats" style="margin:0 0 .6rem">
+    $('#visitBody').innerHTML = `<p style="margin:0 0 .8rem"><a class="btn btn-sm" href="/analytics">Open Analytics: both websites</a></p><div class="stats" style="margin:0 0 .6rem">
         ${[[v.today, 'Today'], [v.week, 'Last 7 days'], [v.month, 'Last 30 days']].map(([x, l]) => `<div class="stat"><b>${x.people}</b><span>${l}</span><div class="small muted">${x.people === 1 ? 'person' : 'people'}</div><div class="small muted">${x.views === 1 ? '1 page viewed' : `${x.views} pages viewed`}</div></div>`).join('')}
       </div>
       <div class="visit-bars" role="img" aria-label="People per day, last 30 days">${v.days.map((d) => `<span title="${esc(d.day)}: ${d.people}" style="height:${Math.round((d.people / max) * 100)}%"></span>`).join('')}</div>

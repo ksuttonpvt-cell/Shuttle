@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.87.0",
+    "date": "2026-12-29",
+    "title": "Analytics: both websites on one page",
+    "changes": [
+      "📊 New: Analytics (/analytics, or Server → At a glance → Website visitors). The shuttle and rentals websites side by side: pages viewed, where people came from, what they pressed, how far they got, and phone or computer. Pick 7, 30 or 90 days. Only the owner can open it.",
+      "🖱️ The website now counts button presses and how far each visit gets: saw it live, looked at pricing, opened the demo page, started a form, sent it. It also shows which kinds of business are looking. Counts only: no cookies, nothing kept about a visitor.",
+      "🔑 To show the rentals website there, paste its report key once (its Staff → Server page). The key stays on your PC.",
+      "🤝 The CRM is on it too: how many businesses are at each stage, how many are new, and how many need a follow-up."
+    ]
+  },
+  {
     "version": "3.86.0",
     "date": "2026-12-29",
     "title": "Prospects: a small list of businesses you're signing up",

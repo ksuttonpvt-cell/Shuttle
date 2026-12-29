@@ -180,6 +180,23 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     } catch (e) { console.error('Welcome:', e.message); res.status(502).json({ error: 'We couldn’t check with Stripe just now. Refresh in a minute.' }); }
   });
 
+  // What people press on the website, and how far they get (counts only: src/sitevisits.js).
+  let visits = null;
+  const taps = new Map(); // address → [window start, how many]: 200 per 15 minutes is plenty for a person
+  const today = () => {
+    let tz; try { tz = (homeDb.prepare("SELECT value FROM settings WHERE key = 'timezone'").get() || {}).value; } catch { /* no settings yet */ }
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: tz || undefined }); } catch { return new Date().toLocaleDateString('en-CA'); }
+  };
+  app.post('/api/frontdoor/count', (req, res) => {
+    const ip = clientIp(req); const t = Date.now();
+    let w = taps.get(ip); if (!w || t - w[0] > WINDOW) { if (taps.size > 20000) taps.clear(); w = [t, 0]; taps.set(ip, w); }
+    if (++w[1] <= 200) {
+      if (!visits) visits = require('./sitevisits').createSiteVisits(homeDb, { siteDir, today, ownHosts: new Set() });
+      visits.note(req, req.body);
+    }
+    res.status(204).end();
+  });
+
   // "Book a demo" on the website. Saved on this PC for the super admins (Server → Demo requests).
   // A hidden field catches robots; 5 requests per 15 minutes from one address, 200 a day in all.
   const DEMO_KINDS = new Set(['dealership', 'hotel', 'parking', 'other']);

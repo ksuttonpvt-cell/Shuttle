@@ -1019,6 +1019,7 @@ function createApp(db, opts = {}) {
     res.json({ on: featureOn('parts') });
   });
   app.get('/parts', (req, res, next) => page('parts.html')(req, res, next));
+  if (!opts.business) app.get('/analytics', (req, res, next) => page('analytics.html')(req, res, next));
   app.get('/parts/reports', (req, res, next) => page('parts-reports.html')(req, res, next));
   app.get('/driver/parts', (req, res, next) => page('parts-driver.html')(req, res, next));
   app.get('/p/:token', (req, res, next) => { res.set('Referrer-Policy', 'strict-origin').set('X-Robots-Tag', 'noindex'); page('parts-shop.html')(req, res, next); });
@@ -1138,6 +1139,8 @@ function createApp(db, opts = {}) {
     SUPPORT_HOOK_RE, bad, bizDomain, bizOut, bizUrl, bizzes, db, getSettings, hosted, jobsHere, mailer, opts, push,
     q, quietly, relAvailable, requireRole, setSetting, siteVisits, sms, str, supportToDiscord, tz
   });
+  // ---------- Analytics: the shuttle website, the rentals website and the CRM on one page (src/routes/analytics.js) ----------
+  require('./routes/analytics').mountAnalytics(app, { bad, bizzes, db, localDate, opts, requireRole, siteVisits });
   // ---------- payments (Stripe) and build-your-plan prices: the owner (src/routes/payments.js) ----------
   require('./routes/payments').mountPayments(app, {
     APP_VERSION, allStats, bad, bizOut, bizzes, bus, coresInfo, diskFree, fileSize, fromPrimary, getSettings,

@@ -80,7 +80,7 @@
       btn.disabled=true; btn.textContent='Enviando…';
       fetch('/api/frontdoor/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
         .then(function(r){ return r.json().catch(function(){return {error:'Algo salió mal. Inténtalo de nuevo.'};}); })
-        .then(function(r){ if(r.ok){ form.hidden=true; document.querySelector('[data-done]').hidden=false; window.scrollTo(0,0); return; } say(r.error||'Algo salió mal. Inténtalo de nuevo.'); })
+        .then(function(r){ if(r.ok){ if(window.tlCount) window.tlCount({step:'sent'}); form.hidden=true; document.querySelector('[data-done]').hidden=false; window.scrollTo(0,0); return; } say(r.error||'Algo salió mal. Inténtalo de nuevo.'); })
         .catch(function(){ say("No se pudo enviar. Revisa tu conexión e inténtalo de nuevo."); })
         .then(function(){ btn.disabled=false; btn.innerHTML='Pedir una demo &rarr;'; });
     });
