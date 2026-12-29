@@ -275,12 +275,16 @@ window.addEventListener('message', function (e) {
   f.addEventListener('input', draw); draw();
 })();
 
-// Anonymous counts for the owner: which buttons are pressed and how far a visit
-// gets. No cookies and nothing about the visitor; the browser only remembers, until the tab is
-// closed, which steps it already sent so each visit counts once.
+// Anonymous counts for the owner: which pages and buttons a visit goes through and how far it gets.
+// No cookies and nothing that says who the visitor is. Until the tab is closed, the browser remembers
+// which steps it already sent and a random number for this visit (none if it asks not to be tracked).
 (function () {
   var off = location.pathname.indexOf('/website/') === 0; // the owner's preview isn't a visit
-  var sent = {};
+  var sent = {}; var visit = '';
+  if (!navigator.globalPrivacyControl && navigator.doNotTrack !== '1') try {
+    visit = sessionStorage.getItem('tl-visit') || '';
+    if (!visit) { visit = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (n) { return (n + 256).toString(16).slice(1); }).join(''); sessionStorage.setItem('tl-visit', visit); }
+  } catch (e) { visit = ''; }
   window.tlCount = function (what) {
     if (off) return;
     if (what.step) {
@@ -288,12 +292,19 @@ window.addEventListener('message', function (e) {
       try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { if (sent[k]) return; }
       sent[k] = 1;
     }
+    if (visit) what.v = visit;
     var body = JSON.stringify(what);
     try {
       if (navigator.sendBeacon && navigator.sendBeacon('/api/frontdoor/count', new Blob([body], { type: 'application/json' }))) return;
       fetch('/api/frontdoor/count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true }).catch(function () {});
     } catch (e) { /* counting never gets in the way */ }
   };
+  if (visit) {
+    var ref = ''; try { ref = document.referrer ? new URL(document.referrer).hostname : ''; } catch (e) {}
+    var src = (/[?&](?:src|utm_source)=([\w.-]{1,40})/.exec(location.search) || [])[1] || '';
+    window.tlCount({ view: location.pathname, ref: ref, src: src });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') window.tlCount({ left: 1 }); }); // so we know how long they stayed
+  }
   window.tlCount({ step: 'visit' });
   if (/\/demo(\.html)?$/.test(location.pathname)) window.tlCount({ step: 'demo' });
   var pricing = document.getElementById('pricing');

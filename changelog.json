@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.88.0",
+    "date": "2026-12-29",
+    "title": "Follow a website visit from start to finish",
+    "changes": [
+      "🧭 The website now keeps each visit in order: where it came from, the pages opened, the buttons pressed, and whether it ended in a demo request. You see them in Bloom.",
+      "🔒 No cookies and no names: a visit is only a random number, never linked to a demo request, and deleted after 90 days. Browsers that ask not to be tracked are only in the daily totals. The privacy page says so, in English and Spanish."
+    ]
+  },
+  {
     "version": "3.87.0",
     "date": "2026-12-29",
     "title": "The website counts button presses",

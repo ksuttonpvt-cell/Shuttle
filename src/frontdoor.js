@@ -191,7 +191,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     const ip = clientIp(req); const t = Date.now();
     let w = taps.get(ip); if (!w || t - w[0] > WINDOW) { if (taps.size > 20000) taps.clear(); w = [t, 0]; taps.set(ip, w); }
     if (++w[1] <= 200) {
-      if (!visits) visits = require('./sitevisits').createSiteVisits(homeDb, { siteDir, today, ownHosts: new Set() });
+      if (!visits) visits = require('./sitevisits').createSiteVisits(homeDb, { siteDir, today, ownHosts: new Set([...domains(), 'website.localhost']) });
       visits.note(req, req.body);
     }
     res.status(204).end();
