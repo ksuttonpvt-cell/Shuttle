@@ -4084,4 +4084,28 @@ window.ES_TEXT = {
   'Show a “Text us” button on the customer\'s tracking page (turn off if your number can\'t get texts; “Call us” always shows)': 'Mostrar un botón “Envíanos un texto” en la página de seguimiento del cliente (apágalo si tu número no recibe textos; “Llámenos” siempre aparece)',
   // Driver alerts switch
   'Let drivers turn off their new-ride alerts (the beep, buzz and banner). Off: alerts are always on.': 'Permitir que los choferes apaguen sus avisos de viajes nuevos (el pitido, la vibración y el aviso). Apagado: los avisos siempre están activos.',
+  // Tracking page button switches
+  'Buttons on the customer\'s tracking page (“Call us” always shows when you have a phone number):': 'Botones en la página de seguimiento del cliente (“Llámenos” siempre aparece si tienes un número de teléfono):',
+  '(turn off if your number can\'t get texts)': '(apágalo si tu número no recibe textos)',
+  'Let customers change their ride from the tracking page (the driver gets a notification):': 'Permitir que los clientes cambien su viaje desde la página de seguimiento (el chofer recibe un aviso):',
+  'Text us': 'Envíanos un texto',
+  'Add to calendar': 'Agregar al calendario',
+  'I\'m running late': 'Voy tarde',
+  'Change time': 'Cambiar hora',
+  // Website visitors and demo alerts
+  'Website visitors': 'Visitantes del sitio web',
+  'Counted on this PC: no Google, no cookies': 'Contados en esta PC: sin Google, sin cookies',
+  '1 page viewed': '1 página vista',
+  '{0} pages viewed': '{0} páginas vistas',
+  'Most viewed pages': 'Páginas más vistas',
+  'Where people came from': 'De dónde llegaron',
+  'Typed the address or a bookmark': 'Escribieron la dirección o usaron un marcador',
+  'Home page': 'Página principal',
+  '30 days ago': 'Hace 30 días',
+  'No visitors counted yet. They show up here as people open the website.': 'Todavía no hay visitantes. Aparecen aquí cuando la gente abre el sitio web.',
+  'Send me a test alert': 'Enviarme un aviso de prueba',
+  'Nothing to send to yet: see the notes above.': 'Todavía no hay a dónde enviarlo: mira las notas de arriba.',
+  'No account is marked Owner, so nobody is told about new requests. Tick “Owner” on your account in People.': 'Ninguna cuenta está marcada como Dueño, así que nadie se entera de las solicitudes nuevas. Marca “Dueño” en tu cuenta en Personas.',
+  'Email isn’t set up, so no emails go out. Set it up in Settings → Phone & email.': 'El correo no está configurado, así que no se envían correos. Configúralo en Ajustes → Teléfono y correo.',
+  'No phone has notifications turned on for an owner account. Turn them on from the account menu on your phone.': 'Ningún teléfono tiene los avisos activados para una cuenta de dueño. Actívalos desde el menú de la cuenta en tu teléfono.',
 };

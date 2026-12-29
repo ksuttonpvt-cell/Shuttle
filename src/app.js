@@ -45,6 +45,11 @@ const DEFAULT_SETTINGS = {
   ask_accessible: '1',     // ...wheelchair-accessible van? (needs the accessible tool)
   ask_return: '1',
   text_button: '1',
+  track_calendar: '1',     // tracking page buttons, each one on or off: Add to calendar,
+  track_share: '1',        // ...Share,
+  track_late: '1',         // ...I'm running late, (these three also need customer_actions on)
+  track_move: '1',         // ...Change time (needs the move tool),
+  track_cancel: '1',       // ...Cancel ride
   driver_alerts_off: '0',  // drivers may turn off their own new-ride alerts (beep, buzz, banner); otherwise the manager keeps them on        // a "Text us" button on the customer's tracking page (only when the number customers see takes texts)         // ...a ride back on another day? (needs the return-trip tool)
   customer_actions: '1', // customers can say they're running late or cancel from their tracking page
   staff_signup: '1', // new staff can ask for an account from the sign-in page (an admin approves it)
@@ -112,7 +117,7 @@ const DEFAULT_SETTINGS = {
   who_rides_es: '',
   qualify_ask: '0',         // the booking page asks riders to tick that they're one of them
 };
-const YES_NO_SETTINGS = ['driver_alerts_off', 'text_button', 'ask_airport', 'ask_accessible', 'ask_return', 'customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
+const YES_NO_SETTINGS = ['track_calendar', 'track_share', 'track_late', 'track_move', 'track_cancel', 'driver_alerts_off', 'text_button', 'ask_airport', 'ask_accessible', 'ask_return', 'customer_milestones', 'group_help', 'preferred_drivers', 'snow_warn', 'public_requests', 'customer_actions', 'staff_signup', 'driver_gps_toggle', 'ride_offers', 'easter_egg', 'sms_booked', 'sms_en_route', 'sms_cancelled', 'sms_arrived', 'sms_reminder', 'sms_auto_reply', 'ro_numbers', 'auto_close_stale', 'shuttle_paused', 'qualify_ask'];
 
 // How the server is laid out:
 //   this file      the core every part shares: the plan's limits, settings, ride helpers, customer
@@ -174,6 +179,8 @@ function createApp(db, opts = {}) {
     else if (/\.(html|css|js|json|webmanifest|txt|xml)$/i.test(file)) res.setHeader('Cache-Control', 'no-cache');
   };
   const siteFiles = express.static(siteDir, { maxAge: '7d', extensions: ['html'], index: 'index.html', setHeaders: freshSite });
+  // Website visitors, counted here with no Google and no cookies (Server → At a glance; src/sitevisits.js).
+  const siteVisits = opts.business ? null : require('./sitevisits').createSiteVisits(db, { siteDir, today: () => localDate(new Date().toISOString()), ownHosts: websiteHosts });
   const sitePage = require('./sitepages').siteHtml(siteDir);
   const website = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
   // Search engines: only the website itself is for listing. Every shuttle page (sign-in, staff
@@ -189,6 +196,7 @@ function createApp(db, opts = {}) {
   app.use((req, res, next) => {
     const host = String(req.get('host') || '').toLowerCase().replace(/:\d+$/, '');
     if (!websiteHosts.has(host) || req.tlBase) return next(); // a business under turaslubtha.com/<name> is not the website
+    if (siteVisits) siteVisits.hit(req);
     if (req.path === '/healthz') return next(); // the outside site watch checks the shuttle at the website's address too
     // Android checks this to let the Turas Lúbtha Driver app open turaslubtha.com full screen.
     // site/app-links.json lists the app's signing key (from the Android build's summary).
@@ -1123,7 +1131,7 @@ function createApp(db, opts = {}) {
   // ---------- site-down watch: own-server businesses that stop checking in (src/routes/sitewatch.js) ----------
   const { homeInfo } = require('./routes/sitewatch').mountSiteWatch(app, {
     SUPPORT_HOOK_RE, bad, bizDomain, bizOut, bizUrl, bizzes, db, getSettings, hosted, jobsHere, mailer, opts, push,
-    q, quietly, relAvailable, requireRole, setSetting, sms, str, supportToDiscord, tz
+    q, quietly, relAvailable, requireRole, setSetting, siteVisits, sms, str, supportToDiscord, tz
   });
   // ---------- payments (Stripe) and build-your-plan prices: the owner (src/routes/payments.js) ----------
   require('./routes/payments').mountPayments(app, {

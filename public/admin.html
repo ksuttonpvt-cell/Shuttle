@@ -327,8 +327,18 @@
         <label class="check" data-ask="accessible"><input type="checkbox" name="ask_accessible"> ♿ “I need a wheelchair-accessible van”</label>
         <label class="check" data-ask="returns"><input type="checkbox" name="ask_return"> ↩️ “I also need a ride back on another day”</label>
       </div>
-      <label class="check"><input type="checkbox" name="text_button"> Show a “Text us” button on the customer's tracking page (turn off if your number can't get texts; “Call us” always shows)</label>
-      <label class="check"><input type="checkbox" name="customer_actions"> Let customers say they're running late or cancel from their tracking page (the driver gets a notification)</label>
+      <p class="small muted" style="margin:.6rem 0 .2rem">Buttons on the customer's tracking page (“Call us” always shows when you have a phone number):</p>
+      <div style="margin:0 0 .4rem 1.6rem">
+        <label class="check"><input type="checkbox" name="text_button"> Text us <span class="small muted">(turn off if your number can't get texts)</span></label>
+        <label class="check"><input type="checkbox" name="track_calendar"> Add to calendar</label>
+        <label class="check"><input type="checkbox" name="track_share"> Share</label>
+        <label class="check"><input type="checkbox" name="customer_actions"> Let customers change their ride from the tracking page (the driver gets a notification):</label>
+        <div id="trackChange" style="margin:0 0 .2rem 1.6rem">
+          <label class="check"><input type="checkbox" name="track_late"> I'm running late</label>
+          <label class="check" id="trackMoveBox"><input type="checkbox" name="track_move"> Change time</label>
+          <label class="check"><input type="checkbox" name="track_cancel"> Cancel ride</label>
+        </div>
+      </div>
       <h3 style="margin:1.2rem 0 .2rem">Ride offers</h3>
       <label class="check" style="margin-top:.6rem"><input type="checkbox" name="ride_offers"> Offer waiting rides to the closest free driver (they get a ding and can take it or pass; if they pass, it goes to the next closest)</label>
       <h3 style="margin:1.2rem 0 .2rem">Rides left open</h3>
@@ -871,6 +881,7 @@
         <div class="demo-auto"><label class="check"><input type="checkbox" id="demoAuto"> <span>Send an automatic reply to each request <span class="small muted">(in English or Spanish, with the live demo and guides)</span></span></label>
           <button type="button" class="linkish small" id="demoAutoShow">See the reply</button></div>
         <pre class="weekly-pre" id="demoAutoText" hidden></pre>
+        <div class="demo-alerts" id="demoAlerts" style="margin:.4rem 0"></div>
         <p class="small muted" style="margin:.2rem 0 .6rem">If a request isn’t marked contacted after a day, you get one reminder email.</p>
         <div id="demoMsg"></div>
         <div id="demoList"></div>
@@ -1030,6 +1041,10 @@
           <p class="small muted">Businesses that joined with another’s invite link. When the new one pays for real, each gets a month of what it pays as credit on Stripe. A month waits while that business isn’t paying by card.</p>
           <div class="table-wrap" id="invitesList"></div>
         </div>
+      </div>
+      <div data-srv="glance" class="card" id="visitCard" hidden>
+        <div class="card-head"><h2>Website visitors</h2><span class="small muted">Counted on this PC: no Google, no cookies</span></div>
+        <div id="visitBody"></div>
       </div>
       <div data-srv="glance" class="card">
         <div class="card-head"><h2>Health checks</h2><button class="btn-ghost btn-sm" id="srvRecheck">Check again</button></div>
@@ -2971,10 +2986,13 @@ async function drawMsgs() {
     if (sf.elements.service_radius_mi.value === '') sf.elements.service_radius_mi.value = '0';
     if (!sf.elements.timezone.value) sf.elements.timezone.value = 'America/Denver';
     sf.elements.public_requests.checked = settings.public_requests === '1';
-    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button']) sf.elements[k].checked = settings[k] !== '0';
+    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button', 'track_calendar', 'track_share', 'track_late', 'track_move', 'track_cancel']) sf.elements[k].checked = settings[k] !== '0';
     { const ft = settings.features || App.settings.features || {}; let any = false; // only the questions whose tool is on
       document.querySelectorAll('#askBoxes [data-ask]').forEach((l) => { l.hidden = !ft[l.dataset.ask]; any = any || !l.hidden; }); $('#askBoxes').hidden = !any; }
     sf.elements.customer_actions.checked = settings.customer_actions !== '0';
+    { const ft = settings.features || App.settings.features || {}; $('#trackMoveBox').hidden = !ft.move; // Change time needs the move tool
+      const sync = () => { $('#trackChange').querySelectorAll('input').forEach((i) => { i.disabled = !sf.elements.customer_actions.checked; }); };
+      sf.elements.customer_actions.onchange = sync; sync(); }
     sf.elements.staff_signup.checked = settings.staff_signup !== '0';
     sf.elements.gps_low_battery_pct.innerHTML = [10, 15, 20, 25, 30, 40, 50].map((n) => `<option value="${n}">${n}%</option>`).join('');
     sf.elements.gps_low_battery_pct.value = settings.gps_low_battery_pct || '20';
@@ -3139,7 +3157,24 @@ async function drawMsgs() {
     } catch (err) { App.flash($('#resMsg'), err.message); }
   };
 
+  // Website visitors (people = one browser per day; views = pages opened).
+  async function loadVisits() {
+    let v; try { v = await api('/api/server/site-visits'); } catch { return; }
+    $('#visitCard').hidden = !v.available; if (!v.available) return;
+    const max = Math.max(1, ...v.days.map((d) => d.people));
+    const PAGE = (p) => (p === '/' ? 'Home page' : p.replace(/^\//, ''));
+    $('#visitBody').innerHTML = `<div class="stats" style="margin:0 0 .6rem">
+        ${[[v.today, 'Today'], [v.week, 'Last 7 days'], [v.month, 'Last 30 days']].map(([x, l]) => `<div class="stat"><b>${x.people}</b><span>${l}</span><div class="small muted">${x.people === 1 ? 'person' : 'people'}</div><div class="small muted">${x.views === 1 ? '1 page viewed' : `${x.views} pages viewed`}</div></div>`).join('')}
+      </div>
+      <div class="visit-bars" role="img" aria-label="People per day, last 30 days">${v.days.map((d) => `<span title="${esc(d.day)}: ${d.people}" style="height:${Math.round((d.people / max) * 100)}%"></span>`).join('')}</div>
+      <div class="small muted" style="display:flex;justify-content:space-between;margin-bottom:.6rem"><span>30 days ago</span><span>Today</span></div>
+      ${v.month.people ? `<div class="visit-lists">
+        <div><b class="small">Most viewed pages</b><ul class="small">${v.pages.map((p) => `<li>${esc(PAGE(p.page))} <span class="muted">${p.views}</span></li>`).join('')}</ul></div>
+        <div><b class="small">Where people came from</b><ul class="small">${v.sources.map((s) => `<li>${esc(s.source === 'direct' ? 'Typed the address or a bookmark' : s.source)} <span class="muted">${s.people}</span></li>`).join('')}</ul></div>
+      </div>` : '<p class="small muted">No visitors counted yet. They show up here as people open the website.</p>'}`;
+  }
   async function loadServer() {
+    loadVisits();
     const s = srvStatus = await api('/api/server/status');
     const online = s.online.admin + s.online.advisor + s.online.driver;
     $('#srvStats').innerHTML = [
@@ -4161,6 +4196,19 @@ async function drawMsgs() {
     $('#demoCard').hidden = !d.available;
     if (!d.available) return;
     $('#demoNew').hidden = !d.new; $('#demoNew').textContent = `${d.new} new`;
+    { const a = d.alerts || { owners: [] }; const warn = [];
+      if (!a.owners.length) warn.push('No account is marked Owner, so nobody is told about new requests. Tick “Owner” on your account in People.');
+      if (!a.email_ready) warn.push('Email isn’t set up, so no emails go out. Set it up in Settings → Phone & email.');
+      if (a.owners.length && !a.owners.some((o) => o.phones)) warn.push('No phone has notifications turned on for an owner account. Turn them on from the account menu on your phone.');
+      $('#demoAlerts').innerHTML = `${warn.map((w) => `<div class="alert alert-warn small" style="margin:.3rem 0">⚠️ ${esc(w)}</div>`).join('')}
+        ${a.owners.length ? `<p class="small" style="margin:.3rem 0">New requests go to ${a.owners.map((o) => `<b>${esc(o.name)}</b>${a.email_ready ? ` (${esc(o.email)})` : ''}${o.phones ? ` · ${o.phones} phone${o.phones > 1 ? 's' : ''}` : ''}`).join(', ')}.</p>` : ''}
+        <button type="button" class="btn-ghost btn-sm" id="demoTest">Send me a test alert</button>`;
+      $('#demoTest').onclick = async () => {
+        try { const r = await api('/api/server/demos/test-alert', { body: {} });
+          const bits = [r.emailed.length ? `emailed ${r.emailed.join(', ')}` : '', r.phones ? `sent to ${r.phones} phone${r.phones > 1 ? 's' : ''}` : ''].filter(Boolean);
+          App.flash($('#demoMsg'), r.failed.length ? `Email failed: ${r.failed.join('; ')}` : bits.length ? `Test ${bits.join(' and ')}.` : 'Nothing to send to yet: see the notes above.', !r.failed.length && !!bits.length);
+        } catch (err) { App.flash($('#demoMsg'), err.message); }
+      }; }
     $('#demoAuto').checked = !!d.autoreply; if (d.reply_preview) $('#demoAutoText').textContent = `${d.reply_preview.subject}\n\n${d.reply_preview.text}`;
     $('#demoList').innerHTML = !d.demos.length ? '<p class="small muted">No requests yet. They show up here when someone fills in “Book a demo” on the website.</p>'
       : d.demos.map((r) => `<div class="demo-row${r.status === 'new' ? ' is-new' : ''}" data-demo="${r.id}">
@@ -4720,7 +4768,7 @@ async function drawMsgs() {
     { const m = mapOf(); if (m.setting && !sf.elements[m.setting].value.trim()) { location.hash = 'settings/maps'; return App.flash($('#setMsg'), `To use ${m.name}, paste its key on the Map page first.`); } }
     const body = Object.fromEntries(new FormData(sf));
     body.public_requests = sf.elements.public_requests.checked ? '1' : '0';
-    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button']) body[k] = sf.elements[k].checked ? '1' : '0';
+    for (const k of ['ask_airport', 'ask_accessible', 'ask_return', 'text_button', 'track_calendar', 'track_share', 'track_late', 'track_move', 'track_cancel']) body[k] = sf.elements[k].checked ? '1' : '0';
     body.customer_actions = sf.elements.customer_actions.checked ? '1' : '0';
     body.staff_signup = sf.elements.staff_signup.checked ? '1' : '0';
     body.gps_low_battery_pct = sf.elements.gps_low_battery_pct.value;

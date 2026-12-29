@@ -133,7 +133,10 @@ function mountTracking(app, kit) {
       arrived_at: ['assigned', 'en_route'].includes(ride.status) ? ride.arrived_at : null,
       arrive_wait_min: Number(s.arrive_wait_min) || 5,
       customer_reply: ride.arrived_at ? ride.customer_reply : null,
-      can_change: s.customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status),
+      // The buttons under the ride: each can be switched off (Settings → Rides & customers → Customers).
+      can_late: canLate(ride), can_cancel: canCancel(ride),
+      can_change: canLate(ride) || canCancel(ride) || canMove(ride),
+      can_share: s.track_share !== '0', can_calendar: s.track_calendar !== '0',
       can_move: canMove(ride),
       // Flight pickups: the flight, and where the rider says they are (Landed, At baggage claim, At the curb).
       flight: featureOn('flights') ? ride.flight || null : null,
@@ -282,7 +285,7 @@ function mountTracking(app, kit) {
   const LATE = { 5: 'about 5 minutes', 10: 'about 10 minutes', 15: 'about 15 minutes', 20: '20 minutes or more' };
   app.post('/api/public/track/:token/late', atomic((req, res) => {
     const ride = trackedRide(req, res); if (!ride) return;
-    if (getSettings().customer_actions === '0') return bad(res, 'Please call us.', 403);
+    if (getSettings().customer_actions === '0' || getSettings().track_late === '0') return bad(res, 'Please call us.', 403);
     if (!['requested', 'assigned', 'en_route'].includes(ride.status)) return bad(res, 'This ride can’t be changed now.', 409);
     const mins = Number(req.body && req.body.minutes);
     if (!LATE[mins]) return bad(res, 'Pick how late you’ll be.');
@@ -298,8 +301,12 @@ function mountTracking(app, kit) {
   // kiosk offers), before the driver has set off. If the driver had it and the time moves more than
   // half an hour, it goes back in line so it can be offered again. The desk and driver are told.
   function canMove(ride) {
-    return featureOn('move') && getSettings().customer_actions !== '0' && ['requested', 'assigned'].includes(ride.status) && !ride.arrived_at;
+    const s = getSettings();
+    return featureOn('move') && s.customer_actions !== '0' && s.track_move !== '0' && ['requested', 'assigned'].includes(ride.status) && !ride.arrived_at;
   }
+  const changing = (ride) => getSettings().customer_actions !== '0' && ['requested', 'assigned', 'en_route'].includes(ride.status);
+  function canLate(ride) { return changing(ride) && getSettings().track_late !== '0'; }
+  function canCancel(ride) { return changing(ride) && getSettings().track_cancel !== '0'; }
   app.get('/api/public/track/:token/move', (req, res) => {
     const ride = trackedRide(req, res); if (!ride) return;
     if (!canMove(ride)) return bad(res, 'This ride can’t be moved now. Please call us.', 409);
@@ -333,7 +340,7 @@ function mountTracking(app, kit) {
   const CUSTOMER_CANCEL = ['My plans changed', 'I found another ride', 'I don’t need the shuttle anymore', 'Other'];
   app.post('/api/public/track/:token/cancel', atomic((req, res) => {
     const ride = trackedRide(req, res); if (!ride) return;
-    if (getSettings().customer_actions === '0') return bad(res, 'Please call us to cancel.', 403);
+    if (getSettings().customer_actions === '0' || getSettings().track_cancel === '0') return bad(res, 'Please call us to cancel.', 403);
     const reason = String((req.body && req.body.reason) || '');
     if (!CUSTOMER_CANCEL.includes(reason)) return bad(res, 'Pick a reason.');
     const details = str(req.body.details, 200);
@@ -348,7 +355,7 @@ function mountTracking(app, kit) {
   }));
   // "Add to calendar": a one-event calendar file for the ride.
   // (The tracking page's Add to calendar button; texts and emails use the shorter /t/<code>/calendar.ics.)
-  app.get('/api/public/track/:token/calendar', (req, res) => rideCalendar(req, res));
+  app.get('/api/public/track/:token/calendar', (req, res) => (getSettings().track_calendar === '0' ? res.status(404).end() : rideCalendar(req, res)));
 
   return { tellStaff };
 }

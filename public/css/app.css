@@ -1805,3 +1805,9 @@ table.ahead td:nth-child(5) { min-width: 15rem; } table.ahead td:nth-child(7) { 
 .reach-line { font-size: .9rem; margin-top: .3rem; padding: .35rem .55rem; border-radius: 8px; }
 .reach-line.ok { color: var(--green-fg); background: var(--green-bg); }
 .reach-line.warn { color: var(--ink); background: var(--amber-bg); box-shadow: inset 4px 0 0 var(--amber); font-weight: 600; }
+
+/* Server → Website visitors: people per day, last 30 days */
+.visit-bars { display: flex; align-items: flex-end; gap: 2px; height: 70px; padding: 4px 0; border-bottom: 1px solid var(--line, #334155); }
+.visit-bars span { flex: 1; min-height: 2px; background: var(--brand, #475569); border-radius: 2px 2px 0 0; opacity: .85; }
+.visit-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: .8rem; }
+.visit-lists ul { margin: .3rem 0 0; padding-left: 1.1rem; }

@@ -112,3 +112,20 @@ test('the driver’s day counts thank-yous when those are on', async () => {
   const s = (await d('/api/driver/shift-summary')).data;
   assert.equal(s.thanks, 1, 'kind words only'); assert.equal(s.rides.done, 3);
 });
+
+test('tracking page buttons: each can be switched off, and the server refuses what is off', async () => {
+  const a = await admin();
+  const r = (await a('/api/rides', { body: { type: 'pickup', customer_name: 'Bea Buttons', customer_phone: '303-555-0177', address: '7 Ash St', scheduled_at: inMin(60) } })).data.ride;
+  const pub = client(); const track = () => pub(`/api/public/track/${r.track_token}`).then((x) => x.data);
+  let t = await track();
+  assert.deepEqual([t.can_late, t.can_cancel, t.can_share, t.can_calendar, t.can_change], [true, true, true, true, true]);
+  await a('/api/settings', { method: 'PATCH', body: { track_late: '0', track_cancel: '0', track_share: '0', track_calendar: '0', track_move: '0' } });
+  t = await track();
+  assert.deepEqual([t.can_late, t.can_cancel, t.can_share, t.can_calendar, t.can_move, t.can_change], [false, false, false, false, false, false]);
+  assert.equal((await pub(`/api/public/track/${r.track_token}/late`, { body: { minutes: 10 } })).status, 403);
+  assert.equal((await pub(`/api/public/track/${r.track_token}/cancel`, { body: { reason: 'other' } })).status, 403);
+  assert.equal((await fetch(`${base}/api/public/track/${r.track_token}/calendar`)).status, 404);
+  await a('/api/settings', { method: 'PATCH', body: { track_cancel: '1' } });
+  t = await track(); assert.deepEqual([t.can_cancel, t.can_change], [true, true], 'cancel alone still shows the change area');
+  await a('/api/settings', { method: 'PATCH', body: { track_late: '1', track_share: '1', track_calendar: '1', track_move: '1' } });
+});
