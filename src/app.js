@@ -1123,6 +1123,11 @@ function createApp(db, opts = {}) {
     bad, bizDomain, bizzes, getSettings, gone, hosted, jobsHere, localDate, mailer, opts, publicBase: () => publicBase, q,
     requireRole, setSetting, tz
   });
+  // ---------- Prospects: the owner's small CRM (src/routes/prospects.js) ----------
+  require('./routes/prospects').mountProspects(app, {
+    bad, bizzes, gone, hosted, jobsHere, localDate, mailer, q, requireRole, tz,
+    ownerBase: () => String(getSettings().link_base || opts.publicUrl || getSettings().site_url || process.env.PUBLIC_URL || publicBase || '').trim().replace(/\/+$/, ''),
+  });
   // ---------- owner tools: demo requests, own-server licenses, takeover, messages from businesses (src/routes/owner.js) ----------
   const { SUPPORT_HOOK_RE, relAvailable, supportToDiscord } = require('./routes/owner').mountOwner(app, {
     bad, bizDomain, bizzes, dataDir, getSettings, gone, hosted, jobsHere, mailer, opts,
