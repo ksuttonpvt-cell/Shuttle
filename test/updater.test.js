@@ -133,3 +133,14 @@ test('a bad update is undone, not installed again, and the next one installs', a
   t = 1500; assert.match(trial3.healthy(false), /didn't come up/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a project that wants a sign-in: says so quickly instead of waiting for one', async () => {
+  const { dir, server } = setup();
+  const web = require('node:http').createServer((req, res) => { res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="GitHub"' }); res.end(); });
+  await new Promise((r) => { web.listen(0, '127.0.0.1', r); });
+  git(server, 'remote', 'set-url', 'origin', `http://127.0.0.1:${web.address().port}/private.git`); git(server, 'config', 'credential.helper', '');
+  const u = createUpdater({ cwd: server, env: {}, log: () => {}, restart: () => {} }); const at = Date.now();
+  assert.equal(await u.check(), 'error'); assert.ok(Date.now() - at < 20000);
+  assert.match(u.state.lastError, /GitHub wants a sign-in/);
+  web.close(); fs.rmSync(dir, { recursive: true, force: true });
+});

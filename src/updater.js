@@ -20,13 +20,19 @@ const RESTART_CODE = 75;
 
 function done(label, resolve, reject) {
   return (err, stdout, stderr) => {
-    if (err) { err.message = `${label} failed: ${String(stderr || err.message).trim()}`; reject(err); }
+    if (err) {
+      const why = err.killed ? 'it took too long and was stopped' : String(stderr || err.message).trim();
+      err.message = `${label} failed: ${why}`;
+      if (/could not read (Username|Password)|terminal prompts disabled|Authentication failed|Permission denied \(publickey|Cannot prompt because user interactivity has been disabled/i.test(why)) err.message = 'GitHub wants a sign-in before it hands over the update. The project is private and this copy has no working key.';
+      reject(err);
+    }
     else resolve(String(stdout).trim());
   };
 }
 // git is run directly (no shell), so nothing in its arguments is treated as shell syntax.
+// It never waits for someone to sign in: nobody is there to do it, so it fails and says why.
 const git = (cwd, ...args) => new Promise((resolve, reject) =>
-  execFile('git', args, { cwd, windowsHide: true, timeout: 2 * 60000 }, done(`git ${args[0]}`, resolve, reject)));
+  execFile('git', args, { cwd, windowsHide: true, timeout: 2 * 60000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } }, done(`git ${args[0]}`, resolve, reject)));
 // npm is a .cmd script on Windows, so it needs a shell.
 const npm = (cwd, cmd) => new Promise((resolve, reject) =>
   exec(`npm ${cmd}`, { cwd, windowsHide: true, timeout: 5 * 60000 }, done('npm install', resolve, reject)));

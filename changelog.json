@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.88.4",
+    "date": "2026-12-29",
+    "title": "Updates say why they're stuck",
+    "changes": [
+      "🔧 If GitHub wants a sign-in before it hands over an update, Server → Updates says so right away. Before, the check hung for two minutes and gave no reason."
+    ]
+  },
+  {
     "version": "3.88.3",
     "date": "2026-12-29",
     "title": "First update from the private project",
