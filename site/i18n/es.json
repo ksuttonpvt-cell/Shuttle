@@ -117,7 +117,7 @@
  "A day with Turas Lúbtha": "Un día con Turas Lúbtha",
  "A driver app": "Una app del conductor",
  "A driver app that only asks <em>one thing at a time.</em>": "Una app del conductor que pide <em>una sola cosa a la vez.</em>",
- "A driver's location is shared only while the driver page is open, to show the van on the map and estimate arrival times.": "La ubicación de un conductor se comparte solo mientras la página del conductor está abierta, para mostrar la van en el mapa y calcular la hora de llegada.",
+ "While a driver is on shift, the driver app sends the van's location, even with the screen off or another app open, to show the van on the map and estimate arrival times. It stops when the shift ends. In a web browser, it's sent only while the driver page is open.": "Mientras un conductor está en turno, la app del conductor envía la ubicación de la van, incluso con la pantalla apagada u otra app abierta, para mostrar la van en el mapa y calcular la hora de llegada. Se detiene cuando termina el turno. En un navegador web, se envía solo mientras la página del conductor está abierta.",
  "A fixed loop downtown or to the convention center, with a live map guests open from a sign at each stop.": "Una ruta fija al centro o al centro de convenciones, con un mapa en vivo que los huéspedes abren desde un letrero en cada parada.",
  "A line on Today shows the other drivers on shift (free now, 2 rides, free about 10:40) and how many rides are waiting.": "Una línea en Hoy muestra a los demás conductores en turno (libre ahora, 2 viajes, libre como a las 10:40) y cuántos viajes esperan.",
  "A live map link for a TV in the service lane.": "Un enlace de mapa en vivo para una TV en el área de servicio.",

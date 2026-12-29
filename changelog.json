@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.88.1",
+    "date": "2026-12-29",
+    "title": "Privacy page: when a driver's location is sent",
+    "changes": [
+      "🔒 The website's privacy page now says it correctly, in English and Spanish: the driver app sends the van's location for the whole shift, even with the screen off, and stops when the shift ends."
+    ]
+  },
+  {
     "version": "3.88.0",
     "date": "2026-12-29",
     "title": "Follow a website visit from start to finish",
