@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.88.3",
+    "date": "2026-12-29",
+    "title": "First update from the private project",
+    "changes": [
+      "🔒 The project on GitHub is private now. This small update checks that the PC still gets its updates, with its own read-only key."
+    ]
+  },
+  {
     "version": "3.88.2",
     "date": "2026-12-29",
     "title": "Ready for a private project",

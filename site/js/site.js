@@ -1,4 +1,4 @@
-// Turas Lúbtha website: light/dark switch, sections sliding in, the year.
+// Turas Lúbtha website: light/dark switch, sections sliding in, the year, and anonymous visit counts.
 // The Spanish pages (site/es/, built by scripts/site-es.js) share this file: t() gives the Spanish
 // for anything this script writes itself.
 var TL_ES = document.documentElement.lang === 'es';
