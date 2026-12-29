@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.87.0",
+    "date": "2026-12-29",
+    "title": "The website counts button presses",
+    "changes": [
+      "🖱️ The website now counts which buttons people press (Book a demo, See it live, Pricing, Call, Email…), and how far each visit gets: saw it live, looked at pricing, opened the demo page, started a form, sent it.",
+      "📱 It also counts phones, tablets and computers. Counts only, kept on your own PC for a year: no cookies, nothing kept about a visitor, and robots aren't counted."
+    ]
+  },
+  {
     "version": "3.86.0",
     "date": "2026-12-29",
     "title": "Prospects: a small list of businesses you're signing up",

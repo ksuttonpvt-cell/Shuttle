@@ -185,6 +185,7 @@ var INVITE = (function () {
       fetch('/api/frontdoor/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: f.name.value, email: f.email.value, website: f.website.value, choice: choice, interval: S.bill, invite: INVITE || undefined }) })
         .then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
         .then(function (r) {
+          if (r.j.url || r.j.welcome) window.tlCount({ step: 'sent' });
           if (r.j.url) { location.href = r.j.url; return; }
           if (r.j.welcome) { location.href = r.j.welcome; return; }
           go.disabled = false;
@@ -272,4 +273,43 @@ window.addEventListener('message', function (e) {
       + '<p>' + (TL_ES ? 'Solo cuenta el tiempo del conductor y las millas de la van, no el software. <a href="#pricing">Vea los precios</a>.' : 'This counts driver time and van miles only, not the software. <a href="#pricing">See the prices</a>.') + '</p>';
   }
   f.addEventListener('input', draw); draw();
+})();
+
+// Anonymous counts for the owner: which buttons are pressed and how far a visit
+// gets. No cookies and nothing about the visitor; the browser only remembers, until the tab is
+// closed, which steps it already sent so each visit counts once.
+(function () {
+  var off = location.pathname.indexOf('/website/') === 0; // the owner's preview isn't a visit
+  var sent = {};
+  window.tlCount = function (what) {
+    if (off) return;
+    if (what.step) {
+      var k = 'tl-step-' + what.step;
+      try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, '1'); } catch (e) { if (sent[k]) return; }
+      sent[k] = 1;
+    }
+    var body = JSON.stringify(what);
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon('/api/frontdoor/count', new Blob([body], { type: 'application/json' }))) return;
+      fetch('/api/frontdoor/count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true }).catch(function () {});
+    } catch (e) { /* counting never gets in the way */ }
+  };
+  window.tlCount({ step: 'visit' });
+  if (/\/demo(\.html)?$/.test(location.pathname)) window.tlCount({ step: 'demo' });
+  var pricing = document.getElementById('pricing');
+  if (pricing && 'IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) { if (es.some(function (e) { return e.isIntersecting; })) { window.tlCount({ step: 'pricing' }); io.disconnect(); } }, { rootMargin: '0px 0px -30% 0px' });
+    io.observe(pricing);
+  }
+  document.addEventListener('focusin', function (e) { if (e.target.closest && e.target.closest('[data-demo], #bpForm')) window.tlCount({ step: 'form' }); });
+  var KINDS = [[/^tel:/, 'call'], [/^mailto:/, 'email'], [/(^|\/)demo(\.html)?([?#]|$)/, 'demo'], [/(^|\/)live(\.html)?([?#]|$)|^#live$/, 'live'], [/#pricing$/, 'pricing'],
+    [/(^|\/)signin(\.html)?([?#]|$)/, 'signin'], [/(^|\/)driver(\.html)?([?#]|$)/, 'driver-app'], [/(^|\/)(help|questions)(\.html)?([?#]|$)/, 'help'],
+    [/(^|\/)(for-[a-z-]+|[a-z-]+-shuttle|shuttle-service|lobby-kiosk)(\.html)?([?#]|$)/, 'who-for']];
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('a[href], .bp-cta'); if (!el) return;
+    var href = el.getAttribute('href') || ''; var tap = el.classList.contains('bp-cta') ? 'signup' : el.classList.contains('lang-switch') ? 'language' : '';
+    for (var i = 0; !tap && i < KINDS.length; i++) if (KINDS[i][0].test(href)) tap = KINDS[i][1];
+    if (tap === 'live') window.tlCount({ step: 'live' });
+    if (tap) window.tlCount({ tap: tap, page: location.pathname });
+  }, true);
 })();

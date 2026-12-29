@@ -80,7 +80,7 @@
       btn.disabled=true; btn.textContent='Sending…';
       fetch('/api/frontdoor/demo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
         .then(function(r){ return r.json().catch(function(){return {error:'Something went wrong. Try again.'};}); })
-        .then(function(r){ if(r.ok){ form.hidden=true; document.querySelector('[data-done]').hidden=false; window.scrollTo(0,0); return; } say(r.error||'Something went wrong. Try again.'); })
+        .then(function(r){ if(r.ok){ if(window.tlCount) window.tlCount({step:'sent'}); form.hidden=true; document.querySelector('[data-done]').hidden=false; window.scrollTo(0,0); return; } say(r.error||'Something went wrong. Try again.'); })
         .catch(function(){ say("Couldn't send it. Check your connection and try again."); })
         .then(function(){ btn.disabled=false; btn.innerHTML='Request a demo &rarr;'; });
     });
