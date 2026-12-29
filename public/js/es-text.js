@@ -4000,7 +4000,7 @@ window.ES_TEXT = {
   'Stay 1 hr': 'Se quedan 1 hora',
   'Stay 1½ hr': 'Se quedan 1½ horas',
   // Kiosk: breakfast and lunch spots
-  'More options: busy meter, ride offers, RO numbers, closing old rides': 'Más opciones: medidor de espera, ofertas de viajes, números de RO, cerrar viajes viejos',
+  'More options: busy meter, request page questions, ride offers, RO numbers, closing old rides': 'Más opciones: medidor de espera, preguntas de la página de solicitud, ofertas de viajes, números de RO, cerrar viajes viejos',
   'More options: who can book, help from shuttle drivers, proof of delivery': 'Más opciones: quién puede reservar, ayuda de los conductores del shuttle, prueba de entrega',
   // Kiosk: breakfast and lunch spots
   'Off today': 'Libres hoy',
@@ -4075,4 +4075,13 @@ window.ES_TEXT = {
   'Saved. Back to the shuttle’s own link.': 'Guardado. De vuelta al enlace propio del transporte.',
   'Type your link first.': 'Primero escribe tu enlace.',
   'Your website sends it to {0}.': 'Tu sitio web lo envía a {0}.',
+  // Request page questions on or off
+  'Questions on the request page:': 'Preguntas en la página de solicitud:',
+  '✈️ “I\'m going to or coming from the airport”': '✈️ “Voy al aeropuerto o vengo de él”',
+  '♿ “I need a wheelchair-accessible van”': '♿ “Necesito una van accesible para silla de ruedas”',
+  '↩️ “I also need a ride back on another day”': '↩️ “También necesito el viaje de regreso otro día”',
+  // Text us button switch
+  'Show a “Text us” button on the customer\'s tracking page (turn off if your number can\'t get texts; “Call us” always shows)': 'Mostrar un botón “Envíanos un texto” en la página de seguimiento del cliente (apágalo si tu número no recibe textos; “Llámenos” siempre aparece)',
+  // Driver alerts switch
+  'Let drivers turn off their new-ride alerts (the beep, buzz and banner). Off: alerts are always on.': 'Permitir que los choferes apaguen sus avisos de viajes nuevos (el pitido, la vibración y el aviso). Apagado: los avisos siempre están activos.',
 };

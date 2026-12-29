@@ -170,8 +170,8 @@ function mountBrand(app, kit) {
     const { r, error } = cleanRide(body, {}, { forCustomer: true });
     if (error) return bad(res, error);
     { const shut = closedOn(r.scheduled_at); if (shut) return bad(res, closedMessage(shut, req.body.lang === 'es'), 409); }
-    if (featureOn('returns') && req.body.return_at) { const shut = closedOn(String(req.body.return_at)); if (shut) return bad(res, closedMessage(shut, req.body.lang === 'es'), 409); }
-    if (featureOn('returns') && req.body.return_at) { // check the ride back before booking anything
+    if (featureOn('returns') && getSettings().ask_return !== '0' && req.body.return_at) { const shut = closedOn(String(req.body.return_at)); if (shut) return bad(res, closedMessage(shut, req.body.lang === 'es'), 409); }
+    if (featureOn('returns') && getSettings().ask_return !== '0' && req.body.return_at) { // check the ride back before booking anything
       const at = new Date(String(req.body.return_at));
       if (Number.isNaN(at.getTime()) || at <= new Date(r.scheduled_at)) return bad(res, T('The ride back has to be after the first ride.', 'El regreso tiene que ser después del primer viaje.'));
       if (at > Date.now() + 400 * 86400000) return bad(res, T('That ride back is more than a year away. Check the date.', 'Ese regreso es en más de un año. Revise la fecha.'));

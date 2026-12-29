@@ -148,7 +148,7 @@ function mountTracking(app, kit) {
       // Tip the driver: their own link, after the ride (for a week). Tips go straight to them.
       tips: featureOn('tips') && ride.status === 'completed' && ride.driver_id && ride.completed_at && Date.now() - Date.parse(ride.completed_at) < 7 * 86400000
         ? (() => { const u = q('SELECT tips, tips_off FROM users WHERE id = ?').get(ride.driver_id); return u && !u.tips_off ? tipList(u) : []; })() : [],
-      dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), can_text: phonePolicy().customer_sees !== 'desk', lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
+      dealer: { name: s.dealer_name, address: s.dealer_address, phone: contactPhone(), can_text: phonePolicy().customer_sees !== 'desk' && s.text_button !== '0', lat: Number(s.dealer_lat), lng: Number(s.dealer_lng) },
     });
   });
 

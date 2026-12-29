@@ -19,7 +19,7 @@ function mountClosed(app, kit) {
   });
   // What the booking page shows and asks for the small-operator parts that are switched on.
   function publicExtras() {
-    const s = getSettings(); const out = { accessible: featureOn('accessible'), flights: featureOn('flights'), returns: featureOn('returns') };
+    const s = getSettings(); const out = { accessible: featureOn('accessible') && s.ask_accessible !== '0', flights: featureOn('flights') && s.ask_airport !== '0', returns: featureOn('returns') && s.ask_return !== '0' }; // each can be left off the request page (Settings → Rides → Customers)
     out.closed_days = closedDays().filter((d) => d.date <= localDate(new Date(Date.now() + 120 * 86400000).toISOString()));
     if (featureOn('hours')) {
       const k = kioskConfig();
