@@ -55,6 +55,9 @@ Never paste these anywhere else (chats, emails, the code).
 
 ## 5. Run the build
 
+First, under **Settings → Secrets and variables → Actions → Variables**, add `IOS_BUILDS` = `on`, so every
+change to the app builds the iPhone version too (each build counts as about 50 of GitHub's free minutes).
+
 GitHub → **Actions** → **Driver app** → **Run workflow** (on `main`). The **ios** part now signs the
 app and sends it to Apple. About 15 minutes later it shows in App Store Connect → your app →
 **TestFlight**.

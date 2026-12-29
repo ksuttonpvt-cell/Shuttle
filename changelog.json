@@ -1,5 +1,14 @@
 [
   {
+    "version": "3.88.2",
+    "date": "2026-12-29",
+    "title": "Ready for a private project",
+    "changes": [
+      "🔒 The website no longer hands out its own notes and word lists.",
+      "🍏 The iPhone app is built only when you ask for it, so a private GitHub project stays inside its free minutes."
+    ]
+  },
+  {
     "version": "3.88.1",
     "date": "2026-12-29",
     "title": "Privacy page: when a driver's location is sent",

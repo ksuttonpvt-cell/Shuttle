@@ -41,6 +41,7 @@ test('the Turas Lúbtha website is served by its own name, and only the website'
   assert.equal(r.headers.get('cache-control'), 'no-cache', 'styles are checked for a newer copy every visit');
   assert.equal((await get('/demo', 'turaslubtha.com')).headers.get('cache-control'), 'no-cache');
   assert.match((await get('/img/logo.svg', 'turaslubtha.com')).headers.get('cache-control'), /max-age=604800/, 'pictures are kept for a week');
+  for (const p of ['/README.md', '/i18n/es.json']) assert.equal((await get(p, 'turaslubtha.com')).status, 404, `${p} is not for visitors`);
   // The driver app: its install page, the app manifest, and the file Android checks.
   const dp = await get('/driver', 'turaslubtha.com');
   assert.equal(dp.status, 200); assert.match(await dp.text(), /The driver app/);

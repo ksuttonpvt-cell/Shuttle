@@ -132,7 +132,10 @@ jobs:
           path: out/
           retention-days: 30
 
+  # Only when someone presses Run workflow, or once the IOS_BUILDS variable is "on" (set it when the Apple
+  # secrets are in). Mac minutes count 10 times in a private repository, and without the secrets nothing is kept.
   ios:
+    if: github.event_name == 'workflow_dispatch' || vars.IOS_BUILDS == 'on'
     needs: test
     runs-on: macos-latest
     timeout-minutes: 45

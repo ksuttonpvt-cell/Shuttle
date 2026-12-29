@@ -182,7 +182,8 @@ function createApp(db, opts = {}) {
   // Website visitors, counted here with no Google and no cookies (Server → At a glance; src/sitevisits.js).
   const siteVisits = opts.business ? null : require('./sitevisits').createSiteVisits(db, { siteDir, today: () => localDate(new Date().toISOString()), ownHosts: websiteHosts });
   const sitePage = require('./sitepages').siteHtml(siteDir);
-  const website = (req, res, next) => sitePage(req, res, () => siteFiles(req, res, next));
+  // The website's own notes (README.md) and word lists (i18n/) are for working on it, not for visitors.
+  const website = (req, res, next) => (/\.md$|^\/i18n(\/|$)/i.test(req.path) ? next() : sitePage(req, res, () => siteFiles(req, res, next)));
   // Search engines: only the website itself is for listing. Every shuttle page (sign-in, staff
   // pages, customer tracking and booking links) says "don't list", and a shuttle's own address
   // asks robots to stay out, so customers' names and links never show up in Google.
