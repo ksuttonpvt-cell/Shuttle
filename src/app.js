@@ -429,6 +429,8 @@ function createApp(db, opts = {}) {
     return { ...s };
   }
   const setSetting = (k, v) => q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+  // The name was typed without its accent on the owner's PC: "Turas Lubtha" becomes "Turas Lúbtha" (once; any other name is left alone).
+  for (const k of ['dealer_name', 'brand_name']) if (/^\s*turas lubtha\s*$/i.test(getSettings()[k] || '')) setSetting(k, 'Turas Lúbtha');
   // Only these settings ever leave the server (never the notification keys).
   // Map services that need a key: which setting holds it, what a key looks like, and the host
   // the pages connect to. OpenStreetMap needs none.
