@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.88.6",
+    "date": "2026-12-30",
+    "title": "Turas Lúbtha with its accent",
+    "changes": [
+      "🔤 A business name saved as \"Turas Lubtha\" becomes \"Turas Lúbtha\" once, so the sign-in page, emails and texts spell it right. Any other name is left as it is."
+    ]
+  },
+  {
     "version": "3.88.5",
     "date": "2026-12-29",
     "title": "A tidier sign-in page",
