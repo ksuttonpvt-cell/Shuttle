@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.88.9",
+    "date": "2026-12-30",
+    "title": "Safer connections: always https, no hidden frames",
+    "changes": [
+      "🔒 Someone who opens the site with http:// (or an old link) is moved to the secure https address first, so a password is never typed into an unencrypted page.",
+      "🔒 Other websites can no longer show the staff pages inside a hidden frame to trick someone into clicking. Customer booking and tracking pages work as before.",
+      "🔒 The server no longer tells visitors what software it runs on."
+    ]
+  },
+  {
     "version": "3.88.8",
     "date": "2026-12-30",
     "title": "The old corwinshuttleservice.com address is gone from the notes",

@@ -130,6 +130,7 @@ const YES_NO_SETTINGS = ['track_calendar', 'track_share', 'track_late', 'track_m
 //                  and the building blocks (database, auth, texts, maps, billing ...).
 function createApp(db, opts = {}) {
   const app = express();
+  app.disable('x-powered-by'); // don't tell strangers what the server runs on
   const more = {}; // src/more.js fills this in (it's mounted further down, after the routes that call it)
   // Only trust forwarding headers from this same computer (the Cloudflare Tunnel program).
   // Trusting everyone let visitors fake their address to get around the sign-in and
