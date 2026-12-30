@@ -89,6 +89,13 @@ function openDb(file) {
     if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   };
   addColumn('rides', 'cancel_reason', 'TEXT');
+  // Two-step sign-in (src/routes/twostep.js): the authenticator secret, the last code step used
+  // (a code works once), and a secret waiting for its first code while it's being set up.
+  addColumn('users', 'totp_secret', 'TEXT');
+  addColumn('users', 'totp_last', 'INTEGER');
+  addColumn('users', 'totp_since', 'TEXT');
+  addColumn('users', 'totp_pending', 'TEXT');
+  addColumn('users', 'totp_pending_at', 'TEXT');
   addColumn('rides', 'cancelled_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
   addColumn('rides', 'cancelled_at', 'TEXT');
   addColumn('rides', 'en_route_at', 'TEXT');   // when the driver started heading out
@@ -516,6 +523,16 @@ function openDb(file) {
       ms_total REAL NOT NULL DEFAULT 0,
       buckets  TEXT NOT NULL DEFAULT '[]', -- response-time histogram, see serverstats.js
       routes   TEXT NOT NULL DEFAULT '{}'  -- per kind of request: [count, ms total, slowest ms, errors]
+    );
+    -- Phones and computers each person has signed in from (a scrambled id per browser), for the
+    -- "new sign-in" email (src/routes/twostep.js).
+    CREATE TABLE IF NOT EXISTS user_devices (
+      user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      hash     TEXT NOT NULL,
+      name     TEXT,
+      first_at TEXT NOT NULL,
+      last_at  TEXT NOT NULL,
+      PRIMARY KEY (user_id, hash)
     );
     -- The saved daily report (shuttle + server), built at midnight and kept with the backups.
     CREATE TABLE IF NOT EXISTS daily_reports (

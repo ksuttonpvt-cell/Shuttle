@@ -63,7 +63,7 @@
       var email=form.email.value.trim(), password=form.password.value;
       if(!email||!password){ say('Escribe tu correo y tu contraseña.'); return (email?form.password:form.email).focus(); }
       btn.disabled=true; btn.textContent='Entrando…';
-      fetch('/api/frontdoor/signin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:password,lang:document.documentElement.lang})})
+      fetch('/api/frontdoor/signin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email,password:password,code:(form.code&&form.code.value)||'',lang:document.documentElement.lang})})
         .then(function(r){ return r.json().catch(function(){return {error:'Algo salió mal. Inténtalo de nuevo.'};}); })
         .then(function(d){
           if(d.go||d.choose){ try{localStorage.setItem(K,email)}catch(e){} }
@@ -73,6 +73,8 @@
             d.choose.forEach(function(c){ var a=document.createElement('a'); a.className='btn btn-main go-pick'; a.href=c.url; a.textContent=c.name+' \u2192'; list.appendChild(a); });
             form.hidden=true; document.querySelector('[data-choose]').hidden=false; return;
           }
+          if(d.need_code&&!form.code){ var w=document.createElement('div'); w.innerHTML='<label for="code">Código de 6 dígitos de tu app de autenticación</label><div class="go-row"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456"></div>'; w.className='go-code'; form.insertBefore(w, form.querySelector('[data-err]')); }
+          if(d.need_code){ say(d.error); form.code.value=''; form.code.focus(); return; }
           say(d.error||'Algo salió mal. Inténtalo de nuevo.'); form.password.select();
         })
         .catch(function(){ say(document.documentElement.lang==='es'?'No pudimos conectar con el inicio de sesión. Revisa tu conexión e inténtalo de nuevo.':"Couldn't reach the sign-in. Check your connection and try again."); })

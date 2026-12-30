@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.89.0",
+    "date": "2026-12-30",
+    "title": "Two-step sign-in, and an email for a new device",
+    "changes": [
+      "🔐 Two-step sign-in (starts off): anyone can turn it on from the menu under their name. Signing in then needs the password and a 6-digit code from an authenticator app on their phone (Google Authenticator, Microsoft Authenticator or Authy). Works on the shuttle's sign-in page and the shared one on turaslubtha.com.",
+      "🔐 Lost or new phone? A manager can turn it off for that person (People → the person → Sign-in & access). The owner can turn off their own on the PC: node scripts/twostep-off.js your@email",
+      "📧 Signing in from a phone or computer you haven't used before sends you an email (when email is set up), so a stolen password gets noticed.",
+      "The driver app can't ask for the code yet, so leave two-step off on accounts that sign in to the driver app."
+    ]
+  },
+  {
     "version": "3.88.9",
     "date": "2026-12-30",
     "title": "Safer connections: always https, no hidden frames",

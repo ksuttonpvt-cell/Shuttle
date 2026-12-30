@@ -8,6 +8,7 @@
 const path = require('node:path');
 const express = require('express');
 const { verifyPasswordAsync } = require('./auth');
+const { checkCode, twoStepOn } = require('./routes/twostep');
 
 const FRONT_NAMES = ['app']; // app.<domain> is the shared sign-in
 
@@ -111,7 +112,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
     let checked = 0;
     for (const p of places) {
       let u = null;
-      try { u = p.db.prepare('SELECT id, password_hash, active, signup_at FROM users WHERE email = ? AND COALESCE(support, 0) = 0').get(email); } catch { /* no table yet */ }
+      try { u = p.db.prepare('SELECT * FROM users WHERE email = ? AND COALESCE(support, 0) = 0').get(email); } catch { /* no table yet */ }
       if (!u) continue;
       checked++;
       if (await verifyPasswordAsync(password, u.password_hash)) matches.push({ ...p, user: u });
@@ -123,7 +124,17 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
       fail(ipKey); fail(anyKey);
       return res.status(401).json({ error: T('Email or password is incorrect.', 'El correo o la contraseña no son correctos.') });
     }
-    const open = usable.filter((m) => !m.paused);
+    let open = usable.filter((m) => !m.paused);
+    // Two-step sign-in (src/routes/twostep.js): an account with it on also needs the 6-digit code
+    // from its authenticator app. Places whose code doesn't match aren't offered.
+    const needing = open.filter((m) => twoStepOn(m.user));
+    if (needing.length) {
+      const code = text(req.body && req.body.code).slice(0, 20);
+      if (!code) return res.status(401).json({ need_code: true, error: T('Enter the 6-digit code from your authenticator app.', 'Escribe el código de 6 dígitos de tu app de autenticación.') });
+      const passed = needing.filter((m) => checkCode(m.db, m.user, code));
+      if (!passed.length) { fail(ipKey); fail(anyKey); return res.status(401).json({ need_code: true, error: T('That code didn’t match. Type the newest code from your authenticator app.', 'Ese código no coincide. Escribe el código más reciente de tu app de autenticación.') }); }
+      open = open.filter((m) => !twoStepOn(m.user) || passed.includes(m));
+    }
     if (!open.length) return res.status(403).json({ error: T('This business is paused right now. Contact Turas Lúbtha to turn it back on.', 'Este negocio está en pausa. Contacta a Turas Lúbtha para volver a activarlo.') });
     const choices = [];
     for (const m of open) {

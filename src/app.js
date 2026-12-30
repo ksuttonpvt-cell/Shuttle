@@ -558,7 +558,7 @@ function createApp(db, opts = {}) {
     id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, active: !!u.active,
     on_duty: !!u.on_duty, on_break: breakOf(u), vehicle_id: u.vehicle_id, last_lat: u.last_lat, last_lng: u.last_lng,
     last_loc_at: u.last_loc_at, created_at: u.created_at, reset_requested_at: u.reset_requested_at || null,
-    signup_at: u.signup_at || null, signup_note: u.signup_note || null,
+    signup_at: u.signup_at || null, signup_note: u.signup_note || null, two_step: !!u.totp_secret,
     team: u.team || null, home: homeOf(u), roles: rolesOf(u), can: canList(u), start_page: u.start_page || null,
     photo_url: u.photo ? `/api/users/${u.id}/photo?v=${u.photo_v || 1}` : null,
     tips: tipList(u), tips_allowed: !u.tips_off,
@@ -873,12 +873,12 @@ function createApp(db, opts = {}) {
 
   function setSessionCookie(req, res, token, maxAgeSec) {
     const secure = req.secure ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`);
+    res.append('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`); // added to any other cookie (the device id)
   }
 
   // ---------- signing in, forgotten passwords, email, staff accounts, and asking for an account (src/routes/accounts.js) ----------
   const { emailCustomer, hashToken, mailer, planInfo, vanLimitHit } = require('./routes/accounts').mountAccounts(app, {
-    APP_VERSION, RIDE_SELECT, SESSION_DAYS, asRole, bad, baseUrl, buildId, clientIp, contactPhone, emailOn,
+    APP_VERSION, RIDE_SELECT, SESSION_DAYS, asRole, bad, baseUrl, buildId, clientIp, contactPhone, db, emailOn,
     fmtWhen, fmtWhenEs, fullName, getSettings, hosted, isOwner, isSuper, limitOf, limits, live, mainOf, needsMore,
     now, opts, placeWord, plan, publicUser, push, q, quietly, recordFailure, requireRole, rolesFrom, rolesOf,
     setSessionCookie, shareableSettings, sms, str, throttled
