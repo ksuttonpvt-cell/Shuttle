@@ -344,7 +344,7 @@ const App = (() => {
   }
 
   // Ensures the visitor is signed in with one of the given roles (admin always allowed).
-  // Opened at an old address (corwinshuttleservice.com) when the business has moved
+  // Opened at an old address when the business has moved
   // (turaslubtha.com/pinevalley): say so, with a button to the same page at the new address.
   function movedNote(home, here) {
     let to; try { to = new URL(home); } catch { return; }
