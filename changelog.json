@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.88.5",
+    "date": "2026-12-29",
+    "title": "A tidier sign-in page",
+    "changes": [
+      "🧹 The sign-in page no longer shows the business name three times: the logo shows it, and the line under Sign in just says Staff only.",
+      "🏷️ The old \"New name: Shuttle is now Turas Lúbtha\" badge is gone.",
+      "🔗 Forgot your password and Ask for an account sit on one line, with Need a ride? Request a shuttle below for customers."
+    ]
+  },
+  {
     "version": "3.88.4",
     "date": "2026-12-29",
     "title": "Updates say why they're stuck",

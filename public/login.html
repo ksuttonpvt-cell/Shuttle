@@ -20,7 +20,6 @@
       <div data-brand class="brand-block brand-block-card"></div><div class="hero-emoji" style="font-size:2.4rem">🚐</div>
       <h1>Sign in</h1>
       <div class="muted" id="dealer">Staff only</div>
-      <div class="rename-note"><span class="rename-pill">New name</span><span>Shuttle is now <b>Turas Lúbtha</b></span></div>
     </div>
     <form id="f">
       <label for="email">Email</label>
@@ -53,11 +52,10 @@
       <button class="btn-block btn-lg" style="margin-top:1rem">Send my request</button>
       <p class="small" style="text-align:center;margin-top:.8rem"><button type="button" class="linklike" id="backFromSignup">← Back to sign in</button></p>
     </form>
-    <p class="small muted" style="text-align:center;margin-top:1rem">
-      <button type="button" class="linklike" id="forgotLink">Forgot your password?</button><br>
-      <span id="signupLine" class="hidden">New here? <button type="button" class="linklike" id="signupLink">Ask for an account</button><br></span>
-      Customer? <a href="/request">Request a shuttle ride</a>
+    <p class="small muted auth-links">
+      <button type="button" class="linklike" id="forgotLink">Forgot your password?</button><span id="signupLine" class="hidden"> · <button type="button" class="linklike" id="signupLink">Ask for an account</button></span>
     </p>
+    <p class="small muted auth-links auth-customer">Need a ride? <a href="/request">Request a shuttle</a></p>
     <div data-staff-lang style="margin-top:.8rem"></div>
   </div>
 </div>
@@ -66,7 +64,6 @@
 <script>
 (async () => {
   const { user, settings } = await App.api('/api/me');
-  App.$('#dealer').textContent = settings.dealer_name + ' · staff only';
   App.applyBrand(settings.dealer_name);
   const next = new URLSearchParams(location.search).get('next');
   const go = (u) => { location.href = App.url(next && next.startsWith('/') && !next.startsWith('//') ? next : (u.home || '/' + u.role)); };
