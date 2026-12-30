@@ -19,7 +19,7 @@ function portOf(req) { const m = String(req.headers.host || '').match(/:(\d+)$/)
 //   { slug: 'pinevalley' }     pinevalley.turaslubtha.com (and pinevalley.localhost)
 //   { home: true }             anything else: the PC's own shuttle and the website, as before
 // domain can be a list: businesses also work under the home shuttle's own address while
-// testing (pinevalley.corwinshuttleservice.com as well as pinevalley.turaslubtha.com).
+// testing (pinevalley.example.com as well as pinevalley.turaslubtha.com).
 function routeOf(host, domain) {
   for (const d of [...[].concat(domain || []), 'localhost']) {
     if (!d || !host.endsWith(`.${d}`)) continue;
