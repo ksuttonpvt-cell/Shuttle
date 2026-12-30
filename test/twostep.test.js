@@ -1,6 +1,6 @@
 process.removeAllListeners('warning');
 // Two-step sign-in (a 6-digit authenticator code on top of the password) and the email for a
-// sign-in from a new phone or computer (src/routes/twostep.js).
+// sign-in from a new phone or computer (src/areas/sign-in/twostep.js).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -5,7 +5,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { openDb } = require('../src/db');
 const { createApp, ensureAdmin } = require('../src/app');
-const { statsOf, nextGoals } = require('../src/achievements');
+const { statsOf, nextGoals } = require('../src/areas/driver/achievements');
 
 let server; let base; let db;
 before(async () => {
