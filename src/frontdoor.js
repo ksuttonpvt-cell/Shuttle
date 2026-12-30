@@ -285,6 +285,17 @@ function createRouter({ businesses, frontDoor, homeApp, domain, domains: domains
     const host = hostOf(req);
     const url = String(req.url || '');
     delete req.tlBase;
+    // Came through Cloudflare on plain http (someone typed http://, or an old link): send them to
+    // https first, so a sign-in page (and the password typed into it) is never sent unencrypted.
+    // Only page visits move; a form sent on http still goes through (nothing to redirect it to).
+    const visitor = String(req.headers['cf-visitor'] || '');
+    if (/"scheme"\s*:\s*"http"/.test(visitor) && ['GET', 'HEAD'].includes(req.method) && host) {
+      res.statusCode = 301; res.setHeader('Location', `https://${host}${url.startsWith('/') ? url : `/${url}`}`); return res.end();
+    }
+    if (/"scheme"\s*:\s*"https"/.test(visitor)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    // Another website can't show these pages inside a hidden frame to trick a signed-in person into
+    // clicking (the "clickjacking" trick). Customer pages (booking, tracking) can still be framed.
+    if (!/^(\/[a-z0-9-]{2,32})?\/(request|ride|t|track|loop|r)(\/|\?|$)/i.test(url)) res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     // The shared sign-in's form works from any address (the website's Sign in page, its preview).
     if (url.startsWith('/api/frontdoor/')) return frontDoor(req, res);
     // Stripe's payment messages (any address the owner gave Stripe).
