@@ -1969,9 +1969,11 @@ async function drawMsgs() {
       <hr style="border:0;border-top:1px solid var(--line);margin:1rem 0">
       <h3 style="margin:0 0 .3rem;font-size:1rem">Sign-in &amp; access</h3>
       ${u.reset_requested_at ? '<div class="alert alert-warn small">🔑 Asked for a password reset.</div>' : ''}
+      ${u.two_step ? `<p class="small" style="margin:.2rem 0 .5rem">🔐 Two-step sign-in is on${u.id !== me.id ? '. Lost or new phone? Turn it off here; they can turn it on again from the menu under their name.' : '.'}</p>` : ''}
       <div class="actions">
         ${u.active ? '<button type="button" class="btn-blue btn-sm" data-act="link">Send reset link</button>' : ''}
         <button type="button" class="btn-ghost btn-sm" data-act="pw">Set password</button>
+        ${u.two_step && u.id !== me.id ? '<button type="button" class="btn-ghost btn-sm" data-act="twostep">Turn off two-step</button>' : ''}
         ${u.id !== me.id ? `<button type="button" class="btn-ghost btn-sm" data-act="toggle">${u.active ? 'Disable account' : 'Enable account'}</button>` : ''}
         ${u.id !== me.id && (!u.super_admin || me.super_admin) && (!u.owner || me.owner) ? '<button type="button" class="btn-ghost btn-sm btn-danger-text" data-act="delete">Delete account</button>' : ''}
       </div>
@@ -2000,6 +2002,10 @@ async function drawMsgs() {
       const b = ev.target.closest('[data-act]'); if (!b) return;
       try {
         if (b.dataset.act === 'link') { m.close(); await sendResetLink(u); }
+        if (b.dataset.act === 'twostep') {
+          if (!confirm(`Turn off two-step sign-in for ${u.name}?\n\nThey'll sign in with just their password until they turn it on again.`)) return;
+          const r = await api(`/api/users/${u.id}/twostep-off`, { body: {} }); m.close(); loadUsers(); editUser(r.user); return;
+        }
         if (b.dataset.act === 'delete') {
           if (!confirm(`Delete ${u.name}'s account?\n\nThey're signed out everywhere and can't sign in again. Their name stays on past rides and reports, and their email can be used for a new account. This can't be undone.`)) return;
           await api(`/api/users/${u.id}`, { method: 'DELETE' }); m.close(); loadUsers(); return;

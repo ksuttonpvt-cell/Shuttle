@@ -7,7 +7,7 @@ const { toE164 } = require('../sms');
 
 function mountAccounts(app, kit) {
   const {
-    APP_VERSION, RIDE_SELECT, SESSION_DAYS, asRole, bad, baseUrl, buildId, clientIp, contactPhone,
+    APP_VERSION, RIDE_SELECT, SESSION_DAYS, asRole, bad, baseUrl, buildId, clientIp, contactPhone, db,
     emailOn, fmtWhen, fmtWhenEs, fullName, getSettings, hosted, isOwner, isSuper, limitOf, limits, live,
     mainOf, needsMore, now, opts, placeWord, plan, publicUser, push, q, quietly, recordFailure,
     requireRole, rolesFrom, rolesOf, setSessionCookie, shareableSettings, sms, str, throttled
@@ -30,12 +30,22 @@ function mountAccounts(app, kit) {
       recordFailure(key); recordFailure(emailKey);
       return bad(res, 'Email or password is incorrect.', 401);
     }
+    // Two-step sign-in: the password was right; now the 6-digit code from their phone.
+    if (twoStep.twoStepOn(user)) {
+      const code = str(req.body.code, 20);
+      if (!code) return res.status(401).json({ error: 'Enter the 6-digit code from your authenticator app.', need_code: true });
+      if (!twoStep.checkCode(user, code)) {
+        recordFailure(key); recordFailure(emailKey);
+        return res.status(401).json({ error: 'That code didn’t match. Type the newest code from your authenticator app.', need_code: true });
+      }
+    }
     limits.clear(`login|${key}`);
     const token = randomToken(32);
     const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
     q('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, expires);
     q('DELETE FROM sessions WHERE expires_at < ?').run(now());
     setSessionCookie(req, res, token, SESSION_DAYS * 86400);
+    twoStep.noteDevice(req, res, user); // after the sign-in cookie, so that one stays first
     res.json({ user: publicUser(user) });
   });
 
@@ -51,6 +61,7 @@ function mountAccounts(app, kit) {
     q('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, user.id, new Date(Date.now() + SESSION_DAYS * 86400000).toISOString());
     q('DELETE FROM sessions WHERE expires_at < ?').run(now());
     setSessionCookie(req, res, token, SESSION_DAYS * 86400);
+    twoStep.noteDevice(req, res, user);
     res.redirect('/');
   });
 
@@ -112,6 +123,8 @@ function mountAccounts(app, kit) {
     const names = { fromName: s.email_from_name || s.smtp_from_name || s.dealer_name, replyTo: s.email_reply_to || '' };
     return s.smtp_host ? { host: s.smtp_host, port: s.smtp_port, user: s.smtp_user, pass: s.smtp_pass, from: s.smtp_from || s.smtp_user, ...names } : names;
   });
+  // Two-step sign-in and the new-device email (src/routes/twostep.js).
+  const twoStep = require('./twostep').mountTwoStep(app, { bad, db, getSettings, isOwner, isSuper, limits, mailer, now, publicUser, q, recordFailure, requireRole, str, throttled });
   // "Your ride is booked" email, for customers who gave an email address (if turned on).
   function emailCustomer(rideId, trackBase) {
     if (!mailer.configured || !emailOn('booked')) return;

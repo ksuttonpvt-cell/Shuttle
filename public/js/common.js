@@ -67,7 +67,7 @@ const App = (() => {
     connection(true);
     if (res.status === 401 && !opts.allow401) { go('/login?next=' + encodeURIComponent(location.pathname)); throw new Error('Please sign in.'); }
     if (!res.ok && data.upgrade) throw upgradeError(data, res, opts.method || (opts.body ? 'POST' : 'GET'));
-    if (!res.ok) throw Object.assign(new Error(data.error || `Something went wrong (${res.status}). Please try again.`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || `Something went wrong (${res.status}). Please try again.`), { status: res.status, data });
     return data;
   }
   // Over the plan (more vans or drivers, or a feature it doesn't have): managers get a window with
@@ -471,6 +471,7 @@ const App = (() => {
           <a role="menuitem" class="acct-link" id="guidesLink" href="https://turaslubtha.com/${window.StaffLang && window.StaffLang.es ? 'es/' : ''}help.html" target="_blank" rel="noopener">How-to guides ↗</a>
           <button type="button" role="menuitem" id="themeBtn">Screen <span class="acct-val" id="themeVal"></span></button>
           <button type="button" role="menuitem" id="pwBtn">Change password</button>
+          <button type="button" role="menuitem" id="twoStepBtn">Two-step sign-in <span class="acct-val">${user.two_step ? 'On' : 'Off'}</span></button>
           ${window.StaffLang ? `<button type="button" role="menuitem" id="langBtn" translate="no">Idioma · Language <span class="acct-val">${window.StaffLang.es ? 'Español' : 'English'}</span></button>` : ''}
           ${App.version ? `<button type="button" role="menuitem" id="verBtn">What's new <span class="acct-val">v${esc(App.version)}${isNew ? ' <span class="ver-new">NEW</span>' : ''}</span></button>` : ''}
           <div class="acct-sep"></div>
@@ -489,6 +490,7 @@ const App = (() => {
     $('#logoutBtn').onclick = async () => { await api('/api/logout', { body: {} }); go('/login'); };
     applyBrand(settings.dealer_name);
     $('#pwBtn').onclick = pick(changePassword);
+    $('#twoStepBtn').onclick = pick(() => twoStepWindow(user));
     // English ⇄ Español: saved on the person (every computer they use), then the page reloads in it.
     if ($('#langBtn')) $('#langBtn').onclick = pick(async () => {
       const next = window.StaffLang.es ? 'en' : 'es';
@@ -660,6 +662,59 @@ const App = (() => {
   function setTheme(t) {
     try { if (t === 'auto' && !staffPage()) localStorage.removeItem('shuttle.theme'); else localStorage.setItem('shuttle.theme', t); } catch { /* storage blocked */ }
     if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  }
+
+  // Two-step sign-in: a 6-digit code from an authenticator app on their phone, on top of the
+  // password (src/routes/twostep.js). Each person turns it on for themselves.
+  function twoStepWindow(user) {
+    if (user.two_step) {
+      const m = modal(`
+        <h2>Two-step sign-in is on</h2>
+        <p class="small muted">Signing in needs your password and the 6-digit code from your authenticator app.</p>
+        <form id="tsOff">
+          <label>Password</label><input type="password" name="password" required autocomplete="current-password">
+          <label>6-digit code</label><input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456">
+          <div class="msg"></div>
+          <div class="actions"><button class="btn-ghost btn-danger-text">Turn it off</button><button type="button" class="btn-ghost" data-close>Keep it on</button></div>
+        </form>`);
+      $('#tsOff', m).onsubmit = async (e) => {
+        e.preventDefault();
+        try { await api('/api/me/twostep/off', { body: Object.fromEntries(new FormData(e.target)) }); user.two_step = false; $('#twoStepBtn .acct-val').textContent = 'Off'; flash($('.msg', m), 'Two-step sign-in is off.', true); setTimeout(() => m.close(), 900); }
+        catch (err) { flash($('.msg', m), err.message); }
+      };
+      return;
+    }
+    const m = modal(`
+      <h2>Turn on two-step sign-in</h2>
+      <p class="small muted">Signing in will need your password <b>and</b> a 6-digit code from an app on your phone, so a stolen password alone can't get in.</p>
+      <p class="small muted">You'll need a free authenticator app: Google Authenticator, Microsoft Authenticator or Authy.</p>
+      <p class="small muted">The driver app can't ask for the code yet. Leave this off if you sign in to the driver app.</p>
+      <form id="tsStart">
+        <label>Your password</label><input type="password" name="password" required autocomplete="current-password">
+        <div class="msg"></div>
+        <div class="actions"><button>Next</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>
+      </form>
+      <form id="tsConfirm" class="hidden">
+        <p class="small">1. In the authenticator app, add an account and scan this:</p>
+        <div style="text-align:center"><img data-qr alt="QR code for your authenticator app" style="width:200px;height:200px;background:#fff;border-radius:8px"></div>
+        <p class="small muted">Can't scan? Type this key instead: <b data-key translate="no"></b></p>
+        <label>2. Type the 6-digit code it shows</label><input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456">
+        <div class="msg"></div>
+        <div class="actions"><button>Turn it on</button><button type="button" class="btn-ghost" data-close>Cancel</button></div>
+      </form>`);
+    $('#tsStart', m).onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/api/me/twostep/start', { body: Object.fromEntries(new FormData(e.target)) });
+        $('[data-qr]', m).src = r.qr; $('[data-key]', m).textContent = r.secret;
+        e.target.classList.add('hidden'); $('#tsConfirm', m).classList.remove('hidden'); $('#tsConfirm [name=code]', m).focus();
+      } catch (err) { flash($('.msg', e.target), err.message); }
+    };
+    $('#tsConfirm', m).onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api('/api/me/twostep/confirm', { body: Object.fromEntries(new FormData(e.target)) }); user.two_step = true; $('#twoStepBtn .acct-val').textContent = 'On'; flash($('.msg', e.target), 'Two-step sign-in is on. Other devices were signed out.', true); setTimeout(() => m.close(), 1600); }
+      catch (err) { flash($('.msg', e.target), err.message); }
+    };
   }
 
   function changePassword() {
