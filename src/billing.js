@@ -91,7 +91,8 @@ function createBilling({ businesses, fetch: doFetch = globalThis.fetch, log = ()
       new_credit_at TEXT,                     -- the month credited to the new business (on Stripe)
       by_credit_at  TEXT                      -- the month credited to the inviter (waits until it pays by card)
     );`);
-  if (!dir.prepare('PRAGMA table_info(signups)').all().some((c) => c.name === 'ref')) dir.exec('ALTER TABLE signups ADD COLUMN ref TEXT');
+  // Every processor core starts at once on a brand-new site: another may add it first.
+  if (!dir.prepare('PRAGMA table_info(signups)').all().some((c) => c.name === 'ref')) { try { dir.exec('ALTER TABLE signups ADD COLUMN ref TEXT'); } catch (e) { if (!/duplicate column/.test(e.message)) throw e; } }
   // payer: this location is a line on another location's subscription (one bill for a group).
   for (const [col, type] of [['ends_at', 'TEXT'], ['collect', 'TEXT'], ['payer', 'TEXT']]) {
     if (!dir.prepare('PRAGMA table_info(billing)').all().some((c) => c.name === col)) dir.exec(`ALTER TABLE billing ADD COLUMN ${col} ${type}`);

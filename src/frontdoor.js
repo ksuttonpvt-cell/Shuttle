@@ -8,7 +8,7 @@
 const path = require('node:path');
 const express = require('express');
 const { verifyPasswordAsync } = require('./auth');
-const { checkCode, twoStepOn } = require('./routes/twostep');
+const { checkCode, twoStepOn } = require('./areas/sign-in/twostep');
 
 const FRONT_NAMES = ['app']; // app.<domain> is the shared sign-in
 
@@ -125,7 +125,7 @@ function createFrontDoor({ businesses, homeDb, domain, domains: domainsOf, siteD
       return res.status(401).json({ error: T('Email or password is incorrect.', 'El correo o la contraseña no son correctos.') });
     }
     let open = usable.filter((m) => !m.paused);
-    // Two-step sign-in (src/routes/twostep.js): an account with it on also needs the 6-digit code
+    // Two-step sign-in (src/areas/sign-in/twostep.js): an account with it on also needs the 6-digit code
     // from its authenticator app. Places whose code doesn't match aren't offered.
     const needing = open.filter((m) => twoStepOn(m.user));
     if (needing.length) {

@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.89.1",
+    "date": "2026-12-30",
+    "title": "Files sorted by part of the business, and a safety check on every address",
+    "changes": [
+      "🗂️ The server's files are now in one folder per part of the business: sign-in, front desk, driver, customer, manager, parts, owner and nightly jobs (src/areas). Nothing changes on screen.",
+      "🛡️ A new automatic check tries every one of the site's 470 addresses without signing in. If one that should be private ever answers, the tests fail before the update goes out.",
+      "🔧 A brand-new site no longer shows a harmless error the very first time it starts."
+    ]
+  },
+  {
     "version": "3.89.0",
     "date": "2026-12-30",
     "title": "Two-step sign-in, and an email for a new device",

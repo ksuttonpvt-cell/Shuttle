@@ -89,7 +89,7 @@ function openDb(file) {
     if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   };
   addColumn('rides', 'cancel_reason', 'TEXT');
-  // Two-step sign-in (src/routes/twostep.js): the authenticator secret, the last code step used
+  // Two-step sign-in (src/areas/sign-in/twostep.js): the authenticator secret, the last code step used
   // (a code works once), and a secret waiting for its first code while it's being set up.
   addColumn('users', 'totp_secret', 'TEXT');
   addColumn('users', 'totp_last', 'INTEGER');
@@ -525,7 +525,7 @@ function openDb(file) {
       routes   TEXT NOT NULL DEFAULT '{}'  -- per kind of request: [count, ms total, slowest ms, errors]
     );
     -- Phones and computers each person has signed in from (a scrambled id per browser), for the
-    -- "new sign-in" email (src/routes/twostep.js).
+    -- "new sign-in" email (src/areas/sign-in/twostep.js).
     CREATE TABLE IF NOT EXISTS user_devices (
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       hash     TEXT NOT NULL,

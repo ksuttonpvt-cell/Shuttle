@@ -57,7 +57,7 @@ const FEATURES = [
   ['qr', 'QR codes & links page', 'Printable QR codes for customers and staff', 'extras'],
   ['branding', 'Your own logo, icon and banner', 'Colors can always be changed', 'extras'],
   ['help', 'Help & suggestions button', 'Staff can send a question, idea or problem', 'extras'],
-  // Small-operator tools (src/more.js, src/trips.js): each starts off.
+  // Small-operator tools (src/areas/manager/more.js, src/areas/manager/trips.js): each starts off.
   ['hours', 'Shuttle hours and pause', 'Your hours and who the shuttle is for, on the booking page; pause the shuttle with a note when it can’t run', 'booking'],
   ['returns', 'Ride back on a later day', 'Book the ride back (a flight home, a car ready tomorrow) with the first ride', 'booking'],
   ['flights', 'Flight pickups', 'A flight number on the ride; riders tap Landed, At baggage claim or At the curb from their tracking link', 'booking'],

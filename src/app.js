@@ -123,15 +123,16 @@ const YES_NO_SETTINGS = ['track_calendar', 'track_share', 'track_late', 'track_m
 //   this file      the core every part shares: the plan's limits, settings, ride helpers, customer
 //                  links and texts, sign-in checks, and the pages. Then it mounts the parts below,
 //                  in order (the order is the order routes are matched in).
-//   src/routes/    one file per area: accounts, rides, offers, shifts, kiosk, tracking, reports,
-//                  phone, the Server page, owner tools, nightly jobs ... Each exports
+//   src/areas/     one folder per part of the business (see src/areas/README.md): sign-in,
+//                  front-desk, driver, customer, manager, parts, owner, nightly. Each file exports
 //                  mount<Name>(app, kit) and gets the core helpers it uses in `kit`.
-//   src/*.js       the older stand-alone parts (parts runs, manager tools, crew, trips, groups ...)
-//                  and the building blocks (database, auth, texts, maps, billing ...).
+//   src/*.js       the building blocks every area shares (database, sign-in checks, texts, email,
+//                  maps, billing, groups, backups, updates ...).
+//   test/access.test.js  tries every address without signing in: a missing sign-in check fails it.
 function createApp(db, opts = {}) {
   const app = express();
   app.disable('x-powered-by'); // don't tell strangers what the server runs on
-  const more = {}; // src/more.js fills this in (it's mounted further down, after the routes that call it)
+  const more = {}; // src/areas/manager/more.js fills this in (it's mounted further down, after the routes that call it)
   // Only trust forwarding headers from this same computer (the Cloudflare Tunnel program).
   // Trusting everyone let visitors fake their address to get around the sign-in and
   // request limits.
@@ -876,37 +877,37 @@ function createApp(db, opts = {}) {
     res.append('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSec}${secure}`); // added to any other cookie (the device id)
   }
 
-  // ---------- signing in, forgotten passwords, email, staff accounts, and asking for an account (src/routes/accounts.js) ----------
-  const { emailCustomer, hashToken, mailer, planInfo, vanLimitHit } = require('./routes/accounts').mountAccounts(app, {
+  // ---------- signing in, forgotten passwords, email, staff accounts, and asking for an account (src/areas/sign-in/accounts.js) ----------
+  const { emailCustomer, hashToken, mailer, planInfo, vanLimitHit } = require('./areas/sign-in/accounts').mountAccounts(app, {
     APP_VERSION, RIDE_SELECT, SESSION_DAYS, asRole, bad, baseUrl, buildId, clientIp, contactPhone, db, emailOn,
     fmtWhen, fmtWhenEs, fullName, getSettings, hosted, isOwner, isSuper, limitOf, limits, live, mainOf, needsMore,
     now, opts, placeWord, plan, publicUser, push, q, quietly, recordFailure, requireRole, rolesFrom, rolesOf,
     setSessionCookie, shareableSettings, sms, str, throttled
   });
-  // ---------- driver photos and tips, "I'm here", and how long the wait is (src/routes/driverbits.js) ----------
-  const { estimateWait, sendPhoto } = require('./routes/driverbits').mountDriverBits(app, {
+  // ---------- driver photos and tips, "I'm here", and how long the wait is (src/areas/driver/driverbits.js) ----------
+  const { estimateWait, sendPhoto } = require('./areas/driver/driverbits').mountDriverBits(app, {
     IS_DRIVER, MAX_TIPS, RIDE_SELECT, TIP_SERVICES, atomic, bad, baseUrl, briefly: (...a) => briefly(...a),
     dealerOrigin, freshSpot: (...a) => freshSpot(...a), getSettings, liveRoute: (...a) => liveRoute(...a),
     notifyCustomer, now, publicUser, q, requireRole, ridesVersion: () => ridesVersion, tipHandle, tipList
   });
-  // ---------- vehicles (src/routes/vehicles.js) ----------
-  require('./routes/vehicles').mountVehicles(app, {
+  // ---------- vehicles (src/areas/manager/vehicles.js) ----------
+  require('./areas/manager/vehicles').mountVehicles(app, {
     bad, db, managerKit: () => managerKit, needsMore, now, num, q, requireRole, str, vanLimitHit
   });
-  // ---------- drivers on shift: shifts, breaks, location, the live map, planned routes, the team (src/routes/shifts.js) ----------
-  const { FRESH_MS, brief, briefly, closeShifts, freshSpot, liveRoute, openShift } = require('./routes/shifts').mountShifts(app, {
+  // ---------- drivers on shift: shifts, breaks, location, the live map, planned routes, the team (src/areas/driver/shifts.js) ----------
+  const { FRESH_MS, brief, briefly, closeShifts, freshSpot, liveRoute, openShift } = require('./areas/driver/shifts').mountShifts(app, {
     IS_DRIVER, atomic, bad, featureOn, getSettings, live, localDate, more, now, num, placeWord, publicUser, q,
     requireRole, ridesChanged, ridesVersion: () => ridesVersion,
     scheduleOfferSweep: (...a) => scheduleOfferSweep(...a), stampPlace: (...a) => stampPlace(...a)
   });
-  // ---------- nearby ride offers, and the drivers list (src/routes/offers.js) ----------
-  const { scheduleOfferSweep } = require('./routes/offers').mountOffers(app, {
+  // ---------- nearby ride offers, and the drivers list (src/areas/driver/offers.js) ----------
+  const { scheduleOfferSweep } = require('./areas/driver/offers').mountOffers(app, {
     FRESH_MS, IS_DRIVER, OPEN_STATUSES, RIDE_SELECT, bad, brief, bus, cap, dealerOrigin, featureOn, freshSpot,
     getSettings, jobsHere, live, liveRoute, now, num, opts, placeWord, preferredOf: (...a) => preferredOf(...a),
     publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion: () => ridesVersion, roadRouter, withLinks
   });
-  // ---------- rides: the list, booking, changes, and the shared ride lists (src/routes/rides.js) ----------
-  const { RIDE_FIELDS, bookFromReady, cleanRide, insertRide, queuePositions, serviceAdvisor, stampPlace, tellAdvisor, waitingForReady } = require('./routes/rides').mountRides(app, {
+  // ---------- rides: the list, booking, changes, and the shared ride lists (src/areas/front-desk/rides.js) ----------
+  const { RIDE_FIELDS, bookFromReady, cleanRide, insertRide, queuePositions, serviceAdvisor, stampPlace, tellAdvisor, waitingForReady } = require('./areas/front-desk/rides').mountRides(app, {
     IS_ADVISOR, OPEN_STATUSES, RIDE_SELECT, atomic, bad, baseUrl, bookReturn: (...a) => bookReturn(...a), canAct,
     contactPhone, dealerOrigin, digits10: (...a) => digits10(...a), dropoffWait, featureOn, fmtWhen, getSettings,
     keepDays: (...a) => keepDays(...a), live, localDate, localMidnight, milesFromDealer, newTrackCode, nextDay,
@@ -914,33 +915,33 @@ function createApp(db, opts = {}) {
     ridesChanged, ridesVersion: () => ridesVersion, scheduleOfferSweep, serviceRadius, sms, smsLog, smsMessage,
     str, tz, withLinks, withReach
   });
-  // ---------- returning customers, a customer's preferred driver, the BDC call list and numbers (src/routes/bdc.js) ----------
-  const { preferredOf } = require('./routes/bdc').mountBdc(app, {
+  // ---------- returning customers, a customer's preferred driver, the BDC call list and numbers (src/areas/front-desk/bdc.js) ----------
+  const { preferredOf } = require('./areas/front-desk/bdc').mountBdc(app, {
     RIDE_SELECT, bad, db, getSettings, localDate, localMidnight, nextDay, now, push, q, quietly, requireRole,
     ridesChanged, tz, withLinks
   });
-  // ---------- quick texts, a ride's texts and photos, closing old rides, rideshare instead, reminder texts (src/routes/ridetools.js) ----------
-  const { rideReminders, staleNightly } = require('./routes/ridetools').mountRideTools(app, {
+  // ---------- quick texts, a ride's texts and photos, closing old rides, rideshare instead, reminder texts (src/areas/front-desk/ridetools.js) ----------
+  const { rideReminders, staleNightly } = require('./areas/front-desk/ridetools').mountRideTools(app, {
     IS_DRIVER, RIDE_FIELDS, RIDE_SELECT, RIDE_STATUSES, atomic, bad, baseUrl, canAct, cleanRide, fmtWhen,
     getSettings, live, localDate, notifyCustomer, now, num, opts, phonePolicy, publicBase: () => publicBase, push,
     q, quietly, requireRole, rideLine, ridesChanged, scheduleOfferSweep, serviceAdvisor, setSetting, sms,
     stampPlace, str, tellAdvisor, tz, withLinks
   });
 
-  // ---------- public ride requests, and closed days (holidays, inventory days) (src/routes/closed.js) ----------
-  const { bookReturn, closedDays, closedMessage, closedOn, pausedMessage, shuttlePaused } = require('./routes/closed').mountClosed(app, {
+  // ---------- public ride requests, and closed days (holidays, inventory days) (src/areas/front-desk/closed.js) ----------
+  const { bookReturn, closedDays, closedMessage, closedOn, pausedMessage, shuttlePaused } = require('./areas/front-desk/closed').mountClosed(app, {
     RIDE_FIELDS, bad, cleanRide, contactPhone, dropoffWait, featureOn, getSettings, insertRide,
     kioskConfig: (...a) => kioskConfig(...a), localDate, logClosedDays: (...a) => logClosedDays(...a), requireRole, serviceRadius,
     setSetting, tz
   });
-  // ---------- the logo (branded look) and the business's own web address (src/routes/brand.js) ----------
-  const { dataImage, isJpeg } = require('./routes/brand').mountBrand(app, {
+  // ---------- the logo (branded look) and the business's own web address (src/areas/customer/brand.js) ----------
+  const { dataImage, isJpeg } = require('./areas/customer/brand').mountBrand(app, {
     bad, baseUrl, bookReturn, cleanRide, clientIp, closedMessage, closedOn, featureOn, getSettings, insertRide,
     limits, notifyCustomer, onlyIf, pausedMessage, pub, pushNewRide, q, requireRole, serviceRadius, setSetting,
     shareableSettings, shuttlePaused, str, trackCode
   });
-  // ---------- the lobby kiosk: booking, pick-up-later times, the ride board, check-in, tablet health (src/routes/kiosk.js) ----------
-  const { atLocal, kioskConfig, pickSlots } = require('./routes/kiosk').mountKiosk(app, {
+  // ---------- the lobby kiosk: booking, pick-up-later times, the ride board, check-in, tablet health (src/areas/customer/kiosk.js) ----------
+  const { atLocal, kioskConfig, pickSlots } = require('./areas/customer/kiosk').mountKiosk(app, {
     IS_DRIVER, bad, baseUrl, brandName, canAct, cleanRide, clientIp, closedDays, closedMessage, closedOn,
     contactPhone, dataImage, estimateWait, featureOn, fmtWhen, geocode: (...a) => geocode(...a), getSettings,
     insertRide, isJpeg, jobsHere, kioskLimit, limits, live, lookupAddress: (...a) => lookupAddress(...a),
@@ -948,46 +949,46 @@ function createApp(db, opts = {}) {
     pushNewRide, q, qrText, quietly, requireRole, resting, ridesChanged, serviceRadius, setSetting, shuttlePaused,
     str, tz
   });
-  // ---------- parts runs (src/parts.js) ----------
-  require('./parts').mountParts(app, {
+  // ---------- parts runs (src/areas/parts/parts.js) ----------
+  require('./areas/parts/parts').mountParts(app, {
     q, express, requireRole, canAct, featureOn, plan, getSettings, setSetting, bad, str, num, now, tz, placeWord, brandName, baseUrl, live, push, quietly, atomic, randomToken,
     IS_DRIVER, sms, mailer, toE164, geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
   });
-  // ---------- the manager side: feedback, daily summary, schedule, vehicle care (src/manager.js) ----------
-  const crew = require('./crew').mountCrew(app, {
+  // ---------- the manager side: feedback, daily summary, schedule, vehicle care (src/areas/manager/manager.js) ----------
+  const crew = require('./areas/manager/crew').mountCrew(app, {
     featureOn, q, express, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, atomic, IS_DRIVER, IS_PORTER, live,
   });
-  const managerKit = require('./manager').mountManager(app, {
+  const managerKit = require('./areas/manager/manager').mountManager(app, {
     featureOn, q, requireRole, getSettings, setSetting, bad, str, num, now, tz, localDate, nextDay, localMidnight, push, quietly, mailer, jobsHere, resting, atomic,
     trackedRide, limits, clientIp, IS_DRIVER, IS_PORTER, RIDE_SELECT, buildDailyReport: (...a) => buildDailyReport(...a), live, crew, more,
   });
-  // ---------- small-operator tools: papers, van costs, fee places, safe driving, crew car (src/more.js) ----------
-  require('./more').mountMore(app, Object.assign(more, {
+  // ---------- small-operator tools: papers, van costs, fee places, safe driving, crew car (src/areas/manager/more.js) ----------
+  require('./areas/manager/more').mountMore(app, Object.assign(more, {
     db, q, express, requireRole, featureOn, getSettings, bad, str, num, now, tz, localDate, push, quietly, jobsHere, resting, crew, IS_DRIVER, distanceKm,
   }));
-  // ---------- repeating trips, loop routes, quick drive, accessible log (src/trips.js) ----------
-  require('./trips').mountTrips(app, Object.assign(more, {
+  // ---------- repeating trips, loop routes, quick drive, accessible log (src/areas/manager/trips.js) ----------
+  require('./areas/manager/trips').mountTrips(app, Object.assign(more, {
     atLocal, cleanRide, insertRide, pushNewRide, ridesChanged, scheduleOfferSweep, live, atomic, openShift, closeShifts, publicUser, baseUrl, randomToken, brandName,
     limits, clientIp, QRCode, canAct, pub: path.join(__dirname, '..', 'public'), path,
   }));
-  // ---------- easter eggs (weather, ride milestones), the morning snow warning, and the team's weekly goal (src/routes/extras.js) ----------
-  const { afterRidesChanged, forecastNote } = require('./routes/extras').mountExtras(app, {
+  // ---------- easter eggs (weather, ride milestones), the morning snow warning, and the team's weekly goal (src/areas/manager/extras.js) ----------
+  const { afterRidesChanged, forecastNote } = require('./areas/manager/extras').mountExtras(app, {
     getSettings, jobsHere, live, localDate, localMidnight, opts, push, q, quietly, requireRole, resting,
     setSetting, tz
   });
-  // ---------- paper run sheet (src/runsheet.js) ----------
-  require('./runsheet').mountRunSheet(app, { q, requireRole, tz, localDate, brandName, contactPhone });
-  // ---------- vans in the shop on set days (src/vanout.js) ----------
-  const vanOut = require('./vanout').mountVanOut(app, { db, q, requireRole, bad, localDate, live, ridesChanged });
+  // ---------- paper run sheet (src/areas/front-desk/runsheet.js) ----------
+  require('./areas/front-desk/runsheet').mountRunSheet(app, { q, requireRole, tz, localDate, brandName, contactPhone });
+  // ---------- vans in the shop on set days (src/areas/manager/vanout.js) ----------
+  const vanOut = require('./areas/manager/vanout').mountVanOut(app, { db, q, requireRole, bad, localDate, live, ridesChanged });
   app.locals.vanOutTick = vanOut.tick;
   if (jobsHere) { setTimeout(() => { try { vanOut.tick(); } catch (e) { console.error('Van dates failed:', e.message); } }, 5000).unref(); setInterval(() => { if (gone()) return; try { vanOut.tick(); } catch (e) { console.error('Van dates failed:', e.message); } }, 600000).unref(); }
-  // ---------- messages to drivers, notes for the next driver, break reminders (src/teamnotes.js) ----------
-  const teamNotes = require('./teamnotes').mountTeamNotes(app, { db, q, requireRole, bad, now, live, push, quietly, getSettings, featureOn, IS_DRIVER });
+  // ---------- messages to drivers, notes for the next driver, break reminders (src/areas/driver/teamnotes.js) ----------
+  const teamNotes = require('./areas/driver/teamnotes').mountTeamNotes(app, { db, q, requireRole, bad, now, live, push, quietly, getSettings, featureOn, IS_DRIVER });
   app.locals.breakTick = teamNotes.breakTick;
   if (jobsHere) setInterval(() => { if (gone()) return; try { teamNotes.breakTick(); } catch (e) { console.error('Break reminders failed:', e.message); } }, 5 * 60000).unref();
-  // ---------- driver achievements (src/achievements.js) ----------
-  require('./achievements').mountAchievements(app, { db, q, requireRole, tz });
-  // ---------- lost and found (src/lostfound.js) ----------
+  // ---------- driver achievements (src/areas/driver/achievements.js) ----------
+  require('./areas/driver/achievements').mountAchievements(app, { db, q, requireRole, tz });
+  // ---------- lost and found (src/areas/manager/lostfound.js) ----------
   // A business with several locations (src/groups.js): only hosted businesses can be in a group.
   if (opts.group && opts.business) {
     require('./groups').mountGroups(app, { kit: opts.group, requireRole, bad, baseUrl, business: opts.business, siteUrl: opts.siteUrl, limits, clientIp, bus,
@@ -1008,11 +1009,11 @@ function createApp(db, opts = {}) {
         return { id: ride.id, url: `${baseUrl(req)}/t/${ride.track_token}` };
       } });
   }
-  const lostKit = require('./lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live, push });
+  const lostKit = require('./areas/manager/lostfound').mountLost(app, { db, q, requireRole, bad, now, getSettings, sms, toE164, smsLog, contactPhone, canAct, live, push });
   app.locals.lostNudge = lostKit.nudge;
   if (jobsHere) setInterval(() => { if (gone()) return; try { lostKit.tidy(); } catch (e) { console.error('Lost and found tidy failed:', e.message); } }, 6 * 3600000).unref();
-  // ---------- Settings → Billing: a hosted business pays for what it uses (src/routes/plan.js) ----------
-  require('./routes/plan').mountPlan(app, {
+  // ---------- Settings → Billing: a hosted business pays for what it uses (src/areas/manager/plan.js) ----------
+  require('./areas/manager/plan').mountPlan(app, {
     bad, baseUrl, opts, requireRole
   });
 
@@ -1078,99 +1079,99 @@ function createApp(db, opts = {}) {
     }
     return { driverLoc, eta, etaEstimated, position, driverPhoto, stopsBefore };
   }
-  // ---------- the desk board (BDC and advisors) and the late and closed days record (src/routes/desk.js) ----------
-  const { logClosedDays } = require('./routes/desk').mountDesk(app, {
+  // ---------- the desk board (BDC and advisors) and the late and closed days record (src/areas/front-desk/desk.js) ----------
+  const { logClosedDays } = require('./areas/front-desk/desk').mountDesk(app, {
     IS_DRIVER, RIDE_SELECT, breakOf, db, liveRoute, localDate, now, q, requireRole, rideProgress
   });
-  // ---------- the customer's side: today's message to riders, spectator links, actions from the tracking page (src/routes/tracking.js) ----------
-  const { tellStaff } = require('./routes/tracking').mountTracking(app, {
+  // ---------- the customer's side: today's message to riders, spectator links, actions from the tracking page (src/areas/customer/tracking.js) ----------
+  const { tellStaff } = require('./areas/customer/tracking').mountTracking(app, {
     IS_DRIVER, atomic, bad, baseUrl, cleanRide, clientIp, closedDays, contactPhone, featureOn, fmtWhen, fmtWhenEs,
     forecastNote, getSettings, hashToken, kioskConfig, limits, live, liveRoute, localDate, managerKit, now,
     phonePolicy, pickSlots, push, q, quietly, requireRole, rideCalendar: (...a) => rideCalendar(...a), rideLine,
     rideProgress, ridesChanged, scheduleOfferSweep, sendPhoto, setSetting, sms, smsLog, stats, str, tipList,
     trackedRide
   });
-  // ---------- settings and phone notification sign-up (src/routes/settings.js) ----------
-  require('./routes/settings').mountSettings(app, {
+  // ---------- settings and phone notification sign-up (src/areas/manager/settings.js) ----------
+  require('./areas/manager/settings').mountSettings(app, {
     DEFAULT_SETTINGS, MAP_KEYS, RESERVED_PATHS, YES_NO_SETTINGS, bad, customerWipe: () => customerWipe, db,
     getSettings, nightlyBackup: () => nightlyBackup, push, q, requireRole,
     resetSignOutSchedule: (...a) => resetSignOutSchedule(...a), shareableSettings
   });
-  // ---------- nightly and timed jobs: end of shift, sign-out, customer-info wipe, backups, server numbers, daily report, year in rides (src/routes/jobs.js) ----------
-  const { CHECK_EVERY_DAYS, buildDailyReport, customerWipe, keepDays, lastCheck, nightlyBackup, resetSignOutSchedule, runBackupCheck } = require('./routes/jobs').mountJobs(app, {
+  // ---------- nightly and timed jobs: end of shift, sign-out, customer-info wipe, backups, server numbers, daily report, year in rides (src/areas/nightly/jobs.js) ----------
+  const { CHECK_EVERY_DAYS, buildDailyReport, customerWipe, keepDays, lastCheck, nightlyBackup, resetSignOutSchedule, runBackupCheck } = require('./areas/nightly/jobs').mountJobs(app, {
     APP_VERSION, OPEN_STATUSES, RIDE_SELECT, anyPlaceOn: (...a) => anyPlaceOn(...a), bad, closeShifts, db,
     geoCache: () => geoCache, getSettings, gone, jobsHere, live, localDate, mailer, now, offsite: () => offsite,
     opts, publicBase: () => publicBase, push, q, quietly, requireRole, resting, rideReminders, ridesChanged,
     setSetting, staleNightly, stats, tz
   });
-  // ---------- reports (src/routes/reports.js) ----------
-  require('./routes/reports').mountReports(app, {
+  // ---------- reports (src/areas/manager/reports.js) ----------
+  require('./areas/manager/reports').mountReports(app, {
     OPEN_STATUSES, RIDE_SELECT, bad, localDate, now, q, requireRole, tz
   });
-  // ---------- the business phone number: texts and calls in and out (src/routes/phone.js) ----------
-  const { digits10 } = require('./routes/phone').mountPhone(app, {
+  // ---------- the business phone number: texts and calls in and out (src/areas/manager/phone.js) ----------
+  const { digits10 } = require('./areas/manager/phone').mountPhone(app, {
     IS_DRIVER, RIDE_SELECT, bad, baseUrl, bookFromReady, contactPhone, fmtWhen, fmtWhenEs, getSettings, limits,
     live, now, phonePolicy, prettyPhone, push, q, quietly, requireRole, ridesChanged, sms, smsLog, str, tellStaff,
     waitingForReady
   });
-  // ---------- warranty claims, the ride log, and customer texting (admin) (src/routes/exports.js) ----------
-  require('./routes/exports').mountExports(app, {
+  // ---------- warranty claims, the ride log, and customer texting (admin) (src/areas/manager/exports.js) ----------
+  require('./areas/manager/exports').mountExports(app, {
     RIDE_SELECT, bad, getSettings, localDate, now, placeWord, q, requireRole, sms, smsLog, tz
   });
-  // ---------- the Server page: version and updates, businesses on this PC, backup places, driver app updates (src/routes/server.js) ----------
-  const { allStats, anyPlaceOn, bizDomain, bizOut, bizUrl, bizzes, coresInfo, dataDir, diskFree, fileSize, fromPrimary, offsite, placesList, serverSetting, siteBase, updaterState } = require('./routes/server').mountServer(app, {
+  // ---------- the Server page: version and updates, businesses on this PC, backup places, driver app updates (src/areas/owner/server.js) ----------
+  const { allStats, anyPlaceOn, bizDomain, bizOut, bizUrl, bizzes, coresInfo, dataDir, diskFree, fileSize, fromPrimary, offsite, placesList, serverSetting, siteBase, updaterState } = require('./areas/owner/server').mountServer(app, {
     APP_VERSION, CHANGELOG, bad, baseUrl, bus, homeInfo: (...a) => homeInfo(...a), localDate, now, opts, q,
     rawLive, requireRole, stats, str
   });
-  // ---------- the owner's Monday email of every business (src/routes/mondays.js) ----------
-  require('./routes/mondays').mountMondays(app, {
+  // ---------- the owner's Monday email of every business (src/areas/owner/mondays.js) ----------
+  require('./areas/owner/mondays').mountMondays(app, {
     bad, bizDomain, bizzes, getSettings, gone, hosted, jobsHere, localDate, mailer, opts, publicBase: () => publicBase, q,
     requireRole, setSetting, tz
   });
-  // ---------- Prospects: the owner's small CRM (src/routes/prospects.js) ----------
-  require('./routes/prospects').mountProspects(app, {
+  // ---------- Prospects: the owner's small CRM (src/areas/owner/prospects.js) ----------
+  require('./areas/owner/prospects').mountProspects(app, {
     bad, bizzes, gone, hosted, jobsHere, localDate, mailer, q, requireRole, tz,
     ownerBase: () => String(getSettings().link_base || opts.publicUrl || getSettings().site_url || process.env.PUBLIC_URL || publicBase || '').trim().replace(/\/+$/, ''),
   });
-  // ---------- owner tools: demo requests, own-server licenses, takeover, messages from businesses (src/routes/owner.js) ----------
-  const { SUPPORT_HOOK_RE, relAvailable, supportToDiscord } = require('./routes/owner').mountOwner(app, {
+  // ---------- owner tools: demo requests, own-server licenses, takeover, messages from businesses (src/areas/owner/owner.js) ----------
+  const { SUPPORT_HOOK_RE, relAvailable, supportToDiscord } = require('./areas/owner/owner').mountOwner(app, {
     bad, bizDomain, bizzes, dataDir, getSettings, gone, hosted, jobsHere, mailer, opts,
     publicBase: () => publicBase, push, q, quietly, requireRole, setSetting, siteBase, str, tz
   });
-  // ---------- site-down watch: own-server businesses that stop checking in (src/routes/sitewatch.js) ----------
-  const { homeInfo } = require('./routes/sitewatch').mountSiteWatch(app, {
+  // ---------- site-down watch: own-server businesses that stop checking in (src/areas/owner/sitewatch.js) ----------
+  const { homeInfo } = require('./areas/owner/sitewatch').mountSiteWatch(app, {
     SUPPORT_HOOK_RE, bad, bizDomain, bizOut, bizUrl, bizzes, db, getSettings, hosted, jobsHere, mailer, opts, push,
     q, quietly, relAvailable, requireRole, setSetting, siteVisits, sms, str, supportToDiscord, tz
   });
-  // ---------- payments (Stripe) and build-your-plan prices: the owner (src/routes/payments.js) ----------
-  require('./routes/payments').mountPayments(app, {
+  // ---------- payments (Stripe) and build-your-plan prices: the owner (src/areas/owner/payments.js) ----------
+  require('./areas/owner/payments').mountPayments(app, {
     APP_VERSION, allStats, bad, bizOut, bizzes, bus, coresInfo, diskFree, fileSize, fromPrimary, getSettings,
     logbook, now, opts, publicBase: () => publicBase, q, requireRole, siteBase, updaterState
   });
-  // ---------- health emails to the owner (src/routes/healthmail.js) ----------
-  require('./routes/healthmail').mountHealth(app, {
+  // ---------- health emails to the owner (src/areas/owner/healthmail.js) ----------
+  require('./areas/owner/healthmail').mountHealth(app, {
     allStats, bad, bizzes, dealerOrigin, diskFree, fromPrimary, getSettings, gone, hosted, jobsHere, lastCheck,
     logbook, mailer, now, opts, placesList, publicBase: () => publicBase, q, requireRole, setSetting, tz
   });
-  // ---------- page speed on real devices (src/routes/speed.js) ----------
-  const { needBackups } = require('./routes/speed').mountSpeed(app, {
+  // ---------- page speed on real devices (src/areas/owner/speed.js) ----------
+  const { needBackups } = require('./areas/owner/speed').mountSpeed(app, {
     CHECK_EVERY_DAYS, allStats, bad, clientIp, coresInfo, getSettings, lastCheck, limits, now, opts, q,
     requireRole, runBackupCheck, serverSetting
   });
-  // ---------- removing staff: everyone at once, or one person (src/routes/people.js) ----------
-  require('./routes/people').mountPeople(app, {
+  // ---------- removing staff: everyone at once, or one person (src/areas/sign-in/people.js) ----------
+  require('./areas/sign-in/people').mountPeople(app, {
     bad, closeShifts, db, isOwner, isSuper, live, needBackups, now, opts, q, requireRole, ridesChanged, rolesOf
   });
-  // ---------- help, suggestions and messages to Turas Lúbtha (src/routes/messages.js) ----------
-  require('./routes/messages').mountMessages(app, {
+  // ---------- help, suggestions and messages to Turas Lúbtha (src/areas/owner/messages.js) ----------
+  require('./areas/owner/messages').mountMessages(app, {
     bad, getSettings, limits, now, opts, ownerSupport, q, requireRole, str
   });
-  // ---------- QR codes and share links (src/routes/share.js) ----------
-  const { firstSteps } = require('./routes/share').mountShare(app, {
+  // ---------- QR codes and share links (src/areas/front-desk/share.js) ----------
+  const { firstSteps } = require('./areas/front-desk/share').mountShare(app, {
     bad, baseUrl, featureOn, getSettings, num, q, qrText, requireRole, setSetting, trackedRide
   });
-  // ---------- geocoding (address search) (src/routes/geocode.js) ----------
-  const { geoCache, geocode, lookupAddress } = require('./routes/geocode').mountGeocode(app, {
+  // ---------- geocoding (address search) (src/areas/customer/geocode.js) ----------
+  const { geoCache, geocode, lookupAddress } = require('./areas/customer/geocode').mountGeocode(app, {
     bad, clientIp, countMap, dealerOrigin, getSettings, limits, opts, q, requireRole, setSetting, str
   });
   // ---------- pages ----------
@@ -1238,8 +1239,8 @@ function createApp(db, opts = {}) {
         .replace(/<title>([^<]*)<\/title>/, (m, t) => `<title>${t}${name ? ` · ${name}` : ''}</title>`)
         .replace('<html lang="en">', `<html lang="en" data-look="${look}" data-site-look="${look}" data-logo="${logo}" data-logo-light="${logoLight}" data-brand-name="${name}" data-place="${placeWord().replace(/[&<>"']/g, '')}" ${mapAttrs}${banner ? 'data-banner="1" ' : ''}data-egg="${s.easter_egg === '0' ? '0' : '1'}" data-tz="${tz()}" data-build="${buildId()}" style="--brand:${color};--brand-dark:${dark}${banner}">`));
   };
-  // ---------- first-run setup, and the customer's add-to-calendar file (src/routes/setup.js) ----------
-  const { rideCalendar } = require('./routes/setup').mountSetup(app, {
+  // ---------- first-run setup, and the customer's add-to-calendar file (src/areas/sign-in/setup.js) ----------
+  const { rideCalendar } = require('./areas/sign-in/setup').mountSetup(app, {
     DEFAULT_SETTINGS, SESSION_DAYS, bad, baseUrl, brandName, clientIp, contactPhone, db, fullName, getSettings,
     gone, homeOf, hosted, jobsHere, limits, now, num, page, pub, q, setSessionCookie, setSetting, str, trackedRide
   });
