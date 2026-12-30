@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.88.7",
+    "date": "2026-12-30",
+    "title": "Checking updates with the PC's own key",
+    "changes": [
+      "🔑 A tiny update to make sure this PC gets its updates with its own read-only key."
+    ]
+  },
+  {
     "version": "3.88.6",
     "date": "2026-12-30",
     "title": "Turas Lúbtha with its accent",
