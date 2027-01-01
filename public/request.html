@@ -13,6 +13,7 @@
 <main class="wrap" style="max-width:560px">
   <div class="card paused-card" id="paused" hidden><h2 data-es="El shuttle está en pausa">The shuttle is paused</h2><p id="pausedNote"></p><p id="pausedPhone"></p></div>
   <div class="small muted hours-line" id="hoursLine" hidden></div>
+  <div class="courtesy-note" id="courtesyNote" hidden style="margin:.6rem auto .9rem;padding:.7rem .9rem;border-radius:12px;background:rgba(255,196,0,.16);line-height:1.45;font-size:.95rem"></div>
   <div class="card" id="off" hidden><h2 data-es="Las solicitudes en línea están apagadas">Online requests are off</h2><p><span data-es="Llámenos">Please call us</span><span id="offPhone"></span> <span data-es="y le daremos una hora.">and we'll get you scheduled.</span></p></div>
   <form class="card" id="f" hidden>
     <div class="progress" data-progress></div>
@@ -145,6 +146,13 @@
       $('#hoursLine').hidden = false;
       $('#hoursLine').textContent = `🕒 ${S('Shuttle hours', 'Horario del shuttle')}: ${groups.map((g) => `${dayRuns(g.days)}, ${hm(g.open)}–${hm(g.close)}`).join(' · ')}`;
     }
+    // The shuttle is a free courtesy: pickup depends on a driver being free and can take a while.
+    if (info.courtesy_note) {
+      const mi = Number(info.service_radius_mi) || 0;
+      $('#courtesyNote').hidden = false;
+      $('#courtesyNote').textContent = S(`🚐 Our shuttle is a free courtesy${mi ? ` within ${mi} miles` : ''}. Because it's a courtesy service, pickup depends on driver availability and can take a while, so please plan extra time.`,
+        `🚐 Nuestro shuttle es una cortesía gratuita${mi ? ` dentro de ${mi} millas` : ''}. Como es un servicio de cortesía, la recogida depende de que haya un conductor disponible y puede tardar, así que considere tiempo extra.`);
+    } else $('#courtesyNote').hidden = true;
     const who = lang === 'es' ? (info.who_rides_es || info.who_rides) : info.who_rides;
     if (who) { $('#whoRides').hidden = false; $('#whoRides').textContent = `ℹ️ ${who}`; }
     if (info.qualify_ask && who) { $('#qualifyBox').hidden = false; $('#qualifyText').textContent = S(`Yes, the shuttle is for me (${who})`, `Sí, el shuttle es para mí (${who})`); }

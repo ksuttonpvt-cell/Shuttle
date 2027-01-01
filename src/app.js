@@ -67,6 +67,7 @@ const DEFAULT_SETTINGS = {
   driver_gps_toggle: '0',
   timezone: PC_ZONE,
   service_radius_mi: '15',
+  courtesy_note: '1',       // the ride request page reminds customers the shuttle is a free courtesy, so pickup can take a while ('0': off)
   dropoff_wait_min: '30',   // drop offs leave at least this many minutes after booking, unless urgent
   auto_end_shift: '20:00', // every driver is taken off shift at this local time each day ('' = off)
   auto_sign_out: '00:00',  // everyone is signed out at this local time each day ('' = off)

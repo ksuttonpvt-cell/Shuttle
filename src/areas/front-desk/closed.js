@@ -14,6 +14,7 @@ function mountClosed(app, kit) {
       dealer_lat: Number(s.dealer_lat), dealer_lng: Number(s.dealer_lng), public_requests: s.public_requests === '1',
       service_radius_mi: serviceRadius(), dropoff_wait_min: dropoffWait(),
       customer_actions: s.customer_actions !== '0', // the tracking link lets them change or cancel
+      courtesy_note: s.courtesy_note !== '0', // "it's a free courtesy, so pickup can take a while" on the request page
       ...publicExtras(),
     });
   });
