@@ -474,6 +474,7 @@
         <button type="button" class="btn-ghost btn-sm hidden" id="bannerRemove">Remove banner</button>
       </div>
       <p class="small muted">A wide photo (your building, your fleet) behind your name on the sign-in page and the customer pages. It's darkened so the words stay readable.</p>
+      <label class="check" style="margin-top:1rem;display:flex;gap:.5rem;align-items:flex-start"><input type="checkbox" id="courtesyNote"> <span>🚐 Remind customers on the ride request page that the shuttle is a free courtesy, so pickup depends on driver availability and can take a while</span></label>
       <label style="margin-top:1rem" for="waitNote">🪑 Where customers wait for the shuttle (optional)</label>
       <input id="waitNote" maxlength="240" placeholder="e.g. Wait by the blue awning at the service door.">
       <label class="small" for="waitNoteEs" style="margin-top:.4rem">The same in Spanish (optional)</label>
@@ -4519,12 +4520,19 @@ async function drawMsgs() {
     $('#waitRemove').classList.toggle('hidden', !s.wait_photo_v);
     if (document.activeElement !== $('#waitNote')) $('#waitNote').value = s.wait_note || '';
     if (document.activeElement !== $('#waitNoteEs')) $('#waitNoteEs').value = s.wait_note_es || '';
+    $('#courtesyNote').checked = s.courtesy_note !== '0';
   }
   // Where customers wait for the shuttle: a short note (English and Spanish) and a photo.
   $('#waitSave').onclick = async () => {
     try {
       const { settings } = await api('/api/settings', { method: 'PATCH', body: { wait_note: $('#waitNote').value.trim(), wait_note_es: $('#waitNoteEs').value.trim() } });
       paintImages(settings); App.flash($('#lookMsg'), 'Saved. Customers see it on their tracking page.', true);
+    } catch (err) { App.flash($('#lookMsg'), err.message); }
+  };
+  $('#courtesyNote').onchange = async () => {
+    try {
+      const { settings } = await api('/api/settings', { method: 'PATCH', body: { courtesy_note: $('#courtesyNote').checked ? '1' : '0' } });
+      paintImages(settings); App.flash($('#lookMsg'), $('#courtesyNote').checked ? 'Saved. The ride request page shows the courtesy reminder.' : 'Saved. The courtesy reminder is off.', true);
     } catch (err) { App.flash($('#lookMsg'), err.message); }
   };
   $('#waitFile').onchange = async (e) => {

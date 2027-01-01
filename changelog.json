@@ -1,5 +1,13 @@
 [
   {
+    "version": "3.90.0",
+    "date": "2027-01-01",
+    "title": "A courtesy reminder on the ride request page",
+    "changes": [
+      "🚐 The ride request page now reminds customers that the shuttle is a free courtesy within the service area, so pickup depends on driver availability and can take a while. In Spanish too. Turn it off in Admin → Look, next to where customers wait."
+    ]
+  },
+  {
     "version": "3.89.1",
     "date": "2026-12-30",
     "title": "Files sorted by part of the business, and a safety check on every address",
