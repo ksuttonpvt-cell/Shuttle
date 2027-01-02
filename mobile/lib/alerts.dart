@@ -9,7 +9,6 @@
 //   at a stop           heads up + tick-tick
 // Each also buzzes in its own pattern. The sounds are in android/app/src/main/res/raw; iPhones
 // use their own notification sound (and the same voice).
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
