@@ -1,5 +1,15 @@
 [
   {
+    "version": "3.92.0",
+    "date": "2027-01-02",
+    "title": "Every driver alert starts with a heads-up sound and says what it's about; driver app 1.15",
+    "changes": [
+      "🔔 Every driver alert now starts with the same short heads-up sound, then its own sound, then says out loud what it's about (for example \"Ride given to you: Ned, pick up 9:56\"), so drivers never have to look while driving.",
+      "📱 Driver app 1.15: the same sounds, buzzes and spoken alerts, the ride-offer ding ding ding pattern read out loud twice, the \"adds about X min\" line, and a note to answer once stopped when the van was moving.",
+      "🎧 Me → Hear each alert (app) and Hear each sound (web) play every alert so drivers can learn them."
+    ]
+  },
+  {
     "version": "3.91.0",
     "date": "2027-01-02",
     "title": "A smarter, safer ding for nearby rides, and a different sound for each alert",
