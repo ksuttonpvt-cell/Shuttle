@@ -355,7 +355,7 @@
           <button class="btn-ghost btn-sm" id="fuelBtn">Log it</button></div>` : ''}
         <div class="set-row"><div><b>New-ride alerts</b><div class="small muted">A beep, a buzz and a banner when a ride comes in.</div></div>
           ${alerts.mayMute ? `<button class="btn-ghost btn-sm" id="alertBtn">${alerts.on ? 'Turn off' : 'Turn on'}</button>` : '<span class="small muted">On</span>'}</div>
-        <details class="set-row hear-list"><summary><b>Hear each sound</b><div class="small muted">Every kind of alert sounds and buzzes differently, so you know what it is without looking.</div></summary>
+        <details class="set-row hear-list"><summary><b>Hear each sound</b><div class="small muted">Every alert starts with the same heads-up sound, then its own sound, then says what it's about, so you never have to look.</div></summary>
           ${Object.entries(DRIVER_ALERTS).map(([k, a]) => `<div class="hear-row"><span class="small">${a.label}</span><button class="btn-ghost btn-sm" data-hear="${k}">▶ Play</button></div>`).join('')}
         </details>
         ${mayToggle() ? `<div class="set-row"><div><b>Keep screen on</b><div class="small muted">So your location keeps sharing during the shift.</div></div>
@@ -768,13 +768,14 @@
   // ---------- new-ride alerts ----------
   // One sound and one buzz for each kind of alert. notes: [pitch, start second, length].
   const ding = (n, gap, hz) => Array.from({ length: n }, (_, i) => [hz, i * gap, 0.16]);
+  const ATTENTION = { notes: [[587, 0, 0.12], [880, 0.13, 0.22]], wave: 'triangle', length: 0.5 }; // "heads up": same for every alert
   const DRIVER_ALERTS = {
-    offer: { notes: ding(3, 0.3, 1175), buzz: [200, 100, 200, 100, 200], label: 'Ride near you (ding ding ding, then read out loud)' },
-    assigned: { notes: [[880, 0, 0.25], [660, 0.3, 0.35]], buzz: [300, 120, 300], label: 'Ride given to you (ding-dong)' },
-    waiting: { notes: [[740, 0, 0.3]], buzz: [150], label: 'New ride waiting for a driver (one beep)' },
-    customer: { notes: [[1320, 0, 0.07], [1320, 0.12, 0.07]], buzz: [60, 60, 60], wave: 'triangle', label: 'A customer replied or is ready (quick tick-tick)' },
-    cancelled: { notes: [[523, 0, 0.25], [392, 0.28, 0.45]], buzz: [700], label: 'Ride cancelled (two low notes)' },
-    team: { notes: [[988, 0, 0.5], [1319, 0.18, 0.6]], buzz: [100, 60, 100, 60, 400], wave: 'triangle', label: 'Message from your manager (soft chime)' },
+    offer: { sample: '', notes: ding(3, 0.3, 1175), buzz: [200, 100, 200, 100, 200], label: 'Ride near you (ding ding ding, then read out loud)' },
+    assigned: { sample: 'Ride given to you: Ned, pick up at 9:56.', notes: [[880, 0, 0.25], [660, 0.3, 0.35]], buzz: [300, 120, 300], label: 'Ride given to you (ding-dong)' },
+    waiting: { sample: 'New ride waiting for a driver: Ned, pick up at 9:56.', notes: [[740, 0, 0.3]], buzz: [150], label: 'New ride waiting for a driver (one beep)' },
+    customer: { sample: 'Sam: coming out now.', notes: [[1320, 0, 0.07], [1320, 0.12, 0.07]], buzz: [60, 60, 60], wave: 'triangle', label: 'A customer replied or is ready (quick tick-tick)' },
+    cancelled: { sample: 'Ride cancelled: Ned, pick up at 9:56.', notes: [[523, 0, 0.25], [392, 0.28, 0.45]], buzz: [700], label: 'Ride cancelled (two low notes)' },
+    team: { sample: 'Message from Pat: the 2 o’clock run is moved to 2:30.', notes: [[988, 0, 0.5], [1319, 0.18, 0.6]], buzz: [100, 60, 100, 60, 400], wave: 'triangle', label: 'Message from your manager (soft chime)' },
   };
   // Beep + vibrate + banner when a new ride comes in or one is assigned to you.
   // When the app is in the background, a phone notification is shown instead (if allowed).
@@ -789,19 +790,38 @@
       try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no audio */ }
     }
     // Each kind of alert has its own sound and buzz, so a driver knows what it is without looking.
-    function beep(kind = 'waiting') {
-      const k = DRIVER_ALERTS[kind] || DRIVER_ALERTS.waiting;
-      if (navigator.vibrate) navigator.vibrate(k.buzz);
+    // Play notes: [pitch, start second, length], starting `after` seconds from now.
+    function tones(notes, wave, after = 0) {
       if (!audio) return;
-      const t = audio.currentTime;
-      k.notes.forEach(([hz, at, len]) => {
+      const t = audio.currentTime + after;
+      notes.forEach(([hz, at, len]) => {
         const o = audio.createOscillator(); const g = audio.createGain();
-        o.type = k.wave || 'sine'; o.frequency.value = hz; o.connect(g); g.connect(audio.destination);
+        o.type = wave || 'sine'; o.frequency.value = hz; o.connect(g); g.connect(audio.destination);
         g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.4, t + at + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
         o.start(t + at); o.stop(t + at + len + 0.02);
       });
     }
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Every alert starts with the same short "heads up" sound, then its own sound.
+    async function beep(kind = 'waiting') {
+      const k = DRIVER_ALERTS[kind] || DRIVER_ALERTS.waiting;
+      if (navigator.vibrate) navigator.vibrate(k.buzz);
+      tones(ATTENTION.notes, ATTENTION.wave);
+      tones(k.notes, k.wave, ATTENTION.length);
+      await wait((ATTENTION.length + Math.max(...k.notes.map(([, at, len]) => at + len))) * 1000 + 300);
+    }
+    // ...and then says what it's about, so the driver never has to look.
+    function speak(text, lang, still = () => true) {
+      return new Promise((done) => {
+        if (!text || !still() || !window.speechSynthesis) return done();
+        try {
+          const u = new SpeechSynthesisUtterance(text); u.lang = lang || ((window.StaffLang && window.StaffLang.es) ? 'es-US' : 'en-US');
+          u.onend = done; u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(done, 12000);
+        } catch { done(); }
+      });
+    }
+    const spoken = (t) => String(t || '').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 200);
     function banner(text) {
       let el = $('#rideAlert');
       if (!el) { el = document.createElement('div'); el.id = 'rideAlert'; el.className = 'ride-alert'; document.body.appendChild(el); el.onclick = () => el.remove(); }
@@ -814,22 +834,19 @@
       set(v) { mine = v; if (isOn()) unlock(); try { localStorage.setItem('shuttle.alerts', mine ? 'on' : 'off'); } catch { /* storage blocked */ } },
       unlock,
       tookMyself(ids) { ids.forEach((id) => self.add(id)); },
-      play(kind, sample) { if (isOn() || sample) { unlock(); beep(kind); } },
+      // An alert: the heads-up sound, its own sound, then a voice saying what it's about.
+      async play(kind, sample, words) { if (isOn() || sample) { unlock(); await beep(kind); await speak(spoken(words || (sample ? DRIVER_ALERTS[kind].sample : ''))); } },
       // Ride offers: ding ding ding, the offer read out loud, ding ding ding ding, then all of
       // it once more. It stops as soon as the driver answers, and never goes on and on.
       offerAlarm(o, isCurrent, sample) {
         if (!isOn() && !sample) return;
         unlock();
-        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-        const dings = async (n) => { if (!isCurrent()) return; if (navigator.vibrate) navigator.vibrate(Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? 100 : 200)));
-          if (audio) { const t = audio.currentTime; ding(n, 0.3, 1175).forEach(([hz, at, len]) => { const osc = audio.createOscillator(); const g = audio.createGain(); osc.frequency.value = hz; osc.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.4, t + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len); osc.start(t + at); osc.stop(t + at + len + 0.02); }); }
-          await wait(n * 300 + 400); };
-        const say = (text, lang) => new Promise((done) => {
-          if (!isCurrent() || !window.speechSynthesis) return done();
-          try { const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.onend = done; u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(done, 12000); } catch { done(); }
-        });
+        const dings = async (n, heads) => { if (!isCurrent()) return; if (navigator.vibrate) navigator.vibrate(Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? 100 : 200)));
+          if (heads) tones(ATTENTION.notes, ATTENTION.wave);
+          tones(ding(n, 0.3, 1175), 'sine', heads ? ATTENTION.length : 0);
+          await wait(((heads ? ATTENTION.length : 0) + n * 0.3) * 1000 + 400); };
         const { text, lang } = offerWords(o);
-        (async () => { for (let round = 0; round < 2 && isCurrent(); round++) { await dings(3); await say(text, lang); await dings(4); if (round === 0) await wait(1500); } })();
+        (async () => { for (let round = 0; round < 2 && isCurrent(); round++) { await dings(3, true); await speak(text, lang, isCurrent); await dings(4); if (round === 0) await wait(1500); } })();
       },
       hush() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch { /* nothing to stop */ } },
       // Compare this refresh's rides with the last one and alert on anything new for this driver.
@@ -842,7 +859,9 @@
           if (fresh.length) {
             const r = fresh[0];
             const text = `${r.driver_id === me.id ? 'Ride assigned to you' : 'New ride'}: ${r.customer_name} — ${App.TYPE_LABEL[r.type]} ${fmtTime(r.scheduled_at)}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}`;
-            const go = () => { beep(r.driver_id === me.id ? 'assigned' : 'waiting'); banner(text); };
+            const mine = r.driver_id === me.id;
+            const words = `${mine ? 'Ride given to you' : 'New ride waiting for a driver'}: ${String(r.customer_name || '').split(' ')[0]}, ${(App.TYPE_LABEL[r.type] || '').toLowerCase()} at ${fmtTime(r.scheduled_at)}.`;
+            const go = () => { banner(text); (async () => { await beep(mine ? 'assigned' : 'waiting'); await speak(spoken(words)); })(); };
             // A waiting ride may be about to be offered to this driver: then the offer's own
             // ding says it all, so the plain "new ride" beep waits a moment and steps aside.
             if (r.driver_id !== me.id && App.settings.ride_offers !== '0') setTimeout(() => { if (offeredRide !== r.id) go(); }, 6000);
@@ -856,7 +875,7 @@
   document.addEventListener('click', () => { if (alerts.on) alerts.unlock(); }, { once: true });
   // Alerts that only come as phone notifications (a customer's reply, a cancelled ride, a message
   // from the manager): the notification helper tells this page, so it plays that alert's sound too.
-  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'alert') alerts.play(e.data.kind); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'alert') alerts.play(e.data.kind, false, [e.data.title, e.data.body].filter(Boolean).join('. ')); });
 
   // ---------- lock-screen notifications (push) ----------
   // Works even when the app is closed or the phone is locked. On iPhone the site must be

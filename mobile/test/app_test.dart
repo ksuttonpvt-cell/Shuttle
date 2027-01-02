@@ -37,7 +37,13 @@ class RecordAlerts implements Alerts {
   @override
   void offer(Offer o) => shown.add('offer:${o.customerName}');
   @override
+  void offerMore(Offer o) => shown.add('offerMore:${o.customerName}');
+  @override
+  void offerDone(Offer o) => shown.add('offerDone:${o.customerName}');
+  @override
   void atStop(Ride r) => shown.add('atStop:${r.customerName}');
+  @override
+  void sample(String kind) => shown.add('sample:$kind');
 }
 
 Ride ride(Map<String, dynamic> j) => Ride.fromJson(j);
@@ -274,6 +280,50 @@ void main() {
       expect(alerts.shown, ['rides:Jo New', 'offer:Jo New']);
       await d.refresh();
       expect(alerts.shown.length, 2, reason: 'once only');
+      d.dispose();
+    });
+
+    test('a ride near you: heads up and dings, read out loud, more dings, twice; new rides are said too', () async {
+      final f = FakeShuttle(onDuty: true);
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      f.signedIn = true;
+      final alerts = RecordAlerts();
+      final voice = RecordVoice();
+      final d = Driver(api: Api(client: f.client), store: store, alerts: alerts, voice: voice)..alertGap = Duration.zero;
+      await d.start();
+      f.rides.add(f.rides.last.map((k, v) => MapEntry(k, v))..['id'] = 14..['customer_name'] = 'Jo New'..['driver_id'] = null);
+      f.offer = {'id': 5, 'ride_id': 14, 'customer_name': 'Jo New', 'type': 'pickup', 'address': '9 Elm', 'seconds_left': 45,
+        'miles': 0.3, 'minutes': 1, 'extra_minutes': 4, 'busy': 1, 'moving': 1};
+      await d.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(alerts.shown, ['rides:Jo New', 'offer:Jo New', 'offerMore:Jo New', 'offer:Jo New', 'offerMore:Jo New']);
+      expect(voice.said.where((x) => x.startsWith('Jo is near the drop-off')).length, 2, reason: 'read out loud twice');
+      expect(voice.said.firstWhere((x) => x.startsWith('Jo is')), 'Jo is near the drop-off you’re on and needs a pick up. 0.3 miles away. Adds about 4 minutes. Answer when you’ve stopped.');
+      expect(voice.said.any((x) => x.startsWith('New ride waiting for a driver: Jo')), isTrue, reason: 'new rides are said too');
+      expect(d.offer!.extraMinutes, 4);
+      expect(d.offer!.moving, isTrue);
+      // Answered elsewhere: the offer goes away and so does its notification.
+      f.offer = null;
+      await d.refresh();
+      expect(alerts.shown.last, 'offerDone:Jo New');
+      d.dispose();
+    });
+
+    test('a ride offer stops ringing as soon as it is answered', () async {
+      final f = FakeShuttle(onDuty: true);
+      final store = MemoryStore()..s = const Session(base: 'https://turaslubtha.com/pinevalley', sid: 'SECRET123');
+      f.signedIn = true;
+      final alerts = RecordAlerts();
+      final voice = RecordVoice();
+      final d = Driver(api: Api(client: f.client), store: store, alerts: alerts, voice: voice)..alertGap = const Duration(milliseconds: 30);
+      await d.start();
+      f.offer = {'id': 6, 'ride_id': 14, 'customer_name': 'Kim Quick', 'type': 'pickup', 'address': '9 Elm', 'seconds_left': 45};
+      await d.refresh();
+      f.offer = null; // taken before the voice starts
+      await d.refresh();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(alerts.shown.where((x) => x.contains('Kim')).toList(), ['offer:Kim Quick', 'offerDone:Kim Quick']);
+      expect(voice.said.where((x) => x.contains('Kim')), isEmpty);
       d.dispose();
     });
 

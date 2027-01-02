@@ -140,6 +140,21 @@ class VoiceCard extends StatelessWidget {
                 child: TextButton.icon(onPressed: () => d.voice!.say(tr('Next stop: pick up Riley at 1520 Pearl Street.')), icon: const Icon(Icons.volume_up_rounded), label: Text(tr('Hear a sample'))),
               ),
             ),
+          if (d.alerts != null)
+            ExpansionTile(
+              tilePadding: const EdgeInsets.fromLTRB(18, 0, 12, 0),
+              leading: const Icon(Icons.notifications_active_rounded),
+              title: Text(tr('Hear each alert'), style: TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(tr("Every alert starts with the same heads-up sound, then its own sound, then says what it's about, so you never have to look.")),
+              children: [
+                for (final k in Driver.alertKinds)
+                  ListTile(
+                    contentPadding: const EdgeInsets.fromLTRB(18, 0, 12, 0),
+                    title: Text(d.alertName(k)),
+                    trailing: TextButton.icon(onPressed: () => d.hearAlert(k), icon: const Icon(Icons.play_arrow_rounded), label: Text(tr('Play'))),
+                  ),
+              ],
+            ),
         ]),
       ),
     );

@@ -96,7 +96,79 @@ class Driver extends ChangeNotifier {
     }
     if (at != null && _toldAtStop.add(at.id)) {
       alerts?.atStop(at); // once per ride
-      if (readAloud) voice?.say(bi("You've reached ${at.firstName}'s stop.", 'Llegaste a la parada de ${at.firstName}.'));
+      final words = bi("You've reached ${at.firstName}'s stop. Tap I'm here when you can.", 'Llegaste a la parada de ${at.firstName}. Toca Ya llegué cuando puedas.');
+      if (alerts != null) {
+        unawaited(sayAlert(words));
+      } else if (readAloud) {
+        voice?.say(bi("You've reached ${at.firstName}'s stop.", 'Llegaste a la parada de ${at.firstName}.'));
+      }
+    }
+  }
+
+  // ---------- alerts said out loud ----------
+  /// Every alert starts with the same "heads up" sound, then its own sound (alerts.dart), and
+  /// then the phone says what it's about, so a driver never has to look while driving.
+  /// How long the alert's sound plays before the voice starts (tests set it to zero).
+  Duration alertGap = const Duration(milliseconds: 1600);
+  Future<void> sayAlert(String text) async {
+    if (alerts == null || voice == null) return;
+    await Future<void>.delayed(alertGap);
+    await voice!.say(text);
+  }
+
+  /// The alerts a driver can hear on the Me tab, with what each one says.
+  static const alertKinds = ['offer', 'assigned', 'waiting', 'stop'];
+  String alertName(String kind) => switch (kind) {
+        'offer' => bi('Ride near you (ding ding ding)', 'Viaje cerca de ti (din din din)'),
+        'assigned' => bi('Ride given to you (ding-dong)', 'Viaje asignado a ti (din-don)'),
+        'waiting' => bi('New ride waiting (one beep)', 'Viaje nuevo esperando (un pitido)'),
+        _ => bi("You're at a stop (tick-tick)", 'Llegaste a una parada (tic-tic)'),
+      };
+  Future<void> hearAlert(String kind) async {
+    alerts?.sample(kind);
+    await sayAlert(switch (kind) {
+      'offer' => bi('Sam is near the drop-off you’re on and needs a pick up. 0.3 miles away. Adds about 4 minutes. Answer when you’ve stopped.',
+          'Sam está cerca de tu parada y necesita que lo recojan. A 0.3 millas. Agrega unos 4 minutos. Contesta cuando te detengas.'),
+      'assigned' => bi('Ride given to you: Ned, pick up 9:56 AM.', 'Viaje asignado a ti: Ned, recoger 9:56 AM.'),
+      'waiting' => bi('New ride waiting for a driver: Ned, pick up 9:56 AM.', 'Viaje nuevo esperando chofer: Ned, recoger 9:56 AM.'),
+      _ => bi("You've reached Ned's stop. Tap I'm here when you can.", 'Llegaste a la parada de Ned. Toca Ya llegué cuando puedas.'),
+    });
+  }
+
+  /// What a ride offer says out loud: who, how near, and how much longer the trip back takes.
+  String offerWords(Offer o) {
+    final who = o.customerName.split(' ').first;
+    final near = o.rotation
+        ? bi('on your way back', 'en tu camino de regreso')
+        : o.busy
+            ? bi('near the drop-off you’re on', 'cerca de tu parada')
+            : bi('near you', 'cerca de ti');
+    final far = o.miles == null ? bi("The address isn't on the map.", 'La dirección no está en el mapa.') : bi('${o.miles} miles away.', 'A ${o.miles} millas.');
+    final back = o.extraMinutes != null ? bi(' Adds about ${o.extraMinutes} minutes.', ' Agrega unos ${o.extraMinutes} minutos.') : '';
+    return o.type == 'pickup'
+        ? bi('$who is $near and needs a pick up. $far$back Answer when you’ve stopped.', '$who está $near y necesita que lo recojan. $far$back Contesta cuando te detengas.')
+        : bi('$who is waiting to be dropped off. $far$back Answer when you’ve stopped.', '$who espera para que lo lleves. $far$back Contesta cuando te detengas.');
+  }
+
+  /// A ride near you: heads up + ding ding ding, read out loud, ding ding ding ding, and all of it
+  /// once more. It stops as soon as the offer is answered or ends; it never goes on and on.
+  Future<void> _offerAlarm(Offer o) async {
+    final a = alerts;
+    if (a == null) return;
+    bool still() => _lastOfferId == o.id && offer?.id == o.id && phase != Phase.signedOut; // checked after a pause, once `offer` is set
+    a.offer(o);
+    if (voice == null) return; // no voice on this phone: the notification says it all
+    for (var round = 0; round < 2; round++) {
+      if (round > 0) {
+        await Future<void>.delayed(alertGap);
+        if (!still()) return;
+        a.offer(o);
+      }
+      await Future<void>.delayed(alertGap);
+      if (!still()) return;
+      await voice!.say(offerWords(o));
+      if (!still()) return;
+      a.offerMore(o);
     }
   }
 
@@ -296,12 +368,13 @@ class Driver extends ChangeNotifier {
       unawaited(_saveCopy(mj));
       final o = m.canDrive && m.onDuty ? await api.offer() : null;
       if (m.canDesk) drivers = await api.drivers();
+      final was = offer;
       if (o != null && o.id != _lastOfferId) {
         _lastOfferId = o.id;
-        alerts?.offer(o);
-        if (readAloud) voice?.say(bi('Ride offer: ${typeLabel[o.type]?.toLowerCase() ?? 'a ride'} for ${o.customerName}, ${o.address}.', 'Oferta de viaje: ${typeLabel[o.type]?.toLowerCase() ?? 'un viaje'}, ${o.customerName}, ${o.address}.'));
+        unawaited(_offerAlarm(o));
       }
       offer = o;
+      if (was != null && o?.id != was.id) alerts?.offerDone(was);
       problem = null;
       lastUpdate = DateTime.now();
       unawaited(checkForUpdate());
@@ -479,7 +552,14 @@ class Driver extends ChangeNotifier {
       _firstLoad = false;
       return;
     }
-    if (fresh.isNotEmpty) alerts?.newRides(fresh, m.id);
+    if (fresh.isEmpty) return;
+    alerts?.newRides(fresh, m.id);
+    final r = fresh.first;
+    final mine = r.driverId == m.id;
+    final what = '${typeLabel[r.type]?.toLowerCase() ?? ''} ${clock(r.scheduledAt)}'.trim();
+    unawaited(sayAlert(mine
+        ? bi('Ride given to you: ${r.firstName}, $what.', 'Viaje asignado a ti: ${r.firstName}, $what.')
+        : bi('New ride waiting for a driver: ${r.firstName}, $what.', 'Viaje nuevo esperando chofer: ${r.firstName}, $what.')));
   }
 
   Future<void> _keepTracking(Me m) async {
@@ -559,7 +639,14 @@ abstract class Voice {
 abstract class Alerts {
   Future<void> ask();
   void newRides(List<Ride> rides, int me);
+  /// A ride near you: heads up, then ding ding ding.
   void offer(Offer o);
+  /// After the offer is read out loud: ding ding ding ding.
+  void offerMore(Offer o);
+  /// The offer was answered or ended: take the notification away.
+  void offerDone(Offer o);
   /// The van has reached a pick up the driver hasn't said "I'm here" for yet.
   void atStop(Ride r);
+  /// Me tab, Hear each alert: that alert's sound, as a sample notification.
+  void sample(String kind);
 }
