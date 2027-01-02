@@ -163,7 +163,7 @@ self.addEventListener('push', (event) => {
   const offer = data.offer_id ? { actions: [{ action: 'accept', title: '✅ Take it' }, { action: 'decline', title: 'No thanks' }], requireInteraction: true } : {};
   // An open driver screen plays that alert's own sound too (offers and new rides it finds itself).
   if (kind && !['offer', 'assigned', 'waiting'].includes(kind)) {
-    self.clients.matchAll({ type: 'window' }).then((wins) => wins.forEach((w) => w.postMessage({ type: 'alert', kind }))).catch(() => {});
+    self.clients.matchAll({ type: 'window' }).then((wins) => wins.forEach((w) => w.postMessage({ type: 'alert', kind, title: data.title || '', body: data.body || '' }))).catch(() => {});
   }
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || 'You have a shuttle update.',

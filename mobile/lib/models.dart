@@ -352,7 +352,8 @@ class MySchedule {
 
 class Offer {
   Offer({required this.id, required this.rideId, required this.customerName, required this.type, required this.address,
-      this.scheduledAt, this.passengers = 1, this.urgent = false, required this.secondsLeft, required this.receivedAt});
+      this.scheduledAt, this.passengers = 1, this.urgent = false, required this.secondsLeft, required this.receivedAt,
+      this.miles, this.minutes, this.extraMinutes, this.moving = false, this.busy = false, this.rotation = false});
   final int id;
   final int rideId;
   final String customerName;
@@ -363,6 +364,16 @@ class Offer {
   final bool urgent;
   final int secondsLeft;
   final DateTime receivedAt;
+  /// How far the customer is (null: their address isn't on the map), and how long to get there.
+  final double? miles;
+  final int? minutes;
+  /// How much longer the trip back to the dealership takes with this ride.
+  final int? extraMinutes;
+  /// The van was moving when it was offered: longer to answer, and answer once stopped.
+  final bool moving;
+  /// Offered while finishing another ride, or on the way back with customers on board.
+  final bool busy;
+  final bool rotation;
   int get secondsNow => (secondsLeft - DateTime.now().difference(receivedAt).inSeconds).clamp(0, 9999);
   factory Offer.fromJson(Map<String, dynamic> j) => Offer(
         id: _i(j['id'])!,
@@ -375,6 +386,12 @@ class Offer {
         urgent: j['priority'] == 'urgent',
         secondsLeft: _i(j['seconds_left']) ?? 0,
         receivedAt: DateTime.now(),
+        miles: _d(j['miles']),
+        minutes: _i(j['minutes']),
+        extraMinutes: _i(j['extra_minutes']),
+        moving: j['moving'] == 1 || j['moving'] == true,
+        busy: j['busy'] == 1 || j['busy'] == true,
+        rotation: j['rotation'] == 1 || j['rotation'] == true,
       );
 }
 

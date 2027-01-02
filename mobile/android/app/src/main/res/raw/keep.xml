@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The alert sounds are only named in Dart code: keep them when the app is shrunk. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/alert_*" />

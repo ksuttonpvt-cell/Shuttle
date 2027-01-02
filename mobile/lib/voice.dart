@@ -14,6 +14,7 @@ class PhoneVoice implements Voice {
     if (_ready) return;
     _ready = true;
     await _tts.setSpeechRate(kIsWeb ? 1.0 : 0.5);
+    await _tts.awaitSpeakCompletion(true); // say() waits until it's said (the ride-offer alarm needs that)
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       await _tts.setSharedInstance(true);
       await _tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback,

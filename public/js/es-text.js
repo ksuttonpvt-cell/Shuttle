@@ -4163,7 +4163,7 @@ window.ES_TEXT = {
   'Two-step sign-in is off.': 'El inicio de sesión en dos pasos está desactivado.',
   'Two-step sign-in is on. Other devices were signed out.': 'El inicio de sesión en dos pasos está activado. Se cerró la sesión en los demás dispositivos.',
   "Hear each sound": "Escucha cada sonido",
-  "Every kind of alert sounds and buzzes differently, so you know what it is without looking.": "Cada tipo de aviso suena y vibra distinto, así sabes qué es sin mirar.",
+  "Every alert starts with the same heads-up sound, then its own sound, then says what it's about, so you never have to look.": "Cada aviso empieza con el mismo sonido de atención, luego su propio sonido, y después dice de qué se trata, para que nunca tengas que mirar.",
   "▶ Play": "▶ Escuchar",
   "Ride near you (ding ding ding, then read out loud)": "Viaje cerca de ti (din din din, y luego en voz alta)",
   "Ride given to you (ding-dong)": "Viaje asignado a ti (din-don)",

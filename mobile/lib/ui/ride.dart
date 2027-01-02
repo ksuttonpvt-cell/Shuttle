@@ -522,6 +522,21 @@ class _OfferCardState extends State<OfferCard> {
             Text(o.customerName, style: t.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
             Text('${typeLabel[o.type]} · ${clock(o.scheduledAt)} · ${passengersText(o.passengers)}', style: const TextStyle(color: Colors.white)),
             Text(o.address, style: const TextStyle(color: Colors.white70)),
+            const SizedBox(height: 6),
+            if (o.miles == null)
+              Text(tr("This address isn't on the map. Check it with the desk before you go."), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600))
+            else
+              Text(bi('${o.miles} mi from you (about ${o.minutes ?? 1} min)', 'A ${o.miles} mi de ti (unos ${o.minutes ?? 1} min)'), style: const TextStyle(color: Colors.white)),
+            if (o.extraMinutes != null)
+              Text(bi('⏱ Adds about ${o.extraMinutes} min before you’re back', '⏱ Agrega unos ${o.extraMinutes} min antes de que regreses'),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            if (o.moving)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(8)),
+                child: Text(tr("🛑 You were driving: answer once you've stopped."), style: const TextStyle(color: Color(0xFF92400E), fontWeight: FontWeight.w600)),
+              ),
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
