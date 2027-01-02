@@ -226,7 +226,7 @@ function mountTracking(app, kit) {
   // (and the advisor) get a phone notification, and every open screen updates right away.
   const tellStaff = (ride, title, body) => {
     const ids = [ride.driver_id, ride.advisor_id].filter(Boolean);
-    if (ids.length) quietly(push.notifyUsers([...new Set(ids)], { title, body, tag: `ride-${ride.id}`, url: '/driver' }));
+    if (ids.length) quietly(push.notifyUsers([...new Set(ids)], { title, body, tag: `ride-${ride.id}`, url: '/driver', kind: 'customer' }));
     live.soon('rides', 300);
   };
   // Flight pickups: the rider says where they are. Any pick up can use it once flights are on

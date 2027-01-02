@@ -77,7 +77,7 @@ function mountManager(app, ctx) {
     const comment = str((req.body || {}).comment, 600) || null;
     q('INSERT INTO ride_ratings (ride_id, driver_id, stars, comment, created_at) VALUES (?, ?, ?, ?, ?)').run(ride.id, ride.driver_id || null, stars, comment, now());
     if (thanksOn() && ride.driver_id && kind({ stars, comment })) {
-      quietly(push.notifyUsers([ride.driver_id], { title: `💬 ${first(ride.customer_name)} said thank you`, body: comment.slice(0, 140), tag: `thanks-${ride.id}`, url: '/driver#me' }));
+      quietly(push.notifyUsers([ride.driver_id], { title: `💬 ${first(ride.customer_name)} said thank you`, body: comment.slice(0, 140), tag: `thanks-${ride.id}`, url: '/driver#me', kind: 'customer' }));
     }
     if (stars <= alertAt()) {
       tellManagers({ title: `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)} from ${first(ride.customer_name)}${ride.driver_name ? ` (driver ${first(ride.driver_name)})` : ''}`,
@@ -499,7 +499,7 @@ function mountManager(app, ctx) {
     const ins = q('INSERT INTO driver_plan (driver_id, day, start, end, vehicle_id, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
     for (const p of clean) ins.run(p.driver_id, p.day, p.start, p.end, p.vehicle_id, p.note, now());
     if (touched.size && b.notify !== false && addDays(w, 6) >= localDate(now())) {
-      quietly(push.notifyUsers([...touched], { title: '📅 Your shifts changed', body: `Week of ${new Date(`${w}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}. Tap to see them.`, tag: `plan-${w}`, url: '/driver#me' }));
+      quietly(push.notifyUsers([...touched], { title: '📅 Your shifts changed', body: `Week of ${new Date(`${w}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })}. Tap to see them.`, tag: `plan-${w}`, url: '/driver#me', kind: 'team' }));
     }
     live.soon('rides', 300);
     res.json({ ...week(w), notified: b.notify !== false ? touched.size : 0 });

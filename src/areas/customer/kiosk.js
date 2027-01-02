@@ -350,7 +350,7 @@ function mountKiosk(app, kit) {
       q('UPDATE rides SET checked_in_at = ?, kiosk_checkin = ? WHERE id = ?').run(now(), k.name, ride.id);
       const first = String(ride.customer_name || '').split(/\s+/)[0];
       const to = ride.driver_id ? [ride.driver_id] : q("SELECT id FROM users WHERE active = 1 AND role IN ('admin','advisor')").all().map((u) => u.id);
-      quietly(push.notifyUsers(to, { title: `${first} is ready in the lobby`, body: `Checked in at the ${k.name} kiosk${ride.address ? ` · going to ${ride.address.split(',')[0]}` : ''}`, tag: `checkin-${ride.id}`, url: ride.driver_id ? '/driver' : '/advisor' }));
+      quietly(push.notifyUsers(to, { title: `${first} is ready in the lobby`, body: `Checked in at the ${k.name} kiosk${ride.address ? ` · going to ${ride.address.split(',')[0]}` : ''}`, tag: `checkin-${ride.id}`, url: ride.driver_id ? '/driver' : '/advisor', kind: 'customer' }));
       console.log(new Date().toLocaleString(), `[kiosk] Ride ${ride.id} checked in at ${k.name}.`);
       ridesChanged(); live.soon('rides', 300);
     }
