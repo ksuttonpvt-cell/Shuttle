@@ -130,10 +130,10 @@ function mountRideTools(app, kit) {
     // Tell the driver when someone else gives them a ride, or cancels one of theirs.
     const after = q('SELECT * FROM rides WHERE id = ?').get(ride.id);
     if (after.driver_id && after.driver_id !== ride.driver_id && after.driver_id !== req.user.id) {
-      quietly(push.notifyUsers([after.driver_id], { title: '🚐 Ride assigned to you', body: rideLine(after), tag: `ride-${after.id}` }));
+      quietly(push.notifyUsers([after.driver_id], { title: '🚐 Ride assigned to you', body: rideLine(after), tag: `ride-${after.id}`, kind: 'assigned' }));
     }
     if (updates.status === 'cancelled' && ride.status !== 'cancelled' && ride.driver_id && ride.driver_id !== req.user.id) {
-      quietly(push.notifyUsers([ride.driver_id], { title: '❌ Ride cancelled', body: `${rideLine(after)}${after.cancel_reason ? ` — ${after.cancel_reason}` : ''}`, tag: `ride-${after.id}` }));
+      quietly(push.notifyUsers([ride.driver_id], { title: '❌ Ride cancelled', body: `${rideLine(after)}${after.cancel_reason ? ` — ${after.cancel_reason}` : ''}`, tag: `ride-${after.id}`, kind: 'cancelled' }));
     }
     if (movedTo && movedTo !== req.user.id) tellAdvisor(movedTo, after, req.user, 'moved');
     scheduleOfferSweep(); // a driver may be free now, or a ride may need someone again
@@ -188,7 +188,7 @@ function mountRideTools(app, kit) {
        notes = CASE WHEN notes IS NULL OR notes = '' THEN ? ELSE notes || char(10) || ? END, updated_at = ? WHERE id = ?`)
       .run(at, service, cost, req.user.id, line, line, at, ride.id);
     q("UPDATE ride_offers SET status = 'expired' WHERE ride_id = ? AND status = 'pending'").run(ride.id);
-    if (ride.driver_id && ride.driver_id !== req.user.id) quietly(push.notifyUsers([ride.driver_id], { title: `🚗 ${String(ride.customer_name).split(' ')[0]} is going by ${RIDESHARE[service]}`, body: 'The desk took this ride off your list.', tag: `ride-${ride.id}` }));
+    if (ride.driver_id && ride.driver_id !== req.user.id) quietly(push.notifyUsers([ride.driver_id], { title: `🚗 ${String(ride.customer_name).split(' ')[0]} is going by ${RIDESHARE[service]}`, body: 'The desk took this ride off your list.', tag: `ride-${ride.id}`, kind: 'cancelled' }));
     scheduleOfferSweep();
     res.json({ ride: withLinks(req, q(`${RIDE_SELECT} WHERE r.id = ?`).get(ride.id)) });
   }));

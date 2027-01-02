@@ -355,6 +355,9 @@
           <button class="btn-ghost btn-sm" id="fuelBtn">Log it</button></div>` : ''}
         <div class="set-row"><div><b>New-ride alerts</b><div class="small muted">A beep, a buzz and a banner when a ride comes in.</div></div>
           ${alerts.mayMute ? `<button class="btn-ghost btn-sm" id="alertBtn">${alerts.on ? 'Turn off' : 'Turn on'}</button>` : '<span class="small muted">On</span>'}</div>
+        <details class="set-row hear-list"><summary><b>Hear each sound</b><div class="small muted">Every kind of alert sounds and buzzes differently, so you know what it is without looking.</div></summary>
+          ${Object.entries(DRIVER_ALERTS).map(([k, a]) => `<div class="hear-row"><span class="small">${a.label}</span><button class="btn-ghost btn-sm" data-hear="${k}">▶ Play</button></div>`).join('')}
+        </details>
         ${mayToggle() ? `<div class="set-row"><div><b>Keep screen on</b><div class="small muted">So your location keeps sharing during the shift.</div></div>
           <button class="btn-ghost btn-sm" id="wakeBtn">${wake.wanted ? 'Let it sleep' : 'Keep it on'}</button></div>` : ''}
       </div>
@@ -443,6 +446,11 @@
       if ($('#fuelBtn')) $('#fuelBtn').onclick = logFuel;
       if ($('#wakeBtn')) $('#wakeBtn').onclick = () => { wake.set(!wake.wanted); drawShift(); };
       if ($('#alertBtn')) $('#alertBtn').onclick = () => { alerts.set(!alerts.on); drawShift(); };
+      $$('[data-hear]').forEach((b) => { b.onclick = () => {
+        if (b.dataset.hear !== 'offer') return alerts.play(b.dataset.hear, true);
+        let on = true; setTimeout(() => { on = false; }, 9000); // one round as a sample
+        alerts.offerAlarm({ customer_name: 'Sam', type: 'pickup', miles: 0.3, extra_minutes: 4, busy: 1 }, () => on, true);
+      }; });
     } else {
       $('#startShift').onclick = async () => {
         alerts.unlock(); // a tap lets the phone play the alert sound later
@@ -758,8 +766,19 @@
   }
 
   // ---------- new-ride alerts ----------
+  // One sound and one buzz for each kind of alert. notes: [pitch, start second, length].
+  const ding = (n, gap, hz) => Array.from({ length: n }, (_, i) => [hz, i * gap, 0.16]);
+  const DRIVER_ALERTS = {
+    offer: { notes: ding(3, 0.3, 1175), buzz: [200, 100, 200, 100, 200], label: 'Ride near you (ding ding ding, then read out loud)' },
+    assigned: { notes: [[880, 0, 0.25], [660, 0.3, 0.35]], buzz: [300, 120, 300], label: 'Ride given to you (ding-dong)' },
+    waiting: { notes: [[740, 0, 0.3]], buzz: [150], label: 'New ride waiting for a driver (one beep)' },
+    customer: { notes: [[1320, 0, 0.07], [1320, 0.12, 0.07]], buzz: [60, 60, 60], wave: 'triangle', label: 'A customer replied or is ready (quick tick-tick)' },
+    cancelled: { notes: [[523, 0, 0.25], [392, 0.28, 0.45]], buzz: [700], label: 'Ride cancelled (two low notes)' },
+    team: { notes: [[988, 0, 0.5], [1319, 0.18, 0.6]], buzz: [100, 60, 100, 60, 400], wave: 'triangle', label: 'Message from your manager (soft chime)' },
+  };
   // Beep + vibrate + banner when a new ride comes in or one is assigned to you.
   // When the app is in the background, a phone notification is shown instead (if allowed).
+  let offeredRide = null; // the ride on this driver's offer card right now
   const alerts = (() => {
     let mine = true; let audio = null; let seen = null; const self = new Set(); // rides this driver took themselves
     try { mine = localStorage.getItem('shuttle.alerts') !== 'off'; } catch { /* storage blocked */ }
@@ -769,15 +788,18 @@
     function unlock() {
       try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no audio */ }
     }
-    function beep() {
+    // Each kind of alert has its own sound and buzz, so a driver knows what it is without looking.
+    function beep(kind = 'waiting') {
+      const k = DRIVER_ALERTS[kind] || DRIVER_ALERTS.waiting;
+      if (navigator.vibrate) navigator.vibrate(k.buzz);
       if (!audio) return;
       const t = audio.currentTime;
-      [0, 0.25].forEach((d) => {
+      k.notes.forEach(([hz, at, len]) => {
         const o = audio.createOscillator(); const g = audio.createGain();
-        o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
-        g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.4, t + d + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.2);
-        o.start(t + d); o.stop(t + d + 0.22);
+        o.type = k.wave || 'sine'; o.frequency.value = hz; o.connect(g); g.connect(audio.destination);
+        g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.4, t + at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + at + len);
+        o.start(t + at); o.stop(t + at + len + 0.02);
       });
     }
     function banner(text) {
@@ -792,7 +814,24 @@
       set(v) { mine = v; if (isOn()) unlock(); try { localStorage.setItem('shuttle.alerts', mine ? 'on' : 'off'); } catch { /* storage blocked */ } },
       unlock,
       tookMyself(ids) { ids.forEach((id) => self.add(id)); },
-      ding() { if (!isOn()) return; beep(); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); },
+      play(kind, sample) { if (isOn() || sample) { unlock(); beep(kind); } },
+      // Ride offers: ding ding ding, the offer read out loud, ding ding ding ding, then all of
+      // it once more. It stops as soon as the driver answers, and never goes on and on.
+      offerAlarm(o, isCurrent, sample) {
+        if (!isOn() && !sample) return;
+        unlock();
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const dings = async (n) => { if (!isCurrent()) return; if (navigator.vibrate) navigator.vibrate(Array.from({ length: n * 2 - 1 }, (_, i) => (i % 2 ? 100 : 200)));
+          if (audio) { const t = audio.currentTime; ding(n, 0.3, 1175).forEach(([hz, at, len]) => { const osc = audio.createOscillator(); const g = audio.createGain(); osc.frequency.value = hz; osc.connect(g); g.connect(audio.destination); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.4, t + at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len); osc.start(t + at); osc.stop(t + at + len + 0.02); }); }
+          await wait(n * 300 + 400); };
+        const say = (text, lang) => new Promise((done) => {
+          if (!isCurrent() || !window.speechSynthesis) return done();
+          try { const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.onend = done; u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(done, 12000); } catch { done(); }
+        });
+        const { text, lang } = offerWords(o);
+        (async () => { for (let round = 0; round < 2 && isCurrent(); round++) { await dings(3); await say(text, lang); await dings(4); if (round === 0) await wait(1500); } })();
+      },
+      hush() { try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch { /* nothing to stop */ } },
       // Compare this refresh's rides with the last one and alert on anything new for this driver.
       check(list) {
         const mineOrOpen = list.filter((r) => !r.driver_id || r.driver_id === me.id);
@@ -803,9 +842,11 @@
           if (fresh.length) {
             const r = fresh[0];
             const text = `${r.driver_id === me.id ? 'Ride assigned to you' : 'New ride'}: ${r.customer_name} — ${App.TYPE_LABEL[r.type]} ${fmtTime(r.scheduled_at)}${fresh.length > 1 ? ` (+${fresh.length - 1} more)` : ''}`;
-            beep();
-            if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
-            banner(text); // When the app is closed or the phone is locked, push notifications cover it instead.
+            const go = () => { beep(r.driver_id === me.id ? 'assigned' : 'waiting'); banner(text); };
+            // A waiting ride may be about to be offered to this driver: then the offer's own
+            // ding says it all, so the plain "new ride" beep waits a moment and steps aside.
+            if (r.driver_id !== me.id && App.settings.ride_offers !== '0') setTimeout(() => { if (offeredRide !== r.id) go(); }, 6000);
+            else go(); // When the app is closed or the phone is locked, push notifications cover it instead.
           }
         }
         seen = now;
@@ -813,6 +854,9 @@
     };
   })();
   document.addEventListener('click', () => { if (alerts.on) alerts.unlock(); }, { once: true });
+  // Alerts that only come as phone notifications (a customer's reply, a cancelled ride, a message
+  // from the manager): the notification helper tells this page, so it plays that alert's sound too.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'alert') alerts.play(e.data.kind); });
 
   // ---------- lock-screen notifications (push) ----------
   // Works even when the app is closed or the phone is locked. On iPhone the site must be
@@ -1054,6 +1098,20 @@
       clearLocal() { saved = null; preview = null; picking = null; drawPath(null); },
     };
   })();
+  // What the offer says out loud: who, how near, and how much longer the trip back takes.
+  function offerWords(o) {
+    const es = !!(window.StaffLang && window.StaffLang.es);
+    const who = String(o.customer_name || '').split(' ')[0];
+    const near = o.rotation ? (es ? 'en tu camino de regreso' : 'on your way back')
+      : o.busy ? (es ? 'cerca de tu parada' : 'near the drop-off you’re on') : (es ? 'cerca de ti' : 'near you');
+    const far = o.miles == null ? (es ? 'La dirección no está en el mapa.' : "The address isn't on the map.")
+      : es ? `A ${o.miles} millas.` : `${o.miles} miles away.`;
+    const back = o.extra_minutes ? (es ? ` Agrega unos ${o.extra_minutes} minutos.` : ` Adds about ${o.extra_minutes} minutes.`) : '';
+    const text = o.type === 'pickup'
+      ? (es ? `${who} está ${near} y necesita que lo recojan. ${far}${back} Contesta cuando te detengas.` : `${who} is ${near} and needs a pick up. ${far}${back} Answer when you’ve stopped.`)
+      : (es ? `${who} espera en el local para que lo lleves. ${far}${back} Contesta cuando te detengas.` : `${who} is waiting to be dropped off. ${far}${back} Answer when you’ve stopped.`);
+    return { text, lang: es ? 'es-US' : 'en-US' };
+  }
   // ---------- ride offers ----------
   // When a ride is waiting and this driver is the closest free one, the server offers it:
   // a ding, a phone notification, and this pop-up with Take it / No thanks.
@@ -1064,14 +1122,17 @@
     document.body.appendChild(sheet);
     const secondsLeft = (o) => Math.max(0, Math.round((new Date(o.expires_at) - Date.now()) / 1000));
     function paint() {
-      if (!current || !secondsLeft(current)) { current = null; sheet.classList.add('hidden'); return; }
+      if (!current || !secondsLeft(current)) { current = null; alerts.hush(); sheet.classList.add('hidden'); return; }
       const o = current;
       const where = o.type === 'pickup'
-        ? `📍 ${esc(o.address)}<br><b>${o.miles} mi from you</b> (about ${o.minutes} min)`
+        ? (o.miles == null ? `📍 ${esc(o.address)}<br><b>This address isn't on the map.</b> Check it with the desk before you go.` : `📍 ${esc(o.address)}<br><b>${o.miles} mi from you</b> (about ${o.minutes} min)`)
         : `Customer is waiting at the ${App.place()} (<b>${o.miles} mi from you</b>, about ${o.minutes} min) → drop off at ${esc(o.address)}`;
+      const back = o.extra_minutes ? `<div class="small offer-back">⏱ Adds about <b>${o.extra_minutes} min</b> before you're back at the ${App.place()}</div>` : '';
       sheet.innerHTML = `<div class="offer-head"><b>${o.rotation ? '🔄 On your way back: ride near you. Want it?' : o.type === 'pickup' ? '🚐 Ride near you. Want it?' : '🚐 Drop off waiting. Want it?'}</b><span class="offer-timer">${secondsLeft(o)}s</span></div>
         <div class="offer-who">${typeBadge(o.type)} ${o.priority === 'urgent' ? '<span class="badge b-urgent">Urgent</span>' : ''} <b>${esc(o.customer_name)}</b></div>
         <div class="small" style="margin:.3rem 0">${where}</div>
+        ${back}
+        ${o.moving ? `<div class="small offer-moving">🛑 You were driving: answer once you've stopped. You have ${Math.ceil(secondsLeft(o) / 60)} minutes.</div>` : ''}
         <div class="small">🕒 ${fmtTime(o.scheduled_at)} · ${relTime(o.scheduled_at)} · ${o.passengers} passenger${o.passengers > 1 ? 's' : ''}</div>
         ${o.notes ? `<div class="small">📝 ${esc(o.notes)}</div>` : ''}
         ${o.rotation ? `<div class="small muted">Drop off who’s on board at the ${App.place()}, then grab this one. Your route updates if you take it.</div>` : ''}
@@ -1087,11 +1148,11 @@
       lastCheck = Date.now();
       const { offer } = await api('/api/offers/mine');
       if (!offer) { if (current) { current = null; paint(); } return; }
-      if (!current || current.id !== offer.id) { current = offer; paint(); alerts.ding(); }
+      if (!current || current.id !== offer.id) { current = offer; offeredRide = offer.ride_id; paint(); alerts.offerAlarm(offer, () => current && current.id === offer.id); }
     }
     sheet.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-offer]'); if (!b || !current || busy) return;
-      busy = true; const o = current;
+      busy = true; const o = current; alerts.hush();
       $$('[data-offer]', sheet).forEach((x) => { x.disabled = true; });
       try {
         if (b.dataset.offer === 'accept') {

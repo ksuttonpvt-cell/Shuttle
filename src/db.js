@@ -206,6 +206,10 @@ function openDb(file) {
   addColumn('users', 'signup_at', 'TEXT');   // asked for an account from the sign-in page; waiting for an admin
   addColumn('users', 'signup_note', 'TEXT');
   addColumn('ride_offers', 'rotation', 'INTEGER NOT NULL DEFAULT 0'); // offered on the way back to the dealership
+  addColumn('ride_offers', 'extra_minutes', 'INTEGER'); // how much longer the trip back takes with this ride
+  addColumn('ride_offers', 'moving', 'INTEGER NOT NULL DEFAULT 0'); // the van was moving: read aloud, longer to answer
+  addColumn('ride_offers', 'busy', 'INTEGER NOT NULL DEFAULT 0'); // offered to a driver finishing a ride
+  addColumn('ride_offers', 'ready', 'INTEGER NOT NULL DEFAULT 1'); // 0 while the roads are being checked, before the ding
   // Lobby kiosks: tablets where customers book their own ride (Settings → Kiosk).
   addColumn('rides', 'kiosk_name', 'TEXT'); // booked on this kiosk (its name then)
   addColumn('rides', 'checked_in_at', 'TEXT'); // the customer said "I'm here, ready" at a lobby kiosk

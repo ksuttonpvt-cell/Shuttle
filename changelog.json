@@ -1,5 +1,17 @@
 [
   {
+    "version": "3.91.0",
+    "date": "2027-01-02",
+    "title": "A smarter, safer ding for nearby rides, and a different sound for each alert",
+    "changes": [
+      "🔔 A ride offer now goes ding ding ding, says who it is and how near out loud, then ding ding ding ding, and does it all once more. It stops as soon as the driver answers.",
+      "⏱ The offer says how much longer the trip back to the dealership takes with this ride (\"Adds about 4 min\"), worked out on real roads when the map service answers.",
+      "🛑 A driver who is moving gets 3 minutes to answer instead of 90 seconds, and is told to answer once they've stopped.",
+      "📍 A pick up whose address wasn't found on the map is looked up again before it's offered. If it still isn't found, the offer says so instead of showing a wrong distance.",
+      "🎵 Each kind of driver alert has its own sound and buzz: ride near you, ride given to you, new ride waiting, a customer replied, ride cancelled, message from the manager. Drivers can hear them all under Me → Hear each sound."
+    ]
+  },
+  {
     "version": "3.90.0",
     "date": "2027-01-01",
     "title": "A courtesy reminder on the ride request page",

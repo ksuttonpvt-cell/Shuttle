@@ -1,13 +1,13 @@
 // nearby ride offers, and the drivers list
 // Part of the shuttle server: mounted from src/app.js with the helpers it uses.
-const { KM_TO_MI, planTrip } = require('../../routing');
+const { KM_TO_MI, STOP_MINUTES, estimateMatrix, planTrip } = require('../../routing');
 const { distanceKm } = require('../../priority');
 
 function mountOffers(app, kit) {
   const {
     FRESH_MS, IS_DRIVER, OPEN_STATUSES, RIDE_SELECT, bad, brief, bus, cap, dealerOrigin, featureOn,
     freshSpot, getSettings, jobsHere, live, liveRoute, now, num, opts, placeWord, preferredOf,
-    publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion, roadRouter, withLinks
+    geocode, publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion, roadRouter, withLinks
   } = kit; // ridesVersion: read through a function (it is set later or can change)
 
   // ---------- nearby ride offers ----------
@@ -15,6 +15,10 @@ function mountOffers(app, kit) {
   // finishing one) with a ding and a phone notification. They accept or pass; if they
   // pass or don't answer in time, it goes to the next closest driver.
   const OFFER_SECONDS = 90;
+  // A driver who is moving shouldn't be reading the phone: the ding is read out loud to them,
+  // and they get longer to answer, so they can wait until they've stopped.
+  const MOVING_OFFER_SECONDS = 180;
+  const MOVING_MPS = 3; // about 7 mph
   let sweepTimer = null;
   function scheduleOfferSweep() {
     if (!featureOn('offers') || resting()) return; // ride offers turned off, or the business is paused
@@ -37,6 +41,10 @@ function mountOffers(app, kit) {
                      AND id NOT IN (SELECT ride_id FROM ride_offers WHERE status = 'pending')
                      ORDER BY priority = 'urgent' DESC, scheduled_at`).all(soon);
     if (!rides.length) return [];
+    // A pick up with no map pin (its address wasn't found when it was booked): look it up once
+    // more before offering it, so the distance on the ding is to the customer, not the dealership.
+    const ready = rides.filter((r) => !(r.type === 'pickup' && r.lat == null && findPin(r)));
+    if (!ready.length) return [];
     let drivers = q(`SELECT u.*, (SELECT COUNT(*) FROM rides r WHERE r.driver_id = u.id AND r.status IN ('assigned','en_route','onboard')) AS load,
                        (SELECT COALESCE(SUM(r.passengers), 0) FROM rides r WHERE r.driver_id = u.id AND r.status = 'onboard') AS riding,
                        (SELECT v.seats FROM vehicles v WHERE v.id = u.vehicle_id) AS seats,
@@ -59,12 +67,15 @@ function mountOffers(app, kit) {
     }).filter(Boolean);
     const recent = new Date(at.getTime() - 30 * 60000).toISOString();
     const made = [];
-    for (const r of rides) {
+    for (const r of ready) {
       if (!drivers.length) break;
       const passed = new Set(q(`SELECT driver_id FROM ride_offers WHERE ride_id = ? AND status IN ('declined','expired') AND created_at >= ?`)
         .all(r.id, recent).map((x) => x.driver_id));
       // Pick ups: go to the customer. Drop offs: the customer is at the dealership.
-      const target = r.type === 'pickup' && r.lat != null ? { lat: r.lat, lng: r.lng } : dealer;
+      // A pick up still without a pin is offered to the driver closest to the dealership (a
+      // best guess), and the ding says the address isn't on the map instead of a distance.
+      const noPin = r.type === 'pickup' && r.lat == null;
+      const target = r.type === 'pickup' && !noPin ? { lat: r.lat, lng: r.lng } : dealer;
       const fav = preferredOf(r.customer_phone);
       const best = drivers.filter((d) => !passed.has(d.id)
         && (!r.accessible || d.van_accessible) // a wheelchair ride only goes to a van with a lift or ramp
@@ -73,30 +84,104 @@ function mountOffers(app, kit) {
         .map((d) => ({ d, km: distanceKm({ lat: d.last_lat, lng: d.last_lng }, target) + d.load * 2.5 - (fav && fav.id === d.id && !d.load ? 1e6 : 0) })) // busy drivers count as a bit further away; a free preferred driver goes first
         .sort((a, b) => a.km - b.km)[0];
       if (!best) continue;
-      const miles = Math.round(distanceKm({ lat: best.d.last_lat, lng: best.d.last_lng }, target) * KM_TO_MI * 1.35 * 10) / 10;
-      const minutes = Math.max(1, Math.round((miles / 28) * 60));
-      const id = Number(q('INSERT INTO ride_offers (ride_id, driver_id, miles, minutes, created_at, expires_at, rotation) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(r.id, best.d.id, miles, minutes, nowIso, new Date(at.getTime() + OFFER_SECONDS * 1000).toISOString(), best.d.rotation ? 1 : 0).lastInsertRowid);
+      // A quick straight-line guess first; announce() checks it on real roads before the ding.
+      const here = { lat: best.d.last_lat, lng: best.d.last_lng };
+      const trip = tripPoints(best.d, r, target, dealer);
+      const guess = tripNumbers(estimateMatrix(trip.points), trip);
+      const miles = noPin ? null : guess.miles; const minutes = noPin ? null : guess.minutes;
+      const moving = Number(best.d.last_speed) >= MOVING_MPS ? 1 : 0;
+      const id = Number(q('INSERT INTO ride_offers (ride_id, driver_id, miles, minutes, extra_minutes, moving, busy, ready, created_at, expires_at, rotation) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
+        .run(r.id, best.d.id, miles, minutes, noPin ? null : guess.extra, moving, best.d.load && !best.d.rotation ? 1 : 0, nowIso, new Date(at.getTime() + (moving ? MOVING_OFFER_SECONDS : OFFER_SECONDS) * 1000).toISOString(), best.d.rotation ? 1 : 0).lastInsertRowid);
       drivers = drivers.filter((d) => d.id !== best.d.id);
-      const where = r.type === 'pickup' ? `${miles} mi away (about ${minutes} min)` : `customer is at the ${placeWord()}, ${miles} mi from you`;
-      quietly(push.notifyUsers([best.d.id], {
-        title: best.d.rotation ? '🔄 On your way back: ride near you' : best.d.load ? '🚐 Ride near you when you finish' : "🚐 You're free: ride near you",
-        body: `${r.type === 'pickup' ? 'Pick up' : 'Drop off'} ${r.customer_name} · ${where}. Want it?`,
-        tag: `offer-${id}`, url: '/driver', offer_id: id,
-      }));
-      made.push({ id, ride_id: r.id, driver_id: best.d.id, miles, minutes });
-      live.send('offer', { id }, { userId: best.d.id }); // pops up right away on that driver's phone
+      made.push({ id, ride_id: r.id, driver_id: best.d.id, miles, minutes, extra_minutes: noPin ? null : guess.extra });
+      const job = announce({ id, ride: r, driver: best.d, trip, noPin, guess, here });
+      if (opts.noTimers) announcing.push(job); // tests wait for the ding with app.locals.offersSent()
     }
     return made;
   }
+  const announcing = [];
+
+  // Where the driver really starts from for the extra-minutes sum: a driver finishing their
+  // last ride goes to that ride's stop first; everyone else starts from where they are now.
+  function startOf(d) {
+    const here = { lat: d.last_lat, lng: d.last_lng };
+    if (d.rotation || !d.load) return here;
+    const r = q("SELECT type, status, lat, lng FROM rides WHERE driver_id = ? AND status IN ('assigned','en_route','onboard') ORDER BY scheduled_at LIMIT 1").get(d.id);
+    if (!r || r.lat == null) return here;
+    if (r.type === 'dropoff') return { lat: r.lat, lng: r.lng }; // drop this customer off first
+    return r.status === 'onboard' ? here : { lat: r.lat, lng: r.lng }; // a pick up not made yet: that stop first
+  }
+  // The points for one drive-times lookup: 0 here, 1 start, 2 the customer (or dealership), 3 the
+  // dealership, 4 a drop off's address. Extra minutes = the trip with this ride, minus going straight back.
+  function tripPoints(d, r, target, dealer) {
+    const points = [{ lat: d.last_lat, lng: d.last_lng }, startOf(d), target, dealer];
+    const drop = r.type === 'dropoff' && r.lat != null;
+    if (drop) points.push({ lat: r.lat, lng: r.lng });
+    return { points, drop, pickup: r.type === 'pickup' };
+  }
+  function tripNumbers(m, trip) {
+    const min = (i, j) => m.seconds[i][j] / 60;
+    const miles = Math.round((m.meters[0][2] / 1609.344) * 10) / 10;
+    const minutes = Math.max(1, Math.round(min(0, 2)));
+    let extra = null;
+    if (trip.pickup) extra = min(1, 2) + STOP_MINUTES + min(2, 3) - min(1, 3);
+    else if (trip.drop) extra = min(3, 4) + STOP_MINUTES + min(4, 3); // out from the dealership and back
+    return { miles, minutes, extra: extra == null ? null : Math.max(1, Math.round(extra)) };
+  }
+  const withinSeconds = (p, s) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('slow')), s * 1000))]);
+
+  // The ding: real road distance and drive times when the map service answers within a few
+  // seconds (the straight-line guess otherwise), then the phone notification and the pop-up.
+  async function announce({ id, ride: r, driver: d, trip, noPin, guess }) {
+    let n = guess;
+    const router = noPin ? null : roadRouter();
+    if (router) {
+      try {
+        n = tripNumbers(await withinSeconds(router.matrix(trip.points), 4), trip);
+        q('UPDATE ride_offers SET miles = ?, minutes = ?, extra_minutes = ? WHERE id = ?').run(n.miles, n.minutes, n.extra, id);
+      } catch { /* the guess stands */ }
+    }
+    const o = q('SELECT status FROM ride_offers WHERE id = ?').get(id);
+    if (!o || o.status !== 'pending') return; // taken back while the roads were checked
+    q('UPDATE ride_offers SET ready = 1 WHERE id = ?').run(id); // the driver's screen shows it from now on
+    const back = n.extra ? ` · adds about ${n.extra} min before you're back` : '';
+    const where = noPin ? `${r.address || 'address'} isn't on the map, so check it before you go`
+      : r.type === 'pickup' ? `${n.miles} mi away (about ${n.minutes} min)${back}` : `customer is at the ${placeWord()}, ${n.miles} mi from you${back}`;
+    quietly(push.notifyUsers([d.id], {
+      title: d.rotation ? '🔄 On your way back: ride near you' : d.load ? '🚐 Ride near you when you finish' : "🚐 You're free: ride near you",
+      body: `${r.type === 'pickup' ? 'Pick up' : 'Drop off'} ${r.customer_name} · ${where}. Want it?`,
+      tag: `offer-${id}`, url: '/driver', offer_id: id, kind: 'offer',
+    }));
+    live.send('offer', { id }, { userId: d.id }); // pops up right away on that driver's phone
+  }
+
+  // Pick ups without a pin get one more address lookup (once each). true = still looking.
+  const pinTried = new Map(); // ride id -> 'looking' | 'done'
+  function findPin(r) {
+    const state = pinTried.get(r.id);
+    if (state === 'done') return false;
+    if (state === 'looking') return true;
+    if (!r.address || (opts.noTimers && !opts.geocoder)) { pinTried.set(r.id, 'done'); return false; } // tests: no real lookups
+    pinTried.set(r.id, 'looking');
+    if (pinTried.size > 500) pinTried.delete(pinTried.keys().next().value);
+    Promise.resolve().then(() => geocode(r.address)).then((found) => {
+      const f = Array.isArray(found) ? found[0] : found;
+      if (f && Number.isFinite(Number(f.lat)) && Number.isFinite(Number(f.lng))) {
+        q('UPDATE rides SET lat = ?, lng = ? WHERE id = ? AND lat IS NULL').run(Number(f.lat), Number(f.lng), r.id);
+        live.soon('rides', 300);
+      }
+    }).catch(() => { /* offered without a pin */ }).finally(() => { pinTried.set(r.id, 'done'); scheduleOfferSweep(); });
+    return true;
+  }
   bus.answer('sweep', () => { scheduleOfferSweep(); return true; });
+  app.locals.offersSent = () => Promise.all(announcing.splice(0));
   app.locals.offerSweep = (...a) => { const made = offerSweep(...a); if (made.length) { ridesChanged(); live.soon('rides', 300); } return made; };
   if (jobsHere) setInterval(() => { if (resting()) return; try { if (offerSweep().length) { ridesChanged(); live.soon('rides', 300); } } catch (e) { console.error('Ride offers failed:', e.message); } }, 15000).unref();
 
   app.get('/api/offers/mine', requireRole('driver'), (req, res) => {
     const o = q(`SELECT o.*, r.customer_name, r.type, r.address, r.lat, r.lng, r.scheduled_at, r.passengers, r.priority, r.notes
                  FROM ride_offers o JOIN rides r ON r.id = o.ride_id
-                 WHERE o.driver_id = ? AND o.status = 'pending' AND o.expires_at > ? ORDER BY o.id DESC LIMIT 1`).get(req.user.id, now());
+                 WHERE o.driver_id = ? AND o.status = 'pending' AND o.ready = 1 AND o.expires_at > ? ORDER BY o.id DESC LIMIT 1`).get(req.user.id, now());
     res.json({ offer: o ? { ...o, seconds_left: Math.max(0, Math.round((new Date(o.expires_at) - Date.now()) / 1000)) } : null });
   });
   app.post('/api/offers/:id/:answer', requireRole('driver'), (req, res) => {

@@ -154,14 +154,24 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data && event.data.text() }; }
   const title = data.title || 'Shuttle';
+  // Each kind of driver alert buzzes its own way, so a driver can tell them apart without looking.
+  const kind = data.kind || (data.offer_id ? 'offer' : '');
+  const BUZZ = {
+    offer: [200, 100, 200, 100, 200, 600, 200, 100, 200, 100, 200, 100, 200], // ding ding ding … ding ding ding ding
+    assigned: [300, 120, 300], waiting: [150], customer: [60, 60, 60], cancelled: [700], team: [100, 60, 100, 60, 400],
+  };
   const offer = data.offer_id ? { actions: [{ action: 'accept', title: '✅ Take it' }, { action: 'decline', title: 'No thanks' }], requireInteraction: true } : {};
+  // An open driver screen plays that alert's own sound too (offers and new rides it finds itself).
+  if (kind && !['offer', 'assigned', 'waiting'].includes(kind)) {
+    self.clients.matchAll({ type: 'window' }).then((wins) => wins.forEach((w) => w.postMessage({ type: 'alert', kind }))).catch(() => {});
+  }
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || 'You have a shuttle update.',
     tag: data.tag || 'shuttle',
     renotify: true,
     icon: underBase('/brand/icon-192.png'),
     badge: underBase('/icons/badge-96.png'),
-    vibrate: data.offer_id ? [300, 150, 300, 150, 300] : [250, 120, 250],
+    vibrate: BUZZ[kind] || [250, 120, 250],
     data: { url: data.url || '/driver', offer_id: data.offer_id || null },
     ...offer,
   }));

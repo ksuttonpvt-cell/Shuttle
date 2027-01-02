@@ -106,7 +106,7 @@ function mountBdc(app, kit) {
     if (!['coming', 'five_minutes'].includes(reply)) return bad(res, 'Pick coming or five minutes.');
     if (!ride.arrived_at || !['assigned', 'en_route'].includes(ride.status)) return bad(res, 'The driver isn’t there yet.', 409);
     q('UPDATE rides SET customer_reply = ?, customer_reply_at = ?, updated_at = ? WHERE id = ?').run(reply, now(), now(), ride.id);
-    if (ride.driver_id) quietly(push.notifyUsers([ride.driver_id], { title: `${ride.customer_name.split(' ')[0]}: ${reply === 'coming' ? 'coming out now' : 'needs 5 more minutes'}`, body: `Told the ${req.user.team === 'bdc' ? 'BDC' : 'desk'} on the phone`, tag: `reply-${ride.id}`, url: '/driver' }));
+    if (ride.driver_id) quietly(push.notifyUsers([ride.driver_id], { title: `${ride.customer_name.split(' ')[0]}: ${reply === 'coming' ? 'coming out now' : 'needs 5 more minutes'}`, body: `Told the ${req.user.team === 'bdc' ? 'BDC' : 'desk'} on the phone`, tag: `reply-${ride.id}`, url: '/driver', kind: 'customer' }));
     ridesChanged();
     res.json({ ok: true });
   });

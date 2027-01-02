@@ -743,7 +743,7 @@ function createApp(db, opts = {}) {
   const quietly = (p) => Promise.resolve(p).catch((e) => console.error('Notification failed:', e.message));
   function pushNewRide(rideId) {
     const r = q('SELECT * FROM rides WHERE id = ?').get(rideId);
-    if (r) quietly(push.notifyOnDutyDrivers({ title: '🚐 New shuttle ride', body: rideLine(r), tag: `ride-${r.id}` }));
+    if (r) quietly(push.notifyOnDutyDrivers({ title: '🚐 New shuttle ride', body: rideLine(r), tag: `ride-${r.id}`, kind: 'waiting' }));
     scheduleOfferSweep();
   }
   function smsMessage(event, ride, trackUrl) {
@@ -904,6 +904,7 @@ function createApp(db, opts = {}) {
   // ---------- nearby ride offers, and the drivers list (src/areas/driver/offers.js) ----------
   const { scheduleOfferSweep } = require('./areas/driver/offers').mountOffers(app, {
     FRESH_MS, IS_DRIVER, OPEN_STATUSES, RIDE_SELECT, bad, brief, bus, cap, dealerOrigin, featureOn, freshSpot,
+    geocode: (text) => Promise.race([Promise.resolve(opts.geocoder ? opts.geocoder(text) : lookupAddress(text)), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 6000))]),
     getSettings, jobsHere, live, liveRoute, now, num, opts, placeWord, preferredOf: (...a) => preferredOf(...a),
     publicUser, push, q, quietly, requireRole, resting, ridesChanged, ridesVersion: () => ridesVersion, roadRouter, withLinks
   });

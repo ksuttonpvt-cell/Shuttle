@@ -271,6 +271,13 @@ button:disabled { opacity: .5; cursor: default; }
 .offer-sheet { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); z-index: 3000;
   background: var(--card); color: var(--ink); border: 3px solid var(--btn-green); border-radius: 14px; padding: .9rem 1rem; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .offer-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: 1.1rem; margin-bottom: .35rem; }
+.offer-back { margin: .2rem 0; font-weight: 600; }
+.offer-moving { margin: .3rem 0; padding: .35rem .5rem; border-radius: 8px; background: #fef3c7; color: #92400e; }
+details.set-row.hear-list { display: block; }
+details.set-row.hear-list > summary { display: block; }
+.hear-list summary { cursor: pointer; list-style: none; }
+.hear-list summary::-webkit-details-marker { display: none; }
+.hear-row { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--line); }
 .offer-timer { font-weight: 800; color: var(--btn-green); font-variant-numeric: tabular-nums; }
 .offer-actions { display: grid; grid-template-columns: 2fr 1fr; gap: .5rem; margin-top: .7rem; }
 .tl-row { display: grid; grid-template-columns: 26px 1fr auto; gap: .6rem; align-items: center; font-size: 1.02rem; }

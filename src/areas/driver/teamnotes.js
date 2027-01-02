@@ -43,7 +43,7 @@ function mountTeamNotes(app, { db, q, requireRole, bad, now, live, push, quietly
     const add = q('INSERT OR IGNORE INTO team_message_to (message_id, user_id) VALUES (?, ?)');
     for (const d of drivers) add.run(id, d.id);
     const first = String(req.user.name || '').split(/\s+/)[0] || 'Your manager';
-    quietly(push.notifyUsers(drivers.filter((d) => d.on_duty).map((d) => d.id), { title: `📣 ${first}`, body: body.slice(0, 160), tag: `team-msg-${id}`, url: '/driver' }));
+    quietly(push.notifyUsers(drivers.filter((d) => d.on_duty).map((d) => d.id), { title: `📣 ${first}`, body: body.slice(0, 160), tag: `team-msg-${id}`, url: '/driver', kind: 'team' }));
     live.send('notes', { at: now() });
     res.status(201).json({ id, sent_to: drivers.length, on_shift: drivers.filter((d) => d.on_duty).length });
   });
@@ -139,8 +139,8 @@ function mountTeamNotes(app, { db, q, requireRole, bad, now, live, push, quietly
       q('UPDATE users SET break_nudged_at = ? WHERE id = ?').run(now(), me.id);
       const es = me.lang === 'es';
       quietly(push.notifyUsers([me.id], es
-        ? { title: '☕ ¿Hora de un descanso?', body: `Llevas ${hrs} horas. Toca En descanso cuando pares y no te llegarán viajes nuevos.`, tag: 'break-nudge', url: '/driver' }
-        : { title: '☕ Time for a break?', body: `You've been going for ${hrs} hours. Tap On break when you stop, and no new rides will come to you.`, tag: 'break-nudge', url: '/driver' }));
+        ? { title: '☕ ¿Hora de un descanso?', body: `Llevas ${hrs} horas. Toca En descanso cuando pares y no te llegarán viajes nuevos.`, tag: 'break-nudge', url: '/driver', kind: 'team' }
+        : { title: '☕ Time for a break?', body: `You've been going for ${hrs} hours. Tap On break when you stop, and no new rides will come to you.`, tag: 'break-nudge', url: '/driver', kind: 'team' }));
       n++;
     }
     if (n) live.send('notes', { at: now() });
